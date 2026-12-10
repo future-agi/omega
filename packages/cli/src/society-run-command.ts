@@ -29,6 +29,7 @@ import path from "node:path";
 import { LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, type ModelProvider } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
+import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
 import {
   createSocietyRunBudget,
@@ -150,6 +151,16 @@ export interface SocietyRunMember {
   readonly status: string;
 }
 
+/** Execution-verification summary for `--route tree` when a runnable code block is present. */
+export interface SocietyRunVerificationReport {
+  readonly status: "passed" | "failed" | "unverified";
+  readonly verified: boolean;
+  readonly executed: boolean;
+  readonly language?: RunnableLang;
+  readonly reason: string;
+  readonly hint?: string;
+}
+
 /** What `--json` prints. `terminatedBy` is null when the run delivered its result. */
 export interface SocietyRunReport {
   readonly route: SocietyRunRoute;
@@ -159,6 +170,9 @@ export interface SocietyRunReport {
   readonly roles: readonly string[];
   readonly result: string;
   readonly deliverable: boolean;
+  readonly verified?: boolean;
+  readonly unverified?: boolean;
+  readonly verification?: SocietyRunVerificationReport;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly terminatedBy: string | null;
 }
@@ -168,6 +182,7 @@ interface RouteOutcome {
   readonly tree: SocietyTree;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly deliverable: boolean;
+  readonly verification?: SocietyRunVerificationReport;
   /** Why it stopped, in the runner's own words, when it did not deliver. */
   readonly stopReason?: string;
   /** True when the runner says its whole-run wall clock ended the run. */
@@ -265,7 +280,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   };
 
   const startedAt = Date.now();
-  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -296,6 +311,13 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     roles: route === "elastic" ? [] : [...new Set(members.map((member) => member.role))],
     result: outcome.text,
     deliverable: outcome.deliverable && budgetStop === undefined,
+    ...(outcome.verification !== undefined
+      ? {
+        verified: outcome.verification.verified,
+        unverified: !outcome.verification.verified,
+        verification: outcome.verification
+      }
+      : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
     terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
@@ -310,13 +332,43 @@ interface RouteLimits {
   /** The run's budget, when one is set. Its model calls are already counted (the provider is wrapped); on `fixed`
    *  and `tree` it is also the society tree's work-block reason, so no subtask is dispatched once it is spent. */
   readonly budget: SocietyRunBudget | undefined;
+  readonly env?: NodeJS.ProcessEnv;
+}
+
+function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict): SocietyRunVerificationReport {
+  if (verdict.verified === false) {
+    return {
+      status: "unverified",
+      verified: false,
+      executed: false,
+      language: lang,
+      reason: verdict.reason ?? `not run (${lang})`,
+      hint: "Run with Docker/remote sandbox isolation or set OMEGA_SOCIETY_VERIFY_UNCONFINED=1 to execute python/bash code blocks."
+    };
+  }
+  if (!verdict.ok) {
+    return {
+      status: "failed",
+      verified: false,
+      executed: true,
+      language: lang,
+      reason: verdict.reason ?? `execution FAILED (${lang})`
+    };
+  }
+  return {
+    status: "passed",
+    verified: true,
+    executed: true,
+    language: lang,
+    reason: verdict.reason ?? `execution passed (${lang})`
+  };
 }
 
 async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, memberCopies }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, memberCopies }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
@@ -335,7 +387,7 @@ async function runRoute(
       deadlineMs: maxWallClockMs, ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false };
   }
-  const [{ runSociety }, { createExecutionVerifier }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
+  const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
     import("./society/run-society.js"),
     import("./society/execution-verifier.js"),
     import("./society/usage-counter.js"),
@@ -344,12 +396,49 @@ async function runRoute(
   const counted = createUsageCountingProvider(provider);
   const scratch = await mkdtemp(path.join(tmpdir(), "omega-society-verify-"));
   try {
-    const verifyNode = createExecutionVerifier(new LocalSandbox(chatSandboxPolicy(scratch)));
+    const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
+      ? env
+      : process.env;
+    const rawVerifyNode = createExecutionVerifier(new LocalSandbox(chatSandboxPolicy(scratch)), {
+      env: verifierEnv
+    });
+    const recordedVerdicts: Array<{ readonly lang: RunnableLang; readonly artifact: string; readonly verdict: ExecutionVerdict }> = [];
+    const verifyNode: typeof rawVerifyNode = async (input) => {
+      const verdict = await rawVerifyNode(input);
+      const block = input.artifact.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
+      if (block !== undefined) {
+        recordedVerdicts.push({ lang: block.lang, artifact: input.artifact, verdict });
+      }
+      return verdict;
+    };
     const result = await runSociety({ text: goal }, { provider: counted, verifyNode, maxWallClockMs, ...blocked,
       ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
-    const deliverable = result.stoppedEarly === undefined && result.text.trim().length > 0;
-    return { text: withSocietyMemberCopiesStatus(result.text, result.memberCopies), tree: result.tree, usage: counted.totals(), deliverable,
-      ...(result.stoppedEarly !== undefined ? { stopReason: result.stoppedEarly } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
+    let verification: SocietyRunVerificationReport | undefined;
+    const finalBlock = result.text.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
+    if (finalBlock !== undefined) {
+      const matching = [...recordedVerdicts].reverse().find((entry) => entry.artifact === result.text);
+      const finalVerdict = matching?.verdict ?? await rawVerifyNode({ goal, artifact: result.text, nodeId: "final", depthRemaining: 0 });
+      verification = summarizeTreeVerification(finalBlock.lang, finalVerdict);
+    } else if (recordedVerdicts.length > 0) {
+      const last = recordedVerdicts.at(-1)!;
+      if (last.verdict.verified === false || !last.verdict.ok) {
+        verification = summarizeTreeVerification(last.lang, last.verdict);
+      }
+    }
+    const verificationFailed = verification?.status === "failed";
+    const deliverable = !verificationFailed && result.stoppedEarly === undefined && result.text.trim().length > 0;
+    const stopReason = verificationFailed && verification?.reason !== undefined
+      ? verification.reason
+      : result.stoppedEarly;
+    return {
+      text: withSocietyMemberCopiesStatus(result.text, result.memberCopies),
+      tree: result.tree,
+      usage: counted.totals(),
+      deliverable,
+      ...(verification !== undefined ? { verification } : {}),
+      ...(stopReason !== undefined ? { stopReason } : {}),
+      ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {})
+    };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -365,10 +454,28 @@ export function formatSocietyRun(report: SocietyRunReport): string {
   ];
   const width = Math.max(0, ...report.members.map((member) => member.role.length));
   for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}`);
+  const verificationLines: string[] = [];
+  if (report.verification !== undefined) {
+    if (report.verification.status === "unverified") {
+      verificationLines.push(`  Verified    : no — code not run: ${report.verification.reason}`);
+      if (report.verification.hint !== undefined) {
+        verificationLines.push(`  Hint        : ${report.verification.hint}`);
+      }
+    } else if (report.verification.status === "failed") {
+      verificationLines.push(`  Verified    : failed — ${report.verification.reason}`);
+    } else {
+      verificationLines.push(`  Verified    : yes (${report.verification.reason})`);
+    }
+  }
+  const terminatedText = report.terminatedBy
+    ?? (report.verification?.status === "unverified"
+      ? "no (result returned, unverified — code not run)"
+      : "no (the run delivered its result)");
   lines.push(
     `  Roles       : ${report.roles.length > 0 ? report.roles.join(", ") : report.route === "elastic" ? "none (elastic members are lanes of the goal)" : "none"}`,
     `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`,
-    `  Terminated  : ${report.terminatedBy ?? "no (the run delivered its result)"}`,
+    ...verificationLines,
+    `  Terminated  : ${terminatedText}`,
     "",
     "Result:",
     maskForDisplay(report.result).trimEnd(), // masked whole BEFORE trimming: a registered value ending in whitespace keeps its spelling (review R32S10-SEC-FINAL-ANSWER-TRIM-RELEASES-A-REGISTERED-START)

@@ -5,6 +5,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { ACTIONS } from "./deploy-routing.js";
 import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
@@ -1923,7 +1924,7 @@ import { fileURLToPath } from "node:url";
 import { detectCliOrigin } from "./cli-origin.js";
 
 /** The public page for the local Docker summary's rows: an installed omega carries no docs folder, so it links this. */
-export const LOCAL_SUMMARY_DOCS_URL = "https://docs.futureagi.com/reference/cli/deploy.html#the-local-docker-summary";
+export const LOCAL_SUMMARY_DOCS_URL = omegaDocsUrl("reference/cli/deploy#the-local-docker-summary");
 
 /**
  * Where the summary's "Details:" line sends the deployer. An installed omega (a release or the installer bundle) names the

@@ -59,7 +59,7 @@ describe("omega serve arguments", () => {
     const help = serveHelp().replace(/\s+/g, " ");
     expect(help).toContain('If retrying the approval returns HTTP 409 invalid_run with ' +
       '"Workflow run <runId> is already being resumed by another caller.", see "A worker exit can strand a workflow approval claim": ' +
-      "https://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim");
+      "https://docs.futureagi.com/docs/omega/help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim");
     expect(help).toContain("For a run marked interrupted, use Continue after restarting with the same store and a saved checkpoint.");
   });
 
@@ -223,7 +223,7 @@ describe("omega serve shutdown reporting", () => {
       expect(shutdown).toContain("Use Continue for runs marked interrupted with a saved checkpoint.");
       expect(shutdown.replace(/\s+/g, " ")).toContain('If a waiting approval retry returns HTTP 409 invalid_run with ' +
         '"Workflow run <runId> is already being resumed by another caller.", see "A worker exit can strand a workflow approval claim": ' +
-        "https://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim");
+        "https://docs.futureagi.com/docs/omega/help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim");
       expect(shutdown).not.toContain("Continue finishes them");
     }
   });

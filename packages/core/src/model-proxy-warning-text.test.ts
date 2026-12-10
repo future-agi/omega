@@ -5,7 +5,7 @@ import * as transport from "./model-http-fetch.js";
 // proxy variables from Node 22.21 (22.x) and from Node 24; on an older Node the flag does nothing, so the warning says
 // so and names the two ways that work.
 
-const LINK = "https://docs.futureagi.com/components/models-and-providers.html#proxies-and-the-global-dispatcher";
+const LINK = "https://docs.futureagi.com/docs/omega/components/models-and-providers#proxies-and-the-global-dispatcher";
 type Text = (names: readonly string[], nodeVersion: string) => string;
 const text = (): Text => {
   const fn = (transport as unknown as { proxyVariablesWarningText?: Text }).proxyVariablesWarningText;

@@ -31,6 +31,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
 import { reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
+import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
 import { editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
@@ -601,6 +602,8 @@ function makeChatApproveToolBase(
   // "session" on an orchestration card: stop asking about task-tree orchestration for this handler's
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
   const foregroundOrchestration = { approved: false };
+  // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
+  const sessionAllowedFetchHosts = new Set<string>();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
@@ -774,7 +777,9 @@ function makeChatApproveToolBase(
         ...SHELL_LINE_ESCALATIONS
       });
     }
-    return builtIn === "" ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals) : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals);
+    return builtIn === ""
+      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals)
+      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined);
   };
 }
 
@@ -1107,33 +1112,76 @@ async function approveNonShellTool(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
   isTty: boolean,
-  sandbox: LocalSandbox, trustAllowsAutoApprovals?: () => boolean
+  sandbox: LocalSandbox,
+  trustAllowsAutoApprovals?: () => boolean,
+  sessionAllowedFetchHosts?: Set<string>
 ): Promise<ToolApprovalDecision> {
-  const assessment = assessNonShellToolApproval(request, reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals));
-  if (assessment.level === "low" || assessment.level === "moderate") {
-    return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
+  const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
+  const toolName = String(request.toolName);
+  const isOwnWebFetch = isWebFetchToolName(toolName) && toolHintsCount(request);
+  const webFetchEgress = isOwnWebFetch
+    ? assessWebFetchEgress(toolName, ownField(request, "arguments"), {
+      env: io.env ?? process.env,
+      ...(sessionAllowedFetchHosts !== undefined && trustAllowsAutoApprovals?.() === true
+        ? { sessionAllowedHosts: sessionAllowedFetchHosts }
+        : {})
+    })
+    : undefined;
+  if (webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
+    return { approved: true, reason: `${toolName} host allowlisted; within auto-approve limit.` };
   }
+  const assessment = assessNonShellToolApproval(request, reducedNetwork);
+  const effectiveLevel: OmegaCommandRiskLevel = webFetchEgress?.requiresApproval === true
+    ? maxOmegaRisk(assessment.level, "high")
+    : assessment.level;
+  const effectiveFactor = webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
+    ? webFetchEgress.factor
+    : assessment.factor;
+  if (effectiveLevel === "low" || effectiveLevel === "moderate") {
+    return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` };
+  }
+  const allowSessionHostGrant = webFetchEgress !== undefined
+    && webFetchEgress.requiresApproval
+    && !webFetchEgress.highEntropy
+    && webFetchEgress.unallowlistedHosts.length > 0
+    && sessionAllowedFetchHosts !== undefined
+    && trustAllowsAutoApprovals?.() === true;
+  const ruleFields = webFetchEgress?.highEntropy === true
+    ? { grants: [] as const }
+    : allowSessionHostGrant
+      ? {
+        grants: ["session"] as const,
+        onApprovalScope: laneLocalApprovalGrant((scope) => {
+          if (scope === "session") {
+            for (const host of webFetchEgress.unallowlistedHosts) {
+              sessionAllowedFetchHosts.add(host);
+            }
+          }
+        })
+      }
+      : nonShellApprovalRuleFields(request);
   const confirmRequest: ChatConfirmRequest = {
     command: assessment.preview,
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
-    risk: assessment.level,
-    ...(assessment.factor !== undefined ? { factor: assessment.factor } : {}), ...nonShellApprovalRuleFields(request)
+    risk: effectiveLevel,
+    ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
+    ...ruleFields
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
     return {
       approved: true,
-      reason: `Confirmed by operator (risk ${assessment.level}${assessment.factor !== undefined ? `, ${assessment.factor}` : ""}).`,
+      reason: `Confirmed by operator (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
       reviewerId: CHAT_CONFIRM_REVIEWER
     };
   }
-  const factorNote = assessment.factor !== undefined ? ` (${assessment.factor})` : "";
+  const factorNote = effectiveFactor !== undefined ? ` (${effectiveFactor})` : "";
   return {
     approved: false,
     reason: approvalDeclineReason(
-      `this ${assessment.level}-risk tool request${factorNote}`,
+      `this ${effectiveLevel}-risk tool request${factorNote}`,
       cause,
-      `Declined: ${assessment.level}-risk tool request not confirmed${factorNote}.`
+      `Declined: ${effectiveLevel}-risk tool request not confirmed${factorNote}.`
     ),
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
@@ -2014,11 +2062,16 @@ export function notOmegasCommandRefusal(request: Pick<ToolApprovalRequest, "tool
  */
 export function chatApprovalRequirement(
   permissionMode: () => ChatPermissionMode,
-  trustAllowsAutoApprovals: () => boolean
+  trustAllowsAutoApprovals: () => boolean,
+  options: {
+    readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {}
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
   const planMode = planModeApprovalRequirement(permissionMode);
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
-  return (tool, call) => planMode(tool, call) ?? reducedNetwork(tool, call);
+  const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
+  return (tool, call) => planMode(tool, call) ?? reducedNetwork(tool, call) ?? webFetchEgress(tool, call);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
@@ -2031,12 +2084,16 @@ const REDUCED_DIRECTORY_COMMAND_FACTOR = "reduced_directory";
  * stops, reduced-run-stop.ts). One call, so the posture and the trust can never be keyed to different directories. */
 export function chatApprovalPosture(
   permissionMode: () => ChatPermissionMode,
-  trustAllowsAutoApprovals: () => boolean
+  trustAllowsAutoApprovals: () => boolean,
+  options?: {
+    readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  }
 ): {
   readonly approvalRequired: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined;
   readonly trustAllowsAutoApprovals: () => boolean; readonly permissionMode: () => ChatPermissionMode;
 } {
-  return { approvalRequired: chatApprovalRequirement(permissionMode, trustAllowsAutoApprovals), trustAllowsAutoApprovals, permissionMode };
+  return { approvalRequired: chatApprovalRequirement(permissionMode, trustAllowsAutoApprovals, options), trustAllowsAutoApprovals, permissionMode };
 }
 
 export { chatReducedTrustNotice } from "./unattended-trust-gate.js";

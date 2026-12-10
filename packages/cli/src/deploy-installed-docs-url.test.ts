@@ -18,7 +18,7 @@ vi.mock("@omega/agent-server", async () => ({
 
 const RELEASE: CliOrigin = { kind: "release", identity: { name: "@synthetic/omega", corePackage: "@synthetic/omega-core", version: "1.2.3" } };
 const BUNDLE: CliOrigin = { kind: "bundle", version: "1.2.3", manifestDir: "/synthetic/bundle" };
-const PUBLIC_PAGE = "https://docs.futureagi.com/reference/cli/deploy.html#the-local-docker-summary";
+const PUBLIC_PAGE = "https://docs.futureagi.com/docs/omega/reference/cli/deploy#the-local-docker-summary";
 const NAME = "demo";
 const URL = "http://127.0.0.1:32995";
 

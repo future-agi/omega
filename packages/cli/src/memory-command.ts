@@ -388,7 +388,7 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
       note: valueAfter(args, "--provenance-note"), ungated
     })
   );
-  const record = await store.put(stamped).catch(withCliWriteGateHint);
+  const record = await store.put(stamped, { deduplicate: !args.includes("--allow-duplicate") }).catch(withCliWriteGateHint);
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
   output(io, args, { store: storePathFromArgs(args), record, ...(masked !== undefined ? { masked } : {}) }, [
@@ -873,7 +873,33 @@ async function memoryConflictResolve(args: string[], io: MemoryCommandIo): Promi
   if (!conflict.suggestedActions.includes(action)) {
     throw new Error(`Action ${action} is not valid for ${conflict.kind}.`);
   }
-  const deleted = await store.deleteLink(linkId, conflictResolutionActorFromArgs(args, conflict, action));
+  let deleted: boolean;
+  if (linkId.startsWith("implicit_")) {
+    const winnerId = action === "accept_target" ? conflict.link.targetId : conflict.link.sourceId;
+    const loserId = action === "accept_target" ? conflict.link.sourceId : conflict.link.targetId;
+    const loser = await store.get(loserId);
+    const winner = await store.get(winnerId);
+    if (loser !== undefined) {
+      await store.update(loserId, {
+        metadata: {
+          ...(loser.metadata ?? {}),
+          conflict_resolved: true,
+          resolved_in_favor_of: winnerId
+        }
+      });
+    }
+    if (winner !== undefined && action !== "dismiss") {
+      await store.update(winnerId, {
+        metadata: {
+          ...(winner.metadata ?? {}),
+          supersedes: loserId
+        }
+      });
+    }
+    deleted = true;
+  } else {
+    deleted = await store.deleteLink(linkId, conflictResolutionActorFromArgs(args, conflict, action));
+  }
   const nextReview = createMemoryConflictReview({
     records: await store.list(),
     blocks: await store.listBlocks(),

@@ -1,19 +1,31 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
-import { createConnection, type Socket } from "node:net";
+import { resolveSrv as dnsResolveSrv, resolveTxt as dnsResolveTxt } from "node:dns/promises";
+import { type Socket } from "node:net";
 
+import { ownField } from "../internal/own-fields.js";
 import { decodeBsonDocument, encodeBsonDocument, type BsonDocument } from "./memory-mongodb-bson.js";
+import {
+  connectMemorySocket,
+  decodeUrlCredential,
+  parseBooleanQueryParam,
+  resolveMemoryTls,
+  type MemoryTlsOptions,
+  type ResolvedMemoryTls
+} from "./memory-tls.js";
 
 /**
  * A MINIMAL MongoDB WIRE CLIENT for the MongoDB memory backend — the RESP2 decision one protocol
- * up: mongod speaks BSON inside OP_MSG frames over TCP, not HTTP, so "injectable fetch" becomes an
- * injectable COMMAND transport with a default built on `node:net` + `node:crypto`. Zero new
- * dependencies to audit and version; the `mongodb`+`bson` driver tree is exactly what the product
- * boundary refuses to hand every consumer of this package.
+ * up: mongod speaks BSON inside OP_MSG frames over TCP or TLS, not HTTP, so "injectable fetch"
+ * becomes an injectable COMMAND transport with a default built on `node:net` / `node:tls` +
+ * `node:crypto`. Zero new dependencies to audit and version; the `mongodb`+`bson` driver tree is
+ * exactly what the product boundary refuses to hand every consumer of this package.
  *
  * What this deliberately is: enough of the modern protocol to run the driver's command set
  * (`hello`/`ping`/`find`/`getMore`/`update`/`delete`/`drop`, plus `saslStart`/`saslContinue`)
  * against a mongod that speaks OP_MSG — every server since 3.6; `hello` asserts
  * `maxWireVersion >= 6` so an ancient daemon fails with a sentence instead of a parse error.
+ * Supports plaintext TCP, certificate-verifying TLS (`tls: true`, `tls: { ca, ... }`,
+ * `mongodb://...?tls=true`), and DNS SRV discovery (`mongodb+srv://`, which enables TLS by default).
  * Frames are length-prefixed, so the chunk-boundary reassembly that RESP needed a rewinding parser
  * for reduces to "wait until `messageLength` bytes have arrived"; replies are matched to requests
  * by `responseTo`, so pipelining is safe by construction rather than by reply-order convention.
@@ -21,11 +33,19 @@ import { decodeBsonDocument, encodeBsonDocument, type BsonDocument } from "./mem
  * Auth is SCRAM-SHA-256 (RFC 5802 with MongoDB's `saslStart`/`saslContinue` envelope, all
  * primitives from `node:crypto`), the default and only mechanism mongod 4.0+ enables out of the
  * box. The server's signature is VERIFIED — a MITM that can't prove it holds the credential fails
- * the handshake. Stated limits: no SCRAM-SHA-1, no X.509, no TLS, no compression, no replica-set
- * topology discovery, no reconnection — a dropped connection rejects every in-flight command and
- * stays down, exactly the RESP client's stance. A deployment past those limits injects its own
+ * the handshake. Stated limits: no SCRAM-SHA-1, no X.509, no compression, no multi-host replica-set
+ * failover/reconnection — a dropped connection rejects every in-flight command and stays down,
+ * exactly the RESP client's stance. A deployment past those limits injects its own
  * {@link MongoCommandClient}; the interface is the entire contract.
  */
+
+/** Minimal DNS SRV record shape used when resolving `mongodb+srv://` seed lists. */
+export interface MongoSrvRecord {
+  readonly name: string;
+  readonly port: number;
+  readonly priority: number;
+  readonly weight: number;
+}
 
 /** The injectable transport: one command document in, one reply document out. The transport owns
  * `$db` injection and rejects on `ok: 0`; write-level errors (`writeErrors`) are the CALLER's to
@@ -37,6 +57,12 @@ export interface MongoCommandClient {
 
 /** Options for the default MongoDB wire-protocol connection of the MongoDB store. */
 export interface MongoClientOptions {
+  /**
+   * Optional MongoDB connection URI (`mongodb://` or `mongodb+srv://`).
+   * `mongodb+srv://` resolves `_mongodb._tcp.<host>` SRV (and optional TXT) records and enables
+   * certificate-verifying TLS by default. Explicit option fields override URI values.
+   */
+  readonly url?: string;
   /**
    * Server host.
    *
@@ -59,6 +85,16 @@ export interface MongoClientOptions {
    * @default "admin"
    */
   readonly authSource?: string;
+  /**
+   * Encrypt the connection with TLS (`node:tls`). Pass `true` for default CA verification, an
+   * object with `ca` / `cert` / `key` / `servername` / `rejectUnauthorized` / `minVersion`, or
+   * `false` to explicitly disable TLS. Enabled automatically for `mongodb+srv://` or `?tls=true`.
+   */
+  readonly tls?: boolean | MemoryTlsOptions;
+  /** Optional DNS SRV resolver override for `mongodb+srv://` (defaults to `node:dns/promises` `resolveSrv`). */
+  readonly resolveSrv?: (hostname: string) => Promise<readonly MongoSrvRecord[]>;
+  /** Optional DNS TXT resolver override for `mongodb+srv://` (defaults to `node:dns/promises` `resolveTxt`). */
+  readonly resolveTxt?: (hostname: string) => Promise<readonly (readonly string[])[]>;
 }
 
 const OP_MSG = 2013;
@@ -200,14 +236,87 @@ async function authenticateScramSha256(
 
 /* -------------------------------------------------------------- the client */
 
-/** The default transport: `node:net`, lazy connect, `hello` + SCRAM before the first user command. */
+interface ParsedMongoConfig {
+  readonly isSrv: boolean;
+  readonly srvHostname?: string;
+  readonly host: string;
+  readonly port: number;
+  readonly username?: string;
+  readonly password?: string;
+  readonly authSource?: string;
+  readonly tls?: ResolvedMemoryTls;
+}
+
+function parseMongoConfig(options: MongoClientOptions): ParsedMongoConfig {
+  const rawUrl = ownField(options, "url");
+  let isSrv = false;
+  let srvHostname: string | undefined;
+  let urlHost: string | undefined;
+  let urlPort: number | undefined;
+  let urlUsername: string | undefined;
+  let urlPassword: string | undefined;
+  let urlAuthSource: string | undefined;
+  let urlTls = false;
+  let urlRejectUnauthorized: boolean | undefined;
+
+  if (rawUrl !== undefined) {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "mongodb:" && parsed.protocol !== "mongodb+srv:") {
+      throw new Error(`mongodb: unsupported URL scheme ${JSON.stringify(parsed.protocol)} (expected mongodb:// or mongodb+srv://)`);
+    }
+    isSrv = parsed.protocol === "mongodb+srv:";
+    if (isSrv && parsed.port.length > 0) {
+      throw new Error("mongodb: mongodb+srv:// URLs must not include an explicit port");
+    }
+    if (isSrv) {
+      srvHostname = parsed.hostname;
+    } else {
+      urlHost = parsed.hostname || undefined;
+      urlPort = parsed.port ? Number(parsed.port) : undefined;
+    }
+    urlUsername = decodeUrlCredential(parsed.username);
+    urlPassword = decodeUrlCredential(parsed.password);
+    urlAuthSource = parsed.searchParams.get("authSource") ?? undefined;
+    const queryTls = parseBooleanQueryParam(parsed.searchParams.get("tls")) ?? parseBooleanQueryParam(parsed.searchParams.get("ssl"));
+    urlTls = isSrv ? queryTls !== false : queryTls === true;
+    const allowInvalid =
+      parseBooleanQueryParam(parsed.searchParams.get("tlsAllowInvalidCertificates")) === true
+      || parseBooleanQueryParam(parsed.searchParams.get("tlsInsecure")) === true;
+    if (allowInvalid) {
+      urlRejectUnauthorized = false;
+    }
+  }
+
+  const explicitHost = ownField(options, "host");
+  const host = explicitHost ?? urlHost ?? "127.0.0.1";
+  const port = ownField(options, "port") ?? urlPort ?? 27017;
+  const username = ownField(options, "username") ?? urlUsername;
+  const password = ownField(options, "password") ?? urlPassword;
+  const authSource = ownField(options, "authSource") ?? urlAuthSource;
+  const tls = resolveMemoryTls(ownField(options, "tls"), urlTls, urlRejectUnauthorized);
+
+  return {
+    isSrv: isSrv && explicitHost === undefined,
+    ...(srvHostname !== undefined ? { srvHostname } : {}),
+    host,
+    port,
+    ...(username !== undefined ? { username } : {}),
+    ...(password !== undefined ? { password } : {}),
+    ...(authSource !== undefined ? { authSource } : {}),
+    ...(tls !== undefined ? { tls } : {})
+  };
+}
+
+/** The default transport: `node:net` / `node:tls`, lazy connect (with SRV resolution for `mongodb+srv://`), `hello` + SCRAM before the first user command. */
 export function createMongoWireClient(options: MongoClientOptions = {}): MongoCommandClient {
+  const config = parseMongoConfig(options);
   const parser = new MongoFrameParser();
   const waiters = new Map<number, { resolve: (doc: BsonDocument) => void; reject: (error: Error) => void }>();
   let requestId = 0;
   let socket: Socket | undefined;
   let connecting: Promise<Socket> | undefined;
   let closed = false;
+  let resolvedAuthSource: string | undefined = ownField(config, "authSource");
 
   const failAll = (error: Error): void => {
     for (const waiter of waiters.values()) {
@@ -217,47 +326,81 @@ export function createMongoWireClient(options: MongoClientOptions = {}): MongoCo
   };
 
   const connect = (): Promise<Socket> => {
-    connecting ??= new Promise<Socket>((resolve, reject) => {
-      const created = createConnection({ host: ownField(options, "host") ?? "127.0.0.1", port: ownField(options, "port") ?? 27017 });
-      created.on("data", (chunk: Buffer) => {
-        let replies: MongoWireReply[];
-        try {
-          replies = parser.push(chunk);
-        } catch (error) {
-          failAll(error instanceof Error ? error : new Error(String(error)));
-          created.destroy();
-          return;
+    connecting ??= (async (): Promise<Socket> => {
+      let host = config.host;
+      let port = config.port;
+      if (config.isSrv && config.srvHostname !== undefined) {
+        const srvFn = ownField(options, "resolveSrv") ?? dnsResolveSrv;
+        const records = await srvFn(`_mongodb._tcp.${config.srvHostname}`);
+        if (records.length === 0) {
+          throw new Error(`mongodb: DNS SRV lookup for _mongodb._tcp.${config.srvHostname} returned no targets`);
         }
-        for (const reply of replies) {
-          const waiter = waiters.get(reply.responseTo);
-          if (waiter === undefined) {
-            continue; // a reply nobody asked for would be a protocol desync; drop rather than crash
+        const ordered = [...records].sort((a, b) => a.priority - b.priority || b.weight - a.weight);
+        const primary = ordered[0]!;
+        host = primary.name.replace(/\.$/, "");
+        port = primary.port;
+        if (resolvedAuthSource === undefined) {
+          const txtFn = ownField(options, "resolveTxt") ?? dnsResolveTxt;
+          try {
+            const txtRecords = await txtFn(config.srvHostname);
+            const joined = txtRecords.map((chunks) => chunks.join("")).join("&");
+            const txtParams = new URLSearchParams(joined);
+            const txtAuthSource = txtParams.get("authSource");
+            if (txtAuthSource) {
+              resolvedAuthSource = txtAuthSource;
+            }
+          } catch {
+            // TXT records are optional in the MongoDB SRV seedlist specification.
           }
-          waiters.delete(reply.responseTo);
-          const ok = reply.doc.ok;
-          if (ok === 1 || ok === 1n || ok === true) {
-            waiter.resolve(reply.doc);
-          } else {
-            const message = typeof reply.doc.errmsg === "string" ? reply.doc.errmsg : `command failed (ok: ${String(ok)})`;
-            const codeName = typeof reply.doc.codeName === "string" ? ` [${reply.doc.codeName}]` : "";
-            waiter.reject(new Error(`mongodb: ${message}${codeName}`));
+        }
+      }
+
+      return new Promise<Socket>((resolve, reject) => {
+        const created = connectMemorySocket({
+          host,
+          port,
+          ...(config.tls !== undefined ? { tls: config.tls } : {}),
+          onData: (chunk: Buffer) => {
+            let replies: MongoWireReply[];
+            try {
+              replies = parser.push(chunk);
+            } catch (error) {
+              failAll(error instanceof Error ? error : new Error(String(error)));
+              created.destroy();
+              return;
+            }
+            for (const reply of replies) {
+              const waiter = waiters.get(reply.responseTo);
+              if (waiter === undefined) {
+                continue; // a reply nobody asked for would be a protocol desync; drop rather than crash
+              }
+              waiters.delete(reply.responseTo);
+              const ok = reply.doc.ok;
+              if (ok === 1 || ok === 1n || ok === true) {
+                waiter.resolve(reply.doc);
+              } else {
+                const message = typeof reply.doc.errmsg === "string" ? reply.doc.errmsg : `command failed (ok: ${String(ok)})`;
+                const codeName = typeof reply.doc.codeName === "string" ? ` [${reply.doc.codeName}]` : "";
+                waiter.reject(new Error(`mongodb: ${message}${codeName}`));
+              }
+            }
+          },
+          onError: (error: Error) => {
+            failAll(error);
+            reject(error);
+          },
+          onClose: () => {
+            if (!closed) {
+              failAll(new Error("mongodb: connection closed"));
+            }
+          },
+          onReady: (ready: Socket) => {
+            socket = ready;
+            resolve(ready);
           }
-        }
+        });
       });
-      created.on("error", (error: Error) => {
-        failAll(error);
-        reject(error);
-      });
-      created.on("close", () => {
-        if (!closed) {
-          failAll(new Error("mongodb: connection closed"));
-        }
-      });
-      created.once("connect", () => {
-        socket = created;
-        resolve(created);
-      });
-    });
+    })();
     return connecting;
   };
 
@@ -289,8 +432,10 @@ export function createMongoWireClient(options: MongoClientOptions = {}): MongoCo
         if (wire < 6) {
           throw new Error(`mongodb: server maxWireVersion ${wire} predates OP_MSG (3.6) — this client cannot speak to it`);
         }
-        if (ownField(options, "username") !== undefined && ownField(options, "password") !== undefined) {
-          await authenticateScramSha256(write, ownField(options, "authSource") ?? "admin", ownField(options, "username")!, ownField(options, "password")!);
+        const username = ownField(config, "username");
+        const password = ownField(config, "password");
+        if (username !== undefined && password !== undefined) {
+          await authenticateScramSha256(write, resolvedAuthSource ?? "admin", username, password);
         }
       } catch (error) {
         abandon(error);
@@ -313,4 +458,3 @@ export function createMongoWireClient(options: MongoClientOptions = {}): MongoCo
     }
   };
 }
-import { ownField } from "../internal/own-fields.js";

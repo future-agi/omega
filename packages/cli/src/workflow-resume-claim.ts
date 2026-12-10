@@ -4,6 +4,7 @@
 // name the local approver.
 
 import { userInfo } from "node:os";
+import { omegaDocsUrl } from "./docs-urls.js";
 import {
   WORKFLOW_RUN_CLAIM_METADATA_KEY,
   WorkflowRunClaimError,
@@ -375,7 +376,7 @@ function workflowRunClaimRecovery(source: JsonValue | undefined): string {
     return "Confirm the Studio worker exited and Events shows no later workflow.started for the approval attempt. " +
       "If confirmed, stop all run-store writers, then " +
       'run the inspection and release commands in "Recover a stuck Studio approval after a worker exit": ' +
-      "https://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim (use the same run store). " +
+      `${omegaDocsUrl("help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim")} (use the same run store). ` +
       "If release reports true, restart Studio and submit the approval again. " +
       "If recovery fails or you cannot confirm the exit and event history, give the run, checkpoint and claim IDs to the Studio operator. " +
       "If the claim ID is unavailable, send the run and checkpoint IDs without clearing the claim.";
@@ -385,14 +386,14 @@ function workflowRunClaimRecovery(source: JsonValue | undefined): string {
       "If you confirm the claim owner has stopped and the run is paused or interrupted with a saved checkpoint, select Continue. " +
       "A successful Continue starts a new attempt under the same run ID. " +
       "If Continue is refused or ownership is uncertain, give the run and claim IDs to the Studio operator without clearing the claim. " +
-      "See: https://docs.futureagi.com/help/known-issues.html#studio";
+      `See: ${omegaDocsUrl("help/known-issues#studio")}`;
   }
   if (source === "omega-studio-cancel") {
     return "Studio Cancel holds this claim. Reload the run in Studio using the same store. " +
       "An interrupt shows status cancelled; a completed rollback makes GET /studio/v1/runs/<runId> return 404. " +
       "If you can verify the original action and confirm the caller exited before the cancel completed, retry POST /studio/v1/runs/<runId>/cancel?action=<original-action> (interrupt or rollback). " +
       "If the retry fails or you cannot verify the owner or original action, give the run and claim IDs to the Studio operator without clearing the claim. " +
-      "See: https://docs.futureagi.com/deploy/run-api.html#cancel-a-run";
+      `See: ${omegaDocsUrl("deploy/run-api#cancel-a-run")}`;
   }
   if (typeof source === "string" && source.startsWith("omega-studio-")) {
     return "Give the run and claim IDs to the Studio operator to verify ownership. Do not clear the claim.";

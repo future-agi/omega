@@ -12,7 +12,7 @@ import { initCommand } from "./init-command.js";
 // OMEGA_INIT_CORE_DEPENDENCY stays the escape hatch. Synthetic origins; no network, nothing printed is run.
 vi.mock("./cli-origin.js", () => ({ detectCliOrigin: vi.fn() }));
 
-const REFUSAL = "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.\nNext: Clone the repo and run omega init inside it: docs/public-docs/get-started/installation.md#clone-and-build.";
+const REFUSAL = "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.\nNext: Clone the repo and run omega init inside it: https://docs.futureagi.com/docs/omega/get-started/installation#clone-and-build.";
 const RELEASE: CliOrigin = { kind: "release", identity: { name: "@synthetic/omega", corePackage: "@synthetic/omega-core", version: "1.2.3" } };
 const LOCAL_HOST = { platform: "darwin" as const, hasExecutable: () => true };
 // P2 wording: the one line init prints when package.json links this machine's checkout by absolute path.

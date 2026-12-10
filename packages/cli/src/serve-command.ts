@@ -1,6 +1,7 @@
 // `omega serve`: the production agent server for a Studio project (packages/agent-server). The flag table
 // is the seam (one row per flag); parsing, help and the command live here, the server in @omega/agent-server.
 import { ownField } from "./own-fields.js";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import {
@@ -500,7 +501,7 @@ function studioModuleScopeRefusal(error: unknown): boolean {
 
 const STUCK_APPROVAL_CONFLICT = 'HTTP 409 invalid_run with\n"Workflow run <runId> is already being resumed by another caller."';
 const STUCK_APPROVAL_RECOVERY_DOC = '"A worker exit can strand a workflow approval claim":' +
-  "\nhttps://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim";
+  `\n${omegaDocsUrl("help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim")}`;
 
 const STUCK_APPROVAL_RECOVERY_HELP = "A workflow approval can stay waiting after a worker exit.\n" +
   `If retrying the approval returns ${STUCK_APPROVAL_CONFLICT},\nsee ${STUCK_APPROVAL_RECOVERY_DOC}`;

@@ -223,10 +223,17 @@ export interface DreamMetrics {
   readonly recordsPruned: number;
   readonly decayedEvicted: number;
   readonly expiredPurged: number;
+  readonly duplicatesPruned?: number;
   readonly eventLogCompacted: number;
   readonly tokensReclaimed: number;
+  /** Actual model tokens consumed during the cycle (`0` when no LLM synthesizer ran). */
   readonly tokensUsed: number;
+  /** Actual model USD spend during the cycle (`0` when no LLM synthesizer ran). */
   readonly costUsd: number;
+  /** Heuristic work-volume estimate used by the budget tracker to enforce token/cost caps. */
+  readonly estimatedTokens?: number;
+  /** Heuristic cost estimate corresponding to `estimatedTokens` (not an actual provider charge). */
+  readonly estimatedCostUsd?: number;
 }
 
 /** Per-phase execution telemetry. */
@@ -235,8 +242,14 @@ export interface DreamPhaseSummary {
   readonly name: string;
   readonly status: "completed" | "budget_capped" | "skipped";
   readonly durationMs: number;
+  /** Actual model tokens consumed in this phase (`0` when no LLM synthesizer ran). */
   readonly tokensUsed: number;
+  /** Actual model USD spend in this phase (`0` when no LLM synthesizer ran). */
   readonly costUsd: number;
+  /** Heuristic work-volume estimate tracked against phase budget caps. */
+  readonly estimatedTokens?: number;
+  /** Heuristic cost estimate tracked against phase budget caps. */
+  readonly estimatedCostUsd?: number;
   readonly detail: string;
 }
 

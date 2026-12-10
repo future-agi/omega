@@ -3,10 +3,11 @@
 // prints the complete reference (deployHelp in deploy-command.ts) unchanged, opened by an index (withDeployHelpIndex).
 import { statSync } from "node:fs";
 import path from "node:path";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { ownField } from "./own-fields.js";
 
 /** The page that documents every deploy form and flag. */
-export const DEPLOY_REFERENCE_PAGE = "docs/public-docs/reference/cli/deploy.md";
+export const DEPLOY_REFERENCE_PAGE = omegaDocsUrl("reference/cli/deploy");
 
 /** `omega deploy --help` (or -h) with no subcommand: the forms a first deploy needs, and where the rest is. */
 export function deployShortHelp(): string {

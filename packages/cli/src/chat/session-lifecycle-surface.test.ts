@@ -1508,22 +1508,36 @@ describe("/offload — session handoff to the personal service", () => {
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
   });
 
-  it("/offload review says no runner is armed for a pending run instead of 'still running' (f0004)", async () => {
-    // f0004 flow-offload: with no personal runner armed, review answered 'pending (still running;
-    // arm omega personal if no runner is active)' — nothing was running it.
+  it("/offload review says no runner is armed and recommends real shipped runner commands (OME-1569, f0004)", async () => {
+    // OME-1569 / f0004: with no runner armed, /offload must never tell users to start the
+    // non-shipped `omega personal` daemon; it marks handoffs record-only and points to real commands.
     const store = await offloadStore();
     const h = await createHarness({ handoffStore: store, runnerArmed: () => false });
     await h.run("/offload finish migrating the scheduler tests");
     await h.run("/offload review");
     const text = h.output();
     expect(text).not.toContain("still running");
-    expect(text).toMatch(/pending: not started — no runner is armed, so nothing is running it\. Start one: omega personal/);
+    expect(text).not.toContain("omega personal");
+    expect(text).toContain("record-only");
+    expect(text).toContain("omega worker --watch");
+    expect(text).toContain("omega run --spec");
+    expect(text).toMatch(/pending: not started — no runner is armed, so this handoff is record-only and nothing is running it\./);
     await h.run("/offload list");
-    expect(h.output()).toContain("runner: not armed — pending runs wait until you start it: omega personal");
+    const listOut = h.output();
+    expect(listOut).not.toContain("omega personal");
+    expect(listOut).toContain("runner: not armed — pending handoffs are record-only until a runner drains them");
+    expect(listOut).toContain("omega worker --watch");
 
     const json = await createHarness({ handoffStore: store, runnerArmed: () => false });
+    await json.run("/offload another task --json");
+    const pushReceipt = jsonLines(json.output())[0] as { offload: { runner: string; recordOnly: boolean; next: string[] } };
+    expect(pushReceipt.offload.runner).toBe("not-armed");
+    expect(pushReceipt.offload.recordOnly).toBe(true);
+    expect(pushReceipt.offload.next).not.toContain("omega personal");
+    expect(pushReceipt.offload.next).toContain("omega worker --watch");
+
     await json.run("/offload review --json");
-    expect(jsonLines(json.output())[0]).toMatchObject({ offloadReview: { ok: true, status: "pending", runner: "not-armed" } });
+    expect(jsonLines(json.output())[1]).toMatchObject({ offloadReview: { ok: true, status: "pending", runner: "not-armed" } });
 
     const armed = await createHarness({ handoffStore: store, runnerArmed: () => true });
     await armed.run("/offload review");

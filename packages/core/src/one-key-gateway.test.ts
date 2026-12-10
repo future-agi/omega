@@ -1053,7 +1053,7 @@ describe("no one key, or no remote vendor: behavior as before", () => {
     const groq = await call("groq:llama-3.3-70b", {}, {}, gatewayDouble({ vendor: () => new Response("{}", { status: 401 }) }));
     expect(groq.others[0]?.url).toBe("https://api.groq.com/openai/v1/chat/completions");
     expect(groq.others[0]?.authorization).toBeNull();
-    expect(messageOf(groq.error)).toBe("No API key for groq. Set GROQ_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.");
+    expect(messageOf(groq.error)).toBe("No API key for groq. Set GROQ_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.");
     expect(fieldOf(groq.error, "status")).toBe(401);
     const anthropic = await call("anthropic:claude-sonnet-4-6", {});
     expect(anthropic.others[0]?.url.startsWith("https://api.anthropic.com/")).toBe(true);

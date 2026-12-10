@@ -583,8 +583,19 @@ class LaneNetworkProvider implements ModelProvider {
   }
 }
 
-async function runNetworkLane(trust: DirectoryTrustDecision | undefined): Promise<readonly string[]> {
+async function runNetworkLane(
+  trust: DirectoryTrustDecision | undefined,
+  extraEnv: Readonly<Record<string, string | undefined>> = {}
+): Promise<readonly string[]> {
   hermeticOmegaHome();
+  const savedAllowed = process.env.OMEGA_WEB_FETCH_ALLOWED_DOMAINS;
+  if (Object.hasOwn(extraEnv, "OMEGA_WEB_FETCH_ALLOWED_DOMAINS")) {
+    const val = extraEnv.OMEGA_WEB_FETCH_ALLOWED_DOMAINS;
+    if (val === undefined) delete process.env.OMEGA_WEB_FETCH_ALLOWED_DOMAINS;
+    else process.env.OMEGA_WEB_FETCH_ALLOWED_DOMAINS = val;
+  } else {
+    delete process.env.OMEGA_WEB_FETCH_ALLOWED_DOMAINS;
+  }
   const workspaceRoot = gitWorkspace("omega-undecided-net-lane-");
   if (trust !== undefined) decide(workspaceRoot, trust);
   const ran: string[] = [];
@@ -623,6 +634,8 @@ async function runNetworkLane(trust: DirectoryTrustDecision | undefined): Promis
     await Promise.all(runtime.tasks.map((task) => task.promise));
   } finally {
     await runtime.shutdown();
+    if (savedAllowed === undefined) delete process.env.OMEGA_WEB_FETCH_ALLOWED_DOMAINS;
+    else process.env.OMEGA_WEB_FETCH_ALLOWED_DOMAINS = savedAllowed;
   }
   return ran;
 }
@@ -634,9 +647,10 @@ describe("a delegated background lane (background-runtime.ts) in an undecided di
     expect(await runLane("trusted")).toEqual([]);
   }, 30_000);
 
-  it("blocks a read-only network tool in an undecided directory and allows it in a trusted directory", async () => {
-    expect(await runNetworkLane(undefined)).toEqual([]);
-    expect(await runNetworkLane("trusted")).toEqual(["https://example.invalid/lane"]);
+  it("blocks a read-only network tool in an undecided directory and allows an explicitly allowlisted web_fetch host only in a trusted directory (OME-1577)", async () => {
+    expect(await runNetworkLane(undefined, { OMEGA_WEB_FETCH_ALLOWED_DOMAINS: "example.invalid" })).toEqual([]);
+    expect(await runNetworkLane("trusted")).toEqual([]);
+    expect(await runNetworkLane("trusted", { OMEGA_WEB_FETCH_ALLOWED_DOMAINS: "example.invalid" })).toEqual(["https://example.invalid/lane"]);
   }, 30_000);
 });
 

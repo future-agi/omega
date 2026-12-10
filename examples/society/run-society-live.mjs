@@ -15,7 +15,7 @@
 //   ANTHROPIC_API_KEY     API key (or set OMEGA_ENV_FILE to load a dotenv-style file)
 //   OMEGA_SOCIETY_STEPS   per-node step budget (default 6)
 //   OMEGA_SOCIETY_DEPTH   root depthRemaining (default 2)
-//   OMEGA_SOCIETY_SPAN    spanOfControl before expand() spawns a sub-society (default 2)
+//   OMEGA_SOCIETY_SPAN    spanOfControl before expand() spawns a sub-society (default 3)
 
 import { loadOptionalEnvFile } from "../load-env.mjs";
 
@@ -30,7 +30,7 @@ if (!apiKey) { console.error("FATAL: set ANTHROPIC_API_KEY or OMEGA_ENV_FILE"); 
 const model = process.env.OMEGA_SOCIETY_MODEL ?? "claude-opus-4-8";
 const steps = Number(process.env.OMEGA_SOCIETY_STEPS ?? "6");
 const depthRemaining = Number(process.env.OMEGA_SOCIETY_DEPTH ?? "2");
-const spanOfControl = Number(process.env.OMEGA_SOCIETY_SPAN ?? "2");
+const spanOfControl = Number(process.env.OMEGA_SOCIETY_SPAN ?? "3");
 
 // ONE real provider, reused as worker + decomposition + emergence (the bridge's exact incantation).
 const provider = new AnthropicMessagesProvider({
@@ -69,6 +69,23 @@ console.error(`[society-live] model=${model} steps=${steps} depth=${depthRemaini
 console.error(`[society-live] goal: ${rootCharter.goal.slice(0, 90)}...`);
 console.error(`[society-live] running with REAL provider (no mocks) — this WILL spend...`);
 
+const initialSubSocietyCharters = depthRemaining >= 2
+  ? [
+      {
+        goal: "Implement and unit-test parse_csv(text) in textkit.py handling quoted fields and embedded commas.",
+        successCriteria: ["parse_csv handles quoted fields with embedded commas", "unit tests cover parse_csv"],
+        budget: { steps: Math.max(2, Math.floor(steps / 2)), depthRemaining: depthRemaining - 1 },
+        authorityScope: ["plan", "implement", "test"],
+      },
+      {
+        goal: "Implement and unit-test pretty_json(obj, indent) in textkit.py producing deterministic sorted-key output.",
+        successCriteria: ["pretty_json produces deterministic sorted-key output", "unit tests cover pretty_json"],
+        budget: { steps: Math.max(2, Math.floor(steps / 2)), depthRemaining: depthRemaining - 1 },
+        authorityScope: ["plan", "implement", "test"],
+      },
+    ].slice(0, Math.max(1, spanOfControl))
+  : [];
+
 let result;
 try {
   result = await runSocietyTree(
@@ -77,7 +94,9 @@ try {
     { quorum: 1, tenantId: "society-live", societyId: "society-live-root" },
     {
       spanOfControl,
+      maxFlatRoleSlots: Math.max(3, spanOfControl),
       maxDepth: depthRemaining + 1,
+      ...(initialSubSocietyCharters.length > 0 ? { initialSubSocietyCharters } : {}),
       ...(process.env.OMEGA_SOCIETY_MESH === "1" ? { mesh: { enabled: true } } : {}),
       runtimeOptions: {
         workerProvider: provider,

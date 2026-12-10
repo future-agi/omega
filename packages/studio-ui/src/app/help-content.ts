@@ -1,7 +1,7 @@
 // Studio in-product orientation copy, glossary, shortcuts and canonical quickstart guide URL (OME-1547).
 
 /** Live Omega Studio quickstart and reference guide. */
-export const STUDIO_GUIDE_URL = "https://docs.futureagi.com/omega/studio";
+export const STUDIO_GUIDE_URL = "https://docs.futureagi.com/docs/omega/components/studio";
 
 export const HOME_ORIENTATION_KEY = (project: string): string => `omega-studio-orientation-dismissed:${project}`;
 

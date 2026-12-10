@@ -230,7 +230,7 @@ export function renderFastTopLevelHelp(): string {
     "  omega <command> --help                 options for a single command",
     "  omega help --all                       every public command, grouped",
     "",
-    "Docs: README.md · docs/public-docs/get-started/quickstart.md · docs/public-docs/reference/sdk-api.md",
+    "Docs: https://docs.futureagi.com/docs/omega · https://docs.futureagi.com/docs/omega/get-started/quickstart · https://docs.futureagi.com/docs/omega/reference/sdk-api",
     ""
   ].join("\n");
 }

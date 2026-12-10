@@ -1,9 +1,10 @@
 import { chatProviderCatalogEntryForBackend, chatProviderVendor } from "./chat/provider-catalog.js";
 import { defaultModelForVendor, VENDOR_PROFILES } from "./connect/backend.js";
 import { canonicalizeModelAlias } from "./connect/model-aliases.js";
+import { omegaDocsUrl } from "./docs-urls.js";
 
 /** The page section for a call that sent no key. */
-export const NO_KEY_DOCS = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key";
+export const NO_KEY_DOCS = omegaDocsUrl("help/troubleshooting/models-and-keys#no-api-key");
 
 /**
  * The sentence after a refused key that names the check: "Check it: `omega provider check <vendor>/<model> --live`."

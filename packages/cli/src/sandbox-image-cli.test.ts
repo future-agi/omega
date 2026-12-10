@@ -86,8 +86,13 @@ describe("omega sandbox CLI (image registry, warm-pool, code interpreter, proces
         send(201, { execId: "proc_1", process: { id: "proc_1", status: "running", command: body.command } });
         return;
       }
-      if (method === "GET" && path === "/workspace/sandboxes/sbx_000000000000000000000001/exec") {
-        send(200, { processes: [{ id: "proc_1", status: "running", command: "vite" }] });
+      if (method === "GET" && path === "/workspace/sandboxes/sbx_000000000000000000000001/processes") {
+        send(200, {
+          schemaVersion: "omega-workspace-sandboxes/v2",
+          sandboxId: "sbx_000000000000000000000001",
+          retentionSeconds: 86400,
+          processes: [{ execId: "exec_000000000000000000000001", state: "running", command: "vite" }]
+        });
         return;
       }
       if (method === "PUT" && path === "/workspace/sandboxes/sbx_000000000000000000000001/auth-proxy") {
@@ -163,6 +168,10 @@ describe("omega sandbox CLI (image registry, warm-pool, code interpreter, proces
     const procStart = await runCli(["processes", "start", "sbx_000000000000000000000001", "--cmd", "vite", "--json"]);
     expect(procStart.code).toBe(0);
     expect(JSON.parse(procStart.stdout).id).toBe("proc_1");
+
+    const procList = await runCli(["processes", "list", "sbx_000000000000000000000001", "--json"]);
+    expect(procList.code).toBe(0);
+    expect(JSON.parse(procList.stdout)).toEqual([{ id: "exec_000000000000000000000001", status: "running", command: "vite" }]);
 
     const apSet = await runCli(["auth-proxy", "set", "sbx_000000000000000000000001", "--host", "api.github.com", "--secret-ref", "GH_TOKEN", "--json"]);
     expect(apSet.code).toBe(0);

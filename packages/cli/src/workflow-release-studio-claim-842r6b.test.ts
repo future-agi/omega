@@ -56,7 +56,7 @@ async function parkClaim(source?: string) {
 
 const runCli = (...args: string[]) => main(["workflow", ...args, "--provider", "echo", "--run-store", storePath, "--json"]);
 
-const approvalRecovery = "https://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim";
+const approvalRecovery = "https://docs.futureagi.com/docs/omega/help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim";
 
 it.each([
   { source: "omega-studio", command: "approve", steps: [
@@ -72,14 +72,14 @@ it.each([
     "the run is paused or interrupted with a saved checkpoint, select Continue.",
     "A successful Continue starts a new attempt under the same run ID.",
     "give the run and claim IDs to the Studio operator",
-    "https://docs.futureagi.com/help/known-issues.html#studio"
+    "https://docs.futureagi.com/docs/omega/help/known-issues#studio"
   ] },
   { source: "omega-studio-cancel", command: "approve", steps: [
     "Studio Cancel holds this claim.",
     "An interrupt shows status cancelled; a completed rollback makes GET /studio/v1/runs/<runId> return 404.",
     "retry POST /studio/v1/runs/<runId>/cancel?action=<original-action> (interrupt or rollback).",
     "give the run and claim IDs to the Studio operator",
-    "https://docs.futureagi.com/deploy/run-api.html#cancel-a-run"
+    "https://docs.futureagi.com/docs/omega/deploy/run-api#cancel-a-run"
   ] },
   ...["omega-studio-decision-update", "omega-studio-kept-pause-unscoped"].map(source => ({
     source, command: "resume", steps: ["Give the run and claim IDs to the Studio operator to verify ownership."]

@@ -15,6 +15,7 @@
 
 import path from "node:path";
 import type { StudioProject } from "@omega/studio";
+import { omegaDocsUrl } from "../docs-urls.js";
 import type { StudioOpenResult } from "./dev-open.js";
 
 export interface StudioDevHumanInput {
@@ -82,8 +83,8 @@ export function problemLine(label: string, message: string, hint: string | null)
   return `${label} did not load: ${said}${hint === null || hint.trim() === "" ? "" : ` ${hint.trim()}`}`;
 }
 
-/** Live Omega Studio quickstart guide shown in the terminal start banner (OME-1547). */
-export const STUDIO_GUIDE_URL = "https://docs.futureagi.com/omega/studio";
+/** Live Omega Studio quickstart guide shown in the terminal start banner (OME-1547, OME-1576). */
+export const STUDIO_GUIDE_URL = omegaDocsUrl("components/studio");
 
 /** The terminal start lines (more only when an agent did not load or cannot run; no key line for OMEGA_STUDIO_TOKEN's key). */
 export function studioDevHumanLines(input: StudioDevHumanInput): string[] {

@@ -160,7 +160,7 @@ const ENV_PROXY_NODE = (() => {
   const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
   return major >= 24 || (major === 22 && minor >= 21);
 })();
-const WARNING_LINK = "https://docs.futureagi.com/components/models-and-providers.html#proxies-and-the-global-dispatcher";
+const WARNING_LINK = "https://docs.futureagi.com/docs/omega/components/models-and-providers#proxies-and-the-global-dispatcher";
 function expectedProxyWarning(subject: string, plural: boolean): string {
   return ENV_PROXY_NODE
     ? `Node does not use ${subject} for model calls. Run with NODE_USE_ENV_PROXY=1 to use ${plural ? "them" : "it"}. See ${WARNING_LINK}.`

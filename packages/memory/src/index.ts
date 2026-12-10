@@ -17,6 +17,7 @@
 
 export * from "./types.js";
 export * from "./memory-quarantine.js";
+export * from "./memory-plain-contradictions.js";
 export * from "./contracts.js";
 export * from "./machinery.js";
 export * from "./stores/memory.js";

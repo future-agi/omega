@@ -11,7 +11,7 @@ import { modelErrorDebugView, modelNetworkErrorSentence } from "./model-network-
 // with a preload whose fetch fails offline. Fakes only: nothing leaves the machine, and the key is a fake value.
 
 const CLI = fileURLToPath(new URL("../dist/index.js", import.meta.url));
-const LINK = "https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed";
+const LINK = "https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed";
 const HINT = "Run with --debug for the full error.";
 const FAKE_KEY = "sk-ant-fake-r5-offline-walk-77e1";
 // The product reads proxy variables only on Node 22.21+ and 24+ (nodeReadsProxyVariables in model-network-error.ts);

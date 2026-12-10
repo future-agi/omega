@@ -9,7 +9,7 @@ import { createModelHttpFetch, PROXY_VARIABLES_IGNORED_WARNING_CODE } from "./mo
 // link to the docs section that explains proxies, and that section's heading exists, so the link lands on it.
 
 const PAGE = fileURLToPath(new URL("../../../docs/public-docs/components/models-and-providers.md", import.meta.url));
-const LINK = "https://docs.futureagi.com/components/models-and-providers.html#proxies-and-the-global-dispatcher";
+const LINK = "https://docs.futureagi.com/docs/omega/components/models-and-providers#proxies-and-the-global-dispatcher";
 
 let server: Server;
 let origin = "";

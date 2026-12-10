@@ -29,7 +29,32 @@ export function validateEvalJudges(value: unknown, path: string): void {
     if (ownField(judge, "kind") === "tool.trajectory") {
       toolTrajectoryParams(ownField(judge, "params"), `${path}[${index}].params`);
     }
+    if (ownField(judge, "kind") === "model.judge" || ownField(judge, "kind") === "model-judge") {
+      validateModelJudgeParams(ownField(judge, "params"), `${path}[${index}].params`);
+    }
   });
+}
+
+function validateModelJudgeParams(value: unknown, path: string): void {
+  if (!isObject(value)) {
+    throw new Error(`${path} must be an object with a non-empty rubric, criteria, or prompt string.`);
+  }
+  const rubric = ownField(value, "rubric") ?? ownField(value, "criteria") ?? ownField(value, "prompt");
+  if (typeof rubric !== "string" || rubric.trim().length === 0) {
+    throw new Error(`${path} requires a non-empty rubric, criteria, or prompt string.`);
+  }
+  const provider = ownField(value, "provider");
+  if (provider !== undefined && (typeof provider !== "string" || provider.trim().length === 0)) {
+    throw new Error(`${path}.provider must be a non-empty string.`);
+  }
+  const model = ownField(value, "model");
+  if (model !== undefined && (typeof model !== "string" || model.trim().length === 0)) {
+    throw new Error(`${path}.model must be a non-empty string.`);
+  }
+  const temperature = ownField(value, "temperature");
+  if (temperature !== undefined && (typeof temperature !== "number" || !Number.isFinite(temperature) || temperature < 0 || temperature > 2)) {
+    throw new Error(`${path}.temperature must be a finite number between 0 and 2.`);
+  }
 }
 
 const TOOL_SEQUENCE_MODES = ["exact", "prefix", "subsequence"] as const;
@@ -122,6 +147,8 @@ function isEvalJudgeKind(value: unknown): value is EvalJudgeKind {
     value === "tool.success_rate" ||
     value === "tool.use_correctness" ||
     value === "model.route" ||
+    value === "model.judge" ||
+    value === "model-judge" ||
     value === "trace.includes" ||
     value === "trace.excludes" ||
     value === "trace.max_turns"

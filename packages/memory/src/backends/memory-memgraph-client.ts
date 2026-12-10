@@ -1,5 +1,6 @@
-import { createConnection, type Socket } from "node:net";
+import { type Socket } from "node:net";
 
+import { ownField } from "../internal/own-fields.js";
 import {
   BOLT_MAGIC,
   BOLT_REQUEST,
@@ -13,6 +14,14 @@ import {
   type BoltMessage,
   type BoltValue
 } from "./memory-bolt-packstream.js";
+import {
+  connectMemorySocket,
+  decodeUrlCredential,
+  parseBooleanQueryParam,
+  resolveMemoryTls,
+  type MemoryTlsOptions,
+  type ResolvedMemoryTls
+} from "./memory-tls.js";
 
 /**
  * A MINIMAL BOLT CLIENT for the Memgraph memory backend — the RESP2/OP_MSG/CQL decision at a
@@ -23,7 +32,8 @@ import {
  * what the product boundary refuses to hand every consumer of this package.
  *
  * What this deliberately is: enough of Bolt 4.4 to run the driver's statement set — handshake,
- * `HELLO`, then auto-commit `RUN` + `PULL {n:-1}` — against any server that negotiates 4.4.
+ * `HELLO`, then auto-commit `RUN` + `PULL {n:-1}` — against any server that negotiates 4.4, over
+ * plaintext TCP or certificate-verifying TLS (`tls: true`, `tls: { ca, ... }`, or `bolt+s://`).
  *
  * ## The two properties this client has that its RESP sibling does not have to think about
  *
@@ -38,7 +48,7 @@ import {
  *    RESET and waits for its SUCCESS before rejecting, and the caller gets a usable connection
  *    back along with the server's own error text.
  *
- * Stated limits, decided rather than discovered: no TLS, no routing/cluster discovery, no explicit
+ * Stated limits, decided rather than discovered: no routing/cluster discovery, no explicit
  * transactions, no result streaming (`PULL {n:-1}` takes everything), no reconnection — a dropped
  * connection rejects every in-flight statement and stays down, exactly the RESP, OP_MSG and CQL
  * clients' stance. Single-connection, single-writer: the deployment shape the memory drivers
@@ -59,6 +69,12 @@ export interface BoltRunResult {
 
 /** Options for the default Bolt connection used by the Memgraph store. */
 export interface BoltClientOptions {
+  /**
+   * Optional Bolt connection URL (`bolt://`, `bolt+s://`, `bolt+ssc://`, `neo4j://`, `neo4j+s://`,
+   * or `neo4j+ssc://`). `+s://` enables certificate-verifying TLS; `+ssc://` enables TLS with
+   * `rejectUnauthorized: false` per the Bolt URI specification. Explicit option fields override URL values.
+   */
+  readonly url?: string;
   /**
    * Server host.
    *
@@ -90,6 +106,63 @@ export interface BoltClientOptions {
    * @default 5000
    */
   readonly connectTimeoutMs?: number;
+  /**
+   * Encrypt the connection with TLS (`node:tls`). Pass `true` for default CA verification, an
+   * object with `ca` / `cert` / `key` / `servername` / `rejectUnauthorized` / `minVersion`, or
+   * `false` to explicitly disable TLS.
+   */
+  readonly tls?: boolean | MemoryTlsOptions;
+}
+
+interface ResolvedBoltTarget {
+  readonly host: string;
+  readonly port: number;
+  readonly username?: string;
+  readonly password?: string;
+  readonly tls?: ResolvedMemoryTls;
+}
+
+const BOLT_SCHEMES = new Set(["bolt:", "bolt+s:", "bolt+ssc:", "neo4j:", "neo4j+s:", "neo4j+ssc:"]);
+
+function resolveBoltTarget(options: BoltClientOptions): ResolvedBoltTarget {
+  const rawUrl = ownField(options, "url");
+  let urlHost: string | undefined;
+  let urlPort: number | undefined;
+  let urlUsername: string | undefined;
+  let urlPassword: string | undefined;
+  let urlTls = false;
+  let urlRejectUnauthorized: boolean | undefined;
+
+  if (rawUrl !== undefined) {
+    const parsed = new URL(rawUrl);
+    if (!BOLT_SCHEMES.has(parsed.protocol)) {
+      throw new Error(`memgraph: unsupported URL scheme ${JSON.stringify(parsed.protocol)} (expected bolt://, bolt+s://, bolt+ssc://, neo4j://, neo4j+s://, or neo4j+ssc://)`);
+    }
+    urlHost = parsed.hostname || undefined;
+    urlPort = parsed.port ? Number(parsed.port) : undefined;
+    urlUsername = decodeUrlCredential(parsed.username);
+    urlPassword = decodeUrlCredential(parsed.password);
+    const queryTls = parseBooleanQueryParam(parsed.searchParams.get("tls")) ?? parseBooleanQueryParam(parsed.searchParams.get("ssl"));
+    const tlsScheme = parsed.protocol.endsWith("+s:") || parsed.protocol.endsWith("+ssc:");
+    urlTls = tlsScheme ? queryTls !== false : queryTls === true;
+    if (parsed.protocol.endsWith("+ssc:")) {
+      urlRejectUnauthorized = false;
+    }
+  }
+
+  const host = ownField(options, "host") ?? urlHost ?? "127.0.0.1";
+  const port = ownField(options, "port") ?? urlPort ?? 7687;
+  const username = ownField(options, "username") ?? urlUsername;
+  const password = ownField(options, "password") ?? urlPassword;
+  const tls = resolveMemoryTls(ownField(options, "tls"), urlTls, urlRejectUnauthorized);
+
+  return {
+    host,
+    port,
+    ...(username !== undefined ? { username } : {}),
+    ...(password !== undefined ? { password } : {}),
+    ...(tls !== undefined ? { tls } : {})
+  };
 }
 
 /** The versions offered, most preferred first. 4.4 is the one this subset implements; the 5.x
@@ -102,8 +175,9 @@ const PROPOSED: ReadonlyArray<readonly [number, number]> = [
   [4, 1]
 ];
 
-/** Create a lazy TCP Bolt 4.x client that serializes statements; this transport does not use TLS. */
+/** Create a lazy TCP or TLS Bolt 4.x client that serializes statements. */
 export function createBoltQueryClient(options: BoltClientOptions = {}): BoltQueryClient {
+  const target = resolveBoltTarget(options);
   const reader = new BoltChunkReader();
   /** Messages that have arrived and not yet been consumed by the statement in flight. */
   let inbox: BoltMessage[] = [];
@@ -179,35 +253,41 @@ export function createBoltQueryClient(options: BoltClientOptions = {}): BoltQuer
 
   const connect = (): Promise<Socket> => {
     connecting ??= new Promise<Socket>((resolve, reject) => {
-      const created = createConnection({ host: ownField(options, "host") ?? "127.0.0.1", port: ownField(options, "port") ?? 7687 });
-      created.on("error", (error: Error) => {
-        fail(error);
-        reject(error);
-      });
-      created.on("close", () => {
-        if (!closed) {
-          fail(new Error("memgraph: connection closed"));
+      connectMemorySocket({
+        host: target.host,
+        port: target.port,
+        ...(target.tls !== undefined ? { tls: target.tls } : {}),
+        onError: (error: Error) => {
+          fail(error);
+          reject(error);
+        },
+        onClose: () => {
+          if (!closed) {
+            fail(new Error("memgraph: connection closed"));
+          }
+        },
+        onReady: (created: Socket) => {
+          handshake(created)
+            .then(async () => {
+              socket = created;
+              const username = ownField(target, "username");
+              const password = ownField(target, "password");
+              const auth =
+                username !== undefined && password !== undefined
+                  ? { scheme: "basic", principal: username, credentials: password }
+                  : { scheme: "none" };
+              created.write(encodeBoltRequest(BOLT_REQUEST.HELLO, [{ user_agent: options.userAgent ?? "omega-memory/1.0", ...auth }]));
+              const hello = await nextMessage();
+              if (hello.tag !== BOLT_RESPONSE.SUCCESS) {
+                throw new Error(`memgraph: HELLO refused — ${boltFailureMessage(hello)}`);
+              }
+              resolve(created);
+            })
+            .catch((error: unknown) => {
+              created.destroy();
+              reject(error instanceof Error ? error : new Error(String(error)));
+            });
         }
-      });
-      created.once("connect", () => {
-        handshake(created)
-          .then(async () => {
-            socket = created;
-            const auth =
-              ownField(options, "username") !== undefined && ownField(options, "password") !== undefined
-                ? { scheme: "basic", principal: ownField(options, "username")!, credentials: ownField(options, "password")! }
-                : { scheme: "none" };
-            created.write(encodeBoltRequest(BOLT_REQUEST.HELLO, [{ user_agent: options.userAgent ?? "omega-memory/1.0", ...auth }]));
-            const hello = await nextMessage();
-            if (hello.tag !== BOLT_RESPONSE.SUCCESS) {
-              throw new Error(`memgraph: HELLO refused — ${boltFailureMessage(hello)}`);
-            }
-            resolve(created);
-          })
-          .catch((error: unknown) => {
-            created.destroy();
-            reject(error instanceof Error ? error : new Error(String(error)));
-          });
       });
     });
     return connecting;
@@ -295,4 +375,3 @@ export function createBoltQueryClient(options: BoltClientOptions = {}): BoltQuer
     }
   };
 }
-import { ownField } from "../internal/own-fields.js";

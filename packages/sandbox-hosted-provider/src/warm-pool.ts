@@ -8,8 +8,8 @@
  *    zombie containers/processes/volumes ever leak.
  * 2. {@link SandboxSnapshotStateMachine}: Immutable SHA-256 checksum-verified CoW snapshot/restore/fork
  *    lineage state machine with atomic multi-fork rollback on partial failure.
- * 3. {@link SandboxMeteringLedger}: Exact per-second resource metering locked to the sealed
- *    `RULING-SANDBOX-PRICING-1201.md` rates (`$0.048/vCPU-h`, `$0.015/GiB-h`, `$0.16/GB` egress >1GB free,
+ * 3. {@link SandboxMeteringLedger}: Exact per-second active-CPU-only resource metering
+ *    (`$0.048/vCPU-h`, `$0.00/GiB-h` RAM included, `$0.16/GB` egress >1GB free,
  *    `$0.13/GB-mo` storage >5GB free, `$0.00/h` paused compute, canonical GPU rates), with guaranteed
  *    $0.00 billing on failed boot, $0.00 post-terminate, and 0 double-billing overlap violations.
  */
@@ -18,13 +18,13 @@ import type { HostedBackend, HostedSnapshotInfo } from "./backend.js";
 import { HostedSandboxError } from "./errors.js";
 
 // ---------------------------------------------------------------------------
-// 1. Sealed Pricing Constants (RULING-SANDBOX-PRICING-1201.md + READ-SANDBOX-DEPLOY-10X-1203.md)
+// 1. Hosted Sandbox Metering Rates (Active CPU Only; No RAM Surcharge)
 // ---------------------------------------------------------------------------
 
-/** Sealed hosted sandbox rates (2026-12-01 owner ruling `8d32136b`). */
+/** Hosted sandbox resource metering rates (active CPU only; RAM is included at $0.00/GiB-h). */
 export const SEALED_SANDBOX_PRICING = Object.freeze({
   cpuPerVcpuHourUsd: 0.048,
-  ramPerGibHourUsd: 0.015,
+  ramPerGibHourUsd: 0,
   egressPerGbUsd: 0.16,
   egressFreeAllowanceGb: 1,
   storagePerGbMonthUsd: 0.13,
@@ -77,13 +77,12 @@ export interface SandboxMeteringSummary {
   readonly segments: readonly SandboxMeteringSegment[];
 }
 
-/** Exact hourly compute rate for a resource profile (`$0.048/vCPU-h + $0.015/GiB-h + GPU`). */
+/** Exact hourly compute rate for a resource profile (active CPU only: `$0.048/vCPU-h + GPU`; no RAM surcharge). */
 export function hourlyComputeRateUsd(profile: SandboxMeteringProfile): number {
   const cpu = Math.max(0, profile.vcpu) * SEALED_SANDBOX_PRICING.cpuPerVcpuHourUsd;
-  const ram = Math.max(0, profile.memoryGib) * SEALED_SANDBOX_PRICING.ramPerGibHourUsd;
   const gpuKey = profile.gpu !== undefined && profile.gpu !== null && profile.gpu !== "none" ? profile.gpu : undefined;
   const gpu = gpuKey !== undefined ? (SEALED_SANDBOX_PRICING.gpuPerHourUsd[gpuKey] ?? 0) : 0;
-  return cpu + ram + gpu;
+  return cpu + gpu;
 }
 
 /**

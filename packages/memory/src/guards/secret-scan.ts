@@ -261,6 +261,64 @@ const awsSecretAccessKeyDetector: GuardDetector = {
 };
 
 /**
+ * Formatted international and national phone-number detector: catches spaced, dashed, dotted,
+ * parenthesised, and `00`-prefixed international numbers (e.g. `+1 415 555 0134`, `+44 20 7946 0958`,
+ * `0044 20 7946 0958`, `(415) 555-0134`, `415-555-0134`, `415.555.0134`) while avoiding dates,
+ * IPv4 addresses, version strings, and short numeric ids via explicit structure and digit-count bounds.
+ */
+const INTERNATIONAL_FORMATTED_PHONE =
+  /(?<![A-Za-z0-9_+])(?:\+[1-9]|00[1-9])\d{0,3}(?:[ \t.-]*\(\d{1,5}\)(?:[ \t.-]?\d{1,5})?|[ \t.-]+\d{1,5}){1,6}(?![A-Za-z0-9_])/g;
+const NATIONAL_FORMATTED_PHONE =
+  /(?<![A-Za-z0-9_.+-])(?:1[ \t.-])?(?:\(\d{3}\)[ \t.-]?\d{3}[ \t.-]\d{4}|\d{3}[ \t-]\d{3}[ \t-]\d{4}|[2-9]\d{2}\.[2-9]\d{2}\.\d{4})(?![A-Za-z0-9_.-])/g;
+
+const phoneNumberDetector: GuardDetector = {
+  id: "pii.phone",
+  class: "pii",
+  scan(text: string): readonly GuardFinding[] {
+    const findings: GuardFinding[] = [];
+    const spans: GuardSpan[] = [];
+    for (const match of regExpMatchAll(text, INTERNATIONAL_FORMATTED_PHONE)) {
+      const raw = match[0];
+      if (match.index === undefined || raw.length === 0) {
+        continue;
+      }
+      const digits = regExpReplace(raw, /\D/g, "");
+      const isDoubleZero = raw.startsWith("00");
+      const effectiveDigits = isDoubleZero ? digits.length - 2 : digits.length;
+      if (effectiveDigits < 8 || effectiveDigits > 15) {
+        continue;
+      }
+      const span = { start: match.index, end: match.index + raw.length };
+      spans.push(span);
+      findings.push({
+        detector: "pii.phone",
+        class: "pii",
+        span,
+        redactedPreview: redactedPreviewOf(raw)
+      });
+    }
+    for (const match of regExpMatchAll(text, NATIONAL_FORMATTED_PHONE)) {
+      const raw = match[0];
+      if (match.index === undefined || raw.length === 0) {
+        continue;
+      }
+      const start = match.index;
+      const end = start + raw.length;
+      if (spans.some((existing) => start >= existing.start && end <= existing.end)) {
+        continue;
+      }
+      findings.push({
+        detector: "pii.phone",
+        class: "pii",
+        span: { start, end },
+        redactedPreview: redactedPreviewOf(raw)
+      });
+    }
+    return findings;
+  }
+};
+
+/**
  * The built-in secret/PII detector set. Ordered secrets-first so overlapping spans (e.g. a
  * basic-auth URL whose credentials also look like an email) are attributed to the secret class.
  */
@@ -292,9 +350,10 @@ export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
   // Credentials embedded in URLs: scheme://user:password@host...
   regexDetector("secret.basic-auth-url", "secret", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
   regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g),
-  // E.164 phone numbers (+ country code, 8-15 digits total).
+  // Compact E.164 phone numbers (+ country code, 8-15 digits total).
   regexDetector("pii.phone-e164", "pii", /\+[1-9]\d{7,14}\b/g),
-  creditCardDetector
+  creditCardDetector,
+  phoneNumberDetector
 ];
 
 /** Run every built-in secret/PII detector over one string. Pure; no network, no model. */

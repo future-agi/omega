@@ -2447,10 +2447,13 @@ export class OmegaApp {
   async evaluate(suite: OmegaEvalSuiteLike, options: OmegaAppEvaluationOptions = {}): Promise<EvalSuiteResult> {
     const agent = multiAgentRunSpec(this.getAgent(options.agentId), this.agents.size > 1);
     return runAsRegisteredAgent(this, agent.id, () => new EvalRunner({
-      runtime: this.runtime, agent
+      runtime: this.runtime,
+      agent,
+      ...(options.judgeProvider !== undefined ? { judgeProvider: options.judgeProvider } : {})
     }).runSuite(evalSuite(suite), {
       ...(options.repeats !== undefined ? { repeats: options.repeats } : {}),
-      ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {})
+      ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+      ...(options.judgeProvider !== undefined ? { judgeProvider: options.judgeProvider } : {})
     }));
   }
 

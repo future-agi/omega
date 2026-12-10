@@ -42,7 +42,7 @@ const SHORT_HELP = [
   "Options: --env NAME=value · --env-file <file> · --secret NAME · --port <n> · --no-studio · --reset-settings · --json",
   "Each command's flags: omega deploy --local-docker|env set|env unset|scale|rollback|teardown --help",
   "Full reference (tokens, managed redeploys, legacy token recovery): omega deploy --help --all",
-  "Reference page: docs/public-docs/reference/cli/deploy.md"
+  "Reference page: https://docs.futureagi.com/docs/omega/reference/cli/deploy"
 ].join("\n");
 
 const dirs: string[] = [];

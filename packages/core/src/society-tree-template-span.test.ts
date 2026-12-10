@@ -76,6 +76,19 @@ describe("society-tree candidate templates and direct-report span", () => {
     expect(f.bids()).toBe(3 * candidates.length);
   });
 
+  it("allows spanOfControl=2 with undeclared default roles and runs bounded child societies at depth >= 1 (OME-1583)", async () => {
+    const f = fixture();
+    const seeds = ["Component A", "Component B"].map((goal) => charter(goal, 1));
+    const result = await runSocietyTree(charter("Composite deliverable", 2), candidates, { societyId: "root" }, {
+      ...f.options,
+      spanOfControl: 2,
+      initialSubSocietyCharters: seeds,
+    });
+    expect(result.rootResult.succeeded).toBe(true);
+    expect(result.metrics.maxDepthReached).toBeGreaterThanOrEqual(1);
+    expect(result.rootResult.subResults.size).toBe(2);
+  });
+
   it("refuses six direct child charters before any formation or worker call", async () => {
     const f = fixture();
     await expect(runSocietyTree(charter("Review"), candidates, { societyId: "root" }, {

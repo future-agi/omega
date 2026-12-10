@@ -144,7 +144,7 @@ function warnTestFetch(current: typeof fetch): void {
 let warnedProxyVariables = false;
 
 /** The docs section on proxies and the global dispatcher, linked from the proxy-variables warning. */
-const PROXY_DOCS = `${OMEGA_PUBLISHED_DOCS_URL}components/models-and-providers.html#proxies-and-the-global-dispatcher`;
+const PROXY_DOCS = `${OMEGA_PUBLISHED_DOCS_URL}docs/omega/components/models-and-providers#proxies-and-the-global-dispatcher`;
 
 /** Whether `NODE_USE_ENV_PROXY=1` makes Node read the proxy variables: Node 22.21 and later 22, and Node 24 and later. */
 function nodeReadsProxyVariables(version: string): boolean {

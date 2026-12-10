@@ -23,13 +23,14 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirSync, realpathSync, statSync, watch, type Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
+import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js";
 
-/** The home directory's credential stores, relative to it (including Omega's own `.omega` vault and peer credential stores). */
-export const LINUX_MOUNT_HOME_SECRET_PATHS: readonly string[] = Object.freeze([
-  ".ssh", ".aws", ".gnupg", ".config/gcloud",
-  ".omega", ".codex/auth.json", ".claude/.credentials.json",
-  ".config/anthropic", ".config/openai", ".vault-token", ".pgpass", ".config/configstore"
-]);
+/**
+ * The home directory's credential stores, relative to it: the full shared list
+ * (`SANDBOX_DEFAULT_HOME_SECRET_PATHS`, covering all 17 classic home credential stores plus
+ * Omega's own `.omega` vault and peer credential stores).
+ */
+export const LINUX_MOUNT_HOME_SECRET_PATHS: readonly string[] = SANDBOX_DEFAULT_HOME_SECRET_PATHS;
 
 /** What the plan binds read-only and hides, as real paths, and what it left out and why. */
 export interface LinuxMountPlan {
@@ -339,6 +340,10 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
           add(hidden, absolute, absolute, "the credential store");
         }
       }
+    }
+    // Hidden credential stores take precedence over read-only protected paths so they are never left readable.
+    for (const entry of hidden) {
+      readOnly.delete(entry);
     }
   }
   // Every socket candidate is realpath'd (so `/var/run/x` and `/run/x` are one mount point) and planned once per real path; its

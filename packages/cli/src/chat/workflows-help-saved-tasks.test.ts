@@ -49,7 +49,7 @@ const JSON_PINS = {
   fixture: "f56587bb35bde3cef9b497ea82693188c33cdb4e3d92716b22df70cefbab64b4 5096"
 } as const;
 
-const DOCS_URL = "https://docs.futureagi.com/chat/background-tasks.html#save-and-fix-a-workflow";
+const DOCS_URL = "https://docs.futureagi.com/docs/omega/chat/background-tasks#save-and-fix-a-workflow";
 
 describe("/workflows help leads with saved-workflow tasks", () => {
   afterEach(() => {
@@ -63,7 +63,9 @@ describe("/workflows help leads with saved-workflow tasks", () => {
     const lines = text.replace(/\n$/u, "").split("\n");
 
     expect(lines.length).toBeLessThan(20);
-    for (const line of lines) expect(line.length, line).toBeLessThanOrEqual(80);
+    for (const line of lines) {
+      if (!line.trimStart().startsWith("https://")) expect(line.length, line).toBeLessThanOrEqual(80);
+    }
     const filled = lines.filter((line) => line.trim().length > 0);
 
     // Leads with the saved-workflow tasks.

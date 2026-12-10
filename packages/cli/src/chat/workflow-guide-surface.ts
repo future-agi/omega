@@ -1,4 +1,5 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { omegaDocsUrl } from "../docs-urls.js";
 import { workflowApprovalDisplayText } from "../workflow-approval-display.js";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 import { CHAT_COMMAND_RELEASE_V1_NEXT_COMMANDS } from "./command-center.js";
@@ -471,7 +472,7 @@ export function formatWorkflows(
   })}\n`;
 }
 
-const SAVED_WORKFLOW_HELP_DOCS_URL = "https://docs.futureagi.com/chat/background-tasks.html#save-and-fix-a-workflow";
+const SAVED_WORKFLOW_HELP_DOCS_URL = omegaDocsUrl("chat/background-tasks#save-and-fix-a-workflow");
 
 /**
  * `/workflows help` in text: the saved-workflow tasks (save, run, follow, approve, read a failure, fix), each with the

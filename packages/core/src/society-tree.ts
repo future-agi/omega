@@ -792,7 +792,8 @@ function treeSpanLimit(options: RunSocietyTreeOptions): number {
 }
 
 function flatRoleLimit(options: RunSocietyTreeOptions): number {
-  const limit = options.maxFlatRoleSlots ?? treeSpanLimit(options);
+  const span = treeSpanLimit(options);
+  const limit = options.maxFlatRoleSlots ?? (options.runtimeOptions?.roles !== undefined ? span : Math.max(3, span));
   if (!Number.isSafeInteger(limit) || limit < 1) {
     throw new RangeError("Society tree maxFlatRoleSlots must be a positive safe integer.");
   }

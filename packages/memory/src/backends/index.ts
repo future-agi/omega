@@ -20,6 +20,8 @@ export * from "./memory-pgvector-client.js";
 // product cannot reach wearing a public option's clothes.
 export * from "./memory-qdrant.js";
 export * from "./memory-chroma.js";
+// Shared TLS options for wire-protocol memory clients (Redis, FalkorDB, MongoDB, Cassandra, Memgraph).
+export type { MemoryTlsOptions } from "./memory-tls.js";
 // Redis, for field share — the piece of infrastructure most likely to already be running in the
 // room. Plain RESP2 — no Redis Stack, no modules — because the ranking law is in-process.
 export * from "./memory-redis.js";

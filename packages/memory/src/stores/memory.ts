@@ -38,6 +38,11 @@ import { ownCopy, ownField, ownJsonCopy } from "../internal/own-fields.js";
 export { MEMORY_SUPERSEDES_METADATA_KEY } from "../memory-supersession.js";
 import { memorySupersedesIds, newestMemoryFirst, supersededMemoryIds } from "../memory-supersession.js";
 import {
+  detectPlainLanguageContradictions,
+  memoryTenancyDuplicateKey,
+  normalizeMemoryDuplicateText
+} from "../memory-plain-contradictions.js";
+import {
   createOmegaEvidenceProofReceipt,
   type OmegaEvidenceProofReceipt,
   type OmegaVisualProofReceiptCheck
@@ -234,6 +239,11 @@ export interface MemoryStoreMutationOptions {
    * @default false
    */
   readonly redactContent?: boolean;
+  /**
+   * When `true`, `put` checks for an existing live record in the same scope, kind, and tenancy whose
+   * normalized content matches, merging higher importance and tags in place rather than storing a duplicate.
+   */
+  readonly deduplicate?: boolean;
 }
 
 /**
@@ -3322,6 +3332,27 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     opts?: MemoryStoreMutationOptions
   ): Promise<MemoryRecord> {
     let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
+    const shouldDeduplicate =
+      (opts !== undefined && ownField(opts, "deduplicate") === true)
+      || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
+    if (shouldDeduplicate) {
+      const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
+      if (existing !== undefined) {
+        const merged = mergeDuplicateMemoryRecord(existing, saved);
+        if (merged !== existing) {
+          this.records.set(merged.id, merged);
+          this.mutationEpoch = {};
+          this.embeddingIndex.delete(merged.id);
+          this.recordOperation("record.update", {
+            ...ownActorOption(opts),
+            memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
+            before: memoryRecordToJson(existing),
+            after: memoryRecordToJson(merged)
+          });
+        }
+        return merged;
+      }
+    }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
     this.records.set(saved.id, saved);
     this.mutationEpoch = {};
@@ -4024,7 +4055,28 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   ): Promise<MemoryRecord> {
     const record = memoryCallerRecord(given, this.tenancy); opts = memoryActorOptions(opts, "put"); await this.load(); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
     let saved = createMemoryRecord(record, this.options);
+    const shouldDeduplicate =
+      (opts !== undefined && ownField(opts, "deduplicate") === true)
+      || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
+    let deduplicated: MemoryRecord | undefined;
     await this.flush(() => {
+      if (shouldDeduplicate) {
+        const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
+        if (existing !== undefined) {
+          const merged = mergeDuplicateMemoryRecord(existing, saved);
+          if (merged !== existing) {
+            this.records.set(merged.id, merged);
+            this.recordOperation("record.update", {
+              ...ownActorOption(opts),
+              memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
+              before: memoryRecordToJson(existing),
+              after: memoryRecordToJson(merged)
+            });
+          }
+          deduplicated = merged;
+          return;
+        }
+      }
       saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
       this.records.set(saved.id, saved);
       this.recordOperation("record.put", {
@@ -4033,7 +4085,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         after: memoryRecordToJson(saved)
       });
     }, opts);
-    return saved;
+    return deduplicated ?? saved;
   }
 
   /** See {@link InMemoryMemoryStore.get}; refreshes from the file before reading the record. */
@@ -13517,6 +13569,69 @@ export function createMemoryConflictReview(input: MemoryConflictReviewInput): Me
     });
   }
 
+  // Also detect plain-language contradictions and supersessions among live visible records that have
+  // no explicit link yet (e.g. "Alice lives in Paris." vs "Alice moved to Berlin; no longer lives in Paris.").
+  const explicitPairs = new Set<string>();
+  for (const link of input.links) {
+    if (memoryConflictKindFromLink(link) !== undefined) {
+      explicitPairs.add([link.sourceId, link.targetId].sort().join(":"));
+    }
+  }
+  const plainConflicts = detectPlainLanguageContradictions(filteredRecords, {
+    includeResolved: input.includeResolved === true
+  });
+  for (const finding of plainConflicts) {
+    const pairKey = [finding.older.id, finding.newer.id].sort().join(":");
+    if (explicitPairs.has(pairKey)) {
+      continue;
+    }
+    const kind = finding.kind;
+    const linkKind: MemoryLinkKind = kind === "supersession" ? "updates" : "contradicts";
+    const syntheticLinkId = `implicit_${stableFingerprint({
+      sourceId: finding.newer.id,
+      targetId: finding.older.id,
+      kind: linkKind
+    })}`;
+    const syntheticLink: MemoryLink = {
+      id: syntheticLinkId,
+      sourceId: finding.newer.id,
+      targetId: finding.older.id,
+      kind: linkKind,
+      weight: 1,
+      label: finding.subject,
+      createdAt: finding.newer.createdAt,
+      metadata: {
+        implicit: true,
+        subject: finding.subject,
+        reason: finding.reason
+      }
+    };
+    const source = memoryConflictEntityForId(finding.newer.id, allRecordsById, allBlocksById);
+    const target = memoryConflictEntityForId(finding.older.id, allRecordsById, allBlocksById);
+    const severity = kind === "contradiction" ? "error" : "warning";
+    const label = memoryConflictLabel(kind, source, target);
+    const suggestedActions = memoryConflictSuggestedActions(kind);
+    const id = `memconf_${stableFingerprint({
+      linkId: syntheticLink.id,
+      kind,
+      source: memoryConflictEntityToJson(source),
+      target: memoryConflictEntityToJson(target),
+      link: memoryLinkToJson(syntheticLink)
+    })}`;
+    conflicts.push({
+      id,
+      linkId: syntheticLink.id,
+      kind,
+      severity,
+      label,
+      message: finding.reason,
+      source,
+      target,
+      link: syntheticLink,
+      suggestedActions
+    });
+  }
+
   conflicts.sort((left, right) => left.linkId.localeCompare(right.linkId));
   const clusters = memoryConflictClusters(conflicts);
   const stats: MemoryConflictReviewStats = {
@@ -17781,6 +17896,7 @@ import { recordIngestSeq } from "../rank/index.js";
 import { maxRecordIngestSeq, withIngestSeq } from "../ingest/atomic-records.js";
 
 export interface MemoryStoreEmbeddingOptions {
+  readonly deduplicateOnPut?: boolean;
   /**
    * Opt-in monotonic ingest sequence stamping on `put()` (`metadata.ingestSeq`, 1-based positive
    * safe integer). Own data `true` only (no getter calls). Default `false` leaves stored records
@@ -18088,4 +18204,41 @@ function memoryTemporalEnvelopeShouldApply(
     throw new TemporalEnvelopeStaleError(id, heldTime, incomingTime, older ? "older-transaction" : "reopens-closed-interval");
   }
   return false;
+}
+
+/** Find an existing live (non-quarantined, non-superseded) record with identical tenancy, scope, kind, and normalized content. */
+function findNormalizedDuplicateRecord(
+  records: Iterable<MemoryRecord>,
+  candidate: MemoryRecord
+): MemoryRecord | undefined {
+  const candidateNorm = normalizeMemoryDuplicateText(candidate.content);
+  if (candidateNorm.length === 0) return undefined;
+  const candidateKey = memoryTenancyDuplicateKey(candidate);
+  const all = [...records];
+  const superseded = supersededMemoryIds(all);
+  for (const existing of all) {
+    if (isQuarantinedMemoryRecord(existing) || superseded.has(existing.id)) continue;
+    if (memoryTenancyDuplicateKey(existing) !== candidateKey) continue;
+    if (normalizeMemoryDuplicateText(existing.content) === candidateNorm) {
+      return existing;
+    }
+  }
+  return undefined;
+}
+
+/** Merge a duplicate write into the existing record (preserving id/createdAt, taking max importance and union of tags). */
+function mergeDuplicateMemoryRecord(existing: MemoryRecord, incoming: MemoryRecord): MemoryRecord {
+  const nextImportance = Math.max(existing.importance, incoming.importance);
+  const mergedTags = [...new Set([...existing.tags, ...incoming.tags])];
+  const tagsChanged = mergedTags.length !== existing.tags.length;
+  const importanceChanged = nextImportance !== existing.importance;
+  if (!tagsChanged && !importanceChanged) {
+    return existing;
+  }
+  return {
+    ...existing,
+    importance: nextImportance,
+    tags: mergedTags,
+    updatedAt: incoming.updatedAt
+  };
 }

@@ -83,6 +83,40 @@ describe("planLinuxMountConfinement", () => {
     await mkdir(path.join(home, ".ssh"));
     expect(planLinuxMountConfinement({ root, homeDirectories: [home] }).hidden).toEqual([]);
   });
+
+  it("hides all 17 classic home credential stores plus Omega vault stores and removes them from readOnly (OME-1579)", async () => {
+    const home = await scratch("omega-linuxns-all-secrets-");
+    const dirs = [
+      ".ssh", ".aws", ".gnupg", ".config/gcloud", ".kube",
+      ".config/gh", ".azure", ".terraform.d", ".config/op", "Library/Keychains",
+      ".omega", ".config/anthropic", ".config/openai", ".config/configstore"
+    ];
+    const files = [
+      ".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
+      ".cargo/credentials", ".cargo/credentials.toml", ".codex/auth.json",
+      ".claude/.credentials.json", ".vault-token", ".pgpass"
+    ];
+    for (const rel of dirs) {
+      await mkdir(path.join(home, rel), { recursive: true });
+    }
+    for (const rel of files) {
+      await mkdir(path.join(home, path.dirname(rel)), { recursive: true });
+      await writeFile(path.join(home, rel), "dummy-secret-fixture");
+    }
+    const ghPath = path.join(home, ".config/gh");
+    const gitCredPath = path.join(home, ".git-credentials");
+    const plan = planLinuxMountConfinement({
+      root,
+      hideHomeSecrets: true,
+      homeDirectories: [home],
+      protectedPaths: [ghPath, gitCredPath]
+    });
+    for (const rel of [...dirs, ...files]) {
+      const real = await realpathOf(path.join(home, rel));
+      expect(plan.hidden, `expected ${rel} to be hidden`).toContain(real);
+      expect(plan.readOnly, `expected ${rel} not to remain merely readOnly`).not.toContain(real);
+    }
+  });
 });
 
 describe("linuxMountCommand", () => {

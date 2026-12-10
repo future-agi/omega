@@ -1,4 +1,5 @@
 import { existsSync, realpathSync } from "node:fs";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, ensureStarterDirectory, langGraphPythonStarterFiles } from "./init-langgraph-python.js";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -1428,8 +1429,9 @@ import {
  */
 const INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS = true;
 
-/** The refusal envelope: cause and next on stderr, or `{ "refusal": … }` under --json. The docs path follows the CLI's repo-relative docs links. */
-const INIT_OUTSIDE_CHECKOUT_REFUSAL = { kind: "setup", code: "INIT_PACKAGES_NOT_ON_NPM", cause: "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.", next: "Clone the repo and run omega init inside it: docs/public-docs/get-started/installation.md#clone-and-build.", docs: "docs/public-docs/get-started/installation.md#clone-and-build" } as const;
+/** The refusal envelope: cause and next on stderr, or `{ "refusal": … }` under --json. */
+const INIT_INSTALL_CLONE_DOCS_URL = omegaDocsUrl("get-started/installation#clone-and-build");
+const INIT_OUTSIDE_CHECKOUT_REFUSAL = { kind: "setup", code: "INIT_PACKAGES_NOT_ON_NPM", cause: "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.", next: `Clone the repo and run omega init inside it: ${INIT_INSTALL_CLONE_DOCS_URL}.`, docs: INIT_INSTALL_CLONE_DOCS_URL } as const;
 
 /**
  * The one condition: init would write registry version pins (a release or bundle CLI, with no explicit core pin). A
@@ -1668,7 +1670,7 @@ Model id: \`${input.model}\`.
 
 ## TypeScript tools
 
-Tools written in TypeScript need a source checkout: Omega's packages are not on npm. Clone the repository, build it, and run \`omega init\` there (docs/public-docs/get-started/installation.md#clone-and-build).
+Tools written in TypeScript need a source checkout: Omega's packages are not on npm. Clone the repository, build it, and run \`omega init\` there (${INIT_INSTALL_CLONE_DOCS_URL}).
 
 ## What Was Created
 

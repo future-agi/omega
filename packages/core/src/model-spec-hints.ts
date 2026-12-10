@@ -27,10 +27,9 @@ export function ollamaHostUrl(host: string): string {
 }
 
 /**
- * Where a user reads about provider keys: the troubleshooting page on the published docs site, which builds
- * `docs/public-docs/help/troubleshooting/models-and-keys.md` to this `.html` path.
+ * Where a user reads about provider keys: the troubleshooting page on the unified published docs site.
  */
-export const MODEL_KEY_DOCS = `${OMEGA_PUBLISHED_DOCS_URL}help/troubleshooting/models-and-keys.html`;
+export const MODEL_KEY_DOCS = `${OMEGA_PUBLISHED_DOCS_URL}docs/omega/help/troubleshooting/models-and-keys`;
 /** The page's section for a call that sent no key, the same for every vendor. */
 export const MODEL_KEY_MISSING_DOCS = `${MODEL_KEY_DOCS}#no-api-key`;
 /** The page's section for a key the vendor refused. */

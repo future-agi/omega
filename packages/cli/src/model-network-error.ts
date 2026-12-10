@@ -8,10 +8,11 @@
  */
 
 import { chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { regExpReplace } from "./own-fields.js";
 
 /** The troubleshooting section for a model call that got no HTTP reply. */
-export const MODEL_NETWORK_ERROR_DOCS = "https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed";
+export const MODEL_NETWORK_ERROR_DOCS = omegaDocsUrl("help/troubleshooting/model-provider-errors#typeerror-fetch-failed");
 
 /**
  * The failures of fetch that mean the host was not reached or the connection broke, read from the `code` on fetch's
@@ -167,7 +168,7 @@ export function modelProxyHint(error: unknown, env: NodeJS.ProcessEnv = process.
 }
 
 /** The troubleshooting section for a key the vendor refused. */
-export const MODEL_KEY_REFUSED_DOCS = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403";
+export const MODEL_KEY_REFUSED_DOCS = omegaDocsUrl("help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403");
 
 /** What `omega run` adds under every error line it shortens: where the full error is. */
 export const DEBUG_POINTER = "Run with --debug for the full error.";

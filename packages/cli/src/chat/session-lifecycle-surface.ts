@@ -500,19 +500,20 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
   let previewed: { readonly sessionId: string; readonly instruction: string } | undefined;
   return {
     name: "/offload",
-    summary: "hand this session to the personal service to run without a terminal - /offload <task> | confirm | list | review [id]",
+    summary: "record a session handoff in the offload queue (executes only when a runner is armed) - /offload <task> | confirm | list | review [id]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/offload",
     run: async (line) => {
       const parsed = parseOffloadArgs(line, input.json);
       const store = input.handoffStore ?? fileSessionHandoffStore(input.workspaceRoot);
+      const runnerArmed = offloadRunnerArmed(input);
       if (parsed.sub === "list") {
-        writeOut(input.io, formatOffloadList(store, parsed.json, offloadRunnerArmed(input)));
+        writeOut(input.io, formatOffloadList(store, parsed.json, runnerArmed));
         return;
       }
       if (parsed.sub === "review") {
-        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, offloadRunnerArmed(input)));
+        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, runnerArmed));
         return;
       }
       if (parsed.target === undefined) {
@@ -530,14 +531,14 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
       const sessionId = liveSessionId(input);
       if (parsed.sub === "push" && parsed.instruction.length === 0) {
         previewed = { sessionId, instruction };
-        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json));
+        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json, { runnerArmed }));
         return;
       }
       // A confirm with no preview is its own explicit consent; one AFTER a preview must match it.
       if (parsed.sub === "confirm" && previewed !== undefined
         && (previewed.sessionId !== sessionId || previewed.instruction !== instruction)) {
         previewed = { sessionId, instruction };
-        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json, { changed: true }));
+        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json, { changed: true, runnerArmed }));
         return;
       }
       previewed = undefined;
@@ -549,7 +550,7 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         turns: countTurns(input.history),
         transcriptDigest: buildSessionHandoffTranscriptDigest(input.history)
       });
-      writeOut(input.io, formatOffloadPushReceipt(record, store.persistent, quarantinedTo, parsed.json));
+      writeOut(input.io, formatOffloadPushReceipt(record, store.persistent, quarantinedTo, parsed.json, runnerArmed));
     }
   };
 }
@@ -615,11 +616,14 @@ function shortHandoffId(id: string): string {
   return id.slice(0, 8);
 }
 
+const SHIPPED_OFFLOAD_RUNNER_HINT = "omega worker --watch or omega run --spec <file> --input \"<task>\"";
+
 function formatOffloadPushReceipt(
   record: SessionHandoffRecord,
   persistent: boolean,
   quarantinedTo: string | undefined,
-  json: boolean
+  json: boolean,
+  runnerArmed: boolean
 ): string {
   const short = shortHandoffId(record.id);
   if (json) {
@@ -632,20 +636,30 @@ function formatOffloadPushReceipt(
         status: record.status,
         turns: record.turns,
         artifactOnly: true,
+        runner: runnerArmed ? "armed" : "not-armed",
+        recordOnly: !runnerArmed,
         saved: persistent,
         ...(quarantinedTo !== undefined ? { quarantinedPriorStore: quarantinedTo } : {}),
         instruction: truncate(record.instruction, 200),
-        next: ["omega personal", "/offload list", `/offload review ${short}`]
+        next: runnerArmed
+          ? ["/offload list", `/offload review ${short}`]
+          : ["/offload list", `/offload review ${short}`, "omega worker --watch", "omega run --spec <file> --input \"<task>\""]
       }
     })}\n`;
   }
   return [
     "",
-    `  ⇢ offloaded to the personal service — pending run ${short}${persistent ? " (saved)" : ""}`,
+    runnerArmed
+      ? `  ⇢ offloaded to background queue — pending run ${short}${persistent ? " (saved)" : ""}`
+      : `  ⇢ recorded in the local handoff queue — pending ${short}${persistent ? " (saved)" : ""} (record-only; no runner is armed)`,
     `  session ${record.sessionId} · ${record.turns} turn(s) · target ${record.target}`,
     `  task: "${truncate(record.instruction, 160)}"`,
-    "  runs without your terminal; results return as a reviewable artifact (never a direct merge).",
-    `  arm the runner: omega personal · check back: /offload list · review: /offload review ${short}`,
+    runnerArmed
+      ? "  runner: armed — runs without your terminal; results return as a reviewable artifact (never a direct merge)."
+      : "  no background runner is armed in this CLI, so this handoff is record-only and will stay pending until a runner drains it.",
+    runnerArmed
+      ? `  check back: /offload list · review: /offload review ${short}`
+      : `  run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT} · inspect: /offload list · review: /offload review ${short}`,
     ...(quarantinedTo !== undefined ? [`  ⚠ a prior handoff queue failed verification — moved aside to ${quarantinedTo}`] : []),
     ...(persistent ? [] : ["  (in-memory — not saved; this build has no durable handoff queue)"]),
     ""
@@ -689,14 +703,16 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
     })}\n`;
   }
   if (snapshot.records.length === 0) {
-    return "\n  No offloaded runs yet. /offload <task> pushes this session to the personal service.\n";
+    return "\n  No offloaded runs yet. /offload <task> records a session handoff in the offload queue.\n";
   }
   return [
     "",
     `  offloaded runs: ${snapshot.records.length}`,
     ...(snapshot.chainOk ? [] : ["  ⚠ handoff queue failed verification — listed below but NONE will run (fail-closed)."]),
     ...(awaiting
-      ? [runnerArmed ? "  runner: armed — pending runs start on its next tick" : "  runner: not armed — pending runs wait until you start it: omega personal"]
+      ? [runnerArmed
+        ? "  runner: armed — pending runs start on its next tick"
+        : `  runner: not armed — pending handoffs are record-only until a runner drains them (run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT})`]
       : []),
     ...snapshot.records.map((record, index) => `  ${index + 1}. ${shortHandoffId(record.id)} · ${record.status} · session ${record.sessionId} · ${record.target}${offloadTail(record)}`),
     ""
@@ -732,7 +748,7 @@ function formatOffloadReview(
     }
     return reviewId !== undefined
       ? `\n  Command not run: no offloaded run matches "${reviewId}".\n  Try: /offload list\n`
-      : "\n  No offloaded runs yet. /offload <task> pushes this session to the personal service.\n";
+      : "\n  No offloaded runs yet. /offload <task> records a session handoff in the offload queue.\n";
   }
   const review = sessionHandoffReturnReview(record);
   if (json) {
@@ -775,16 +791,17 @@ function formatOffloadReview(
   }
   return runnerArmed
     ? `\n  offload ${short} — pending: not started yet — the runner is armed and picks it up on its next tick.\n`
-    : `\n  offload ${short} — pending: not started — no runner is armed, so nothing is running it. Start one: omega personal\n`;
+    : `\n  offload ${short} — pending: not started — no runner is armed, so this handoff is record-only and nothing is running it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}\n`;
 }
 
 function formatOffloadConfirmRequest(
   instruction: string,
   target: SessionHandoffTarget,
   json: boolean,
-  options: { readonly changed?: boolean } = {}
+  options: { readonly changed?: boolean; readonly runnerArmed?: boolean } = {}
 ): string {
   const changed = options.changed === true;
+  const runnerArmed = options.runnerArmed === true;
   if (json) {
     return `${JSON.stringify({
       offloadConfirm: {
@@ -792,6 +809,8 @@ function formatOffloadConfirmRequest(
         reason: changed ? "preview-changed" : "confirm-required",
         instruction: truncate(instruction, 200),
         target,
+        runner: runnerArmed ? "armed" : "not-armed",
+        recordOnly: !runnerArmed,
         next: ["/offload confirm", "/offload <task>"]
       }
     })}\n`;
@@ -799,10 +818,12 @@ function formatOffloadConfirmRequest(
   return [
     "",
     changed
-      ? `  Command not run: your last message changed since the /offload preview — nothing was pushed. It would now push (target ${target}):`
-      : `  Command not run: /offload with no task would push your last message to the personal service (target ${target}):`,
+      ? `  Command not run: your last message changed since the /offload preview — nothing was queued. It would now ${runnerArmed ? "push" : "record"} (target ${target}):`
+      : `  Command not run: /offload with no task would ${runnerArmed ? "push your last message to the background queue" : "record your last message in the local handoff queue (record-only; no runner is armed)"} (target ${target}):`,
     `    "${truncate(instruction, 160)}"`,
-    "  It runs without your terminal. To push exactly that: /offload confirm · or name the task: /offload <task>",
+    runnerArmed
+      ? "  The background runner is armed and will execute it without your terminal. To push exactly that: /offload confirm · or name the task: /offload <task>"
+      : `  No background runner is armed in this CLI, so confirming records a pending handoff only (to run tasks directly: ${SHIPPED_OFFLOAD_RUNNER_HINT}). To record it: /offload confirm · or name the task: /offload <task>`,
     ""
   ].join("\n");
 }

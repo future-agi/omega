@@ -21,7 +21,7 @@ export const EVALUATORS_COMMAND_USAGE = [
 const STUDIO_EVALUATOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}(?![\s\S])/;
 const STUDIO_EVALUATOR_JUDGE_MAX_BYTES = 65536;
 const STUDIO_EVALUATOR_ERROR_CODES = ["invalid_evaluator", "evaluator_not_found", "version_not_found", "payload_too_large"] as const;
-const KINDS: readonly EvalJudgeKind[] = ["output.contains", "output.exact", "output.regex", "tool.called", "tool.not_called", "tool.sequence", "tool.success_rate", "tool.use_correctness", "model.route", "trace.includes", "trace.excludes", "trace.max_turns"];
+const KINDS: readonly EvalJudgeKind[] = ["output.contains", "output.exact", "output.regex", "tool.called", "tool.not_called", "tool.sequence", "tool.success_rate", "tool.use_correctness", "model.route", "model.judge", "model-judge", "trace.includes", "trace.excludes", "trace.max_turns"];
 class RegistryError extends Error { constructor(readonly code: string, message: string) { super(message); } }
 function requireValue(ok: unknown, message: string): asserts ok { if (!ok) throw new UsageError(message); }
 function object(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }

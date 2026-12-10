@@ -75,6 +75,10 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "the tool can change workspace or external state";
     case "open_world_tool":
       return "the tool can contact or act outside the local workspace";
+    case "web_fetch_egress":
+      return "fetches a public URL on a host not in this session's allowlist";
+    case "web_fetch_high_entropy_egress":
+      return "fetches a public URL carrying a sensitive or high-entropy query/path payload";
     case "tool_risk_high":
       return "the tool is annotated as high risk";
     case "tool_risk_critical":

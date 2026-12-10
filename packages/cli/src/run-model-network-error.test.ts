@@ -12,8 +12,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // leaves the machine.
 
 const CLI = fileURLToPath(new URL("../dist/index.js", import.meta.url));
-const LINK = "https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed";
-const KEY_LINK = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403";
+const LINK = "https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed";
+const KEY_LINK = "https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403";
 const DEBUG_TAIL = " Run with --debug for the full error.";
 const FAKE_KEY = "sk-ant-fake-offline-walk-4c1d9e";
 const PRELOAD = `

@@ -1,5 +1,5 @@
 import type { EvalCaseResult } from "./evals.js";
-import type { JsonObject } from "./types.js";
+import type { JsonObject, ModelProvider } from "./types.js";
 
 /** Options for one `EvalRunner.runSuite` call. */
 export interface EvalRunOptions {
@@ -18,6 +18,11 @@ export interface EvalRunOptions {
    * @default 1
    */
   readonly concurrency?: number;
+  /**
+   * Optional default model provider used to execute `model.judge` / `model-judge` evaluators when a
+   * judge does not name a specific registered `params.provider`.
+   */
+  readonly judgeProvider?: ModelProvider;
 }
 
 /** What the runs of one repeated case add up to. */

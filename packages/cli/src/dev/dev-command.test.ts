@@ -131,7 +131,7 @@ describe("omega dev", () => {
     expect(help).toContain("Use Continue to resume an interrupted run from its last checkpoint.");
     expect(help).toContain('If retrying the approval returns HTTP 409 invalid_run with ' +
       '"Workflow run <runId> is already being resumed by another caller.", see "A worker exit can strand a workflow approval claim": ' +
-      "https://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim");
+      "https://docs.futureagi.com/docs/omega/help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim");
   });
 
   it("distinguishes omitted model content from error text in a local trace", () => {

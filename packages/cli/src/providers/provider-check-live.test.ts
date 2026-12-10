@@ -15,7 +15,7 @@ import { OmegaProviderStore } from "./provider-store.js";
 
 const ANTHROPIC_KEY = "sk-ant-fake-live-check-7c41d0e2";
 const OPENAI_KEY = "sk-fake-live-check-key-0000";
-const REFUSED = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403";
+const REFUSED = "https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403";
 
 interface Seen { readonly url: string; readonly method: string; readonly apiKey?: string; readonly authorization?: string; readonly version?: string }
 
@@ -174,7 +174,7 @@ describe("omega provider check --live", () => {
       expect(code).toBe(1);
       expect(out.join("").split("\n")).toEqual([
         "unreachable  anthropic/api/claude-sonnet-4-5  credential=env",
-        "Could not reach api.anthropic.com: the name did not resolve (ENOTFOUND), so you look offline or DNS is blocked. Check your network or proxy, then run again. See https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed.",
+        "Could not reach api.anthropic.com: the name did not resolve (ENOTFOUND), so you look offline or DNS is blocked. Check your network or proxy, then run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed.",
         ""
       ]);
     } finally {
@@ -197,7 +197,7 @@ describe("omega provider check --live", () => {
       const code = await providersCommand(["check", "openai/gpt-4o-mini", "--live"], io({ OPENAI_API_KEY: OPENAI_KEY }));
       expect(code).toBe(1);
       expect(out.join("")).toBe(
-        `unreachable  openai/api/gpt-4o-mini  credential=env\nCould not reach 127.0.0.1:${closedPort}: the connection was refused (ECONNREFUSED), so nothing listens there or a firewall refuses it. Check your network or proxy, then run again. See https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed.\n`
+        `unreachable  openai/api/gpt-4o-mini  credential=env\nCould not reach 127.0.0.1:${closedPort}: the connection was refused (ECONNREFUSED), so nothing listens there or a firewall refuses it. Check your network or proxy, then run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed.\n`
       );
     } finally {
       globalThis.fetch = before;

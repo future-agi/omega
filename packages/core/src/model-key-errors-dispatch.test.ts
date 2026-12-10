@@ -12,7 +12,7 @@ import type { ModelRequest } from "./types.js";
 
 // The repository page the published docs page is built from.
 const PAGE = "docs/public-docs/help/troubleshooting/models-and-keys.md";
-const URL_BASE = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html";
+const URL_BASE = "https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys";
 const MISSING = `${URL_BASE}#no-api-key`;
 const REFUSED = `${URL_BASE}#the-model-provider-refused-the-key-401-or-403`;
 
@@ -168,7 +168,7 @@ describe("each message links to a section that exists", () => {
     expect(anchors.has(link.split("#")[1]!)).toBe(true);
   });
   it("the link is the published page the repository page builds to", () => {
-    expect(URL_BASE).toBe(`https://docs.futureagi.com/${PAGE.replace(/^docs\/public-docs\//, "").replace(/\.md$/, ".html")}`);
+    expect(URL_BASE).toBe(`https://docs.futureagi.com/docs/omega/${PAGE.replace(/^docs\/public-docs\//, "").replace(/\.md$/, "")}`);
   });
   it("the old no-key anchor still resolves", () => {
     expect(page.split("\n")).toContain('<a id="no-api-key-for-openai"></a>');

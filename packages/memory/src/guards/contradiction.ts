@@ -30,6 +30,7 @@
 import type { OmegaMemoryScopeRef } from "../contracts.js";
 import type { MemoryEvent, MemoryEventContent } from "../event-log/types.js";
 import { hashCanonical } from "../event-log/hash-chain.js";
+import { extractPlainClaim } from "../memory-plain-contradictions.js";
 import { MEMORY_GUARD_METADATA_KEY, type ContradictionCandidate } from "./types.js";
 
 /** Minimum shared (normalized) tokens before two texts can be "about the same subject". */
@@ -199,6 +200,27 @@ export function detectContradictions(
         kind: "conflicts_with",
         basis: "token-fingerprint",
         subjectKey: subjectHash(shared),
+        overlap: Math.round(jaccard * 1000) / 1000
+      });
+      continue;
+    }
+
+    // Path 3: plain-language claim contradiction / supersession (e.g. "Alice lives in Paris." vs "Alice moved to Berlin; no longer lives in Paris.").
+    // Pure elaborations (one side only adds tokens with no supersession cue) are never flagged as contradictions.
+    const candidateClaim = candidateText !== undefined ? extractPlainClaim({ content: candidateText }) : undefined;
+    const priorClaim = extractPlainClaim({ content: priorText });
+    if (
+      candidateClaim !== undefined &&
+      priorClaim !== undefined &&
+      candidateClaim.key === priorClaim.key &&
+      candidateClaim.value !== priorClaim.value &&
+      (candidateClaim.explicitSupersession || (uniqueToCandidate > 0 && uniqueToPrior > 0))
+    ) {
+      results.push({
+        existingEventId: event.id,
+        kind: "conflicts_with",
+        basis: "token-fingerprint",
+        subjectKey: candidateClaim.key,
         overlap: Math.round(jaccard * 1000) / 1000
       });
     }

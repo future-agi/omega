@@ -51,7 +51,7 @@ export const SANDBOX_COMMAND_USAGE = [
 
 class UsageError extends Error {}
 class RemoteError extends Error {
-  constructor(message: string, readonly status?: number) { super(message); }
+  constructor(message: string, readonly status?: number, readonly code?: string) { super(message); }
 }
 
 function requireUsage(ok: unknown, message: string): asserts ok { if (!ok) throw new UsageError(message); }
@@ -97,6 +97,7 @@ interface Config {
   provider: Provider;
   key: string;
   secondaryKey?: string;
+  redactKeys?: readonly string[];
   base: string;
   domain: string;
   timeoutMs: number;
@@ -127,6 +128,81 @@ function shellQuote(arg: string): string {
   return `'${splitLiteral(arg, "'").join("'\\''")}'`;
 }
 
+const MAX_ERROR_BODY_BYTES = 65_536;
+
+function sanitizeRemoteErrorText(config: Config, raw: string): string {
+  const configured = ownField(config, "redactKeys");
+  const secondary = ownField(config, "secondaryKey");
+  const keys = configured !== undefined
+    ? configured
+    : [config.key, ...(typeof secondary === "string" && secondary.length > 0 ? [secondary] : [])].filter((k) => k.length > 0);
+  const redacted = keys.reduce((acc, key) => splitLiteral(acc, key).join("[redacted]"), raw);
+  const cleaned = regExpReplace(regExpReplace(redacted, /[\p{C}\p{Zl}\p{Zp}]/gu, " "), /\s+/g, " ").trim();
+  return cutForDisplay(cleaned, 512);
+}
+
+async function readRemoteError(config: Config, response: Response): Promise<RemoteError> {
+  const status = response.status;
+  if (status < 400 || response.body === null) {
+    await response.body?.cancel();
+    return new RemoteError(`Sandbox service returned HTTP ${status}.`, status);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > MAX_ERROR_BODY_BYTES) {
+        const remaining = MAX_ERROR_BODY_BYTES - size;
+        if (remaining > 0) chunks.push(value.subarray(0, remaining));
+        await reader.cancel();
+        break;
+      }
+      size += value.byteLength;
+      chunks.push(value);
+    }
+  } catch {
+    // Ignore body read failures and fall back to status-only error.
+  } finally {
+    reader.releaseLock();
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (raw.length === 0) {
+    return new RemoteError(`Sandbox service returned HTTP ${status}.`, status);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return new RemoteError(`Sandbox service returned HTTP ${status}.`, status);
+  }
+  const errObj = field(parsed, "error");
+  const rawCode = field(errObj, "code") ?? field(parsed, "code");
+  const rawMessage = field(errObj, "message")
+    ?? field(parsed, "message")
+    ?? field(parsed, "detail")
+    ?? field(parsed, "reason")
+    ?? (typeof errObj === "string" ? errObj : undefined);
+  const code = typeof rawCode === "string" && rawCode.trim().length > 0
+    ? sanitizeRemoteErrorText(config, rawCode)
+    : undefined;
+  const message = typeof rawMessage === "string" && rawMessage.trim().length > 0
+    ? sanitizeRemoteErrorText(config, rawMessage)
+    : undefined;
+  if (code !== undefined && message !== undefined) {
+    return new RemoteError(`Sandbox service returned HTTP ${status} (${code}): ${message}`, status, code);
+  }
+  if (message !== undefined) {
+    return new RemoteError(`Sandbox service returned HTTP ${status}: ${message}`, status, code);
+  }
+  if (code !== undefined) {
+    return new RemoteError(`Sandbox service returned HTTP ${status} (${code}).`, status, code);
+  }
+  return new RemoteError(`Sandbox service returned HTTP ${status}.`, status);
+}
+
 async function requestExecStream(
   config: Config,
   path: string,
@@ -148,8 +224,7 @@ async function requestExecStream(
       signal: AbortSignal.timeout(config.timeoutMs)
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new RemoteError(`Sandbox service returned HTTP ${response.status}.`, response.status);
+      throw await readRemoteError(config, response);
     }
     const ct = (response.headers.get("content-type") ?? "").toLowerCase();
     if (ct.includes("text/event-stream") && response.body !== null) {
@@ -282,8 +357,7 @@ async function request(
       signal: AbortSignal.timeout(config.timeoutMs)
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new RemoteError(`Sandbox service returned HTTP ${response.status}.`, response.status);
+      throw await readRemoteError(config, response);
     }
     const reader = response.body?.getReader(), chunks: Uint8Array[] = []; let size = 0;
     if (reader) try {
@@ -516,6 +590,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     out(`${SANDBOX_COMMAND_USAGE.join("\n")}\nOnly Omega-owned hosted sandboxes. Set FUTUREAGI_OMEGA_API_KEY + OMEGA_BASE_URL (or FI_API_KEY/FI_SECRET_KEY), MODAL_TOKEN_ID + MODAL_TOKEN_SECRET, E2B_API_KEY and/or DAYTONA_API_KEY. Tunnel and stop need --provider when multiple providers are configured. Stop requires --yes. Requests time out after 30 seconds.\n`);
     return 0;
   }
+  let jsonOut = false;
   try {
     const rawAction = args[0]!;
     requireUsage(ACTIONS.has(rawAction), "Unknown sandbox action.");
@@ -659,6 +734,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
         provider,
         key: creds.key,
         ...(creds.secondaryKey !== undefined ? { secondaryKey: creds.secondaryKey } : {}),
+        redactKeys: keys,
         base,
         domain,
         timeoutMs,
@@ -667,7 +743,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       };
     });
 
-    const jsonOut = options.has("--json");
+    jsonOut = options.has("--json");
 
     if (action === "list") {
       const rows: Row[] = [];
@@ -1149,12 +1225,12 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       const sub = positional[0]!;
       requireUsage(["list", "start", "logs", "stop"].includes(sub), "Processes subcommand must be list, start, logs, or stop.");
       if (sub === "list") {
-        const { body } = await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/exec`);
+        const { body } = await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/processes`);
         const items = field(body, "processes") ?? field(body, "executions") ?? [];
         requireReply(Array.isArray(items));
         const rows = items.map((p) => ({
-          id: clean(String(field(p, "id") ?? "")),
-          status: clean(String(field(p, "status") ?? "running")),
+          id: clean(String(field(p, "execId") ?? field(p, "id") ?? "")),
+          status: clean(String(field(p, "state") ?? field(p, "status") ?? "running")),
           command: clean(String(field(p, "command") ?? ""))
         }));
         out(jsonOut ? `${JSON.stringify(rows)}\n` : rows.length ? `${rows.map((r) => `${r.id}  ${r.status}  ${r.command}`).join("\n")}\n` : "(no processes)\n");
@@ -1169,21 +1245,22 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
           ...(options.has("--cwd") ? { cwd: options.get("--cwd") } : {})
         });
         const proc = field(body, "process") ?? body;
-        const pid = clean(String(field(proc, "id") ?? field(body, "execId") ?? ""));
+        const pid = clean(String(field(body, "execId") ?? field(proc, "execId") ?? field(proc, "id") ?? ""));
+        const procState = clean(String(field(proc, "state") ?? field(proc, "status") ?? "running"));
         requireReply(pid.length > 0, "Process start did not return a process ID.");
-        out(jsonOut ? `${JSON.stringify({ id: pid, status: clean(String(field(proc, "status") ?? "running")), command: clean(cmd) })}\n` : `${pid}  running\n`);
+        out(jsonOut ? `${JSON.stringify({ id: pid, status: procState, command: clean(cmd) })}\n` : `${pid}  ${procState}\n`);
         return 0;
       }
       const procId = positional[2] ?? "";
       requireUsage(procId.length > 0 && validModalId(procId), `Processes ${sub} requires a valid processId.`);
       if (sub === "logs") {
-        const { body } = await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/exec/${encodeURIComponent(procId)}/logs`);
+        const { body } = await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/processes/${encodeURIComponent(procId)}/logs`);
         const logs = redact(String(field(body, "logs") ?? field(body, "output") ?? ""));
         out(jsonOut ? `${JSON.stringify({ id: clean(procId), logs })}\n` : logs.endsWith("\n") ? logs : `${logs}\n`);
         return 0;
       }
       const signal = options.get("--signal") ?? "SIGTERM";
-      await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/exec/${encodeURIComponent(procId)}/signal`, "POST", { signal });
+      await request(config, `/workspace/sandboxes/${encodeURIComponent(idPos)}/processes/${encodeURIComponent(procId)}/signal`, "POST", { signal });
       out(jsonOut ? `${JSON.stringify({ id: clean(procId), stopped: true, signal })}\n` : `Stopped process ${clean(procId)}\n`);
       return 0;
     }
@@ -1319,6 +1396,18 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     out(jsonOut ? `${JSON.stringify(tpls)}\n` : tpls.length ? `${tpls.map((t) => `${t.id}  ${t.description}`).join("\n")}\n` : "(no templates)\n");
     return 0;
   } catch (error) {
+    if (jsonOut && error instanceof RemoteError) {
+      const errStatus = ownField(error, "status");
+      const errCode = ownField(error, "code");
+      out(`${JSON.stringify({
+        error: {
+          ...(errCode !== undefined ? { code: errCode } : {}),
+          message: error.message,
+          ...(errStatus !== undefined ? { status: errStatus } : {})
+        }
+      })}\n`);
+      return 1;
+    }
     out(`error: ${error instanceof UsageError || error instanceof RemoteError ? error.message : "Sandbox request failed."}\n`);
     return error instanceof UsageError ? 2 : 1;
   }

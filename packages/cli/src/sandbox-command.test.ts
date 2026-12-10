@@ -203,4 +203,102 @@ describe("omega sandbox", () => {
     const f = await fixture((url) => ({ status: url.pathname.startsWith("/daytona") ? 500 : 200, body: [e2b] }));
     const r = await f.run(["list"]); expect(r.code).toBe(1); expect(r.text).not.toContain("box-1");
   });
+
+  it("OME-1708: surfaces structured server refusal code/message on 409/503/404 and lists processes via GET /processes", async () => {
+    const sbxId = "sbx_000000000000000000000001";
+    const omegaEnv = { FUTUREAGI_OMEGA_API_KEY: "fixture-omega-key" };
+    const f = await fixture((url) => {
+      if (url.pathname === `/omega/workspace/sandboxes/${sbxId}/code`) {
+        return {
+          status: 409,
+          body: {
+            schemaVersion: "omega-workspace-sandboxes/v1",
+            error: {
+              code: "code_interpreter_unavailable",
+              message: "Code interpreter is not enabled on this sandbox."
+            }
+          }
+        };
+      }
+      if (url.pathname === `/omega/workspace/sandboxes/${sbxId}/services`) {
+        return {
+          status: 503,
+          body: {
+            schemaVersion: "omega-workspace-sandboxes/v1",
+            error: {
+              code: "services_unavailable",
+              message: "Preview services are not configured on this server."
+            }
+          }
+        };
+      }
+      if (url.pathname === `/omega/workspace/sandboxes/${sbxId}/exec`) {
+        return {
+          status: 404,
+          body: { error: { code: "not_found", message: `Sandbox ${sbxId} does not exist.` } }
+        };
+      }
+      if (url.pathname === `/omega/workspace/sandboxes/${sbxId}/processes`) {
+        return {
+          status: 200,
+          body: {
+            schemaVersion: "omega-workspace-sandboxes/v2",
+            sandboxId: sbxId,
+            retentionSeconds: 86400,
+            processes: [
+              { execId: "exec_00000000000000000000000a", state: "running", command: "python3 -m http.server 8000" },
+              { execId: "exec_00000000000000000000000b", state: "exited", command: "pytest" }
+            ]
+          }
+        };
+      }
+      return { status: 404, raw: "" };
+    });
+
+    const overrides: SandboxCommandIo = { env: omegaEnv, apiUrls: { omega: `${f.base}/omega` } };
+
+    // 409 structured refusal in text and JSON modes
+    const codeText = await f.run(["code", sbxId, "--code", "print(1+1)", "--provider", "omega"], overrides);
+    expect(codeText.code).toBe(1);
+    expect(codeText.text).toContain("HTTP 409 (code_interpreter_unavailable)");
+    expect(codeText.text).toContain("Code interpreter is not enabled on this sandbox.");
+
+    const codeJson = await f.run(["code", sbxId, "--code", "print(1+1)", "--provider", "omega", "--json"], overrides);
+    expect(codeJson.code).toBe(1);
+    expect(JSON.parse(codeJson.text)).toEqual({
+      error: {
+        code: "code_interpreter_unavailable",
+        status: 409,
+        message: "Sandbox service returned HTTP 409 (code_interpreter_unavailable): Code interpreter is not enabled on this sandbox."
+      }
+    });
+
+    // 503 structured refusal on ports
+    const portsErr = await f.run(["ports", sbxId, "--provider", "omega"], overrides);
+    expect(portsErr.code).toBe(1);
+    expect(portsErr.text).toContain("HTTP 503 (services_unavailable)");
+    expect(portsErr.text).toContain("Preview services are not configured on this server.");
+
+    // 404 structured refusal on streamed exec
+    const execErr = await f.run(["exec", sbxId, "--provider", "omega", "--", "echo", "hi"], overrides);
+    expect(execErr.code).toBe(1);
+    expect(execErr.text).toContain("HTTP 404 (not_found)");
+    expect(execErr.text).toContain(`Sandbox ${sbxId} does not exist.`);
+
+    // processes list hits GET /processes and maps EE execId/state fields
+    const procsText = await f.run(["processes", "list", sbxId, "--provider", "omega"], overrides);
+    expect(procsText.code).toBe(0);
+    expect(procsText.text).toBe(
+      "exec_00000000000000000000000a  running  python3 -m http.server 8000\n" +
+      "exec_00000000000000000000000b  exited  pytest\n"
+    );
+
+    const procsJson = await f.run(["processes", "list", sbxId, "--provider", "omega", "--json"], overrides);
+    expect(procsJson.code).toBe(0);
+    expect(JSON.parse(procsJson.text)).toEqual([
+      { id: "exec_00000000000000000000000a", status: "running", command: "python3 -m http.server 8000" },
+      { id: "exec_00000000000000000000000b", status: "exited", command: "pytest" }
+    ]);
+    expect(f.seen.filter((s) => s.path.endsWith("/processes") && s.method === "GET")).toHaveLength(2);
+  });
 });

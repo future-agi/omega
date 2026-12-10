@@ -24,6 +24,7 @@ import type {
   JsonObject,
   JsonValue,
   Message,
+  ModelProvider,
   RunInput,
   RunOutput,
   ToolCall,
@@ -54,6 +55,10 @@ import type {
  * - `model.route`: optional `routerId`, `providerId`, `policyId`, `candidateProviderIds`,
  *   `rankedProviderIds` (a prefix), `requiredModalities`, `maxAttempts`, `maxFallbackFailures` and
  *   `requireRouted` (default true). Reads the trace.
+ * - `model.judge` (alias `model-judge`): LLM-as-judge semantic evaluator. Requires `rubric` (or
+ *   `criteria` / `prompt`), with optional `expected`, `provider`, `model`, `systemPrompt`, and
+ *   `temperature` (default 0). Grades the output against the rubric through a configured or
+ *   injected `ModelProvider` and parses a strict JSON `{ score, passed?, reason? }` verdict.
  * - `trace.includes`: `kinds`; the fraction of those event kinds present. An empty list scores 0.
  * - `trace.excludes`: `kinds`; 1 when none is present.
  * - `trace.max_turns`: `max` (default 1) on the number of `model.requested` events. Over the limit, the
@@ -72,6 +77,8 @@ export type EvalJudgeKind =
   | "tool.success_rate"
   | "tool.use_correctness"
   | "model.route"
+  | "model.judge"
+  | "model-judge"
   | "trace.includes"
   | "trace.excludes"
   | "trace.max_turns";
@@ -282,6 +289,8 @@ export interface EvalRunnerOptions {
   readonly runtime: OmegaRuntime;
   /** The agent under test. */
   readonly agent: AgentSpec;
+  /** Optional default `ModelProvider` used by `model.judge` / `model-judge` evaluators. */
+  readonly judgeProvider?: ModelProvider;
 }
 
 /**
@@ -359,8 +368,9 @@ export class EvalRunner {
       })
     );
 
+    const judgeProvider = ownField(options, "judgeProvider") ?? ownField(this.options, "judgeProvider");
     const runs = suite.cases.flatMap((evalCase) =>
-      Array.from({ length: repeats }, (_, index) => () => this.runCase(suite, evalCase, repeats > 1 ? index + 1 : undefined))
+      Array.from({ length: repeats }, (_, index) => () => this.runCase(suite, evalCase, repeats > 1 ? index + 1 : undefined, judgeProvider))
     );
     const sampleResults = await runBounded(runs, concurrency);
     const caseResults: EvalCaseResult[] = repeats === 1
@@ -395,7 +405,7 @@ export class EvalRunner {
     return result;
   }
 
-  private async runCase(suite: EvalSuite, evalCase: EvalCase, repeat: number | undefined): Promise<EvalCaseResult> {
+  private async runCase(suite: EvalSuite, evalCase: EvalCase, repeat: number | undefined, judgeProvider?: ModelProvider): Promise<EvalCaseResult> {
     const caseSessionId = ownField(evalCase, "sessionId") ?? `eval-${suite.id}-${ownField(evalCase, "id")}`;
     const sessionId = repeat === undefined ? caseSessionId : `${caseSessionId}-r${repeat}`;
     const judgeSpecs = [...(suite.judges ?? []), ...(ownField(evalCase, "judges") ?? [])];
@@ -415,7 +425,7 @@ export class EvalRunner {
         };
         const specs = judgesForReference(judgeSpecs, expectedOutput);
         const result = await this.scoreRun(suite, turnCase, sessionId, specs,
-          () => this.runAgent(suite, turnCase, sessionId, execute));
+          () => this.runAgent(suite, turnCase, sessionId, execute), judgeProvider);
         turnResults.push({ ...result, turn: index + 1, ...(expectedOutput !== undefined ? { expectedOutput } : {}) });
       }
       // Omit optional fields from a null-prototype own copy, never through an inherited getter.
@@ -431,11 +441,16 @@ export class EvalRunner {
       }, repeat));
     }
     return this.finishCase(suite, withRepeat(await this.scoreRun(suite, evalCase, sessionId, judgeSpecs,
-      () => this.runAgent(suite, evalCase, sessionId)), repeat));
+      () => this.runAgent(suite, evalCase, sessionId), judgeProvider), repeat));
   }
 
   private async scoreRun(
-    suite: EvalSuite, evalCase: EvalCase, sessionId: string, judgeSpecs: EvalJudgeSpec[], run: () => Promise<RunOutput>
+    suite: EvalSuite,
+    evalCase: EvalCase,
+    sessionId: string,
+    judgeSpecs: EvalJudgeSpec[],
+    run: () => Promise<RunOutput>,
+    judgeProvider?: ModelProvider
   ): Promise<EvalCaseResult> {
     let output: RunOutput;
     try {
@@ -445,11 +460,25 @@ export class EvalRunner {
     }
     const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);
     const traceEvents = listedTraceEvents ?? [];
-    const judgeResults = judgeSpecs.map((judge) =>
-      listedTraceEvents === undefined && TRACE_READING_JUDGE_KINDS.has(judge.kind)
-        ? traceUnavailableJudgeResult(judge)
-        : evaluateJudge(judge, output, traceEvents)
-    );
+    const caseInput = ownField(evalCase, "input");
+    const judgeResults: EvalJudgeResult[] = [];
+    for (const judge of judgeSpecs) {
+      if (listedTraceEvents === undefined && TRACE_READING_JUDGE_KINDS.has(judge.kind)) {
+        judgeResults.push(traceUnavailableJudgeResult(judge));
+      } else if (isModelJudgeKind(judge.kind)) {
+        const agentModelId = typeof this.options.agent.model === "string" ? this.options.agent.model : undefined;
+        judgeResults.push(
+          await evaluateJudgeAsync(judge, output, traceEvents, {
+            ...(caseInput !== undefined ? { input: caseInput } : {}),
+            runtime: this.options.runtime,
+            ...(judgeProvider !== undefined ? { defaultProvider: judgeProvider } : {}),
+            ...(agentModelId !== undefined ? { defaultProviderId: agentModelId, defaultModel: agentModelId } : {})
+          })
+        );
+      } else {
+        judgeResults.push(evaluateJudge(judge, output, traceEvents));
+      }
+    }
     const verificationStatus = runOutputNonPassingVerification(output);
     const score = verificationStatus === undefined ? weightedAverage(judgeResults) : 0;
     const passThreshold = suite.passThreshold ?? 1;
@@ -565,16 +594,22 @@ function judgesForReference(judges: readonly EvalJudgeSpec[], reference: string 
   return judges.map((judge) => {
     if (reference === undefined) return judge;
     const kind = ownField(judge, "kind");
-    if (kind !== "output.exact" && kind !== "output.contains") return judge;
+    if (kind !== "output.exact" && kind !== "output.contains" && !isModelJudgeKind(kind)) return judge;
     // Spreading a class instance loses its declared getters; never borrow Object.prototype defaults.
     const id = ownField(judge, "id");
     const weight = ownField(judge, "weight");
     const threshold = ownField(judge, "threshold");
     const required = ownField(judge, "required");
     const params = ownCopy(ownField(judge, "params"));
-    delete params.all;
-    delete params.any;
-    params.text = reference;
+    if (isModelJudgeKind(kind)) {
+      if (ownField(params, "expected") === undefined) {
+        params.expected = reference;
+      }
+    } else {
+      delete params.all;
+      delete params.any;
+      params.text = reference;
+    }
     return ownCopy({
       kind,
       ...(id !== undefined ? { id } : {}),
@@ -584,6 +619,174 @@ function judgesForReference(judges: readonly EvalJudgeSpec[], reference: string 
       params
     });
   });
+}
+
+function isModelJudgeKind(kind: unknown): kind is "model.judge" | "model-judge" {
+  return kind === "model.judge" || kind === "model-judge";
+}
+
+/** Optional async evaluation context for `model.judge` / `model-judge` evaluators. */
+export interface EvalJudgeAsyncContext {
+  readonly input?: RunInput["input"];
+  readonly provider?: ModelProvider;
+  readonly defaultProvider?: ModelProvider;
+  readonly runtime?: OmegaRuntime;
+  readonly defaultProviderId?: string;
+  readonly defaultModel?: string;
+}
+
+const DEFAULT_MODEL_JUDGE_SYSTEM_PROMPT =
+  "You are an objective evaluation judge. Grade the candidate answer strictly against the rubric. " +
+  "Respond with ONLY a single valid JSON object of the form " +
+  "{\"score\": <number between 0 and 1>, \"passed\": <boolean>, \"reason\": \"<one concise sentence>\"}. " +
+  "Do not include any text outside the JSON object.";
+
+function parseModelJudgeVerdict(rawText: string): { readonly score: number; readonly reason: string; readonly parsed: boolean; readonly passedFlag?: boolean } {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end <= start) {
+    return { score: 0, reason: `model.judge returned non-JSON verdict: ${cleaned.slice(0, 120)}`, parsed: false };
+  }
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return { score: 0, reason: `model.judge returned unparseable JSON verdict: ${cleaned.slice(0, 120)}`, parsed: false };
+  }
+  if (!isObject(parsedJson)) {
+    return { score: 0, reason: "model.judge verdict was not a JSON object.", parsed: false };
+  }
+  const rawScore = ownField(parsedJson, "score");
+  const rawPassed = ownField(parsedJson, "passed");
+  const rawReason = ownField(parsedJson, "reason");
+  let score: number | undefined;
+  if (typeof rawScore === "number" && Number.isFinite(rawScore)) {
+    score = Math.max(0, Math.min(1, rawScore));
+  } else if (typeof rawPassed === "boolean") {
+    score = rawPassed ? 1 : 0;
+  }
+  if (score === undefined) {
+    return { score: 0, reason: "model.judge verdict lacked a numeric score or boolean passed field.", parsed: false };
+  }
+  const reason = typeof rawReason === "string" && rawReason.trim().length > 0
+    ? rawReason.trim()
+    : score >= 1 ? "Model judge passed the response." : `Model judge scored the response ${score.toFixed(2)}.`;
+  return {
+    score,
+    reason,
+    parsed: true,
+    ...(typeof rawPassed === "boolean" ? { passedFlag: rawPassed } : {})
+  };
+}
+
+/**
+ * Scores one judge asynchronously, supporting `model.judge` / `model-judge` semantic grading in
+ * addition to all synchronous deterministic judges.
+ */
+export async function evaluateJudgeAsync(
+  spec: EvalJudgeSpec,
+  output: RunOutput,
+  traceEvents: readonly TraceEvent[],
+  context: EvalJudgeAsyncContext = {}
+): Promise<EvalJudgeResult> {
+  if (!isModelJudgeKind(spec.kind)) {
+    return evaluateJudge(spec, output, traceEvents);
+  }
+  const id = spec.id ?? spec.kind;
+  const weight = spec.weight ?? 1;
+  const required = spec.required ?? true;
+  const threshold = spec.threshold ?? 1;
+  const params = spec.params ?? {};
+  const rubricRaw = ownField(params, "rubric") ?? ownField(params, "criteria") ?? ownField(params, "prompt");
+  if (typeof rubricRaw !== "string" || rubricRaw.trim().length === 0) {
+    throw new Error(`${spec.kind} requires string param: rubric (or criteria / prompt)`);
+  }
+  const rubric = rubricRaw.trim();
+  const requestedProviderId = optionalStringParam(ownField(params, "provider"));
+  let provider: ModelProvider | undefined;
+  if (requestedProviderId !== undefined) {
+    if (context.provider !== undefined && context.provider.id === requestedProviderId) {
+      provider = context.provider;
+    } else if (context.runtime?.providers.has(requestedProviderId)) {
+      provider = context.runtime.providers.get(requestedProviderId);
+    } else if (context.defaultProvider !== undefined && context.defaultProvider.id === requestedProviderId) {
+      provider = context.defaultProvider;
+    } else {
+      throw new Error(`${spec.kind} could not resolve judge provider "${requestedProviderId}". Register it on runtime.providers or pass judgeProvider.`);
+    }
+  } else {
+    provider =
+      context.provider ??
+      context.defaultProvider ??
+      (context.defaultProviderId !== undefined && context.runtime?.providers.has(context.defaultProviderId)
+        ? context.runtime.providers.get(context.defaultProviderId)
+        : undefined);
+  }
+  if (provider === undefined) {
+    throw new Error(`${spec.kind} requires a ModelProvider (register one on runtime.providers or pass judgeProvider).`);
+  }
+
+  const model = optionalStringParam(ownField(params, "model")) ?? context.defaultModel ?? "judge";
+  const systemPrompt = optionalStringParam(ownField(params, "systemPrompt")) ?? DEFAULT_MODEL_JUDGE_SYSTEM_PROMPT;
+  const expected = optionalStringParam(ownField(params, "expected"));
+  const temperature = typeof ownField(params, "temperature") === "number" ? (ownField(params, "temperature") as number) : 0;
+  const inputText = context.input !== undefined ? stringifyInput(context.input) : undefined;
+  const outputText = stringifyContent(output.content);
+
+  const sections: string[] = [`Rubric:\n${rubric}`];
+  if (inputText !== undefined) {
+    sections.push(`Input:\n${inputText}`);
+  }
+  if (expected !== undefined) {
+    sections.push(`Expected / Reference:\n${expected}`);
+  }
+  sections.push(`Candidate Output:\n${outputText}`);
+
+  const judgeAgent: AgentSpec = {
+    id: `eval-model-judge:${id}`,
+    name: `Eval Model Judge (${id})`,
+    instructions: systemPrompt,
+    model,
+    temperature,
+    modalities: ["text"]
+  };
+  const response = await provider.generate({
+    agent: judgeAgent,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: sections.join("\n\n") }
+    ],
+    tools: [],
+    modalities: ["text"],
+    toolChoice: "none"
+  });
+  const rawVerdict = stringifyContent(response.content);
+  const verdict = parseModelJudgeVerdict(rawVerdict);
+  const verificationStatus = runOutputNonPassingVerification(output);
+  const passed = verificationStatus === undefined && verdict.parsed && verdict.score >= threshold && (verdict.passedFlag === undefined || verdict.passedFlag || verdict.score >= threshold);
+  const metadata: JsonObject = {
+    providerId: provider.id,
+    model,
+    rubric,
+    parsed: verdict.parsed,
+    rawVerdict: rawVerdict.slice(0, 500),
+    ...(verificationStatus !== undefined ? verificationAccountingMetadata(output) : {})
+  };
+  return {
+    id,
+    kind: spec.kind,
+    passed,
+    score: verificationStatus === undefined ? verdict.score : 0,
+    weight,
+    required,
+    reason: verificationStatus === undefined ? verdict.reason : `verification_${verificationStatus}`,
+    metadata
+  };
 }
 
 /**
@@ -886,6 +1089,10 @@ function scoreJudge(
     }
     case "model.route": {
       return scoreModelRouteJudge(params, traceEvents);
+    }
+    case "model.judge":
+    case "model-judge": {
+      throw new Error(`${spec.kind} requires async evaluation through EvalRunner, app.evaluate(), or evaluateJudgeAsync().`);
     }
     case "trace.includes": {
       const kinds = stringList(params.kinds) as TraceEventKind[];

@@ -3,7 +3,7 @@ import * as core from "./index.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import type { ModelRequest } from "./types.js";
 
-const DOCS = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html";
+const DOCS = "https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys";
 
 /** The refused-key sentence for `status`: the vendor's name, an optional reason, the variable and the page's refused-key section. */
 const refusedPattern = (status: number | string, envVar: string): RegExp =>

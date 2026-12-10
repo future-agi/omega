@@ -3,6 +3,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
+import { omegaDocsUrl } from "../docs-urls.js";
 import {
   DEFAULT_RELOAD_GRACE_MS, DEFAULT_STUDIO_CONTENT_LANE, DEFAULT_STUDIO_STORE_PATH, LEGACY_STUDIO_RUNS_PATH, normalizeStudioOrigin,
   parseStudioContentLane, STUDIO_MIN_REDACTED_LENGTH, STUDIO_OPTIONAL_ROUTE_GROUPS, STUDIO_RELOAD_MODES, type StudioContentLane,
@@ -507,4 +508,4 @@ const STUCK_APPROVAL_RECOVERY_HELP = "A workflow approval can stay waiting after
   'If retrying the approval returns HTTP 409 invalid_run with\n' +
   '"Workflow run <runId> is already being resumed by another caller.",\n' +
   'see "A worker exit can strand a workflow approval claim":\n' +
-  "https://docs.futureagi.com/help/known-issues.html#a-worker-exit-can-strand-a-workflow-approval-claim";
+  omegaDocsUrl("help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim");

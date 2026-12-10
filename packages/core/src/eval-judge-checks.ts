@@ -23,6 +23,8 @@ const JUDGE_READS_TRACE: Readonly<Record<EvalJudgeKind, boolean>> = {
   "tool.success_rate": false,
   "tool.use_correctness": false,
   "model.route": true,
+  "model.judge": false,
+  "model-judge": false,
   "trace.includes": true,
   "trace.excludes": true,
   "trace.max_turns": true

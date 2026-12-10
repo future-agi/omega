@@ -12,7 +12,7 @@ import { defaultModelForVendor } from "./connect/backend.js";
 
 const CLI = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const DOC = fileURLToPath(new URL("../../../docs/public-docs/help/troubleshooting/models-and-keys.md", import.meta.url));
-const DOCS = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html";
+const DOCS = "https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys";
 const MISSING = `${DOCS}#no-api-key`;
 const REFUSED = `${DOCS}#the-model-provider-refused-the-key-401-or-403`;
 const HINT = "Run with --debug for the full error.";
