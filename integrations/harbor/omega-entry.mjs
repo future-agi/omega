@@ -1,6 +1,7 @@
 // Installed next to the deployed @omega/agent-harness dist and node_modules.
 import { createHash } from "node:crypto";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 // A path in front of the model relay can reset a reused idle connection before the response headers arrive
@@ -595,7 +596,7 @@ async function main() {
   try {
     const attemptFlags = hasAttemptsOption(process.argv.slice(2));
     const cliOptions = Object.fromEntries(
-      ["instruction-file", "workdir", "model", "profile", "effort", "arm", "mcp-config", "result", "deadline-sec", "deadline-margin-sec",
+      ["instruction-file", "workdir", "model", "profile", "effort", "arm", "mcp-config", "skills-dir", "result", "deadline-sec", "deadline-margin-sec",
         ...ATTEMPT_OPTIONS, ...CRITIC_OPTIONS, ...SOCIETY_OPTIONS, ...Object.keys(ROUTE_SWITCHES)].map((name) => [name, { type: "string" }])
         .concat(["no-deadline-finish-nudge", "swarm", "write-guard", "no-write-guard"].map((name) => [name, { type: "boolean" }])));
     let parsed;
@@ -645,7 +646,7 @@ async function main() {
     if (critic !== "on" && critic !== "off") return refuse("--critic expects on or off");
     if (!EFFORTS.includes(criticEffort)) return refuse("invalid --critic-effort");
     if (criticModel !== undefined) {
-      const match = /^(openai|anthropic)\/(.+)$/.exec(criticModel);
+      const match = /^(openai|anthropic|google|gemini)\/(.+)$/.exec(criticModel);
       if (!match || !MODEL_ID.test(match[2]) || !values.model?.startsWith(`${match[1]}/`)) {
         return refuse("--critic-model needs a model from the agent vendor");
       }
@@ -749,15 +750,29 @@ async function main() {
     if (values.effort !== undefined && !EFFORTS.includes(values.effort)) {
       throw new Error("Unknown effort");
     }
-    const match = /^(openai|anthropic)\/(.+)$/.exec(values.model);
-    if (!match) throw new Error("Expected openai/<model> or anthropic/<model>");
+    const match = /^(openai|anthropic|google|gemini)\/(.+)$/.exec(values.model);
+    if (!match) throw new Error("Expected openai/<model>, anthropic/<model>, google/<model> or gemini/<model>");
     const [, vendor, model] = match;
+    const isGoogle = vendor === "google" || vendor === "gemini";
     const prefix = vendor.toUpperCase();
-    const apiKey = process.env[`${prefix}_API_KEY`];
-    const baseUrl = process.env[`${prefix}_BASE_URL`] ||
-      (vendor === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com/v1");
+    const apiKey = isGoogle
+      ? (vendor === "google" ? process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY : process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)
+      : process.env[`${prefix}_API_KEY`];
+    const baseUrl = isGoogle
+      ? (vendor === "google" ? process.env.GOOGLE_BASE_URL || process.env.GEMINI_BASE_URL : process.env.GEMINI_BASE_URL || process.env.GOOGLE_BASE_URL)
+        || "https://generativelanguage.googleapis.com/v1beta/openai"
+      : process.env[`${prefix}_BASE_URL`] ||
+        (vendor === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com/v1");
     if (!apiKey) throw new Error("Provider API key is required");
-    delete process.env[`${prefix}_API_KEY`];
+    const redactValues = isGoogle
+      ? [...new Set([apiKey, process.env.GOOGLE_API_KEY, process.env.GEMINI_API_KEY].filter(Boolean))]
+      : [apiKey];
+    if (isGoogle) {
+      delete process.env.GOOGLE_API_KEY;
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      delete process.env[`${prefix}_API_KEY`];
+    }
     const { createHarnessAgent, criticProfile, resolveProfile, runAttempts } = await import("./dist/index.js");
     const { AnthropicMessagesProvider, ChatCompletionsCompatibleProvider, DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS,
       LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, connectOmegaMcpServers, redactSecretsInText, createRetryingModelProvider, modelRetryEnabled, withRefusedRetry,
@@ -765,14 +780,21 @@ async function main() {
       isRefusedModelRequest, modelContextWindow } = await import("@omega/core");
     // Model-call idle limit: 900 s of vendor silence (LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS, the transport's own
     // 15 minutes), not the core 300 s default, so a long thinking turn behind a header-holding proxy is not cut.
-    redactText = (text) => redactSecretsInText(text, { values: [apiKey] }); // also mask the exact credential this route uses
+    redactText = (text) => redactSecretsInText(text, { values: redactValues }); // also mask the exact credential this route uses
     const windowMax = route?.windowMax;
     // Route settings are per model. Read a separate critic model's settings here, so a bad switch fails before MCP connects.
     const routes = new Map([[model, route]]);
     if (criticOn && criticModel !== undefined) routes.set(criticModel.slice(vendor.length + 1), harborRouteSettings(criticModel, tokens, process.env));
+    const envTimeoutSet = (name) => {
+      const raw = process.env[name]?.trim();
+      return raw !== undefined && raw !== "" && Number.isFinite(Number(raw));
+    };
+    const streamStallDefaultMs = LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS ?? 600_000;
     function buildDirect(model, effort) {
       const options = { id: `${vendor}:${model}`, model, baseUrl,
         timeoutMs: LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS ?? 900_000,
+        ...(envTimeoutSet("OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS") ? {} : { streamIdleTimeoutMs: streamStallDefaultMs }),
+        ...(envTimeoutSet("OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS") ? {} : { firstByteTimeoutMs: streamStallDefaultMs }),
         ...(effort === undefined ? {} : { [vendor === "anthropic" ? "thinkingEffort" : "reasoningEffort"]: effort }) };
       const modelRoute = routes.get(model);
       const modelWindowMax = modelRoute?.windowMax;
@@ -780,6 +802,7 @@ async function main() {
         ? new AnthropicMessagesProvider({ ...options, authMode: "apiKey", token: () => apiKey,
           ...withFetch(shortKeepAliveFetch(DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS ?? 900_000)) })
         : new ChatCompletionsCompatibleProvider({ ...options, apiKey,
+          ...(isGoogle ? { toolChoiceNoneAsText: true } : {}),
           ...(modelRoute?.replayReasoningContent !== undefined && { replayReasoningContent: modelRoute.replayReasoningContent }),
           ...(modelWindowMax !== undefined && { limits: { contextTokens: { value: modelWindowMax, source: "builtin" } } }) });
     }
@@ -838,13 +861,23 @@ async function main() {
       // Price the worker's physical route for each budgeted mode and reuse it for swarm review.
       const attemptPrice = attempts?.budgetUsd !== undefined ? modelListPrice?.(provider.id) : undefined;
       const attemptPriceTable = attemptPrice === undefined ? undefined : { [provider.id]: attemptPrice };
+      let skillsDir;
+      if (values["skills-dir"]) {
+        try {
+          const candidate = resolve(values.workdir, values["skills-dir"]);
+          if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+            skillsDir = lstatSync(candidate).isSymbolicLink() ? realpathSync(candidate) : candidate;
+          }
+        } catch { /* missing or unreadable skills directory does not crash startup */ }
+      }
       const makeAgent = (ctx) => {
         // An older deployment can accept the options object but omit the board. Fail before its agent runs.
         if (attempts?.swarm && !ctx?.swarm?.tools?.length) throw new Error("Swarm tools are unavailable");
         const attemptProvider = ctx ? ctx.wrapProvider(provider) : provider;
         const worker = createHarnessAgent({ profile: agentProfile, provider: attemptProvider,
           ...(ctx ? { traceSinks: ctx.traceSinks } : {}),
-          ...(ctx?.swarm ? { extraTools: ctx.swarm.tools } : mcp ? { extraTools: mcp.tools } : {}) });
+          ...(ctx?.swarm ? { extraTools: ctx.swarm.tools } : mcp ? { extraTools: mcp.tools } : {}),
+          ...(skillsDir !== undefined ? { skills: { directories: [skillsDir] } } : {}) });
         if (attempts?.swarm?.critic !== "review") return worker;
         return { ...worker, createCriticAgent({ sandboxFor, traceSinks, maxTokens, maxTurns }) {
           if (typeof sandboxFor !== "function") throw new Error("Missing isolated critic sandbox");
@@ -940,11 +973,21 @@ async function main() {
     }
   } catch (thrown) {
     if (thrown instanceof HarborSwitchError) return refuseRouteSwitch(thrown);
-    const name = thrown instanceof Error ? thrown.constructor?.name : undefined; // the constructor name only, without the message
-    if (resultPath) write({ status: "failed", error: "Check Omega installation, arguments and provider configuration.",
-      errorClass: `runtime_error:${typeof name === "string" && /^[A-Za-z0-9_$]{1,80}$/.test(name) ? name : "unknown"}`,
-      ...(receipt === undefined ? {} : { runReceipt: receipt }) });
-    else process.stderr.write("Omega requires --instruction-file, --workdir, --model and --result.\n");
+    const name = thrown instanceof Error ? thrown.constructor?.name : undefined;
+    const errorClass = `runtime_error:${typeof name === "string" && /^[A-Za-z0-9_$]{1,80}$/.test(name) ? name : "unknown"}`;
+    const errorMessage = maskedMessage(thrown instanceof Error ? thrown.message : String(thrown));
+    const summary = errorMessage.replace(/[\r\n]+/g, " ").trim();
+    const diagnostic = summary ? `omega: ${errorClass}: ${summary}` : `omega: ${errorClass}`;
+    if (resultPath) {
+      try {
+        write({ status: "failed", error: "Check Omega installation, arguments and provider configuration.",
+          errorClass, errorMessage,
+          ...(receipt === undefined ? {} : { runReceipt: receipt }) });
+      } catch { /* stderr still reports the crash */ }
+      await writeRouteDiagnostic(diagnostic);
+    } else {
+      process.stderr.write("Omega requires --instruction-file, --workdir, --model and --result.\n");
+    }
     return 1;
   }
 }

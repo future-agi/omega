@@ -11,10 +11,19 @@ def harbor_mcp_to_omega(mcp_servers) -> list[dict] | None:
         config = {"name": server.name, "trusted": False, "enabled": True}
         if server.transport == "stdio":
             config.update(command=server.command, args=list(server.args))
+            env = getattr(server, "env", None)
+            if isinstance(env, dict) and env:
+                config["env"] = dict(env)
         elif server.transport == "sse":
-            raise ValueError("legacy SSE MCP transport is not supported by Omega's connector")
+            config.update(url=server.url, transport="sse")
+            headers = getattr(server, "headers", None)
+            if isinstance(headers, dict) and headers:
+                config["headers"] = dict(headers)
         elif server.transport == "streamable-http":
             config["url"] = server.url
+            headers = getattr(server, "headers", None)
+            if isinstance(headers, dict) and headers:
+                config["headers"] = dict(headers)
         else:
             raise ValueError(f"Unknown MCP transport: {server.transport!r}")
         servers.append(config)

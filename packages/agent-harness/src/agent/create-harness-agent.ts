@@ -189,6 +189,8 @@ export interface CreateHarnessAgentOptions {
   readonly trajectDb?: TrajectDB;
   /** Surface tag stamped on captured `TrajectDB` trajectories (default: `"harness"`). */
   readonly trajectSurface?: TrajectSurface;
+  /** Optional host-chosen local skills directories (`<dir>/<skill>/SKILL.md`), loaded per task as guidance only. */
+  readonly skills?: OmegaAgentSkillsOptions;
 }
 
 export interface HarnessAgentHandle {
@@ -316,6 +318,7 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
     // A composition error (e.g. allowedTools naming an unknown tool) resolves to a failed result —
     // the AgentRunner contract is "resolve with evidence", never "throw at the harness".
     let tools: readonly ToolDefinition[];
+    let resolvedSkills: ResolvedSkills | undefined;
     const writeGuard = profile.writeGuard === true ? createWriteGuard() : undefined; // Fresh per task; opt-in (off unless `writeGuard: true`).
     let governance: ReturnType<typeof buildGovernance>;
     let organs: ReturnType<typeof composition.buildOrgans>;
@@ -329,7 +332,10 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
           ...(task.signal !== undefined ? { signal: task.signal } : {})
         });
       }
-      const taskExtraTools = [...(options.extraTools ?? []), ...(options.extraToolsFor?.(task) ?? []), ...memberTools];
+      if (options.skills !== undefined) {
+        resolvedSkills = await loadSkills(options.skills);
+      }
+      const taskExtraTools = [...(options.extraTools ?? []), ...(options.extraToolsFor?.(task) ?? []), ...(resolvedSkills?.tools ?? []), ...memberTools];
       hostSuppliedToolNames = taskExtraTools.map((tool) => tool.name);
       const toolkit = buildHarnessToolkit({
         webSearch: profile.webSearch,
@@ -462,7 +468,8 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
       name: "Omega Harness Agent",
       instructions,
       model: modelId,
-      tools: [...tools]
+      tools: [...tools],
+      ...(resolvedSkills !== undefined ? { skills: [...resolvedSkills.use] } : {})
     });
     // A profile with web search off leaves out the provider's own web_search server tool, which a provider on its own API sends by
     // default, and is refused on a route that searches on every request. It adds no deniedTools entry; web_fetch is unchanged.
@@ -595,7 +602,8 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
         },
         browserOriginPolicy:
           options.browserOriginPolicy ?? benchBrowserOriginPolicy(hostSuppliedToolNames),
-        ...(mind !== undefined ? { memoryStore: mind.memory, learning: mind.learning } : {})
+        ...(mind !== undefined ? { memoryStore: mind.memory, learning: mind.learning } : {}),
+        ...(resolvedSkills !== undefined ? { skills: resolvedSkills.registry } : {})
       });
       surface = composed.surface;
 
@@ -1173,6 +1181,8 @@ function physicalMapOf(provider: ModelProvider): ((map: ModelProviderPhysicalMap
 // Imported last so the lines above keep the numbers the docs cite: the 900 s model-call idle limit this file's own
 // provider resolution passes on long-horizon profiles (an injected provider keeps its own).
 import { longHorizonModelIdleOptions } from "./long-horizon-model-idle.js";
+import type { OmegaAgentSkillsOptions } from "../agents/extension-types.js";
+import { loadSkills, type ResolvedSkills } from "../agents/skills.js";
 
 /** The agent-spec marker core reads for "no provider web_search" (core agent-tool-allowlist.ts NO_WEB_SEARCH_SERVER_TOOL; a registry symbol, not an export). */
 const NO_WEB_SEARCH_SERVER_TOOL = Symbol.for("omega.agent.noWebSearchServerTool");

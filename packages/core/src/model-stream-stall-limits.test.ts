@@ -1,7 +1,15 @@
 /** The stream-idle guard at the transport layer (`modelCall`), with scripted responses and small limits. */
 import { describe, expect, it } from "vitest";
 import { modelCall } from "./model-call-deadline.js";
-import { isModelStreamStalledError, onModelStreamStallRetry } from "./model-stream-stall.js";
+import {
+  DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS,
+  DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS,
+  MODEL_FIRST_BYTE_TIMEOUT_ENV,
+  MODEL_STREAM_IDLE_TIMEOUT_ENV,
+  isModelStreamStalledError,
+  onModelStreamStallRetry,
+  resolveModelStreamStallLimits
+} from "./model-stream-stall.js";
 import { streamModelResponse } from "./streaming.js";
 import type { ModelProvider, ModelStreamEvent } from "./types.js";
 
@@ -82,6 +90,31 @@ describe("stream-idle guard limits", () => {
       expect(notices).toHaveLength(1);
     } finally {
       stop();
+    }
+  });
+
+  it("defaults stream idle and first-byte stall limits to 180 s and honors env overrides including 0", () => {
+    expect(DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS).toBe(180_000);
+    expect(DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS).toBe(180_000);
+    const savedIdle = process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+    const savedFirst = process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+    try {
+      delete process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+      delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+      expect(resolveModelStreamStallLimits()).toEqual({ firstByteMs: 180_000, idleMs: 180_000 });
+
+      process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV] = "0";
+      process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV] = "600000";
+      expect(resolveModelStreamStallLimits()).toEqual({ firstByteMs: 600_000, idleMs: undefined });
+      expect(resolveModelStreamStallLimits({ firstByteTimeoutMs: 0, streamIdleTimeoutMs: 90_000 })).toEqual({
+        firstByteMs: undefined,
+        idleMs: 90_000
+      });
+    } finally {
+      if (savedIdle === undefined) delete process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV];
+      else process.env[MODEL_STREAM_IDLE_TIMEOUT_ENV] = savedIdle;
+      if (savedFirst === undefined) delete process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV];
+      else process.env[MODEL_FIRST_BYTE_TIMEOUT_ENV] = savedFirst;
     }
   });
 });

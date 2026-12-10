@@ -214,8 +214,57 @@ class OmegaAgentTests(unittest.IsolatedAsyncioTestCase):
         agent.populate_context_post_run(context)
         self.assertEqual(context.n_input_tokens, 8)
 
-    def test_declares_mcp_capability(self):
+    def test_declares_mcp_and_skills_capabilities(self):
         self.assertTrue(self.module.OmegaAgent.capabilities.mcp_servers)
+        self.assertTrue(self.module.OmegaAgent.capabilities.skills)
+
+    async def test_run_passes_skills_dir_only_when_set(self):
+        for skills_dir in (None, "", "/skills", "/runtime/skills with spaces"):
+            with self.subTest(skills_dir=skills_dir):
+                agent = self.agent(skills_dir=skills_dir)
+                environment = SimpleNamespace(upload_file=AsyncMock())
+                with patch.object(agent, "exec_as_root", new=AsyncMock()), \
+                     patch.object(agent, "exec_as_agent", new=AsyncMock()) as execute:
+                    await agent.run("task", environment, AgentContext())
+                words = shlex.split(execute.await_args.kwargs["command"])
+                if not skills_dir:
+                    self.assertNotIn("--skills-dir", words)
+                else:
+                    self.assertEqual(words.count("--skills-dir"), 1)
+                    self.assertEqual(words[words.index("--skills-dir") + 1], skills_dir)
+
+    async def test_run_sets_default_node_heap_limit_without_overriding_existing_node_options(self):
+        import subprocess
+        agent = self.agent()
+        environment = SimpleNamespace(upload_file=AsyncMock())
+        with patch.object(agent, "exec_as_root", new=AsyncMock()), \
+             patch.object(agent, "exec_as_agent", new=AsyncMock()) as execute:
+            await agent.run("task", environment, AgentContext())
+        command = execute.await_args.kwargs["command"]
+        self.assertIn('NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}"', command)
+        unset_out = subprocess.check_output(
+            ["sh", "-c", 'NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" sh -c \'printf "%s" "$NODE_OPTIONS"\''],
+            env={"PATH": os.environ.get("PATH", "")}, text=True,
+        )
+        self.assertEqual(unset_out, "--max-old-space-size=1536")
+        preset_out = subprocess.check_output(
+            ["sh", "-c", 'NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=1536}" sh -c \'printf "%s" "$NODE_OPTIONS"\''],
+            env={"PATH": os.environ.get("PATH", ""), "NODE_OPTIONS": "--max-old-space-size=3072"}, text=True,
+        )
+        self.assertEqual(preset_out, "--max-old-space-size=3072")
+
+    def test_accepts_google_and_gemini_model_prefixes(self):
+        for model_name in ("google/gemini-2.5-pro", "gemini/gemini-2.5-flash"):
+            with self.subTest(model_name=model_name):
+                agent = self.module.OmegaAgent(
+                    logs_dir=self.root / "logs", omega_dir=str(self.deploy), model_name=model_name,
+                    critic="on", critic_model=model_name, deadline_sec=400,
+                )
+                self.assertEqual(agent.model, model_name)
+        for bad in ("google/", "gemini/", "unsupported/model"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "model_name"):
+                    self.module.OmegaAgent(logs_dir=self.root / "logs", omega_dir=str(self.deploy), model_name=bad)
 
     async def test_run_rejects_invalid_mcp_config_before_remote_changes(self):
         self.mcp.harbor_mcp_to_omega.side_effect = ValueError("private MCP configuration details")

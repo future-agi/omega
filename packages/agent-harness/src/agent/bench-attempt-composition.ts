@@ -16,7 +16,8 @@ import {
   createOmega,
   type CanonicalAgentController,
   type LearningStore,
-  type RuntimeMiddleware
+  type RuntimeMiddleware,
+  type SkillRegistry
 } from "@omega/core";
 
 import { assembleSurface } from "./assemble-surface.js";
@@ -56,6 +57,7 @@ export function benchSurfaceBindingGaps(input: {
   readonly governance: GovernanceWiring;
   readonly hostSuppliedSandboxFactory: boolean;
   readonly learning?: LearningStore;
+  readonly skills?: SkillRegistry;
   readonly taskMiddleware?: readonly RuntimeMiddleware[];
   readonly taskOwnsSandboxLifetime?: boolean;
   readonly browserOriginPolicy: SurfaceParityValue<SurfaceBrowserOriginPolicy>;
@@ -97,6 +99,13 @@ export function benchSurfaceBindingGaps(input: {
       reason:
         "profile memory.persistDir mounts the durable unified mind, whose `learning` store has no " +
         "binding member (SurfaceMemoryBinding carries `store` only)"
+    });
+  }
+  if (input.skills !== undefined) {
+    gaps.push({
+      member: "OmegaRuntimeOptions.skills",
+      reason:
+        "host-loaded skills registry is not represented by OmegaSurfaceBinding; direct assembly mounts the loaded SkillRegistry"
     });
   }
   if (input.hostSuppliedSandboxFactory) {
@@ -150,6 +159,7 @@ export function composeBenchAttempt(input: BenchSurfaceBindingInput): BenchAttem
     ...(input.taskMiddleware !== undefined ? { taskMiddleware: input.taskMiddleware } : {}),
     ...(input.taskOwnsSandboxLifetime !== undefined ? { taskOwnsSandboxLifetime: input.taskOwnsSandboxLifetime } : {}),
     ...(input.learning !== undefined ? { learning: input.learning } : {}),
+    ...(input.skills !== undefined ? { skills: input.skills } : {}),
     browserOriginPolicy: input.browserOriginPolicy
   });
   if (gaps.length === 0) {
@@ -204,6 +214,7 @@ function directAssembly(
     ...(input.middleware !== undefined ? { middleware: [...middleware, ...input.middleware] } : {}),
     ...(input.memoryStore !== undefined ? { memory: input.memoryStore } : {}),
     ...(input.learning !== undefined ? { learning: input.learning } : {}),
+    ...(input.skills !== undefined ? { skills: input.skills } : {}),
     ...(input.trace !== undefined ? { trace: input.trace } : {}),
     agents: [{ spec: input.agentSpec, tools: [...input.tools] }],
     defaultAgent: input.agentSpec.id

@@ -33,6 +33,7 @@ import {
   type OmegaSpendBudgetPolicy,
   type RuntimeMiddleware,
   type SandboxFactory,
+  type SkillRegistry,
   type ToolDefinition,
   type TraceSink
 } from "@omega/core";
@@ -146,6 +147,8 @@ export interface BenchSurfaceBindingInput {
   /** The durable unified mind's stores, present only when the profile declares a `persistDir`. */
   readonly memoryStore?: MemoryStore;
   readonly learning?: LearningStore;
+  /** Host-loaded local skills registry, present only when `CreateHarnessAgentOptions.skills` was configured. */
+  readonly skills?: SkillRegistry;
 }
 
 /**

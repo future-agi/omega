@@ -44,7 +44,7 @@ HARBOR_KWARGS = frozenset({
 
 
 class OmegaAgent(BaseInstalledAgent):
-    capabilities = AgentCapabilities(mcp_servers=True)
+    capabilities = AgentCapabilities(mcp_servers=True, skills=True)
 
     # Team kwargs, for profile="society" only (each maps to the entry flag of the same name): `society_integrator`
     # ("rewrite" or "verifier-only"), `society_width` (1 to 32 members at the same time) and `society_seats` (1 to 20 all-work
@@ -83,8 +83,8 @@ class OmegaAgent(BaseInstalledAgent):
         self.society_args, self.society_parts = self._parse_society(
             profile, society_integrator, society_parts_file, society_parts_sha256, society_width, society_seats)
         self.omega_dir = Path(omega_dir).resolve()
-        if not isinstance(self.model, str) or not self.model.startswith(("openai/", "anthropic/")) or not self.model.split("/", 1)[1]:
-            raise ValueError("model_name must be openai/<model> or anthropic/<model>")
+        if not isinstance(self.model, str) or not self.model.startswith(("openai/", "anthropic/", "google/", "gemini/")) or not self.model.split("/", 1)[1]:
+            raise ValueError("model_name must be openai/<model>, anthropic/<model>, google/<model> or gemini/<model>")
         super().__init__(*args, **kwargs)
 
     @staticmethod
@@ -157,7 +157,7 @@ class OmegaAgent(BaseInstalledAgent):
         if critic == "on" and (arm in ("T", "T-int") or profile == "society"):
             raise ValueError("critic needs a single-agent run")
         if model is not None:
-            if not isinstance(model, str) or not re.fullmatch(r"(openai|anthropic)/[A-Za-z0-9][A-Za-z0-9._:@/-]{0,99}", model) \
+            if not isinstance(model, str) or not re.fullmatch(r"(openai|anthropic|google|gemini)/[A-Za-z0-9][A-Za-z0-9._:@/-]{0,99}", model) \
                     or not isinstance(agent_model, str) or model.partition("/")[0] != agent_model.partition("/")[0]:
                 raise ValueError("critic_model must name a model from the agent vendor")
             words += ["--critic-model", model]
@@ -369,7 +369,8 @@ class OmegaAgent(BaseInstalledAgent):
                           + (["--arm", self.arm] if self.arm is not None else [])
                           + ({"on": ["--write-guard"], "off": ["--no-write-guard"]}.get(self.write_guard, []))
                           + (["--mcp-config", mcp_path] if mcp_path is not None else [])
+                          + (["--skills-dir", str(self.skills_dir)] if self.skills_dir else [])
                           + self.attempt_args + self.society_args + self.critic_args)
         await self.exec_as_agent(environment, command=(
-            f'. ~/.nvm/nvm.sh && {args} --workdir "$PWD" '
+            f'. ~/.nvm/nvm.sh && NODE_OPTIONS="${{NODE_OPTIONS:---max-old-space-size=1536}}" {args} --workdir "$PWD" '
             f'> {shlex.quote(str(logs / "omega-stdout.txt"))} 2>&1'))

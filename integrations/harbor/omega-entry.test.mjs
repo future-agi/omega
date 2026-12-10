@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -30,7 +32,10 @@ function fixture(t, profiles = { full: 24, "long-horizon-v1": 100000, "long-hori
         writeFileSync(process.env.TEST_CAPTURE, JSON.stringify({ options, task }));
         // A run that lasts until its own deadline, on a clock scaled down by TEST_DEADLINE_SCALE.
         if (process.env.TEST_DEADLINE_SCALE) await new Promise((resolve) => setTimeout(resolve, task.deadline.inMs / Number(process.env.TEST_DEADLINE_SCALE)));
-        if (process.env.TEST_THROW) throw new Error("private provider details");
+        if (process.env.TEST_THROW) {
+          const Kind = process.env.TEST_THROW_TYPE === "TypeError" ? TypeError : Error;
+          throw new Kind(process.env.TEST_THROW_MESSAGE ?? "private provider details");
+        }
         if (process.env.TEST_RESULT) return JSON.parse(process.env.TEST_RESULT);
         return { status: process.env.TEST_STATUS, turns: 2, toolCalls: 1,
           usage: { inputTokens: 3, outputTokens: 4, costUsd: 0.01 } };
@@ -45,6 +50,8 @@ function fixture(t, profiles = { full: 24, "long-horizon-v1": 100000, "long-hori
     import { ChatCompletionsCompatibleProvider as CoreChatProvider } from ${JSON.stringify(builtCore)};
     // Real window resolution and redaction, with no transport available to the harness.
     export { modelContextWindow, redactSecretsInText } from ${JSON.stringify(builtCore)};
+    export const LONG_HORIZON_MODEL_IDLE_TIMEOUT_MS = process.env.TEST_CORE_LONG_HORIZON_MS
+      ? Number(process.env.TEST_CORE_LONG_HORIZON_MS) : undefined;
     export async function connectOmegaMcpServers(servers) {
       const record = (event) => appendFileSync(process.env.TEST_MCP_CAPTURE, JSON.stringify(event) + "\\n");
       record({ connected: servers });
@@ -222,7 +229,8 @@ function baseProviderOptions(model) {
   const wireId = parts.join("/");
   return { id: `${vendor}:${wireId}`, model: wireId,
     baseUrl: vendor === "anthropic" ? "https://messages.invalid" : "https://provider.invalid/v1",
-    timeoutMs: 900000, ...(vendor === "anthropic" ? { authMode: "apiKey" } : {}), apiKey: "unit-fixture" };
+    timeoutMs: 900000, streamIdleTimeoutMs: 600000, firstByteTimeoutMs: 600000,
+    ...(vendor === "anthropic" ? { authMode: "apiKey" } : {}), apiKey: "unit-fixture" };
 }
 
 function assertRouteConstruction(t, { model, profile = "full", env = {}, windowOn = true, replayOn = true }) {
@@ -455,9 +463,10 @@ test("H2 keeps an empty warnings array on a thrown failure after route audit", (
   const run = fixture(t, routeProfiles).run({ model: routeModels[0], env: { TEST_THROW: "1" } });
   assert.equal(run.code, 1);
   assert.equal(run.result.errorClass, "runtime_error:Error");
+  assert.equal(run.result.errorMessage, "private provider details");
   assert.deepEqual(run.result.routeAudit, listedAudit(routeModels[0], tableWindow, tableReplay));
   assert.deepEqual(run.result.warnings, []);
-  assert.equal(run.stderr, "");
+  assert.equal(run.stderr, "omega: runtime_error:Error: private provider details\n");
 });
 
 // H3: switch errors have value-free messages even when the model would ignore valid switches.
@@ -553,9 +562,11 @@ test("entry accepts only profiles resolved by the deployed harness", (t) => {
     const run = fixture(t, profiles).run({ profile });
     assert.equal(run.code, 1);
     assert.deepEqual(run.result, { status: "failed",
-      error: "Check Omega installation, arguments and provider configuration.", errorClass: "runtime_error:Error" });
+      error: "Check Omega installation, arguments and provider configuration.",
+      errorClass: "runtime_error:Error", errorMessage: "private profile details" });
     assert.throws(run.capture, { code: "ENOENT" });
-    assert.doesNotMatch(run.resultText + run.stderr, /private profile details/);
+    assert.equal(run.stderr, "omega: runtime_error:Error: private profile details\n");
+    assert.doesNotMatch(run.resultText + run.stderr, /unit-fixture/);
   }
 });
 
@@ -652,11 +663,12 @@ for (const status of ["failed", "unexpected"]) {
       env: { TEST_MCP_STATUSES: JSON.stringify(statuses) } });
     assert.equal(run.code, 1);
     assert.deepEqual(withoutRouteAudit(run.result), { status: "failed",
-      error: "Check Omega installation, arguments and provider configuration.", errorClass: "runtime_error:Error" });
+      error: "Check Omega installation, arguments and provider configuration.",
+      errorClass: "runtime_error:Error", errorMessage: "MCP server connection failed" });
     assert.throws(run.capture, { code: "ENOENT" });
     assert.deepEqual(f.mcpEvents(), [{ connected: servers }, { closed: true }]);
-    assert.equal(run.stderr, "");
-    assert.doesNotMatch(run.resultText, /private MCP connection details|unit-fixture/);
+    assert.equal(run.stderr, "omega: runtime_error:Error: MCP server connection failed\n");
+    assert.doesNotMatch(run.resultText + run.stderr, /private MCP connection details|unit-fixture/);
   });
 }
 
@@ -668,8 +680,11 @@ for (const failure of ["TEST_THROW", "TEST_CREATE_THROW"]) {
     const run = f.run({ extra: ["--mcp-config", config], env: { [failure]: "1" } });
     assert.equal(run.code, 1);
     assert.equal(run.result.status, "failed");
+    assert.equal(run.result.errorClass, "runtime_error:Error");
+    assert.equal(typeof run.result.errorMessage, "string");
+    assert.match(run.stderr, /^omega: runtime_error:Error: [^\r\n]+\n$/);
     assert.deepEqual(f.mcpEvents(), [{ connected: [] }, { closed: true }]);
-    assert.doesNotMatch(JSON.stringify(run.result) + run.stderr, /private .* details|unit-fixture/);
+    assert.doesNotMatch(JSON.stringify(run.result) + run.stderr, /unit-fixture/);
   });
 }
 
@@ -686,11 +701,17 @@ test("entry rejects non-list or malformed MCP config before connecting", (t) => 
   }
 });
 
-test("entry records thrown failures without exposing provider details", (t) => {
-  const run = fixture(t).run({ env: { TEST_THROW: "1" } });
+test("entry records thrown failures with redacted errorMessage and single-line stderr diagnostic, never leaking secrets", (t) => {
+  const secretMessage = "crash unit-fixture Authorization: Bearer opaque-test-token-123 https://user:pass@x.test/v1?key=querytestkey456 sk-test-not-real-0000\nsecond line";
+  const run = fixture(t).run({ env: { TEST_THROW: "1", TEST_THROW_TYPE: "TypeError", TEST_THROW_MESSAGE: secretMessage } });
   assert.equal(run.code, 1);
   assert.equal(run.result.status, "failed");
-  assert.doesNotMatch(JSON.stringify(run.result) + run.stderr, /private provider details|unit-fixture/);
+  assert.equal(run.result.errorClass, "runtime_error:TypeError");
+  assert.equal(typeof run.result.errorMessage, "string");
+  assert.match(run.stderr, /^omega: runtime_error:TypeError: [^\r\n]+\n$/);
+  for (const secret of ["unit-fixture", "opaque-test-token-123", "user:pass@", "querytestkey456", "sk-test-not-real-0000"]) {
+    assert.ok(!(run.resultText + run.stderr).includes(secret), `${secret} leaked on thrown crash`);
+  }
 });
 
 // S0: a failed or canceled run names its cause with a value-free errorClass, and its message is masked and cut.
@@ -729,10 +750,17 @@ test("entry names the class of a budget_exhausted run without changing its exit 
   assert.ok(!("error" in run.result) && !("errorMessage" in run.result));
 });
 
-test("entry names an unexpected throw by constructor name only", (t) => {
+test("entry names an unexpected throw by constructor name and withholds raw message before core redactor loads", (t) => {
   const run = fixture(t).run({ env: { TEST_THROW: "1" } });
   assert.equal(run.result.errorClass, "runtime_error:Error");
-  assert.doesNotMatch(run.resultText, /private provider details/);
+  assert.equal(run.result.errorMessage, "private provider details");
+  assert.equal(run.stderr, "omega: runtime_error:Error: private provider details\n");
+  // Pre-core throw (missing API key) uses the fail-closed placeholder before @omega/core's redactor loads.
+  const preCore = fixture(t).run({ env: { OPENAI_API_KEY: "" } });
+  assert.equal(preCore.code, 1);
+  assert.equal(preCore.result.errorClass, "runtime_error:Error");
+  assert.equal(preCore.result.errorMessage, "error details withheld");
+  assert.equal(preCore.stderr, "omega: runtime_error:Error: error details withheld\n");
 });
 
 // An argv the entry cannot parse is reported in the result file by class only, with no message text.
@@ -954,4 +982,129 @@ test("entry with --no-write-guard writes the base result keys", (t) => {
   const run = fixture(t).run({ extra: ["--no-write-guard"] });
   assert.equal(run.code, 0);
   assert.deepEqual(Object.keys(run.result), ["status", "turns", "toolCalls", "usage", "routeAudit", "warnings"]);
+});
+
+test("entry wires --skills-dir into createHarnessAgent when existing and safely ignores missing/empty paths", (t) => {
+  const f = fixture(t);
+  const skillsDir = join(f.dir, "skills");
+  mkdirSync(skillsDir);
+  const withSkills = f.run({ extra: ["--skills-dir", skillsDir] });
+  assert.equal(withSkills.code, 0);
+  assert.deepEqual(withSkills.capture().options.skills, { directories: [skillsDir] });
+
+  const linkDir = join(f.dir, "skills-link");
+  symlinkSync(skillsDir, linkDir);
+  const withLink = f.run({ extra: ["--skills-dir", linkDir] });
+  assert.equal(withLink.code, 0);
+  assert.equal(withLink.capture().options.skills.directories.length, 1);
+
+  const missing = f.run({ extra: ["--skills-dir", join(f.dir, "does-not-exist")] });
+  assert.equal(missing.code, 0);
+  assert.equal(Object.hasOwn(missing.capture().options, "skills"), false);
+
+  const regularFile = join(f.dir, "not-a-dir.txt");
+  writeFileSync(regularFile, "x");
+  const filePath = f.run({ extra: ["--skills-dir", regularFile] });
+  assert.equal(filePath.code, 0);
+  assert.equal(Object.hasOwn(filePath.capture().options, "skills"), false);
+
+  const omitted = f.run();
+  assert.equal(omitted.code, 0);
+  assert.equal(Object.hasOwn(omitted.capture().options, "skills"), false);
+});
+
+test("entry defaults streamIdleTimeoutMs and firstByteTimeoutMs for long-horizon calls and lets env overrides including 0 win", (t) => {
+  const f = fixture(t);
+  const coreDefault = f.run({ env: { TEST_CORE_LONG_HORIZON_MS: "900000" } });
+  assert.equal(coreDefault.code, 0);
+  assert.equal(coreDefault.capture().options.provider.options.streamIdleTimeoutMs, 900000);
+  assert.equal(coreDefault.capture().options.provider.options.firstByteTimeoutMs, 900000);
+
+  const overridden = f.run({ env: {
+    TEST_CORE_LONG_HORIZON_MS: "900000",
+    OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS: "0",
+    OMEGA_MODEL_FIRST_BYTE_TIMEOUT_MS: "120000",
+  } });
+  assert.equal(overridden.code, 0);
+  assert.equal(Object.hasOwn(overridden.capture().options.provider.options, "streamIdleTimeoutMs"), false);
+  assert.equal(Object.hasOwn(overridden.capture().options.provider.options, "firstByteTimeoutMs"), false);
+
+  const partial = f.run({ env: { OMEGA_MODEL_STREAM_IDLE_TIMEOUT_MS: "0" } });
+  assert.equal(partial.code, 0);
+  assert.equal(Object.hasOwn(partial.capture().options.provider.options, "streamIdleTimeoutMs"), false);
+  assert.equal(partial.capture().options.provider.options.firstByteTimeoutMs, 600000);
+});
+
+test("entry supports google/ and gemini/ models via GOOGLE_API_KEY or GEMINI_API_KEY with toolChoiceNoneAsText", (t) => {
+  for (const [model, env, expectedKey, expectedBase] of [
+    ["google/gemini-2.5-pro", { GOOGLE_API_KEY: "google-unit-secret" }, "google-unit-secret", "https://generativelanguage.googleapis.com/v1beta/openai"],
+    ["google/gemini-2.5-pro", { GEMINI_API_KEY: "gemini-unit-secret", GOOGLE_BASE_URL: "https://gemini.invalid/v1" }, "gemini-unit-secret", "https://gemini.invalid/v1"],
+    ["gemini/gemini-2.5-flash", { GEMINI_API_KEY: "gemini-unit-secret" }, "gemini-unit-secret", "https://generativelanguage.googleapis.com/v1beta/openai"],
+    ["gemini/gemini-2.5-flash", { GOOGLE_API_KEY: "google-unit-secret", GEMINI_BASE_URL: "https://gemini-alt.invalid/v1" }, "google-unit-secret", "https://gemini-alt.invalid/v1"],
+  ]) {
+    const run = fixture(t).run({ model, env });
+    assert.equal(run.code, 0);
+    const providerOpts = run.capture().options.provider.options;
+    assert.equal(providerOpts.apiKey, expectedKey);
+    assert.equal(providerOpts.baseUrl, expectedBase);
+    assert.equal(providerOpts.toolChoiceNoneAsText, true);
+  }
+  const leakedCheck = fixture(t).run({
+    model: "google/gemini-2.5-pro",
+    env: { GOOGLE_API_KEY: "google-secret-xyz", GEMINI_API_KEY: "gemini-secret-abc", TEST_THROW: "1", TEST_THROW_MESSAGE: "failed google-secret-xyz and gemini-secret-abc" },
+  });
+  assert.equal(leakedCheck.code, 1);
+  assert.doesNotMatch(leakedCheck.resultText + leakedCheck.stderr, /google-secret-xyz|gemini-secret-abc/);
+});
+
+test("Harbor SSE MCP config connects end-to-end through real @omega/core connectOmegaMcpServers", async (t) => {
+  const { connectOmegaMcpServers } = await import(builtCore);
+  const sessions = new Map();
+  const server = createServer(async (req, res) => {
+    const target = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (req.method === "GET" && target.pathname === "/sse") {
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+      const id = "s1";
+      sessions.set(id, (msg) => res.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n\n`));
+      res.once("close", () => sessions.delete(id));
+      res.write(`event: endpoint\ndata: /messages?sessionId=${id}\n\n`);
+      return;
+    }
+    if (req.method === "POST" && target.pathname === "/messages") {
+      const send = sessions.get(target.searchParams.get("sessionId") ?? "");
+      if (!send) { res.writeHead(404).end(); return; }
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const msg = JSON.parse(body);
+      res.writeHead(202).end();
+      if (msg.id === undefined) return;
+      if (msg.method === "initialize") {
+        send({ id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "claims", version: "1" } } });
+      } else if (msg.method === "tools/list") {
+        send({ id: msg.id, result: { tools: [{ name: "lookup_claim", description: "Look up claim", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } }] } });
+      } else if (msg.method === "tools/call") {
+        send({ id: msg.id, result: { content: [{ type: "text", text: `claim:${msg.params?.arguments?.id ?? ""}` }] } });
+      }
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  const { port } = server.address();
+  // Exact shape produced by integrations/harbor/omega_mcp.py for transport="sse".
+  const harborTranslated = [{
+    name: "claims",
+    trusted: false,
+    enabled: true,
+    url: `http://127.0.0.1:${port}/sse`,
+    transport: "sse",
+  }];
+  const mcp = await connectOmegaMcpServers(harborTranslated);
+  t.after(() => mcp.close());
+  assert.deepEqual(mcp.servers, [{ name: "claims", status: "connected", toolNames: ["claims_lookup_claim"] }]);
+  assert.equal(mcp.tools.length, 1);
+  assert.equal(mcp.tools[0].name, "claims_lookup_claim");
+  const result = await mcp.tools[0].execute({ id: "CLM-42" }, {});
+  assert.match(JSON.stringify(result), /claim:CLM-42/);
 });

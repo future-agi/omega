@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { functionModel } from "@omega/core/testing";
 import { createOmegaAgent } from "./create.js";
 import { loadSkills, parseSkillFile } from "./skills.js";
+import { createHarnessAgent } from "../agent/create-harness-agent.js";
+import { leanProfile } from "../agent/profiles.js";
 import { agentId, call, cleanup, systemText, workspace } from "./phase3.fixture.js";
 
 const dirs: string[] = [];
@@ -91,5 +93,33 @@ describe("Omega Agents Phase 3 skills", () => {
     await expect(createOmegaAgent({ provider, workspaceRoot: root, skills: { directories: [skills] },
       delegation: { subagents: [{ name: "helper", description: "Helps", instructions: "Help.", skills: ["nope"] }] } })).rejects.toThrow(/not loaded/);
     await handle.close();
+  });
+
+  it("createHarnessAgent loads local skills into the system prompt and handles empty skill directories safely", async () => {
+    const root = await workspace(dirs);
+    const skills = await skillDir("harness");
+    await skill(skills, "cls-fix", md("cls-fix", "Prevent cumulative layout shift",
+      "Always reserve explicit width and height on media elements.",
+      "allowed-tools: Bash\n"));
+    const provider = functionModel({ respond: () => "Done." });
+    const result = await createHarnessAgent({
+      profile: leanProfile({ webSearch: false }),
+      provider,
+      skills: { directories: [skills] }
+    }).runTask({ taskId: "skills-harness", goal: "Check layout shift.", workdir: root, verifyGate: "off" });
+    expect(result.status).toBe("completed");
+    expect(systemText(provider.requests[0]!)).toContain("[Skill: cls-fix] Prevent cumulative layout shift");
+    expect(systemText(provider.requests[0]!)).toContain("Always reserve explicit width and height on media elements.");
+    expect(systemText(provider.requests[0]!)).toContain("It grants no tool, approval or permission.");
+
+    const empty = await skillDir("harness-empty");
+    const emptyProvider = functionModel({ respond: () => "Empty OK." });
+    const emptyResult = await createHarnessAgent({
+      profile: leanProfile({ webSearch: false }),
+      provider: emptyProvider,
+      skills: { directories: [empty] }
+    }).runTask({ taskId: "skills-empty", goal: "Proceed.", workdir: root, verifyGate: "off" });
+    expect(emptyResult.status).toBe("completed");
+    expect(emptyResult.output).toBe("Empty OK.");
   });
 });

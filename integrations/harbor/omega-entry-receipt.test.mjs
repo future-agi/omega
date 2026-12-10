@@ -610,6 +610,7 @@ test("a thrown task keeps the arm audit and replies without inventing team telem
     const run = f.run({ model, extra: [...extra, "--window=64000", "--replay-reasoning=off"], env });
     assert.equal(run.code, 1);
     assert.equal(run.result.errorClass, "runtime_error:Error");
+    assert.equal(run.result.errorMessage, "fixture-private-failure");
     const { runReceipt, routeAudit } = run.result;
     assert.deepEqual(routeAudit.window, { contextTokens: 64000, source: "flag" });
     assert.deepEqual(routeAudit.replay, { enabled: false, source: "flag" });
@@ -620,7 +621,9 @@ test("a thrown task keeps the arm audit and replies without inventing team telem
     assert.equal(runReceipt.meteredTokens.replies, 1);
     assert.deepEqual(runReceipt.servedModels, ["example-model-a"]);
     assert.equal(runReceipt.seatTokens, undefined);
-    assert.doesNotMatch(run.resultText, /fixture-private/);
+    assert.doesNotMatch(JSON.stringify(runReceipt), /fixture-private/);
+    assert.doesNotMatch(run.resultText + run.stderr, /unit-fixture/);
+    assert.equal(run.stderr, "omega: runtime_error:Error: fixture-private-failure\n");
   }
 });
 
