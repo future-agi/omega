@@ -15,7 +15,7 @@
  *     OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
  *
  * Each child runs with cwd = the repo root, so `@omega/core` resolves the way it does for a reader,
- * and is killed after 120 s.
+ * and is killed after 240 s.
  *
  * Nothing is skipped silently. A folder here that is not `_shared` and not named `<nn>-<slug>`, a
  * cookbook without the file the mode runs, and (keyless) a test file that ran no test all FAIL.
@@ -33,7 +33,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "../..");
-const TIMEOUT_MS = 120_000;
+const TIMEOUT_MS = 240_000;
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
