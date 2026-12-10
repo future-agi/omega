@@ -58,19 +58,24 @@ function setup(): { ws: string; env: NodeJS.ProcessEnv } {
   return { ws, env: { OMEGA_HOME: path.join(ws, "omega-home") } as NodeJS.ProcessEnv };
 }
 
-/** The mock controller with `start` counted, plus the instruction-rebuild spy the live controller exposes. */
-function countingController(): { controller: ChatTuiController; starts: () => number } {
+/** The mock controller with `start` and `stop` counted, plus the instruction-rebuild spy the live controller exposes. */
+function countingController(): { controller: ChatTuiController; starts: () => number; stops: () => number } {
   const base = createMockTuiController({ schedule: () => {} });
   let starts = 0;
+  let stops = 0;
   const controller: ChatTuiController = {
     ...base,
     start: (handlers) => {
       starts += 1;
       return base.start(handlers);
     },
+    stop: () => {
+      stops += 1;
+      return base.stop();
+    },
     applyDirectoryTrust: () => [] as readonly string[],
   };
-  return { controller, starts: () => starts };
+  return { controller, starts: () => starts, stops: () => stops };
 }
 
 function launch(ws: string, env: NodeJS.ProcessEnv, controller: ChatTuiController) {
@@ -119,15 +124,19 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 
-  it("Ctrl-C on the launch card holds reduced for this session only too", async () => {
+  it("single Ctrl-C on the launch card stays on the card and warns; second Ctrl-C exits cleanly without entering reduced mode (BUG-007)", async () => {
     const { ws, env } = setup();
-    const { controller } = countingController();
+    const { controller, stops } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     stdin.write("\x03");
-    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", inHand: true });
-    expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false);
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("press Ctrl-C again to exit"));
+    expect(lastFrame() ?? "").toMatch(/trust check/i);
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
+    expect(existsSync(directoryTrustStorePath(env))).toBe(false);
+    stdin.write("\x03");
+    await vi.waitFor(() => expect(stops()).toBeGreaterThanOrEqual(1));
+    expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).toBeUndefined();
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 

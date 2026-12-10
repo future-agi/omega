@@ -243,6 +243,9 @@ export async function searchProjectMemoryRecords(
     .slice(0, MEMORY_SEARCH_LIMIT);
 }
 
+export const MEMORY_BOARD_PREVIEW_MAX_CHARS = 120;
+const MEMORY_FACT_PREVIEW_MAX_CHARS = 180;
+
 export function formatTuiMemoryBoard(
   records: readonly MemoryRecord[],
   options: { readonly jsonRequested?: boolean; readonly livingMemory?: LivingMemoryTelemetry } = {}
@@ -255,13 +258,13 @@ export function formatTuiMemoryBoard(
   } else {
     lines.push(`saved facts (${facts.length}):`);
     for (const fact of facts) {
-      lines.push(`  • ${fact.content}`);
+      lines.push(`  • ${oneLine(fact.content, MEMORY_FACT_PREVIEW_MAX_CHARS)}`);
     }
   }
   if (rest.length > 0) {
     lines.push(`also in this project (${rest.length}):`);
     for (const record of rest) {
-      lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content)}`);
+      lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
     }
   } else if (facts.length === 0) {
     lines.push("nothing else stored for this project yet.");
@@ -287,7 +290,7 @@ export function formatTuiMemorySearch(
   }
   const lines = [`💭 ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
   for (const record of records) {
-    lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content)}`);
+    lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
   }
   lines.push("/memory lists the full project table.");
   if (options.jsonRequested === true) {
@@ -296,8 +299,13 @@ export function formatTuiMemorySearch(
   return lines.join("\n");
 }
 
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+function oneLine(text: string, maxChars = MEMORY_BOARD_PREVIEW_MAX_CHARS): string {
+  const clean = text.replace(/\s+/gu, " ").trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, Math.max(1, maxChars - 1));
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
 }
 
 /** OME-1160 — a session record admits only the same owner, no owner counting as equal (memory.ts:12976-12979). */

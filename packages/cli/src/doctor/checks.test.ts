@@ -188,9 +188,16 @@ describe("project config parse checks", () => {
     expect(r.status).toBe("fail");
     expect(r.measured).toContain("unreadable");
   });
-  it("user-config: ok when parsed, fail when not an object", () => {
+  it("user-config: ok when parsed, fail when not an object or when known fields have wrong types (BUG-013)", () => {
     expect(checkUserConfigFile({ exists: true, parsed: {} }).status).toBe("ok");
     expect(checkUserConfigFile({ exists: true, parseError: "not a JSON object" }).status).toBe("fail");
+    const bad = checkUserConfigFile({
+      exists: true,
+      parsed: { defaultModel: 12345, mcpServers: "not-an-object" }
+    });
+    expect(bad.status).toBe("fail");
+    expect(bad.measured).toContain("defaultModel");
+    expect(bad.measured).toContain("mcpServers");
   });
 });
 

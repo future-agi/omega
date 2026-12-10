@@ -21,7 +21,7 @@ export const DEFAULT_LEARNING_SKILL_STORE = ".omega/learning-skills.json";
 export const DEFAULT_LEARNING_RUNBOOK_STORE = ".omega/learning-runbooks.json"; export const DEFAULT_LEARNING_REVIEW_STORE = ".omega/learning-reviews.json"; // read by learning-command.ts and chat/learned-skills-loader.ts
 export interface SkillInventoryEntry {
   readonly name: string;
-  readonly origin: "capability-pack" | "learned" | "project";
+  readonly origin: "capability-pack" | "learned" | "project" | "workspace";
   readonly description?: string;
   /** Where this skill came from: an install id, a store path, a manifest file. */
   readonly source: string;
@@ -158,6 +158,40 @@ export async function collectSkillInventory(options: SkillInventoryOptions = {})
     });
   }
 
+  // 4. Workspace SKILL.md folders (`.omega/skills`, `.agents/skills`, `.claude/skills`) — parity with `/skills`.
+  // Scoped strictly to `cwd` (isolated synthetic env so host `~/.omega` is never read).
+  const workspaceSkillDirs = [
+    path.join(cwd, ".omega", "skills"),
+    path.join(cwd, ".agents", "skills"),
+    path.join(cwd, ".claude", "skills")
+  ];
+  const existingSkillDirs = workspaceSkillDirs.filter((dirPath) => existsSync(dirPath));
+  if (existingSkillDirs.length > 0) {
+    const isolatedHome = path.join(cwd, ".omega", "__skill_inventory_isolated_home__");
+    const discovered = await discoverSkillFiles({
+      workspaceRoot: cwd,
+      env: { HOME: isolatedHome, OMEGA_HOME: isolatedHome, CLAUDE_CONFIG_DIR: isolatedHome },
+      projectAllowed: true
+    }).catch(() => ({ entries: [], skipped: [] }));
+    for (const entry of discovered.entries) {
+      skills.push({
+        name: entry.name,
+        origin: "workspace",
+        source: entry.source,
+        description: entry.description
+      });
+    }
+    sources.push({
+      origin: "workspace",
+      location: existingSkillDirs.map((dirPath) => path.relative(cwd, dirPath) || dirPath).join(", "),
+      present: true,
+      count: discovered.entries.length,
+      ...(discovered.entries.length === 0
+        ? { note: "Directory exists but contains no valid SKILL.md entries." }
+        : {})
+    });
+  }
+
   return { skills, sources };
 }
 
@@ -188,3 +222,4 @@ export function renderSkillInventory(inventory: SkillInventory): string {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "./environment-variable-name.js";
+import { discoverSkillFiles } from "./chat/skill-files.js";

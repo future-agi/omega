@@ -112,4 +112,25 @@ describe("omega skill list (OMEGA-QA-004)", () => {
     expect(io.err()).toContain("omega skill list");
     expect(io.err()).toContain("omega skill verify");
   });
+
+  it("BUG-017: discovers SKILL.md skills under .omega/skills and .agents/skills", async () => {
+    mkdirSync(path.join(dir, ".omega", "skills", "deploy-check"), { recursive: true });
+    writeFileSync(
+      path.join(dir, ".omega", "skills", "deploy-check", "SKILL.md"),
+      "---\nname: deploy-check\ndescription: Verify deploy preconditions.\n---\n# Deploy Check\n",
+      "utf8"
+    );
+    mkdirSync(path.join(dir, ".agents", "skills", "audit-helper"), { recursive: true });
+    writeFileSync(
+      path.join(dir, ".agents", "skills", "audit-helper", "SKILL.md"),
+      "---\nname: audit-helper\ndescription: Audit repository invariants.\n---\n# Audit Helper\n",
+      "utf8"
+    );
+    const inventory = await collectSkillInventory({ cwd: dir });
+    expect(inventory.skills.map((skill) => skill.name).sort()).toEqual(["audit-helper", "deploy-check"]);
+    expect(inventory.skills.every((skill) => skill.origin === "workspace")).toBe(true);
+    const text = renderSkillInventory(inventory);
+    expect(text).toContain("deploy-check");
+    expect(text).toContain("audit-helper");
+  });
 });

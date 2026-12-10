@@ -22,6 +22,7 @@ import {
   VERTEX_CREDENTIAL_ENV_KEYS,
   builtinModelRegistry,
   chatCompletionsTransportFlags,
+  normalizeOpenAIBaseUrl,
   projectModelRequestForProviderToolResultMedia,
   requiredModalitiesForRequest,
   responsesTransportFlags,
@@ -40,6 +41,7 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
 import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
+import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
@@ -114,6 +116,7 @@ export async function resolveModelSelection(
   const provider = buildTransport({
     route: withOllamaHost(route, env),
     material: binding.material,
+    env,
     ...(verbosity !== undefined ? { verbosity } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.selection.reasoningEffort !== undefined
@@ -232,7 +235,8 @@ async function bindCredential(input: {
 
   // 3. The zero-setup env fallback, unchanged in spirit from `resolveConnectBackend`.
   const envVar = route.provider.authMethods.find((method) => method.envVar !== undefined)?.envVar;
-  const envKey = envVar !== undefined ? env[envVar]?.trim() : undefined;
+  const envKey = (envVar !== undefined ? env[envVar]?.trim() : undefined)
+    || (route.provider.id === "anthropic" ? env.ANTHROPIC_AUTH_TOKEN?.trim() : undefined);
   if (envKey) {
     return {
       ok: true,
@@ -331,18 +335,23 @@ function bearer(material: ProviderSecretMaterial): (() => string) | undefined {
 function buildTransport(input: {
   readonly route: ResolvedRoute;
   readonly material: ProviderSecretMaterial;
+  readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly reasoningEffort?: string;
   readonly verbosity?: ResponsesTextVerbosity;
 }): ModelProvider | undefined {
   const { route, material } = input;
+  const env = input.env ?? process.env;
   const token = bearer(material);
   if (token === undefined) return undefined;
   const id = route.ref.modelId;
+  const customOpenAiBase = route.provider.id === "openai" && route.endpoint.id === "api" && env.OPENAI_BASE_URL?.trim()
+    ? normalizeOpenAIBaseUrl(env.OPENAI_BASE_URL)
+    : undefined;
   const common = {
     id,
     model: route.ref.modelId,
-    baseUrl: route.endpoint.baseUrl,
+    baseUrl: customOpenAiBase ?? route.endpoint.baseUrl,
     token,
     ...(route.endpoint.defaultHeaders !== undefined
       ? { defaultHeaders: { ...route.endpoint.defaultHeaders } }
@@ -371,17 +380,21 @@ function buildTransport(input: {
           : {}),
         ...(input.verbosity !== undefined ? { verbosity: input.verbosity } : {})
       });
-    case "anthropic-messages":
+    case "anthropic-messages": {
       // API key only. OAuth material is never sent on the Messages route: the Anthropic case is
       // refused in resolveModelSelection with its reason, and no other provider here holds OAuth material.
       if (material.kind === "oauth") return undefined;
+      const customAnthropicBase = route.provider.id === "anthropic" ? anthropicBaseUrlFromEnv(env) : undefined;
+      const resolvedAnthropicBase = customAnthropicBase ?? (route.endpoint.baseUrl ? route.endpoint.baseUrl.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "") : undefined);
       return new AnthropicMessagesProvider({
         id,
         model: route.ref.modelId,
         authMode: "apiKey",
         token,
+        ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
         ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
       });
+    }
     default:
       // vertex-gemini-stream needs a service account + project + region; that binding lives on the
       // server side, and pretending otherwise here would be a lie about what is configured.

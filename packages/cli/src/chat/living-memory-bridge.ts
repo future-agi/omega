@@ -58,6 +58,8 @@ export interface CaptureTaskEpisodeResult {
 export interface LivingMemoryCoordinatorOptions {
   readonly memory: MemoryStore | undefined;
   readonly projectId: string;
+  /** Absolute workspace root path so TrajectDB workspace filtering counts dream entries accurately. */
+  readonly workspaceRoot?: string;
   readonly agentId: string;
   readonly userId?: string;
   readonly enabled?: boolean;
@@ -289,7 +291,7 @@ export function createLivingMemoryCoordinator(
       lastDreamAt = receipt.finishedAt || new Date().toISOString();
       if (options.trajectDb !== undefined) {
         await options.trajectDb.recordTurn({
-          workspace: options.projectId,
+          workspace: options.workspaceRoot ?? options.projectId,
           goal: `Living Memory dream consolidation (${receipt.dreamId})`,
           model: "dream-engine",
           toolsUsed: ["dream"],

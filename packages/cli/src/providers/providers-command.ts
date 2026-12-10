@@ -24,7 +24,7 @@ import { RedactedSecret } from "../connect/redacted-secret.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import { describeAccount, type ProviderSecretMaterial } from "./account.js";
 import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-selection.js";
-import { isLiveCheckRoute, liveCheckHostMismatch, liveKeyCheck, type LiveCheckVendor } from "./live-key-check.js";
+import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, liveKeyCheck, type LiveCheckVendor } from "./live-key-check.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
 import { catalogBackedRegistry } from "./catalog-registry.js";
 
@@ -436,8 +436,22 @@ async function check(input: {
     return 0;
   }
   const vendor = route.providerId as LiveCheckVendor;
-  const target = { label: `${route.providerId}/${route.endpointId}`, baseUrl: resolution.route.endpoint.baseUrl as unknown };
-  const mismatch = liveCheckHostMismatch(vendor, target.label, target.baseUrl);
+  const checkEnv = input.env ?? process.env;
+  const envBaseOverride = vendor === "anthropic"
+    ? (checkEnv.ANTHROPIC_BASE_URL?.trim() || undefined)
+    : vendor === "openai"
+      ? (checkEnv.OPENAI_BASE_URL?.trim() || undefined)
+      : undefined;
+  const target = {
+    label: `${route.providerId}/${route.endpointId}`,
+    baseUrl: envBaseOverride ?? (resolution.route.endpoint.baseUrl as unknown),
+    ...(envBaseOverride !== undefined ? { allowCustomBaseUrl: true as const } : {})
+  };
+  const mismatch = envBaseOverride !== undefined
+    ? (liveCheckCustomModelsUrl(vendor, envBaseOverride) === undefined
+        ? liveCheckHostMismatch(vendor, target.label, target.baseUrl)
+        : undefined)
+    : liveCheckHostMismatch(vendor, target.label, target.baseUrl);
   if (mismatch !== undefined) {
     input.write(maskEchoedSpan(`not checked  ${name}  ${credential}`));
     input.write(maskEchoedSpan(mismatch));

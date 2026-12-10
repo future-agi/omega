@@ -350,13 +350,20 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const kind = kindFromArgs(args);
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
-  const workspaceId = valueAfter(args, "--workspace-id");
+  const explicitScope = valueAfter(args, "--scope");
+  const scope = scopeFromArgs(args, "workspace");
+  const explicitWorkspaceId = valueAfter(args, "--workspace-id") ?? valueAfter(args, "--project");
+  const workspaceId =
+    explicitWorkspaceId ??
+    (explicitScope === undefined && scope === "workspace"
+      ? (path.basename(process.cwd()) || "workspace")
+      : undefined);
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
   const metadata = metadataFromArgs(args);
   const input: Mutable<Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">> = {
     content,
-    scope: scopeFromArgs(args, "workspace"),
+    scope,
     tags: tagsFromArgs(args),
     // O6 (closed 2026-07-28). This read `numberFromArgs(args, "--importance", 0.5)`, which FABRICATED the
     // one ranking input `MemoryStore.put` refuses to fabricate — the docs state twice that importance is
@@ -3353,6 +3360,9 @@ function withCliWriteGateHint(error: unknown): never {
       `memory put refused: the content holds a secret (${blockedBy.join(", ")}). Nothing was stored. ` +
         "Remove the secret, or pass --no-write-gate to store the content as given."
     );
+  }
+  if (error instanceof Error && /\bworkspaceId\b/u.test(error.message) && !error.message.includes("--workspace-id")) {
+    throw new Error(`${error.message} Pass --workspace-id <id> (or omit --scope to default to the current workspace).`);
   }
   throw error;
 }

@@ -9,7 +9,8 @@ import {
   type ConnectCredential,
   type ConnectVendor
 } from "./connect/store.js";
-import { API_KEY_ENV, CONNECT_VENDORS, resolveConnectBackend, vendorForBackend } from "./connect/backend.js";
+import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
+import { persistDefaultUserChatBackend } from "./chat/config.js";
 import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
 import { runOAuthLogin, OAuthError } from "./connect/oauth-flow.js";
@@ -108,12 +109,9 @@ let sharedMuted = false;
 function sharedInterface(): ReturnType<typeof createInterface> {
   if (sharedRl === undefined) {
     const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    // Mask typed characters when sharedMuted is set (still echo the newline so Enter advances).
+    // Mask typed characters when sharedMuted is set; the callback writes the final newline on Enter.
     (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
       if (sharedMuted) {
-        if (value.includes("\n") || value.includes("\r")) {
-          process.stdout.write(value);
-        }
         return;
       }
       process.stdout.write(value);
@@ -126,18 +124,22 @@ function sharedInterface(): ReturnType<typeof createInterface> {
 /** Real interactive line reader (masked input hides a pasted key). Reuses one shared interface. */
 export async function readLine(question: string, opts?: { readonly masked?: boolean }): Promise<string> {
   const rl = sharedInterface();
-  // Write the prompt unmasked, then mask the typed answer if requested.
+  // Pass `question` directly to `rl.question` so readline's initial `\x1b[1G\x1b[0J` refresh redraws
+  // the prompt rather than wiping a manually written prompt off the line. `rl.question` renders the
+  // prompt synchronously, so enabling `sharedMuted` immediately afterwards keeps the prompt visible
+  // while hiding every typed or pasted secret character until Enter.
   sharedMuted = false;
-  process.stdout.write(question);
-  sharedMuted = opts?.masked === true;
   return await new Promise<string>((resolve) => {
-    rl.question("", (answer) => {
+    rl.question(question, (answer) => {
       sharedMuted = false;
       if (opts?.masked) {
         process.stdout.write("\n");
       }
       resolve(answer.trim());
     });
+    if (opts?.masked === true) {
+      sharedMuted = true;
+    }
   });
 }
 
@@ -315,6 +317,10 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
     if (choice === "3") {
       return await authCommand(["login", "--openai", "--api-key"], { ...io, prompt });
     }
+    if (choice.length > 0) {
+      writeErr(io, `Invalid choice "${maskEchoedSpan(choice)}". Expected 1, 2, or 3.\n`);
+      return 2;
+    }
     writeOut(io, "No choice made; nothing changed. Run `omega login` any time.\n");
     return 0;
   } finally {
@@ -409,10 +415,18 @@ async function authStatus(
   }
   if (json) {
     const { inspectFastAuthStatus } = await import("./startup-fast-path.js");
-    writeOut(io, `${JSON.stringify(inspectFastAuthStatus(env), null, 2)}\n`);
-    return 0;
+    const report = inspectFastAuthStatus(env);
+    writeOut(io, `${JSON.stringify(report, null, 2)}\n`);
+    return report.storeError !== undefined ? 1 : 0;
   }
-  const config = await store.load();
+  let config: Awaited<ReturnType<OmegaConnectStore["load"]>>;
+  try {
+    config = await store.load();
+  } catch (error) {
+    const detail = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
+    writeErr(io, `omega auth · store: ${store.file}\n  ⚠ WARNING: unreadable credential store (${detail}) — stored credentials could not be loaded.\n  Fix: repair or remove ${store.file}, then re-run \`omega login\`.\n`);
+    return 1;
+  }
   writeOut(io, `omega auth · store: ${store.file}\n`);
   writeOut(io, `ToS acknowledged for subscription/OAuth paths: ${config.tosAcknowledged ? "yes" : "no"}\n\n`);
   const oneKeyEnv =
@@ -439,10 +453,13 @@ async function authStatus(
         io,
         `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${impersonation}\n`
       );
-    } else if (env[API_KEY_ENV[vendor]]?.trim()) {
-      writeOut(io, `  ${vendor}: apiKey (env ${API_KEY_ENV[vendor]}) — not stored; available as a fallback\n`);
     } else {
-      writeOut(io, `  ${vendor}: not configured\n`);
+      const envFallback = vendorEnvApiKey(vendor, env);
+      if (envFallback !== undefined) {
+        writeOut(io, `  ${vendor}: apiKey (env ${envFallback.envVar}) — not stored; available as a fallback\n`);
+      } else {
+        writeOut(io, `  ${vendor}: not configured\n`);
+      }
     }
   }
   writeOut(io, claudeCodeStatusLine({ env, ...(io.locateClaudeCode !== undefined ? { locateClaudeCode: io.locateClaudeCode } : {}) }));
@@ -562,6 +579,11 @@ async function storeApiKey(
 
   // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
+  persistDefaultUserChatBackend(
+    store.dir,
+    vendor,
+    resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey")
+  );
   writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
   return 0;
 }
@@ -713,6 +735,7 @@ async function oauthLogin(io: AuthCommandIo, store: OmegaConnectStore, vendor: C
       ...(result.accountId !== undefined ? { meta: { chatgptAccountId: result.accountId } } : {})
     };
     await store.setCredential(credential);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, "oauth"));
     writeOut(io, `Stored ${vendor} OAuth token (${credential.secret.preview()}).\n`);
     return 0;
   } catch (error) {
@@ -749,6 +772,7 @@ async function reuseForeignCredential(
   }
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
   await store.setCredential(result.credential);
+  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode));
   writeOut(
     io,
     `Imported ${vendor} ${result.credential.authMode} credential from ${result.origin ?? "the local CLI"} ` +

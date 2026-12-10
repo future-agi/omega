@@ -7699,9 +7699,15 @@ function createUncappedProvider(
     // provider rather than --provider chat-completions. Mirrors the connect-stored apiKey path.
     const id = valueAfter(args, "--provider-id") ?? "omega-anthropic";
     const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL;
-    const apiKeyEnv = valueAfter(args, "--api-key-env") ?? "ANTHROPIC_API_KEY";
-    const apiKey = env[apiKeyEnv];
-    const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_MODEL_BASE_URL;
+    const explicitApiKeyEnv = valueAfter(args, "--api-key-env");
+    const apiKeyEnv = explicitApiKeyEnv ?? "ANTHROPIC_API_KEY";
+    const apiKey = explicitApiKeyEnv !== undefined
+      ? env[explicitApiKeyEnv]
+      : (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined);
+    const rawBaseUrl = valueAfter(args, "--base-url") ?? env.ANTHROPIC_BASE_URL ?? env.OMEGA_MODEL_BASE_URL;
+    const baseUrl = rawBaseUrl?.trim()
+      ? rawBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      : undefined;
 
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for anthropic provider.");

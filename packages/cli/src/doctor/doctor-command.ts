@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { API_KEY_ENV, CONNECT_VENDORS } from "../connect/vendor-metadata.js";
+import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
 import { updateCheckCachePath } from "../update/start-notice.js";
 import { mergeChatConfigs, pickChatConfig, projectChatConfigPath, userChatConfigPath } from "../chat/config.js";
@@ -98,7 +98,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
   const connectStore = readJsonFile(connectStorePath(env));
   const creds = connectStore.parsed?.["credentials"];
   const configuredVendors = creds !== null && typeof creds === "object" ? Object.keys(creds as Record<string, unknown>) : [];
-  const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => (env[API_KEY_ENV[vendor]] ?? "").trim() !== "");
+  const envFallbackVendors = CONNECT_VENDORS.filter((vendor) => vendorEnvApiKey(vendor, env) !== undefined);
   // Match chat/config.ts's loader: validate each scope, then merge user followed by project.
   // Reuse the pure merge rather than the startup loader, which can migrate/write project files.
   const user = pickChatConfig(userConfigFile.parsed);

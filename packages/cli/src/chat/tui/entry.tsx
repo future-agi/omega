@@ -34,7 +34,11 @@ import {
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
 import { detectProviders } from "../onboarding-wizard.js";
-import { OmegaConnectStore, hasUsableStoredCredential } from "../../connect/store.js";
+import { profileConnectStore } from "../profiles.js";
+import { vertexCredentialPresent } from "../vertex-backend.js";
+import { loadGatewayAuth } from "../../gateway-auth-store.js";
+import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
+import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
 import {
   nodeTerminalBackgroundIo,
@@ -589,10 +593,10 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   // than flashing the offline "echo" default before async startup catches up. The live controller resolves
   // this again internally; doing it here keeps the very first status frame honest. Demo stays offline.
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
-  const cfgArgs = config !== undefined ? augmentArgsWithConfig(args, config) : args;
+  const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
-  const model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
-  const backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
+  let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
+  let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
   const managedEnv = io.env ?? process.env;
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
   const managedConfig = demo || remoteWorkspace !== undefined ? undefined : resolveManagedTuiDaemon(args, managedEnv);
@@ -603,17 +607,46 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     io.fetch !== undefined ? { fetchImpl: io.fetch } : {}
   );
   // A prior machine-wide login (a usable stored credential in ~/.omega/connect.json) means the user is
-  // already set up — used to skip re-onboarding in every fresh project (see shouldOnboard). Best-effort:
-  // a missing/unreadable store just means "not stored" and the normal first-run path runs. Skipped in
-  // demo (offline) since demo never touches real credentials.
+  // already set up — used both to skip re-onboarding in fresh projects AND to launch directly on that
+  // stored provider when neither `--backend` nor `config.json` specifies one (Day-0 `omega setup` /
+  // `omega login` -> `omega chat` must never fall back to offline `echo` + `no model — /login`).
   let globalCredentialStored = false;
+  let storedDefaultVendor: ConnectVendor | undefined;
+  let storedDefaultModel: string | undefined;
   if (!demo) {
     try {
-      const connectConfig = await new OmegaConnectStore({ env: io.env ?? process.env }).load();
+      const connectConfig = await profileConnectStore(managedEnv).load();
       globalCredentialStored = hasUsableStoredCredential(connectConfig);
+      if (globalCredentialStored) {
+        const firstVendor = CONNECT_VENDORS.find((v) => {
+          const cred = connectConfig.credentials[v];
+          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
+        });
+        if (firstVendor !== undefined) {
+          storedDefaultVendor = firstVendor;
+          storedDefaultModel = defaultModelForVendor(firstVendor, connectConfig.credentials[firstVendor]?.authMode);
+        }
+      }
     } catch {
       globalCredentialStored = false;
     }
+  }
+  const hasExplicitOrAutoRoute =
+    backend !== undefined ||
+    valueAfter(cfgArgs, "--model") !== undefined ||
+    loadGatewayAuth(managedEnv) !== undefined ||
+    vertexCredentialPresent(managedEnv) ||
+    Boolean(managedEnv.OMEGA_CHAT_LIVE?.trim());
+  if (
+    !demo &&
+    remoteWorkspace === undefined &&
+    !managedDaemonConfigured &&
+    !hasExplicitOrAutoRoute &&
+    storedDefaultVendor !== undefined
+  ) {
+    backend = storedDefaultVendor;
+    model = storedDefaultModel ?? "echo";
+    cfgArgs.push("--backend", storedDefaultVendor);
   }
   const onboarding = shouldOnboard(
     args,

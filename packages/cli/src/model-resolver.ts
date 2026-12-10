@@ -98,7 +98,7 @@ export function resolveModelTiers(options: ResolveModelTiersOptions = {}): Model
     tiers.push({ name: "gpt-5.5", spec, provider: factory(spec, openaiKey) });
   }
   // 3) Opus
-  const anthropicKey = env.ANTHROPIC_API_KEY;
+  const anthropicKey = env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim();
   if (anthropicKey !== undefined && anthropicKey.length > 0) {
     const spec = `anthropic:${opusModel}`;
     tiers.push({ name: "opus", spec, provider: factory(spec, anthropicKey) });

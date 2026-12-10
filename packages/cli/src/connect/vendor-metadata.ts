@@ -10,6 +10,8 @@ export interface VendorProfile {
   readonly label: string;
   readonly defaultModel: string;
   readonly apiKeyEnv: string;
+  /** Additional API-key env var aliases checked after `apiKeyEnv` (e.g. `ANTHROPIC_AUTH_TOKEN`). */
+  readonly apiKeyEnvAliases?: readonly string[];
   readonly modelEnv: string;
   readonly kind: "anthropic" | "openai-responses" | "openai-compatible";
   /** Base URL for `openai-compatible` vendors (the chat-completions endpoint). */
@@ -25,6 +27,7 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     label: "Anthropic (Claude)",
     defaultModel: "claude-sonnet-4-6",
     apiKeyEnv: "ANTHROPIC_API_KEY",
+    apiKeyEnvAliases: ["ANTHROPIC_AUTH_TOKEN"],
     modelEnv: "OMEGA_ANTHROPIC_MODEL",
     kind: "anthropic",
     aliases: ["claude"]
@@ -332,4 +335,43 @@ export function vendorForBackend(backend: string | undefined): ConnectVendor | u
   return CONNECT_VENDORS.find(
     (vendor) => vendor === needle || (VENDOR_PROFILES[vendor].aliases ?? []).includes(needle)
   );
+}
+
+/** All API-key env var names accepted for `vendor`, primary first. */
+export function vendorApiKeyEnvNames(vendor: ConnectVendor): readonly string[] {
+  const profile = VENDOR_PROFILES[vendor];
+  return profile.apiKeyEnvAliases !== undefined && profile.apiKeyEnvAliases.length > 0
+    ? [profile.apiKeyEnv, ...profile.apiKeyEnvAliases]
+    : [profile.apiKeyEnv];
+}
+
+/** First non-empty API-key env var set for `vendor` (checks primary then aliases, e.g. `ANTHROPIC_AUTH_TOKEN`). */
+export function vendorEnvApiKey(
+  vendor: ConnectVendor,
+  env: Readonly<Record<string, string | undefined>>
+): { readonly envVar: string; readonly value: string } | undefined {
+  for (const name of vendorApiKeyEnvNames(vendor)) {
+    const raw = Object.hasOwn(env, name) ? env[name] : undefined;
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    if (trimmed.length > 0) {
+      return { envVar: name, value: trimmed };
+    }
+  }
+  return undefined;
+}
+
+/** Normalize an Anthropic base URL so `AnthropicMessagesProvider` appends `/v1/messages` without double `/v1`. */
+export function normalizeAnthropicBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/u, "");
+  return trimmed.replace(/\/v1(?:\/messages)?$/iu, "");
+}
+
+/** Configured `ANTHROPIC_BASE_URL` override (normalized), or `undefined` when unset/blank. */
+export function anthropicBaseUrlFromEnv(
+  env: Readonly<Record<string, string | undefined>>
+): string | undefined {
+  const raw = Object.hasOwn(env, "ANTHROPIC_BASE_URL") ? env["ANTHROPIC_BASE_URL"] : undefined;
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  if (trimmed.length === 0) return undefined;
+  return normalizeAnthropicBaseUrl(trimmed);
 }

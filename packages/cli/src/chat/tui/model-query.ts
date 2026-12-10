@@ -1,4 +1,5 @@
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
+import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
 import { modelsForVendor } from "./model-catalog.js";
 import type { TuiModelOption } from "./types.js";
@@ -53,6 +54,28 @@ export function resolveTypedModelTarget(
       : { kind: "switch", vendor: vendor.vendor };
   }
   if (tokens.length === 1) {
+    // BUG-015: Accept `<vendor>/<model>` and `<vendor>:<model>` syntax alongside `<vendor> <model>`,
+    // matching CLI commands like `omega provider check anthropic/claude-sonnet-5-5`.
+    const sepIndex = head.search(/[/:]/u);
+    let slashMatch: TypedModelTarget | undefined;
+    if (sepIndex > 0 && sepIndex < head.length - 1) {
+      const prefix = head.slice(0, sepIndex).trim();
+      const modelId = head.slice(sepIndex + 1).trim();
+      if (modelId.length > 0) {
+        const canonicalPrefix = vendorForBackend(prefix) ?? prefix.toLowerCase();
+        const slashVendor = options.find(
+          (option) =>
+            option.vendor.toLowerCase() === prefix.toLowerCase() ||
+            option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
+        );
+        if (slashVendor !== undefined) {
+          slashMatch = { kind: "switch", vendor: slashVendor.vendor, modelId };
+          if (slashVendor.configured) {
+            return slashMatch;
+          }
+        }
+      }
+    }
     const needle = head.toLowerCase();
     const ranked = [...options].sort((a, b) => Number(b.configured) - Number(a.configured));
     for (const option of ranked) {
@@ -60,6 +83,9 @@ export function resolveTypedModelTarget(
       if (listed !== undefined) {
         return { kind: "switch", vendor: option.vendor, modelId: listed };
       }
+    }
+    if (slashMatch !== undefined) {
+      return slashMatch;
     }
     const shorthand = activeVendorShorthand(head, options, activeVendor);
     if (shorthand !== undefined) {

@@ -188,4 +188,43 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     const sample = ["sk", "abc12345678901234567890"].join("-");
     expect(redactFastPathText(`failed with ${sample}`)).toBe("failed with [redacted]");
   });
+
+  it("BUG-002 & BUG-018: honors ANTHROPIC_AUTH_TOKEN and surfaces configured vendors above the unconfigured summary", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-token-"));
+    dirs.push(dir);
+    const token = ["proxy", "ant", "token", "987654"].join("-");
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir, ANTHROPIC_AUTH_TOKEN: token });
+    const anthropic = report.vendors.find((v) => v.vendor === "anthropic");
+    expect(anthropic?.configured).toBe(true);
+    expect(anthropic?.source).toBe("env");
+    expect(anthropic?.envVar).toBe("ANTHROPIC_AUTH_TOKEN");
+    const text = formatFastAuthStatus(report);
+    expect(text).toContain("anthropic: apiKey (env ANTHROPIC_AUTH_TOKEN)");
+    expect(text).toContain("not configured (");
+    expect(text.indexOf("anthropic:")).toBeLessThan(text.indexOf("not configured ("));
+    expect(text).not.toContain(token);
+  });
+
+  it("BUG-013: surfaces corrupt connect.json with a loud error and non-zero exit code", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-corrupt-"));
+    dirs.push(dir);
+    writeFileSync(path.join(dir, "connect.json"), "{ not valid json", "utf8");
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    expect(report.storeError).toBeTruthy();
+    const text = formatFastAuthStatus(report);
+    expect(text).toContain("WARNING: unreadable credential store");
+    expect(text).toContain("repair or remove");
+    let out = "";
+    const res = tryRunStartupFastPath(
+      ["auth", "status"],
+      {
+        stdout: { write(chunk) { out += chunk; return true; } },
+        stderr: { write() { return true; } },
+        env: { OMEGA_HOME: dir }
+      },
+      { harden: false, execArgv: [] }
+    );
+    expect(res).toEqual({ handled: true, exitCode: 1 });
+    expect(out).toContain("WARNING: unreadable credential store");
+  });
 });

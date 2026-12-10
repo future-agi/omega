@@ -136,7 +136,12 @@ export function wizardAction(ch: string, key: WizardKey, input: WizardState, mod
   const last = WIZARD_STEP_COUNT - 1;
   const mode: WizardMode = input.mode ?? "guided";
 
-  // Esc (and Ctrl-C, which Ink reports as `c` + ctrl) → exit setup (progress recap is the host's job).
+  // BUG-006: Esc while a letter hotkey (L/S/i) is waiting for Enter cancels ONLY that pending
+  // confirmation rather than closing & permanently suppressing the entire onboarding wizard.
+  if (key.escape && input.pending !== undefined) {
+    return { state: { ...input, pending: undefined } };
+  }
+  // Esc (when no pending confirmation is open) and Ctrl-C → exit setup (progress recap is the host's job).
   if (key.escape || (key.ctrl === true && ch === "c")) {
     return { state: input, effect: { kind: "skip" } };
   }
@@ -359,6 +364,33 @@ export interface OnboardingWizardProps extends WithTheme {
   readonly onStepChange?: () => void;
   /** Terminal width; defaults to the live stdout columns. Drives the narrow-terminal stacked layout. */
   readonly columns?: number;
+  /** Terminal height; defaults to the live stdout rows. Drives Step 3/6 model list windowing. */
+  readonly rows?: number;
+}
+
+/**
+ * Pure viewport windowing for Step 3/6 (`ModelStep`) so the step header, active `▸` cursor, and
+ * footer hints always remain visible at standard terminal heights (`110x34`, `80x24`, etc.).
+ */
+export function onboardingModelStepWindow(
+  total: number,
+  sel: number,
+  rows: number | undefined
+): { readonly start: number; readonly count: number; readonly windowed: boolean } {
+  if (total <= 0) return { start: 0, count: 0, windowed: false };
+  // StepIndicator + rounded box borders/padding + title + subtitle + hints + status bar + spare row.
+  const FIXED_CHROME_ROWS = 17;
+  if (rows !== undefined && Number.isFinite(rows) && rows > 0) {
+    const maxRows = Math.max(4, Math.floor(rows) - FIXED_CHROME_ROWS);
+    if (total <= maxRows) return { start: 0, count: total, windowed: false };
+    const count = Math.max(3, maxRows - 2);
+    const start = Math.min(Math.max(0, sel - Math.floor(count / 2)), Math.max(0, total - count));
+    return { start, count, windowed: true };
+  }
+  if (total <= 12) return { start: 0, count: total, windowed: false };
+  const count = 10;
+  const start = Math.min(Math.max(0, sel - Math.floor(count / 2)), Math.max(0, total - count));
+  return { start, count, windowed: true };
 }
 
 /**
@@ -368,7 +400,7 @@ export interface OnboardingWizardProps extends WithTheme {
  * every screen; the model step reuses `ModelPickerRow` purely for display so no
  * second handler competes for keys.
  */
-export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
+export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin, onPickModel, onAddConnector, onInit, onFinish, onQuickStart, onSkip, onLogin, notice, onStepChange, columns, rows, onStrayInput, onCommand, initialState, onStateChange}: OnboardingWizardProps) {
   const [state, setRenderedState] = useState<WizardState>(initialState ?? { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 });
   // The key handler reads the LIVE state from a ref. `useInput` re-subscribes in a passive effect, so a
   // key arriving before that effect flushes (fast typing, a loaded machine) ran against the previous
@@ -381,6 +413,21 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   };
   const { stdout } = useStdout();
   const cols = columns ?? stdout?.columns ?? 80;
+  const effectiveRows = rows ?? stdout?.rows;
+  // BUG-011: Prevent an async background local-server probe (e.g. Ollama completing ~1s after mount)
+  // from silently mutating Option 1 from "connect a model" to "quick setup — use Ollama" under the
+  // user's cursor. Non-local credentials (stored/env) always update immediately; local servers only
+  // drive Option 1 if they were already detected before the chooser mounted.
+  const initialLocalConfiguredRef = useRef(options.some((o) => o.configured && o.via === "local"));
+  const nonLocalConfigured = options.filter((o) => o.configured && o.vendor !== "echo" && o.via !== "local");
+  const chooseConfiguredOption = nonLocalConfigured.length > 0
+    ? recommendedModelVendor(nonLocalConfigured)
+    : initialLocalConfiguredRef.current
+      ? recommendedModelVendor(options.filter((o) => o.configured && o.vendor !== "echo"))
+      : undefined;
+  const asyncLocalDetected = nonLocalConfigured.length === 0 && !initialLocalConfiguredRef.current
+    ? options.find((o) => o.configured && o.via === "local")
+    : undefined;
 
   useInput((ch, key) => {
     if (remoteOrigin !== undefined) {
@@ -390,7 +437,11 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       return;
     }
     const current = stateRef.current;
-    const result = wizardAction(ch, key, current, options.length, connectors.length, options.some((o) => o.configured && o.vendor !== "echo"));
+    const currentMode: WizardMode = current.mode ?? "guided";
+    const providerConfigured = currentMode === "choose"
+      ? chooseConfiguredOption !== undefined
+      : options.some((o) => o.configured && o.vendor !== "echo");
+    const result = wizardAction(ch, key, current, options.length, connectors.length, providerConfigured);
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;
     const next = result.effect?.kind === "stray"
@@ -446,7 +497,16 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
 
   const barrier = wizardBarrierLine(state);
   if (mode === "choose") {
-    return <ChooseModeScreen theme={theme} sel={state.modeSel ?? 0} options={options} columns={cols} {...(barrier !== undefined ? { barrier } : {})} />;
+    return (
+      <ChooseModeScreen
+        theme={theme}
+        sel={state.modeSel ?? 0}
+        configured={chooseConfiguredOption}
+        {...(asyncLocalDetected !== undefined ? { asyncLocalDetected } : {})}
+        columns={cols}
+        {...(barrier !== undefined ? { barrier } : {})}
+      />
+    );
   }
 
   const stepName = WIZARD_STEPS[state.step] ?? "welcome";
@@ -470,7 +530,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
         <Box marginTop={1} flexDirection="column">
           {stepName === "welcome" ? <WelcomeStep theme={theme} /> : null}
           {stepName === "login" ? <LoginStep theme={theme} options={options} /> : null}
-          {stepName === "model" ? <ModelStep theme={theme} options={options} sel={state.modelSel} /> : null}
+          {stepName === "model" ? <ModelStep theme={theme} options={options} sel={state.modelSel} rows={effectiveRows} /> : null}
           {stepName === "connectors" ? <ConnectorsStep theme={theme} connectors={connectors} sel={state.connectorSel ?? 0} /> : null}
           {stepName === "index" ? <IndexStep theme={theme} /> : null}
           {stepName === "ready" ? <ReadyStep theme={theme} options={options} /> : null}
@@ -519,11 +579,11 @@ function RemoteManagedOnboardingNotice({ theme, origin }: WithTheme & { readonly
  * promises "use <model>" when a configured model actually exists; otherwise the first option is
  * the one real action — connect a model (opens login).
  */
-function ChooseModeScreen({ theme, sel, options, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly options: readonly TuiModelOption[]; readonly columns?: number; readonly barrier?: string }) {
-  const configured = options.find((o) => o.configured && o.vendor !== "echo");
-  // QA #19 — below ~72 cols the one-line "▸ 1. title  — description" row wraps into the selection-arrow
-  // column; stack the description on its own indented line instead of cramming it beside the title.
-  const narrow = columns < 72;
+function ChooseModeScreen({ theme, sel, configured, asyncLocalDetected, columns = 80, barrier }: WithTheme & { readonly sel: number; readonly configured: TuiModelOption | undefined; readonly asyncLocalDetected?: TuiModelOption; readonly columns?: number; readonly barrier?: string }) {
+  // QA #19 / BUG-019 — Option 2 ("▸ 2. complete setup  — full tour: ... index your project") is 92
+  // chars wide inside a 6-col padded border (98 cols total); below 98 cols (including 80x24), stack
+  // the description cleanly on its own indented line so columns never wrap and collide.
+  const narrow = columns < 98;
   const paths: ReadonlyArray<{ readonly key: string; readonly title: string; readonly desc: string }> = configured !== undefined
     ? [
         { key: "quick", title: "quick setup", desc: `use ${configured.label} and jump straight into chat` },
@@ -551,6 +611,11 @@ function ChooseModeScreen({ theme, sel, options, columns = 80, barrier }: WithTh
               : <Text color={theme.muted}>{`  — ${p.desc}`}</Text>}
           </Box>
         ))}
+        {asyncLocalDetected !== undefined ? (
+          <Box marginTop={1}>
+            <Text color={theme.dim}>{`ℹ ${asyncLocalDetected.label} (${asyncLocalDetected.defaultModel}) detected locally — pick it in option 2 or /model ${asyncLocalDetected.vendor}`}</Text>
+          </Box>
+        ) : null}
       </Box>
       {barrier !== undefined ? (
         <Box marginTop={1}>
@@ -608,8 +673,11 @@ function WelcomeStep({ theme }: WithTheme) {
  * the first success. Benefit-framed, second person.
  */
 
-function ModelStep({ theme, options, sel }: WithTheme & { readonly options: readonly TuiModelOption[]; readonly sel: number }) {
+function ModelStep({ theme, options, sel, rows }: WithTheme & { readonly options: readonly TuiModelOption[]; readonly sel: number; readonly rows?: number }) {
   const recommendedVendor = recommendedModelVendor(options)?.vendor;
+  const win = onboardingModelStepWindow(options.length, sel, rows);
+  const shown = options.slice(win.start, win.start + win.count);
+  const below = options.length - win.start - shown.length;
   return (
     <Box flexDirection="column">
       <Text color={theme.muted}>{"choose where your agent thinks from. ● ready · ○ needs a key."}</Text>
@@ -617,9 +685,24 @@ function ModelStep({ theme, options, sel }: WithTheme & { readonly options: read
         {options.length === 0 ? (
           <Text color={theme.muted}>{"no models available"}</Text>
         ) : (
-          options.map((option, i) => (
-            <ModelPickerRow key={option.vendor} theme={theme} option={option} index={i} active={sel === i} recommended={option.vendor === recommendedVendor} />
-          ))
+          <>
+            {win.start > 0 ? <Text color={theme.dim}>{`  ↑ ${win.start} more`}</Text> : null}
+            {shown.map((option, offset) => {
+              const i = win.start + offset;
+              return (
+                <ModelPickerRow
+                  key={option.vendor}
+                  theme={theme}
+                  option={option}
+                  index={i}
+                  active={sel === i}
+                  recommended={option.vendor === recommendedVendor}
+                  singleLine={win.windowed}
+                />
+              );
+            })}
+            {below > 0 ? <Text color={theme.dim}>{`  ↓ ${below} more`}</Text> : null}
+          </>
         )}
       </Box>
       <Box marginTop={1}>

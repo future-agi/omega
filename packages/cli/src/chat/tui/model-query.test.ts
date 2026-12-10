@@ -77,4 +77,11 @@ describe("resolveTypedModelTarget", () => {
     expect(resolveTypedModelTarget("gpt-4o", OPTIONS, withGpt4o, "openai"))
       .toEqual({ kind: "switch", vendor: "openrouter", modelId: "gpt-4o" });
   });
+
+  it("BUG-015: supports <vendor>/<model> and <vendor>:<model> syntax", () => {
+    expect(resolveTypedModelTarget("anthropic/claude-sonnet-5-5", OPTIONS, models))
+      .toEqual({ kind: "switch", vendor: "anthropic", modelId: "claude-sonnet-5-5" });
+    expect(resolveTypedModelTarget("openai:gpt-5.5-mini", OPTIONS, models))
+      .toEqual({ kind: "switch", vendor: "openai", modelId: "gpt-5.5-mini" });
+  });
 });

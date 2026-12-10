@@ -258,6 +258,8 @@ describe("Omega TUI Self-Awareness renderer", () => {
     expect(isTuiCapabilityInquiry("Which model are you running on right now, and what is the exact Omega command to switch models?")).toBe(true);
     expect(isTuiCapabilityInquiry("How do I update this Omega CLI to the latest version, and how do I roll back an update?")).toBe(true);
     expect(isTuiCapabilityInquiry("Can you browse the web, control a desktop computer, and spawn a team of sub-agents here?")).toBe(true);
+    expect(isTuiCapabilityInquiry("What are all your live capabilities right now?")).toBe(true);
+    expect(isTuiCapabilityInquiry("List your current active tools and subsystems")).toBe(true);
 
     expect(isTuiCapabilityInquiry("Fix the off-by-one bug in src/range.ts so range(0,3) returns [0,1,2].")).toBe(false);
     expect(isTuiCapabilityInquiry("The button does not render in the browser; fix src/Button.tsx.")).toBe(false);

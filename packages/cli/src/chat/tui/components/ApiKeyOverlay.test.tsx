@@ -40,9 +40,10 @@ describe("apiKeyOverlayAction (pure reducer)", () => {
     expect(apiKeyOverlayAction("sk-ant-abc123\n", {})).toEqual({ kind: "append", ch: "sk-ant-abc123" });
     expect(apiKeyOverlayAction("sk-ant-abc123\r\n", {})).toEqual({ kind: "append", ch: "sk-ant-abc123" });
   });
-  it("quick-picks a vendor by number ONLY before any key is typed (S26)", () => {
-    expect(apiKeyOverlayAction("2", {}, true)).toEqual({ kind: "pickVendor", index: 1 });
-    // once the key has content, a digit is part of the key (append), not a vendor pick
+  it("digits 1-9 are always typed into the key, never hijacked as vendor quick-picks (BUG-005)", () => {
+    expect(apiKeyOverlayAction("1", {}, true)).toEqual({ kind: "append", ch: "1" });
+    expect(apiKeyOverlayAction("2", {}, true)).toEqual({ kind: "append", ch: "2" });
+    expect(apiKeyOverlayAction("9", {}, true)).toEqual({ kind: "append", ch: "9" });
     expect(apiKeyOverlayAction("2", {}, false)).toEqual({ kind: "append", ch: "2" });
   });
 });
@@ -119,7 +120,7 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     const first = lastFrame() ?? "";
     expect(first).toContain("↓ 25 more");
     expect(first).not.toMatch(/↑ \d+ more/);
-    expect(first).toContain("↑/↓ or 1-9 pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel");
+    expect(first).toContain("↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel");
     for (let i = 0; i < 30; i += 1) { stdin.write("\x1b[B"); }
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain(" Doubleword "));
     const last = lastFrame() ?? "";
@@ -148,5 +149,23 @@ describe("ApiKeyOverlay — every key vendor, and one vendor's field (FR-03)", (
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•".repeat(testKey.length + 1)));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("together", `2${testKey}`));
+  });
+
+  it("typing a key starting with 2 in the multi-vendor picker keeps Anthropic selected and submits full key (BUG-005)", async () => {
+    const onSubmit = vi.fn();
+    const { lastFrame, stdin } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
+    stdin.write("2");
+    stdin.write("abc9def");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("•".repeat(8)));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("anthropic", "2abc9def"));
+  });
+
+  it("pressing Enter with an empty key shows a clear warning instead of silently doing nothing (BUG-005)", async () => {
+    const onSubmit = vi.fn();
+    const { lastFrame, stdin } = render(<ApiKeyOverlay theme={defaultTuiTheme} onSubmit={onSubmit} />);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("paste or type an API key before pressing Enter"));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

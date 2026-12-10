@@ -10,7 +10,7 @@ import {
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, resolveConnectBackend } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, resolveConnectBackend, vendorEnvApiKey } from "../connect/backend.js";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
@@ -66,14 +66,15 @@ function storedCredentialFallbackNotice(vendor: ConnectVendor): string {
  * variable, never its value. Without it the reply said "No AI model is connected yet" while the setup recap had
  * just found the key (audit FR-05).
  */
-export function envKeyFallbackNotice(vendor: ConnectVendor): string {
-  return `Using offline echo (no --backend given). Found ${VENDOR_PROFILES[vendor].apiKeyEnv} in the environment: run \`omega chat --backend ${vendor}\` to use it.`;
+export function envKeyFallbackNotice(vendor: ConnectVendor, envVarName?: string): string {
+  const varName = envVarName ?? VENDOR_PROFILES[vendor].apiKeyEnv;
+  return `Using offline echo (no --backend given). Found ${varName} in the environment: run \`omega chat --backend ${vendor}\` to use it.`;
 }
 
 /** The first vendor (in catalog order) whose API-key variable is set; local servers (no key needed) are skipped. */
 export function firstEnvKeyVendor(env: NodeJS.ProcessEnv): ConnectVendor | undefined {
   return CONNECT_VENDORS.find((vendor) =>
-    VENDOR_PROFILES[vendor].keyless !== true && (env[VENDOR_PROFILES[vendor].apiKeyEnv]?.trim() ?? "") !== "");
+    VENDOR_PROFILES[vendor].keyless !== true && vendorEnvApiKey(vendor, env) !== undefined);
 }
 
 /**
@@ -431,11 +432,12 @@ export async function resolveChatBackend(
       }
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
+      const envKeyVar = envKey !== undefined ? vendorEnvApiKey(envKey, io.env ?? process.env)?.envVar : undefined;
       const notice =
         stored !== undefined
           ? storedCredentialFallbackNotice(stored)
           : envKey !== undefined
-            ? envKeyFallbackNotice(envKey)
+            ? envKeyFallbackNotice(envKey, envKeyVar)
             : hasFlag(args, "--json") || io.oneShot === true
               ? KEYLESS_FALLBACK_SCRIPT_NOTICE
               : KEYLESS_FALLBACK_NOTICE;

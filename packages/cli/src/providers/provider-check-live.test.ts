@@ -267,4 +267,16 @@ describe("omega provider check --live on a route that points at another host", (
     expect(code, all()).toBe(0);
     expect(seen).toEqual([{ url: "https://api.openai.com/v1/models", method: "GET", authorization: `Bearer ${OPENAI_KEY}` }]);
   });
+
+  it("BUG-002: respects explicit ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN and never leaks proxy keys to api.anthropic.com", async () => {
+    const proxyToken = ["proxy", "ant", "token", "00001"].join("-");
+    const code = await providersCommand(
+      ["check", "anthropic/claude-sonnet-4-5", "--live"],
+      io({ ANTHROPIC_BASE_URL: "http://127.0.0.1:8317", ANTHROPIC_AUTH_TOKEN: proxyToken })
+    );
+    expect(code, all()).toBe(0);
+    expect(seen).toEqual([{ url: "http://127.0.0.1:8317/v1/models", method: "GET", apiKey: proxyToken, version: "2023-06-01" }]);
+    expect(all()).not.toContain("api.anthropic.com");
+    expect(all()).not.toContain(proxyToken);
+  });
 });

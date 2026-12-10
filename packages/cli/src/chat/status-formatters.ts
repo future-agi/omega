@@ -1950,7 +1950,11 @@ export function buildStatusOperatorLoop(): ChatStatusOperatorLoop {
   };
 }
 
-export function formatSessionStatus(status: ChatSessionStatus, json: boolean): string {
+export function formatSessionStatus(
+  status: ChatSessionStatus,
+  json: boolean,
+  options?: { readonly compact?: boolean }
+): string {
   const operatorLoop = buildStatusOperatorLoop();
   const liveTerminalUx = buildChatLiveTerminalUxReceipt("/status --json");
   const requestedModel = requestedModelName(status.model, status.requestedModel);
@@ -1984,7 +1988,7 @@ export function formatSessionStatus(status: ChatSessionStatus, json: boolean): s
   }
   const costLine = `${status.cost.inputTokens} tok in · ${status.cost.outputTokens} out` +
     (status.cost.priced ? ` · ~$${status.cost.usd.toFixed(2)}` : ` · (${unpricedCostReason(status.cost) ?? "price unknown"})`);
-  return [
+  const summaryLines = [
     "",
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
@@ -2005,7 +2009,17 @@ export function formatSessionStatus(status: ChatSessionStatus, json: boolean): s
       : []),
     ...(status.mcpSmartRouting?.active === true
       ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
-      : []),
+      : [])
+  ];
+  if (options?.compact === true) {
+    return [
+      ...summaryLines,
+      "  tips: /status --json (full telemetry) · /overview · /doctor · /model",
+      ""
+    ].join("\n");
+  }
+  return [
+    ...summaryLines,
     `  operator loop: ${operatorLoop.nowCommand} · ${operatorLoop.activityCommand} (${operatorLoop.activityAliases.join(", ")}) · ${operatorLoop.terminalSetupCommand} · ${operatorLoop.homeCommand} · stop ${operatorLoop.interruptCommands.join(" | ")} · queues command-only slash after turn`,
     `  live ux: ${formatLiveTerminalUxOneLine(liveTerminalUx)}`,
     `  states: ${formatOperatorStateGuide(operatorLoop.stateGuide)}`,

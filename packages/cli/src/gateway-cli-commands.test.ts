@@ -521,4 +521,30 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
       rmSync(djangoHome, { recursive: true, force: true });
     }
   });
+
+  it("BUG-009: omega whoami reports local configured provider identity cleanly (rc=0) and never suggests broken --device when guest", async () => {
+    const localHome = mkdtempSync(path.join(os.tmpdir(), "omega-whoami-local-"));
+    try {
+      const envGuest: NodeJS.ProcessEnv = { OMEGA_HOME: localHome };
+      const guestOut = captureOut();
+      expect(await gatewayWhoamiCommand([], { stdout: guestOut.stream, env: envGuest })).toBe(1);
+      expect(guestOut.text()).toContain("omega setup");
+      expect(guestOut.text()).not.toContain("--device");
+
+      const envByok: NodeJS.ProcessEnv = { OMEGA_HOME: localHome, ANTHROPIC_AUTH_TOKEN: ["sk", "ant", "proxy", "123456"].join("-") };
+      const byokOut = captureOut();
+      expect(await gatewayWhoamiCommand([], { stdout: byokOut.stream, env: envByok })).toBe(0);
+      expect(byokOut.text()).toContain("Local model auth");
+      expect(byokOut.text()).toContain("anthropic");
+
+      const byokJsonOut = captureOut();
+      expect(await gatewayWhoamiCommand(["--json"], { stdout: byokJsonOut.stream, env: envByok })).toBe(0);
+      const parsed = JSON.parse(byokJsonOut.text()) as { authenticated: boolean; mode: string; providers: Array<{ vendor: string }> };
+      expect(parsed.authenticated).toBe(true);
+      expect(parsed.mode).toBe("local-providers");
+      expect(parsed.providers[0]?.vendor).toBe("anthropic");
+    } finally {
+      rmSync(localHome, { recursive: true, force: true });
+    }
+  });
 });

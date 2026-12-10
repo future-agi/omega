@@ -183,4 +183,20 @@ describe("model options after a probe", () => {
       url: "https://box.local:8080/api/tags"
     });
   });
+
+  it("BUG-011: skips safety-classifier and embedding models when selecting a default chat model", () => {
+    const picked = chooseLocalServerModel(
+      {
+        vendor: "ollama",
+        origin: "http://127.0.0.1:11434",
+        url: "http://127.0.0.1:11434/api/tags",
+        running: true,
+        listed: true,
+        models: ["llama-guard3:1b", "nomic-embed-text:latest", "qwen3:8b"]
+      },
+      undefined,
+      "run `omega setup` again"
+    );
+    expect(picked).toEqual({ ok: true, model: "qwen3:8b" });
+  });
 });

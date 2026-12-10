@@ -10,6 +10,7 @@ import {
   UNUSED_CLAUDE_TOKEN_REASON,
   VENDOR_PROFILES,
   resolveConnectBackend,
+  vendorEnvApiKey,
   vendorForBackend
 } from "./connect/backend.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText } from "./connect/vendor-argument.js";
@@ -18,6 +19,7 @@ import { authCommand, readLine, closeInteractivePrompt, type AuthCommandIo } fro
 import { replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
 import {
   loadChatConfig,
+  persistDefaultUserChatBackend,
   pickChatConfig,
   projectChatConfigPath,
   readChatConfigFileForWrite,
@@ -52,7 +54,6 @@ import { chatProviderBackendChoices, chatProviderCatalogEntryForBackend } from "
 import { customProvidersPath, loadCustomProviders } from "./chat/custom-providers.js";
 
 const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
-const SETUP_VENDOR_CHOICES = VENDORS.join("/");
 const withAliases = (vendor: ConnectVendor): string => {
   const aliases = VENDOR_PROFILES[vendor].aliases?.join(", ");
   return aliases === undefined ? vendor : `${vendor} (${aliases})`;
@@ -158,11 +159,17 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const prompt = io.prompt ?? readLine;
 
   try {
-    const which = namedVendor ?? await prompt(`Configure which? [${SETUP_VENDOR_CHOICES}/skip]: `); // --provider names it
-    const vendor = vendorForBackend(which.trim());
-    if (vendor === undefined) {
+    const which = namedVendor ?? await prompt("Configure which? [anthropic/openai/google/ollama/… or vendor name, skip]: "); // --provider names it
+    const chosenRaw = which.trim();
+    if (chosenRaw.length === 0 || /^(?:skip|none|q|quit)$/iu.test(chosenRaw)) {
       writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
       return 0;
+    }
+    const vendor = vendorForBackend(chosenRaw);
+    if (vendor === undefined) {
+      const msg = `Unknown vendor "${maskEchoedSpan(chosenRaw)}". Choose a supported vendor (e.g. anthropic, openai, google, ollama) or type "skip".\n`;
+      (io.stderr ?? io.stdout).write(msg);
+      return 2;
     }
 
     // A local server answers with no key; a key is stored only for one that asks for it.
@@ -187,6 +194,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (overToken === "none") {
       await store.setCredential(credential);
     }
+    persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor]);
     const refreshed = await store.load();
     const refreshedReady = detectReadySetupBackends(refreshed, env);
     const receipt = buildSetupChatOnboardingReceipt({
@@ -342,13 +350,16 @@ function detectReadySetupBackends(config: Awaited<ReturnType<OmegaConnectStore["
         source: "stored",
         startCommand: `omega chat --backend ${vendor}`
       });
-    } else if (env[API_KEY_ENV[vendor]]?.trim()) {
-      ready.push({
-        backend: vendor,
-        label: `${vendor} (apiKey via ${API_KEY_ENV[vendor]})`,
-        source: "env",
-        startCommand: `omega chat --backend ${vendor}`
-      });
+    } else {
+      const envKey = vendorEnvApiKey(vendor, env);
+      if (envKey !== undefined) {
+        ready.push({
+          backend: vendor,
+          label: `${vendor} (apiKey via ${envKey.envVar})`,
+          source: "env",
+          startCommand: `omega chat --backend ${vendor}`
+        });
+      }
     }
   }
   return ready;

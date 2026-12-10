@@ -175,9 +175,16 @@ export async function codeWorkerProviderFromArgs(
           "with ANTHROPIC_API_KEY (`omega login claude` gets a key from the Anthropic Console)."
       );
     }
-    const anthropicKeyEnv = valueAfter(args, "--api-key-env") ?? "ANTHROPIC_API_KEY";
-    const anthropicKey = valueAfter(args, "--api-key") ?? env[anthropicKeyEnv];
-    const anthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL;
+    const explicitAnthropicKeyEnv = valueAfter(args, "--api-key-env");
+    const anthropicKeyEnv = explicitAnthropicKeyEnv ?? "ANTHROPIC_API_KEY";
+    const anthropicKey = valueAfter(args, "--api-key")
+      ?? (explicitAnthropicKeyEnv !== undefined
+        ? env[explicitAnthropicKeyEnv]
+        : (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined));
+    const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
+    const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
+      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      : undefined;
     if (anthropicKey === undefined && !hasFlag(args, "--allow-missing-api-key")) {
       throw new Error(codeWorkerMissingKeyEnvMessage(anthropicKeyEnv));
     }

@@ -361,6 +361,50 @@ export function userChatConfigPath(env: NodeJS.ProcessEnv = process.env): string
   return path.join(connectHomeDir(env), "config.json");
 }
 
+/**
+ * Persist a default `backend` and `model` into `<storeDir>/config.json` after `omega setup` or
+ * `omega login <vendor>` stores a credential, matching `saveLocalServerChoice` so the immediate next
+ * `omega chat` connects to the configured provider instead of falling back to offline `echo`.
+ * Preserves an already-configured model when re-authenticating the same backend. Best-effort: never
+ * mutates a corrupt config file and never fails credential storage.
+ */
+export function persistDefaultUserChatBackend(
+  storeDir: string,
+  backend: string,
+  defaultModel: string
+): boolean {
+  const file = path.join(storeDir, "config.json");
+  try {
+    let raw: Record<string, unknown> = {};
+    if (existsSync(file)) {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return false;
+      }
+      raw = parsed as Record<string, unknown>;
+    }
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
+    const sameBackend =
+      Object.hasOwn(target, "backend") &&
+      typeof target.backend === "string" &&
+      target.backend.trim().toLowerCase() === backend.toLowerCase();
+    const hasModel =
+      Object.hasOwn(target, "model") &&
+      typeof target.model === "string" &&
+      target.model.trim().length > 0;
+    target.backend = backend;
+    if (!sameBackend || !hasModel) {
+      target.model = defaultModel;
+    }
+    writeChatConfigFileAtomically(file, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,

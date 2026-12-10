@@ -56,18 +56,18 @@ export function secretInputText(ch: string): string | undefined {
 }
 
 /**
- * Pure key dispatch — exported for deterministic tests (no Ink/stdin). Printable runs append to the key. `keyEmpty`
- * (S26): BEFORE any key is typed, a digit 1-9 quick-picks that vendor; once the key has content, digits append
- * (they're part of the key), so quick-pick never eats a real keystroke.
+ * Pure key dispatch — exported for deterministic tests (no Ink/stdin). Every visible ASCII character —
+ * including leading digits `1`–`9` (used by Z.AI, hex, and UUID-prefixed API keys) — appends to the key
+ * rather than switching vendors, so typing or pasting a key never truncates or saves under the wrong vendor.
+ * Use ↑/↓ or Tab to pick the vendor.
  */
-export function apiKeyOverlayAction(ch: string, key: ApiKeyKey, keyEmpty = false): ApiKeyOverlayAction {
+export function apiKeyOverlayAction(ch: string, key: ApiKeyKey, _keyEmpty = false): ApiKeyOverlayAction {
   // Ctrl-C is the universal way out; it is never a character of the key.
   if (key.escape || (key.ctrl === true && ch === "c")) { return { kind: "cancel" }; }
   if (key.return) { return { kind: "submit" }; }
   if (key.upArrow) { return { kind: "moveVendor", delta: -1 }; }
   if (key.downArrow || key.tab) { return { kind: "moveVendor", delta: 1 }; }
   if (key.backspace || key.delete) { return { kind: "backspace" }; }
-  if (keyEmpty && !key.ctrl && !key.meta && /^[1-9]$/.test(ch)) { return { kind: "pickVendor", index: Number(ch) - 1 }; }
   if (!key.ctrl && !key.meta && ch.length > 0) {
     const text = secretInputText(ch);
     if (text !== undefined) { return { kind: "append", ch: text }; }
@@ -98,19 +98,27 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
   const locked = lockedIndex >= 0 ? vendors[lockedIndex] : undefined;
   const [vendorSel, setVendorSelState] = useState(Math.max(0, lockedIndex));
   const [key, setKeyState] = useState("");
+  const [emptyNotice, setEmptyNotice] = useState(false);
   // The input handler reads the latest key and vendor from refs, not from the render it was created in: Ink
   // re-attaches the handler only after a render commits, so an Enter right behind the last keystroke used to
   // meet the previous render's empty key and was dropped.
   const keyRef = useRef("");
   const vendorSelRef = useRef(Math.max(0, lockedIndex));
-  const setKey = (next: string): void => { keyRef.current = next; setKeyState(next); };
+  const setKey = (next: string): void => {
+    keyRef.current = next;
+    setKeyState(next);
+    if (next.length > 0) setEmptyNotice(false);
+  };
   const setVendorSel = (next: number): void => { vendorSelRef.current = next; setVendorSelState(next); };
 
   useInput((ch, k) => {
-    // A field for one vendor has no list: a digit is part of the key even before anything is typed.
-    const action = apiKeyOverlayAction(ch, k, locked === undefined && keyRef.current.length === 0);
+    const action = apiKeyOverlayAction(ch, k);
     if (action.kind === "submit") {
-      if (keyRef.current.trim().length > 0) { onSubmit((locked ?? vendors[vendorSelRef.current]!).id, keyRef.current.trim()); }
+      if (keyRef.current.trim().length > 0) {
+        onSubmit((locked ?? vendors[vendorSelRef.current]!).id, keyRef.current.trim());
+      } else {
+        setEmptyNotice(true);
+      }
     } else if (action.kind === "moveVendor") {
       if (locked === undefined) { setVendorSel(Math.min(Math.max(0, vendorSelRef.current + action.delta), vendors.length - 1)); }
     } else if (action.kind === "pickVendor") {
@@ -143,9 +151,6 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
             return (
               <Text key={v.id}>
                 <Text color={i === vendorSel ? theme.accentBright : theme.dim}>{i === vendorSel ? "▸ " : "  "}</Text>
-                {/* S26: a number gutter (matches AuthOverlay) — press 1-9 to quick-pick one of the first nine
-                    vendors before typing the key. Rows past 9 get no number: no key picks them. */}
-                <Text color={theme.dim}>{i < 9 ? `${i + 1} ` : "  "}</Text>
                 <Text color={i === vendorSel ? theme.accentBright : theme.text} bold={i === vendorSel} inverse={i === vendorSel}>{` ${v.label} `}</Text>
               </Text>
             );
@@ -159,6 +164,11 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
         <Text color={masked.length > 0 ? theme.text : theme.dim}>{masked.length > 0 ? masked : "(paste your key)"}</Text>
         <Text color={theme.accent}>{"▍"}</Text>
       </Box>
+      {emptyNotice ? (
+        <Box marginTop={1}>
+          <Text color={theme.warn}>{"paste or type an API key before pressing Enter (esc cancels)"}</Text>
+        </Box>
+      ) : null}
       {/* S25: a "where it's stored" reassurance (the sibling AuthOverlay has one) — local + masked, never in scrollback. */}
       <Box marginTop={1}>
         <Text color={theme.dim}>{"stored in your local Omega config · masked here, never shown in the transcript"}</Text>
@@ -166,7 +176,7 @@ export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: A
       <Box marginTop={1}>
         <Text color={theme.dim}>{locked !== undefined
           ? "paste key (hidden) · enter save and switch · esc or ctrl-c cancel"
-          : "↑/↓ or 1-9 pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>
+          : "↑/↓ or tab pick vendor · paste key (hidden) · enter save · esc or ctrl-c cancel"}</Text>
       </Box>
     </Box>
   );

@@ -37,11 +37,24 @@ import {
   DEFAULT_MODELS,
   MODEL_ENV,
   VENDOR_PROFILES,
+  anthropicBaseUrlFromEnv,
+  normalizeAnthropicBaseUrl,
+  vendorApiKeyEnvNames,
+  vendorEnvApiKey,
   vendorForBackend,
   type VendorProfile
 } from "./vendor-metadata.js";
 
-export { VENDOR_PROFILES, CONNECT_VENDORS, vendorForBackend, type VendorProfile };
+export {
+  VENDOR_PROFILES,
+  CONNECT_VENDORS,
+  vendorForBackend,
+  vendorApiKeyEnvNames,
+  vendorEnvApiKey,
+  normalizeAnthropicBaseUrl,
+  anthropicBaseUrlFromEnv,
+  type VendorProfile
+};
 
 /**
  * The ChatGPT-account Codex backend only accepts the models real Codex exposes — its own default is
@@ -906,7 +919,9 @@ export async function resolveConnectBackend(
   }
 
   // Tier 2: a bare API key in the environment (Mode C, no setup needed).
-  const envKey = env[API_KEY_ENV[vendor]]?.trim();
+  // Honors vendor env aliases too (e.g. ANTHROPIC_AUTH_TOKEN alongside ANTHROPIC_API_KEY).
+  const envKeyEntry = vendorEnvApiKey(vendor, env);
+  const envKey = envKeyEntry?.value;
   if (envKey) {
     const credential: ConnectCredential = {
       vendor,
@@ -1025,12 +1040,16 @@ function buildProvider(
   if (profile.kind === "anthropic") {
     // Only an API key reaches here: resolveConnectBackend skips a stored Claude subscription token,
     // so this route never sends a bearer token or presents itself as Claude Code.
+    // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
+    // never leak upstream to public https://api.anthropic.com.
     const apiKey = credential.secret.reveal();
+    const customAnthropicBaseUrl = anthropicBaseUrlFromEnv(options.env ?? process.env);
     return new AnthropicMessagesProvider({
       id: model === "claude-sonnet-5" ? `${vendor}:${model}` : model,
       model,
       authMode: "apiKey",
       token: () => apiKey,
+      ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
   }

@@ -1404,6 +1404,7 @@ async function runChatCommand(
   livingMemoryCoordinator = createLivingMemoryCoordinator({
     memory,
     projectId,
+    workspaceRoot,
     agentId: CHAT_AGENT_ID,
     ...(userId !== undefined ? { userId } : {}),
     enabled: learningEnabled,

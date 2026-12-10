@@ -297,17 +297,18 @@ describe("TrustPrompt render", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
-  it("Ctrl-C is 'decide later' too, and is never typed", async () => {
+  it("Ctrl-C stays on the trust card with an exit warning instead of deciding later (BUG-007)", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
-    const { stdin } = render(
+    const { stdin, lastFrame } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} />
     );
     await sleep(SETTLE);
     stdin.write("\u0003");
     await sleep(SETTLE);
-    expect(onDecide).toHaveBeenCalledWith({ kind: "later" });
+    expect(onDecide).not.toHaveBeenCalled();
     expect(onStrayInput).not.toHaveBeenCalled();
+    expect(flatten(lastFrame() ?? "")).toContain("press Ctrl-C again to exit");
   });
 });
 

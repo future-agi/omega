@@ -346,5 +346,14 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
     const stored = (await store.load()).credentials.anthropic;
     expect(stored?.authMode).toBe("apiKey");
     expect(stored?.secret.reveal()).toBe(KEY);
+    // BUG-001: saving an API key also writes default backend/model into config.json so `omega chat` launches on it.
+    expect(JSON.parse(readFileSync(path.join(home, "config.json"), "utf8"))).toMatchObject({ backend: "anthropic" });
+  });
+
+  it("BUG-018: unknown vendor input returns exit code 2 instead of silently saying Skipped", async () => {
+    const r = await run(["notavendor"]);
+    expect(r.code).toBe(2);
+    expect(r.text).toContain("Unknown vendor");
+    expect(r.text).not.toContain("Skipped.");
   });
 });

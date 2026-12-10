@@ -117,14 +117,37 @@ export function rememberedLocalServerProbe(vendor: string): LocalServerProbeResu
   return isLocalServerVendor(vendor) ? remembered.get(vendor) : undefined;
 }
 
+/** Models that are safety classifiers, embedding models, or rerankers — never ideal as a default chat model. */
+const NON_CHAT_LOCAL_MODEL_RE =
+  /(?:^|[/:_-])(?:llama-?guard|shieldgemma|granite-?guardian|prompt-?guard|moderation|embed(?:ding)?|bge-|e5-|gte-|mxbai-embed|nomic-embed|snowflake-arctic-embed|all-minilm|rerank(?:er)?)/iu;
+
+/** True when `modelId` looks like a non-chat utility model (safety classifier, embedder, reranker). */
+export function isNonChatLocalModel(modelId: string): boolean {
+  return NON_CHAT_LOCAL_MODEL_RE.test(modelId.trim());
+}
+
 /**
- * The installed models the last probe of `vendor` listed, the vendor's default model first when it is one of
- * them; undefined when no probe listed any (the picker then shows its usual rows).
+ * Pick the best default chat model from an installed local-server list: prefer `preferred` when installed,
+ * otherwise the first chat-capable model (skipping safety classifiers like `llama-guard*` and embedding models),
+ * falling back to `models[0]` only when every installed model is non-chat.
+ */
+export function bestLocalServerDefaultModel(models: readonly string[], preferred?: string): string | undefined {
+  if (models.length === 0) return undefined;
+  if (preferred !== undefined) {
+    const exact = installedModelMatch(models, preferred);
+    if (exact !== undefined) return exact;
+  }
+  return models.find((id) => !isNonChatLocalModel(id)) ?? models[0];
+}
+
+/**
+ * The installed models the last probe of `vendor` listed, the vendor's default (or first chat-capable) model
+ * first when installed; undefined when no probe listed any (the picker then shows its usual rows).
  */
 export function rememberedLocalServerModels(vendor: string, preferred?: string): readonly string[] | undefined {
   const probe = rememberedLocalServerProbe(vendor);
   if (probe === undefined || !probe.running || !probe.listed || probe.models.length === 0) return undefined;
-  const first = preferred !== undefined ? installedModelMatch(probe.models, preferred) : undefined;
+  const first = bestLocalServerDefaultModel(probe.models, preferred);
   return first === undefined ? probe.models : [first, ...probe.models.filter((id) => id !== first)];
 }
 
@@ -219,7 +242,10 @@ export function chooseLocalServerModel(
         `${instead}, or ${installHint(probe.vendor, requested.trim())}.`
     };
   }
-  return { ok: true, model: installedModelMatch(probe.models, VENDOR_PROFILES[probe.vendor].defaultModel) ?? probe.models[0]! };
+  return {
+    ok: true,
+    model: bestLocalServerDefaultModel(probe.models, VENDOR_PROFILES[probe.vendor].defaultModel) ?? probe.models[0]!
+  };
 }
 
 /** The parts of a model option {@link withProbedLocalServers} reads and sets. */

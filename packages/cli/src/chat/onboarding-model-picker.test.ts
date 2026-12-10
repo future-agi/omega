@@ -51,6 +51,10 @@ describe("recommendedModelVendor", () => {
     expect(recommendedModelVendor([v("groq", true), v("anthropic", true), v("ollama", true)])?.vendor).toBe("anthropic");
     expect(recommendedModelVendor([v("ollama", true), v("mistral", true)])?.vendor).toBe("mistral");
     expect(recommendedModelVendor([v("anthropic", false), v("groq", false)])).toBeUndefined();
+    // BUG-010: real running Ollama beats dummy echo; echo alone is never recommended as a configured model.
+    expect(modelRecommendationRank("ollama")).toBeLessThan(modelRecommendationRank("echo"));
+    expect(recommendedModelVendor([v("echo", true), v("ollama", true)])?.vendor).toBe("ollama");
+    expect(recommendedModelVendor([v("echo", true)])).toBeUndefined();
   });
 });
 

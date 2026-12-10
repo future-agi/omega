@@ -166,3 +166,24 @@ describe("F6: /forget reports a delete that failed", () => {
     expect((await ok.list("workspace")).some((r) => r.content.includes("ISO dates"))).toBe(false);
   }, 20_000); // a refusing store makes verifiablyDeleteMemory re-read 5 times, 1.5 s apart
 });
+
+describe("BUG-012: /memory truncates long raw markdown entries cleanly", () => {
+  it("caps project entries with a clean ellipsis instead of dumping walls of raw markdown", async () => {
+    const store = new InMemoryMemoryStore();
+    const huge = `User: What are all your capabilities? Assistant: ${"## Section with markdown details and bullet lists ".repeat(20)}`;
+    await store.put({
+      scope: "workspace",
+      workspaceId: SCOPE.projectId,
+      agentId: SCOPE.agentId,
+      content: huge,
+      tags: ["turn"],
+      importance: 0.5
+    });
+    const records = await listProjectMemoryRecords(store, SCOPE);
+    const lines = formatTuiMemoryBoard(records).split("\n");
+    const entryLine = lines.find((line) => line.includes("User: What are all your capabilities?"));
+    expect(entryLine).toBeDefined();
+    expect(entryLine!.length).toBeLessThan(180);
+    expect(entryLine!).toContain("…");
+  });
+});

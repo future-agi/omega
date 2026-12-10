@@ -111,6 +111,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   const model = formatChatModelLabel(modelLabel(status.model), requestedModelName(status.model, status.requestedModel));
 
   const hasContext =
+    status.keylessFallback !== true &&
     status.contextMax !== undefined &&
     status.contextMax > 0 &&
     status.contextUsed !== undefined;

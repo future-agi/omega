@@ -795,13 +795,22 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
   ].join("\n") + "\n";
 }
 
+function truncateGoalLine(text: string, maxChars: number): string {
+  const clean = text.replace(/\s+/gu, " ").trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, Math.max(1, maxChars - 1));
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
+}
+
 function formatRecentHuman(records: readonly ChatTrajectoryRecord[]): string {
   if (records.length === 0) {
     return "\n  No trajectories recorded yet. Complete a turn and run /trajectdb recent.\n\n";
   }
   const lines = ["", `  Recent trajectories (${records.length}):`];
   for (const r of records) {
-    const goal = r.goal.replace(/\s+/gu, " ").slice(0, 72);
+    const goal = truncateGoalLine(r.goal, 72);
     lines.push(
       `    ${r.id}  [${r.status}|${r.verifyVerdict}]  ${r.model}  tools=${r.toolsUsed.length}  files=${r.filesChanged.length}  ${r.durationMs}ms  $${r.costUsd.toFixed(4)} — ${goal}`
     );
@@ -817,11 +826,11 @@ function formatSearchHuman(query: string, hits: readonly TrajectorySearchHit[]):
   const lines = ["", `  Trajectories matching "${query}" (${hits.length}):`];
   for (const hit of hits) {
     const r = hit.record;
-    const goal = r.goal.replace(/\s+/gu, " ").slice(0, 68);
+    const goal = truncateGoalLine(r.goal, 68);
     const scope = hit.sameWorkspace ? "same-ws" : "other-ws";
     lines.push(`    ${r.id}  score=${hit.score.toFixed(2)}  [${r.status}|${r.verifyVerdict}|${scope}] — ${goal}`);
     if (r.lessons.length > 0) {
-      lines.push(`      lesson: ${r.lessons[0]!.slice(0, 120)}`);
+      lines.push(`      lesson: ${truncateGoalLine(r.lessons[0]!, 120)}`);
     }
   }
   lines.push("");

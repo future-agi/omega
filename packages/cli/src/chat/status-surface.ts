@@ -30,6 +30,8 @@ import { writeOut } from "./utils.js";
 export interface StatusSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  /** Compact high-signal human summary for interactive TUI terminals (keeps `/status --json` complete). */
+  readonly compact?: boolean;
   readonly buildStatus: () => ChatSessionStatus;
   readonly getQueueSnapshot?: () => ChatActiveTurnQueueSnapshot;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
@@ -52,7 +54,8 @@ export function createStatusSlashCommand<Ctx>(input: StatusSlashCommandInput): C
         parsed.json,
         line,
         input.getQueueSnapshot?.() ?? emptyChatActiveTurnQueueSnapshot(),
-        input.getLastWorkflowReceipt?.()
+        input.getLastWorkflowReceipt?.(),
+        input.compact === true ? { compact: true } : undefined
       ));
     }
   };
@@ -170,9 +173,13 @@ export function formatStatusSurface(
   json: boolean,
   sourceCommand = "/status",
   queueSnapshot: ChatActiveTurnQueueSnapshot = emptyChatActiveTurnQueueSnapshot(),
-  workflowReceipt?: ChatWorkflowTurnReceipt
+  workflowReceipt?: ChatWorkflowTurnReceipt,
+  options?: { readonly compact?: boolean }
 ): string {
   const cockpit = buildStatusCockpitReceipt(status, sourceCommand, queueSnapshot, workflowReceipt);
+  if (!json && options?.compact === true) {
+    return formatSessionStatus(status, false, { compact: true });
+  }
   const base = formatSessionStatus(status, json);
   if (json) {
     return appendStatusCockpitJson(base, cockpit);

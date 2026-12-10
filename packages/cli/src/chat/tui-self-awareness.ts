@@ -179,10 +179,11 @@ const TEAM_TOOL_NAMES = [
 const CAPABILITY_INQUIRY_PATTERNS: readonly RegExp[] = [
   /\bwhat\s+(?:can|could)\s+(?:you|we|omega)\s+do\b/iu,
   /\bwhat\s+(?:can|could)\s+we\s+(?:build|work\s+on|accomplish)\s+together\b/iu,
-  /\bwhat\s+(?:are\s+)?(?:your|omega(?:'s)?|the\s+tui(?:'s)?)\s+(?:capabilities|features|powers|abilities)\b/iu,
+  /\bwhat\s+(?:are\s+)?(?:all\s+(?:of\s+)?)?(?:your|omega(?:'s)?|the\s+tui(?:'s)?)\s+(?:(?:live|current|active|available|enabled|loaded|mounted|built-?in|core|full)\s+){0,3}(?:capabilities|features|powers|abilities|subsystems?)\b/iu,
+  /\bwhat\s+(?:live|active|enabled|available|current)\s+(?:capabilities|subsystems?|features)\b/iu,
   /\bhow\s+can\s+(?:you|omega)\s+help\b/iu,
   /\bwhat\s+(?:slash\s+)?commands?\b[^\n?]{0,60}(?:do\s+you\s+have|are\s+(?:available|supported|registered)|can\s+i\s+(?:use|run)|exist)/iu,
-  /\b(?:list|show)\s+(?:all\s+|your\s+|available\s+)?(?:slash\s+commands?|capabilities|shortcuts|keybindings|tools|themes?)\b/iu,
+  /\b(?:list|show)\s+(?:all\s+|your\s+|available\s+|active\s+|live\s+|current\s+){0,3}(?:slash\s+commands?|capabilities|shortcuts|keybindings|tools|themes?|subsystems?)\b/iu,
   /\bwhat\s+tools?\s+(?:do\s+you\s+have|are\s+(?:available|mounted|loaded|enabled))\b/iu,
   /\bhow\s+(?:do\s+i|to|can\s+i)\s+use\s+(?:slash\s+commands?|\/[a-z][a-z0-9-]*|memory|dream(?:ing)?|trajectdb|traces|verify(?:-?tree)?|skills?|hooks?|sub-?agents?|teams?|society|mcp|sandbox(?:es)?|browser|rewind|fork|plan|compact|shortcuts?|keybindings?|themes?)\b/iu,
   /\b(?:tell|explain)\s+(?:me\s+)?(?:about\s+)?(?:your|omega(?:'s)?)\s+(?:slash\s+commands?|capabilities|tools|features|memory|dream(?:ing)?|trajectdb|traces|verify(?:-?tree)?|sub-?agents?|mcp|hooks?|skills?|sandbox(?:es)?|themes?|models?)\b/iu,
@@ -326,9 +327,6 @@ function formatMcpDetailed(input: OmegaTuiSelfAwarenessInput, registered: Readon
 
 function formatVerifyTreeCompact(verifyTree: OmegaTuiSelfAwarenessInput["verifyTree"]): string | undefined {
   if (verifyTree === undefined) return undefined;
-  // Keep compact prompt byte-stable on default idle posture ("fast" with no verdict yet);
-  // surface live non-default mode ("deep"/"off") or recent verification verdict dynamically.
-  if (verifyTree.mode === "fast" && verifyTree.lastVerdict === undefined) return undefined;
   return `verify=${verifyTree.mode}${verifyTree.lastVerdict !== undefined ? `(${verifyTree.lastVerdict})` : ""}`;
 }
 
@@ -358,9 +356,6 @@ function formatTrajectDbCompact(
   hasTrajectCmd: boolean
 ): string | undefined {
   if (trajectDb === undefined) return undefined;
-  // Keep compact prompt byte-stable on default zero-config local fallback;
-  // surface live remote TrajectDB connection or explicit recall=off dynamically.
-  if (!trajectDb.connected && trajectDb.recallEnabled) return undefined;
   const trajectUrl = ownField(trajectDb, "url");
   const target = trajectDb.connected && trajectUrl !== undefined ? trajectUrl : "local";
   const recall = trajectDb.recallEnabled ? "on" : "off";

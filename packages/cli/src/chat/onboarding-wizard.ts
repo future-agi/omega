@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolveVertexCredentialsPath } from "@omega/core";
-import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, vendorEnvApiKey } from "../connect/backend.js";
 import { connectStorePath, isUnusedClaudeToken } from "../connect/store.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
@@ -158,7 +158,7 @@ function connectProviderStatuses(
 ): readonly ProviderStatus[] {
   return CONNECT_VENDORS.map((vendor) => {
     const profile = VENDOR_PROFILES[vendor];
-    const hasEnv = typeof env[profile.apiKeyEnv] === "string" && env[profile.apiKeyEnv]!.length > 0;
+    const hasEnv = vendorEnvApiKey(vendor, env) !== undefined;
     // A Claude subscription token an earlier version stored is never sent: it does not make
     // Anthropic configured, so the picker and the wizard never offer it as ready.
     const hasConnect = connectVendors.has(vendor) && !isUnusedClaudeToken(vendor, connectAuthModes.get(vendor));
@@ -207,7 +207,7 @@ export interface SetupRecapStatus {
  * to use it." A bound session still reads "<provider> is ready."
  */
 export function setupRecapModelLine(options: readonly SetupRecapOption[], status: SetupRecapStatus): string {
-  const configured = options.filter((option) => option.configured);
+  const configured = options.filter((option) => option.configured && option.vendor !== "echo");
   if (configured.length === 0) {
     return "no AI model connected yet — /login connects one (about a minute).";
   }

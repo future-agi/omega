@@ -232,6 +232,19 @@ describe("context figure labelling (WOW-4)", () => {
     const frame = plain(lastFrame() ?? "");
     expect(frame).toContain("ctx 42%");
   });
+
+  it("BUG-014: hides ctx% when running in keylessFallback ('no model — /login') mode", () => {
+    const { lastFrame } = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={100}
+        status={baseStatus({ model: "echo", keylessFallback: true, contextUsed: 2048, contextMax: 12800 })}
+      />
+    );
+    const frame = plain(lastFrame() ?? "");
+    expect(frame).toContain("no model — /login");
+    expect(frame).not.toContain("ctx");
+  });
 });
 
 describe("StatusBar — /statusline off (OMEGA-QA-020)", () => {

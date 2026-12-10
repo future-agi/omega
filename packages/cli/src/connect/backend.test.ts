@@ -362,6 +362,47 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     expect(transportCalls).toBe(1);
   });
 
+  it("BUG-002: respects ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN and never routes proxy keys to api.anthropic.com", async () => {
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    let sentUrl = "";
+    let sentKey = "";
+    const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      sentUrl = String(url);
+      const headers = new Headers(init?.headers);
+      sentKey = headers.get("x-api-key") ?? headers.get("authorization") ?? "";
+      return new Response(JSON.stringify({
+        id: "msg_proxy_ok",
+        type: "message",
+        role: "assistant",
+        content: [{ type: "text", text: "proxy ok" }],
+        model: "claude-sonnet-4-6",
+        stop_reason: "end_turn",
+        usage: { input_tokens: 5, output_tokens: 2 }
+      }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const proxyToken = ["proxy", "ant", "token", "00099"].join("-");
+    const resolved = await resolveConnectBackend({
+      vendor: "anthropic",
+      model: "claude-sonnet-4-6",
+      store,
+      env: {
+        ANTHROPIC_BASE_URL: "http://127.0.0.1:8317",
+        ANTHROPIC_AUTH_TOKEN: proxyToken
+      } as NodeJS.ProcessEnv,
+      fetch: fakeFetch
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    await resolved.provider.generate({
+      agent: { ...agent, model: resolved.model },
+      messages: [{ role: "user", content: "ping" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(sentUrl).toBe("http://127.0.0.1:8317/v1/messages");
+    expect(sentKey).toContain(proxyToken);
+  });
+
   it("routes an OpenAI subscription (oauth) credential to the ChatGPT backend with the account-id header", async () => {
     // EXPERIMENTAL ChatGPT/Codex parity: an oauth credential drives chatgpt.com/backend-api, not the
     // standard API, and carries the account id (captured at login) as the chatgpt-account-id header.

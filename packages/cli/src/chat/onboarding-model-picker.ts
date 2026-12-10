@@ -24,8 +24,11 @@ export function modelVendorTier(vendor: string): ModelVendorTier {
   return profile.kind === "anthropic" || profile.kind === "openai-responses" ? "native" : "compatible";
 }
 
-/** Recommendation rank, low = better default (native < compatible < local). Pure. */
+/** Recommendation rank, low = better default (native < compatible < local < dummy echo). Pure. */
 export function modelRecommendationRank(vendor: string): number {
+  if (vendor === "echo") {
+    return 3;
+  }
   const tier = modelVendorTier(vendor);
   return tier === "native" ? 0 : tier === "compatible" ? 1 : 2;
 }
@@ -69,12 +72,12 @@ export function groupModelVendors<T extends PickerVendor>(providers: readonly T[
   return groups;
 }
 
-/** The recommended vendor: the highest-ranked CONFIGURED one (native > compatible > local), else undefined. */
+/** The recommended vendor: the highest-ranked CONFIGURED real vendor (native > compatible > local), else undefined. */
 export function recommendedModelVendor<T extends PickerVendor>(providers: readonly T[]): T | undefined {
   let best: T | undefined;
   let bestRank = Number.POSITIVE_INFINITY;
   for (const p of providers) {
-    if (!p.configured) {
+    if (!p.configured || p.vendor === "echo") {
       continue;
     }
     const rank = modelRecommendationRank(p.vendor);

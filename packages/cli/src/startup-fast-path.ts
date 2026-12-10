@@ -32,6 +32,7 @@ export interface FastAuthVendorStatus {
 
 export interface FastAuthStatusReport {
   readonly storePath: string;
+  readonly storeError?: string;
   readonly tosAcknowledged: boolean;
   readonly gatewayAuthenticated: boolean;
   readonly gatewayAccount?: string;
@@ -240,15 +241,17 @@ function resolveOmegaHome(env: NodeJS.ProcessEnv, homeDir?: string): string {
   return path.join(homeDir ?? os.homedir(), ".omega");
 }
 
-function readJsonFileSafe(filePath: string): Record<string, unknown> | undefined {
-  if (!existsSync(filePath)) return undefined;
+function readJsonFileChecked(filePath: string): { readonly doc?: Record<string, unknown>; readonly error?: string } {
+  if (!existsSync(filePath)) return {};
   try {
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return { doc: parsed as Record<string, unknown> };
+    }
+    return { error: "not a JSON object" };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { error: detail.slice(0, 120) };
   }
 }
 
@@ -262,8 +265,9 @@ export function inspectFastAuthStatus(
 ): FastAuthStatusReport {
   const omegaHome = resolveOmegaHome(env, homeDir);
   const storePath = path.join(omegaHome, "connect.json");
-  const connectDoc = readJsonFileSafe(storePath);
-  const authDoc = readJsonFileSafe(path.join(omegaHome, "auth.json"));
+  const connectRead = readJsonFileChecked(storePath);
+  const connectDoc = connectRead.doc;
+  const authDoc = readJsonFileChecked(path.join(omegaHome, "auth.json")).doc;
 
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
   const creds =
@@ -311,15 +315,18 @@ export function inspectFastAuthStatus(
         };
       }
     }
-    const envVal = ownEnv(env, envVar)?.trim();
-    if (envVal && envVal.length > 0) {
-      return {
-        vendor,
-        configured: true,
-        source: "env",
-        authMode: "apiKey",
-        envVar
-      };
+    const envCandidates = vendor === "anthropic" ? [envVar, "ANTHROPIC_AUTH_TOKEN"] : [envVar];
+    for (const candidateVar of envCandidates) {
+      const envVal = ownEnv(env, candidateVar)?.trim();
+      if (envVal && envVal.length > 0) {
+        return {
+          vendor,
+          configured: true,
+          source: "env",
+          authMode: "apiKey",
+          envVar: candidateVar
+        };
+      }
     }
     return {
       vendor,
@@ -348,6 +355,7 @@ export function inspectFastAuthStatus(
 
   return {
     storePath,
+    ...(connectRead.error !== undefined ? { storeError: connectRead.error } : {}),
     tosAcknowledged,
     gatewayAuthenticated,
     ...(gatewayAccount !== undefined ? { gatewayAccount } : {}),
@@ -364,6 +372,11 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
     `ToS acknowledged for subscription/OAuth paths: ${report.tosAcknowledged ? "yes" : "no"}`,
     ""
   ];
+  if (report.storeError !== undefined) {
+    lines.push(`  ⚠ WARNING: unreadable credential store (${report.storeError}) — stored credentials could not be loaded.`);
+    lines.push(`  Fix: repair or remove ${report.storePath}, then re-run \`omega login\`.`);
+    lines.push("");
+  }
   if (report.gatewayAuthenticated) {
     lines.push(
       `  future-agi gateway: authenticated${report.gatewayAccount ? ` (${report.gatewayAccount})` : ""}`
@@ -374,16 +387,22 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
       `  future-agi gateway: apiKey (env ${report.oneKeyGateway.envVar} -> ${report.oneKeyGateway.baseUrl}) — one-key routing active`
     );
   }
-  for (const entry of report.vendors) {
+  const configured = report.vendors.filter((entry) => entry.source !== "none");
+  const unconfigured = report.vendors.filter((entry) => entry.source === "none");
+  for (const entry of configured) {
     if (entry.source === "store") {
       const exp = entry.expiresAt !== undefined ? ` · expires ${entry.expiresAt}` : "";
       const sourceLabel = entry.credentialSource ?? "stored";
       lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}`);
     } else if (entry.source === "env") {
       lines.push(`  ${entry.vendor}: apiKey (env ${entry.envVar}) — not stored; available as a fallback`);
-    } else {
-      lines.push(`  ${entry.vendor}: not configured`);
     }
+  }
+  if (configured.length === 0 && !report.gatewayAuthenticated && !report.oneKeyGateway?.configured && report.storeError === undefined) {
+    lines.push("  No model providers configured yet. Run `omega setup` or `omega login <vendor> --api-key`.");
+  }
+  if (unconfigured.length > 0) {
+    lines.push(`  not configured (${unconfigured.length}): ${unconfigured.map((entry) => entry.vendor).join(", ")}`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -396,7 +415,7 @@ export function runFastAuthStatus(args: readonly string[], io: FastPathIo): numb
   } else {
     io.stdout.write(formatFastAuthStatus(report));
   }
-  return 0;
+  return report.storeError !== undefined ? 1 : 0;
 }
 
 /**

@@ -286,10 +286,15 @@ export function TrustPrompt({ theme, ceremony, columns, onDecide, onStrayInput, 
     if (decisionPending.current) {
       return;
     }
-    // A chord is never text and never a choice. Ctrl-C is "decide later", exactly like Esc.
+    // A chord is never text and never a choice.
+    // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
+    // + opening Onboarding Wizard). Keep the card open with an exit warning so a second Ctrl-C exits
+    // cleanly via the terminal input guard, while Esc remains the explicit "decide later" / "no change" key.
     if (key.ctrl) {
       if (input === "c") {
-        decide({ kind: "later" });
+        setRefusal(current !== undefined
+          ? "press Ctrl-C again to exit · esc leaves trust unchanged"
+          : "press Ctrl-C again to exit · esc decides later");
       }
       return;
     }

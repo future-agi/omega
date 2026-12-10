@@ -7105,12 +7105,17 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     refuseResponsesOnlyOptions(modelSpec, options);
   }
   if (vendor === "anthropic" || vendor === "claude") {
-    const apiKey = options.apiKey ?? env.ANTHROPIC_API_KEY ?? "";
+    const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || "");
+    const rawAnthropicBase = env.ANTHROPIC_BASE_URL?.trim();
+    const customAnthropicBaseUrl = rawAnthropicBase
+      ? rawAnthropicBase.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      : undefined;
     return registerKeyHint(builtFromModelString(new AnthropicMessagesProvider({
       id: modelSpec,
       model,
       authMode: "apiKey",
       token: () => apiKey,
+      ...(customAnthropicBaseUrl ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...native,
       ...deadlines,
       ...providerDefaultsFor(options, ["serverTools", "promptCacheTtl", "contextManagement"]),

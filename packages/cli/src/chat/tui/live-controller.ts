@@ -7236,6 +7236,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         liveLivingMemory = createLivingMemoryCoordinator({
           memory,
           projectId: session.projectId,
+          workspaceRoot: options.workspaceRoot,
           agentId: CHAT_AGENT_ID,
           ...(userId !== undefined ? { userId } : {}),
           enabled: resolveLearningEnabled(cfgArgs),

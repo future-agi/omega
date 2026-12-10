@@ -493,6 +493,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           stdout.write(`\r\x1b[2K${"\x1b[1A\x1b[2K".repeat(extraRows)}`);
         }
       }
+      // BUG-019: Recovering from a very narrow shrink (<64 cols, e.g. 40x14 -> 100x30) leaves the
+      // static Welcome Banner permanently truncated/borderless on the visible screen. Redraw the
+      // visible viewport (ESC[2J ESC[H — NEVER ESC[3J so scrollback stays intact) and bump
+      // transcriptKey so the banner renders cleanly at the new width.
+      if (!fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
+        stdout.write("\x1b[2J\x1b[H");
+        setTranscriptKey((k) => k + 1);
+      }
     };
     const onResize = (): void => { setTermCols(stdout.columns ?? 80); setTermRows(stdout.rows ?? 24); };
     onResize(); // sync once in case the size changed before this mounted
@@ -3988,6 +3996,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         <OnboardingWizard
           theme={theme}
           columns={cols}
+          rows={rows}
           options={state.modelOptions}
           connectors={connectors}
           {...(remoteOrigin !== undefined ? { remoteOrigin } : {})}
@@ -4496,10 +4505,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               // 2026-07-14 fix: key saved (outside onboarding) — auto-switch the active model to it (see reuse path).
               // TUI-B06: a key asked for by a /model pick switches to the model that was picked.
+              // BUG-015: updating the API key for the CURRENT active vendor preserves the user's selected
+              // model instead of resetting it back to the vendor default.
+              const activeVendorId = (state.status.vendor ?? state.status.providerId ?? "").toLowerCase();
+              const preserveActiveModel =
+                pick?.modelId === undefined &&
+                state.status.keylessFallback !== true &&
+                activeVendorId === vendor.toLowerCase() &&
+                state.status.model.trim().length > 0 &&
+                state.status.model !== "echo";
+              const targetModelId = pick?.modelId ?? (preserveActiveModel ? state.status.model : undefined);
+              const targetRequested = pick?.requestedName ?? (preserveActiveModel ? state.status.requestedModel?.name : undefined);
               dispatch({ type: "system", text: pick?.modelId !== undefined
                 ? `✓ ${vendor} API key saved. Switching to ${pick.modelId}…`
-                : `✓ ${vendor} API key saved. Switching to it…` });
-              switchModelFromPicker(vendor, pick?.modelId, pick?.requestedName);
+                : preserveActiveModel
+                  ? `✓ ${vendor} API key saved. Keeping ${targetModelId}…`
+                  : `✓ ${vendor} API key saved. Switching to it…` });
+              switchModelFromPicker(vendor, targetModelId, targetRequested);
             }).catch(() => {
               // No floating rejection: mirror the !r.ok failure copy so a store/IO throw reads the same.
               if (state.onboarding) {

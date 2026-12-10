@@ -114,13 +114,14 @@ describe("Ctrl-C closes every overlay", () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it("directory trust ceremony: Ctrl-C decides nothing, like Esc ('decide later'), and is never typed", async () => {
+  it("directory trust ceremony: Ctrl-C warns to exit and stays open instead of dropping to reduced mode (BUG-007)", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
     const ceremony = buildTrustCeremony({ workspaceRoot: "/work/standalone", homeDir: "/home/dev" });
-    const { stdin } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={onDecide} onStrayInput={onStrayInput} />);
+    const { stdin, lastFrame } = render(<TrustPrompt theme={defaultTuiTheme} ceremony={ceremony} onDecide={onDecide} onStrayInput={onStrayInput} />);
     stdin.write(CTRL_C);
-    await vi.waitFor(() => expect(onDecide).toHaveBeenCalledWith({ kind: "later" }));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press Ctrl-C again to exit"));
+    expect(onDecide).not.toHaveBeenCalled();
     expect(onStrayInput).not.toHaveBeenCalled();
   });
 });

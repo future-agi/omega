@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
-import { OnboardingWizard, wizardAction, wizardBarrierLine, WIZARD_STEPS, WIZARD_STEP_COUNT, type WizardConnectorOption } from "./OnboardingWizard.js";
+import { OnboardingWizard, onboardingModelStepWindow, wizardAction, wizardBarrierLine, WIZARD_STEPS, WIZARD_STEP_COUNT, type WizardConnectorOption } from "./OnboardingWizard.js";
 import { defaultTuiTheme } from "../theme.js";
 import type { TuiModelOption } from "../types.js";
 
@@ -524,5 +524,51 @@ describe("OnboardingWizard (render + keystrokes)", () => {
     });
     stdin.write(" "); // connect the highlighted (first) connector
     await vi.waitFor(() => expect(onAddConnector).toHaveBeenCalledWith("linear"));
+  });
+
+  it("BUG-006: Esc while 'L' login confirmation is pending cancels pending login ONLY instead of skipping wizard", () => {
+    const base = { mode: "choose", modeSel: 0, step: 0, modelSel: 0, connectorSel: 0 } as const;
+    const armed = wizardAction("L", {}, base, 3, 0);
+    expect(armed.state.pending).toBe("login");
+    const cancelled = wizardAction("", { escape: true }, armed.state, 3, 0);
+    expect(cancelled.effect).toBeUndefined();
+    expect(cancelled.state.pending).toBeUndefined();
+    expect(cancelled.state.mode).toBe("choose");
+  });
+
+  it("BUG-004: onboardingModelStepWindow keeps active cursor visible inside viewport height", () => {
+    const winTop = onboardingModelStepWindow(30, 0, 30);
+    expect(winTop.windowed).toBe(true);
+    expect(winTop.start).toBe(0);
+    expect(winTop.count).toBeGreaterThan(0);
+    expect(winTop.count).toBeLessThan(30);
+    const winMid = onboardingModelStepWindow(30, 18, 30);
+    expect(winMid.start).toBeLessThanOrEqual(18);
+    expect(winMid.start + winMid.count).toBeGreaterThan(18);
+  });
+
+  it("BUG-011: async Ollama probe arriving after mount does not hijack option 1 under cursor", async () => {
+    const cold: readonly TuiModelOption[] = [
+      { vendor: "anthropic", label: "Anthropic", defaultModel: "claude-opus-4-8", configured: false, via: "none" }
+    ];
+    const withOllama: readonly TuiModelOption[] = [
+      ...cold,
+      { vendor: "ollama", label: "Ollama (local)", defaultModel: "qwen3:8b", configured: true, via: "local" }
+    ];
+    const { lastFrame, rerender } = render(<OnboardingWizard theme={defaultTuiTheme} options={cold} {...noop} columns={100} />);
+    expect(stripAnsi(lastFrame() ?? "")).toContain("1. connect a model");
+    rerender(<OnboardingWizard theme={defaultTuiTheme} options={withOllama} {...noop} columns={100} />);
+    await vi.waitFor(() => expect(stripAnsi(lastFrame() ?? "")).toContain("Ollama (local) (qwen3:8b) detected locally"));
+    expect(stripAnsi(lastFrame() ?? "")).toContain("1. connect a model");
+    expect(stripAnsi(lastFrame() ?? "")).not.toContain("1. quick setup");
+  });
+
+  it("BUG-019: at 80 cols the choose screen stacks descriptions cleanly without mid-word wrapping", () => {
+    const { lastFrame } = render(<OnboardingWizard theme={defaultTuiTheme} options={options} {...noop} columns={80} />);
+    const lines = stripAnsi(lastFrame() ?? "").split("\n");
+    const titleLine = lines.find((line) => line.includes("1. quick setup"));
+    expect(titleLine).toBeDefined();
+    expect(titleLine).not.toContain("jump straight into chat");
+    expect(lines.some((line) => line.includes("use Anthropic and jump straight into chat"))).toBe(true);
   });
 });

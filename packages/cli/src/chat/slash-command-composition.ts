@@ -1499,6 +1499,7 @@ export function createChatSlashComposition(
     status: {
       io: io,
       json: input.json,
+      ...(input.inputLayer === "ink" ? { compact: true } : {}),
       buildStatus: () => {
         const vtStats = input.verifyTree?.getStats();
         const tdbStatus = input.trajectDb?.getStatus();
