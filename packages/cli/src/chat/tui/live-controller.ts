@@ -3950,10 +3950,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     readonly isolated: boolean;
   } = () => ({ mode: "local workspace", isolated: false });
   let liveSelfAwarenessLearningFn: () => boolean = () => true;
+  let liveVerifyTree: VerifyTreeController | undefined;
+  let liveTrajectDb: TrajectDbBridge | undefined;
+  let liveTurnPriorTrajectoriesHint: string | undefined;
+  let liveLivingMemory: LivingMemoryCoordinator | undefined;
+  let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
   let lastLiveSelfAwarenessKey = "";
   const liveSelfAwarenessSnapshot = (modelId = activeProviderId): OmegaTuiSelfAwarenessInput => {
     const mcp = liveSelfAwarenessMcpFn();
+    const smartRouting = liveMcpSmartRoutingFn();
+    const vtStats = liveVerifyTree?.getStats();
+    const tdbStatus = liveTrajectDb?.getStatus();
+    const lmTelemetry = liveLivingMemory?.telemetry();
     return {
       surface: "tui",
       registeredSlashCommands: liveRegisteredSlashCommandsFn(),
@@ -3962,6 +3971,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       permissionMode: permissionModeFn(),
       mcpServers: mcp.servers,
       mcpToolCount: mcp.toolCount,
+      ...(smartRouting !== undefined ? {
+        mcpSmartRouting: {
+          active: smartRouting.active,
+          deferredCount: smartRouting.deferredCount,
+          totalMcpTools: smartRouting.totalMcpTools,
+          savedTokens: smartRouting.savedTokens,
+          savingsPct: smartRouting.savingsPct
+        }
+      } : {}),
       loadedSkills: liveLearnedSkills?.entries.map((entry) => entry.name) ?? [],
       forgedTools: liveSelfAwarenessForgedFn(),
       hooks: inspectTuiSelfAwarenessHooks(options.workspaceRoot, options.io.env ?? process.env),
@@ -3970,6 +3988,38 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         learningEnabled: liveSelfAwarenessLearningFn(),
         scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"],
       },
+      ...(lmTelemetry !== undefined ? {
+        livingMemory: {
+          enabled: lmTelemetry.enabled,
+          autoRecall: lmTelemetry.enabled,
+          autoCapture: lmTelemetry.enabled,
+          recallCount: lmTelemetry.recallCount,
+          episodesCaptured: lmTelemetry.episodesCaptured,
+          episodesSinceLastDream: lmTelemetry.episodesSinceLastDream,
+          dreamCount: lmTelemetry.dreamCount,
+          dreamReady: lmTelemetry.dreamReady
+        }
+      } : {}),
+      ...(vtStats !== undefined ? {
+        verifyTree: {
+          mode: vtStats.mode,
+          ...(vtStats.lastReceipt !== undefined ? { lastVerdict: vtStats.lastReceipt.verdict } : {}),
+          totalRuns: vtStats.totalRuns,
+          totalRollbacks: vtStats.totalRollbacks
+        }
+      } : {}),
+      ...(tdbStatus !== undefined ? (() => {
+        const tdbUrl = ownField(tdbStatus, "url");
+        return {
+          trajectDb: {
+            connected: tdbStatus.connected,
+            ...(tdbUrl !== undefined ? { url: tdbUrl } : {}),
+            storePath: tdbStatus.storePath,
+            totalTrajectories: tdbStatus.totalTrajectories,
+            recallEnabled: tdbStatus.recallEnabled
+          }
+        };
+      })() : {}),
       instructionFiles: liveSelfAwarenessInstructionFilesFn(),
       sandbox: liveSelfAwarenessSandboxFn(),
       browser: {
@@ -6294,8 +6344,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           transportRetryPolicy: providerTransportRetryPolicy,
           tools: runtimeTools,
           // Operator-enabled tools the default core surface always sends (`tool-surface.ts`).
+          // Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind `tool_search` unless opted out.
           alwaysVisibleToolNames: [
-            ...toolRuntime.mcpToolNames,
+            ...(toolRuntime.mcpSmartRouting?.active === true
+              ? toolRuntime.mcpSmartRouting.eagerToolNames
+              : [...toolRuntime.mcpToolNames]),
             ...loadedForgedTools.map((tool) => tool.name),
             ...tuiSimFixture.tools.map((tool) => tool.name), ...learnedSkills.registeredTools.map((tool) => tool.name),
             ...(autonomyTools.orchestrationRuns !== undefined && runtimeTools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
@@ -7152,6 +7205,45 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getPinnedContexts: () => pinnedContexts, getOperator: () => operatorSnapshot(operatorState)
         });
 
+        const liveEnv = options.io.env ?? process.env;
+        liveMcpSmartRoutingFn = () => toolRuntime.mcpSmartRouting;
+        liveVerifyTree = createVerifyTreeController({
+          initialMode: resolveVerifyTreeMode({ args: options.args, env: liveEnv, config: rt.config }),
+          env: liveEnv,
+          persistToUserConfig: options.io.provider === undefined
+        });
+        const vitestIsolatedTuiTrajectories =
+          process.env["VITEST"] !== undefined
+          && options.io.env?.["OMEGA_HOME"] === undefined
+          && options.io.env?.["HOME"] === undefined
+          && rt.config.trajectdb?.storePath === undefined
+            ? path.join(options.workspaceRoot, ".omega", "trajectories.jsonl")
+            : undefined;
+        liveTrajectDb = createTrajectDbBridge({
+          workspaceRoot: options.workspaceRoot,
+          env: liveEnv,
+          ...(rt.config.trajectdb !== undefined ? { config: rt.config.trajectdb } : {}),
+          ...(vitestIsolatedTuiTrajectories !== undefined ? { storePath: vitestIsolatedTuiTrajectories } : {}),
+          persistConfig: options.io.provider === undefined
+        });
+        if (
+          options.io.provider === undefined
+          || liveEnv["OMEGA_TRAJECTDB_URL"] !== undefined
+          || (rt.config.trajectdb !== undefined && ownField(rt.config.trajectdb, "url") !== undefined)
+        ) {
+          void liveTrajectDb.warmupAutoDetect();
+        }
+        liveLivingMemory = createLivingMemoryCoordinator({
+          memory,
+          projectId: session.projectId,
+          agentId: CHAT_AGENT_ID,
+          ...(userId !== undefined ? { userId } : {}),
+          enabled: resolveLearningEnabled(cfgArgs),
+          dreamStateDir: path.join(options.workspaceRoot, ".omega"),
+          trajectDb: liveTrajectDb
+        });
+        void liveLivingMemory.refreshDreamHistory();
+
         const composition = createChatSlashComposition({
           args: options.args, cfgArgs, io: captureIo, promptIo: captureIo, json: false, isTty: true,
           // Esc / Ctrl-C / /stop: the dispatching command's own cancel, read from its scope at call
@@ -7166,6 +7258,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           config: rt.config, browserOriginPolicy: toolRuntime.browserOriginPolicy, provider: startupProvider, chatVendor: rt.chatVendor, app: omega.app, tools,
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,
           getMcpServers: liveMcpServerConfig, getMcpDiagnostics: liveMcpDiagnostics,
+          getMcpSmartRouting: liveMcpSmartRoutingFn,
+          verifyTree: liveVerifyTree,
+          trajectDb: liveTrajectDb,
+          livingMemory: liveLivingMemory,
           mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
@@ -7413,7 +7509,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ),
                 ).spec
               : undefined;
-          const activeTurnAgentSpec = detailedSelfAwarenessSpec ?? agent!.spec;
+          const baseTurnAgentSpec = detailedSelfAwarenessSpec ?? agent!.spec;
+          const activeTurnAgentSpec = liveTurnPriorTrajectoriesHint !== undefined
+            ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${liveTurnPriorTrajectoriesHint}` }
+            : baseTurnAgentSpec;
           const unguardedDispatchAgent = recoveryReadOnly
             ? { ...activeTurnAgentSpec, tools: [] }
             : activeTurnAgentSpec;
@@ -8408,6 +8507,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         releaseBenchmarkTrialStarted = true;
       }
       modelTurnActive = true;
+      liveTurnPriorTrajectoriesHint = undefined;
+      const turnStartedAtMs = Date.now();
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
       turnAcc = "";
       candidateResolutionStreamBoundaryActive = false;
@@ -8566,7 +8667,34 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 }
               }
               if (caution.length > 0) modelInput = caution + modelInput;
+              if (turnRecalledFactCount > 0) liveLivingMemory?.recordRecall(turnRecalledFactCount);
             } catch { /* recall is best-effort */ }
+          }
+          // Closed-loop pre-turn trajectory recall (TrajectDB / local JSONL store, bounded <= 1,500 chars).
+          // Injected as turn system instructions (never mutating user prompt text or history).
+          liveTurnPriorTrajectoriesHint = undefined;
+          if (liveTrajectDb !== undefined && liveSelfAwarenessLearningFn() && liveTrajectDb.isRecallEnabled() && liveTrajectDb.getStatus().totalTrajectories > 0) {
+            try {
+              const recalledTraj = await awaitUnlessStopped(
+                liveTrajectDb.recallForPrompt(routeText, { workspace: options.workspaceRoot }),
+                { signal }
+              );
+              if (recalledTraj.kind === "value" && recalledTraj.value.hits.length > 0) {
+                const actionableHits = recalledTraj.value.hits.filter((hit) =>
+                  hit.record.toolsUsed.length > 0
+                  || hit.record.filesChanged.length > 0
+                  || hit.record.lessons.length > 0
+                  || hit.record.status === "failed"
+                );
+                const hint = actionableHits.length > 0
+                  ? formatPriorTrajectoriesHint(actionableHits)
+                  : undefined;
+                if (hint !== undefined) {
+                  liveTurnPriorTrajectoriesHint = hint;
+                  liveLivingMemory?.recordRecall(actionableHits.length);
+                }
+              }
+            } catch { /* trajectory recall is best-effort */ }
           }
           // The attachment ids reach the model after recall, so they are not part of the memory search text. A turn
           // that was interrupted or superseded while its files loaded registers nothing and clears nothing.
@@ -11086,11 +11214,86 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 text: sentinelBudgetCard,
               });
             }
+            const turnFilesChanged = extractChangedFilesFromToolResults(settledRun.toolResults, options.workspaceRoot);
+            const turnToolsUsed = [...new Set(settledRun.toolResults.map((r) => r.name))];
+            const verifyReceipt = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off"
+              ? await liveVerifyTree.evaluateTurn({
+                  workspaceRoot: options.workspaceRoot,
+                  goal: routeText,
+                  assistantText: finalText,
+                  filesChanged: turnFilesChanged,
+                  toolResults: settledRun.toolResults
+                }).catch(() => undefined)
+              : undefined;
+            if (verifyReceipt !== undefined && verifyReceipt.verdict !== "skipped" && !signal.aborted && ownsTurn()) {
+              h.onMessage({
+                id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
+                role: "system",
+                text: verifyReceipt.summaryLine
+              });
+            }
+            const recordedTraj = liveTrajectDb !== undefined
+              ? await liveTrajectDb.recordTurn({
+                  workspace: options.workspaceRoot,
+                  goal: routeText,
+                  model: activeProviderId,
+                  toolsUsed: turnToolsUsed,
+                  filesChanged: turnFilesChanged,
+                  verifyVerdict: verifyReceipt?.verdict ?? "unverified",
+                  status: "completed",
+                  lessons: verifyReceipt !== undefined && verifyReceipt.findings.length > 0
+                    ? verifyReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)
+                    : [],
+                  tokens: {
+                    input: settledRun.usage?.inputTokens ?? 0,
+                    output: settledRun.usage?.outputTokens ?? 0
+                  },
+                  costUsd: 0,
+                  durationMs: Math.max(0, Date.now() - turnStartedAtMs),
+                  sessionId: currentSessionId()
+                }).catch(() => undefined)
+              : undefined;
+            if (liveLivingMemory !== undefined) {
+              const episodeResult = await liveLivingMemory.captureTaskEpisode({
+                goal: routeText,
+                status: "completed",
+                verifyVerdict: verifyReceipt?.verdict ?? "unverified",
+                toolsUsed: turnToolsUsed,
+                filesChanged: turnFilesChanged,
+                lessons: verifyReceipt !== undefined && verifyReceipt.findings.length > 0
+                  ? verifyReceipt.findings.slice(0, 2).map((f) => f.message)
+                  : [],
+                ...(recordedTraj !== undefined ? { trajectoryId: recordedTraj.id } : {}),
+                sessionId: currentSessionId(),
+                runId: settledRun.id
+              }).catch((): CaptureTaskEpisodeResult => ({ captured: false }));
+              if (episodeResult.dreamNotice !== undefined && !signal.aborted && ownsTurn()) {
+                h.onMessage({
+                  id: `dream-ready-${turn}-${createIdentifierSuffix()}`,
+                  role: "system",
+                  text: episodeResult.dreamNotice
+                });
+              }
+            }
           }
           finalizeReleaseRuntimeWitness?.();
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
+          if (liveTrajectDb !== undefined && !signal.aborted) {
+            void liveTrajectDb.recordTurn({
+              workspace: options.workspaceRoot,
+              goal: routeText,
+              model: activeProviderId,
+              toolsUsed: [...new Set(turnToolTraceResults.map((r) => r.name))],
+              filesChanged: [],
+              verifyVerdict: "skipped",
+              status: "failed",
+              lessons: [safeTuiLifecycleErrorDetail(err).slice(0, 200)],
+              durationMs: Math.max(0, Date.now() - turnStartedAtMs),
+              sessionId: currentSessionId()
+            }).catch(() => undefined);
+          }
           if (!signal.aborted && ownsTurn()) {
             settleOutstandingForegroundToolCalls(
               "Tool did not produce a result because the provider turn failed.",
@@ -12504,7 +12707,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           agentId: CHAT_AGENT_ID,
           ...(userId !== undefined ? { userId } : {})
         });
-        return formatTuiMemoryBoard(records);
+        return formatTuiMemoryBoard(records, {
+          ...(liveLivingMemory !== undefined ? { livingMemory: liveLivingMemory.telemetry() } : {})
+        });
       } catch {
         return "💭 couldn't read memory just now.";
       }
@@ -12917,6 +13122,16 @@ import { withChatTurnAuthor } from "../session-controls.js";
 
 import { isCompactionSummaryMessage } from "../transcript-turns.js";
 import { isRuntimeSteeringText } from "./resumed-transcript.js";
+import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
+import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
+import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
+import { ownField } from "../../own-fields.js";
+import {
+  createVerifyTreeController,
+  extractChangedFilesFromToolResults,
+  resolveVerifyTreeMode,
+  type VerifyTreeController
+} from "../verify-tree.js";
 
 function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
   return messages.map((message) => {

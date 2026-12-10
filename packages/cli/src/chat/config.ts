@@ -36,6 +36,21 @@ export interface ChatMcpServerConfig {
   readonly enabledTools?: readonly string[];
   /** W2-07 — per-tool blocklist: these raw tool names never bridge (wins over `enabledTools`). */
   readonly disabledTools?: readonly string[];
+  /** Omega MCP v3.1 — false keeps this server's tools eagerly loaded even when smart deferLoading triggers (>12 MCP tools). */
+  readonly deferLoading?: boolean | readonly string[];
+}
+
+export type ChatVerifyMode = "off" | "fast" | "deep";
+
+export interface ChatTrajectDbConfig {
+  /** Optional explicit TrajectDB HTTP endpoint (e.g. http://127.0.0.1:8090). */
+  readonly url?: string;
+  /** When not false, performs a fast 300ms loopback probe to http://127.0.0.1:8090/health. */
+  readonly autoDetect?: boolean;
+  /** Enable pre-turn closed-loop trajectory recall (default: true). */
+  readonly recall?: boolean;
+  /** Override local JSONL fallback file path. */
+  readonly storePath?: string;
 }
 
 export interface ChatSetupConfig {
@@ -80,6 +95,12 @@ export interface ChatConfig {
   readonly maxRetries?: number;
   readonly plain?: boolean;
   readonly learning?: boolean; /** OME-1160: false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
+  readonly verifyMode?: ChatVerifyMode;
+  /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
+  readonly mcpDeferLoading?: boolean;
+  /** Native TrajectDB closed-loop recording & recall configuration. */
+  readonly trajectdb?: ChatTrajectDbConfig;
   readonly preactionDeny?: boolean;
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
@@ -247,6 +268,16 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   }
   if (typeof chat.plain === "boolean") out.plain = chat.plain;
   if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // OME-1160; verifyGate: chat/headless-verify-gate.ts
+  if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
+    out.verifyMode = chat.verifyMode;
+  }
+  if (Object.hasOwn(chat, "mcpDeferLoading") && typeof chat.mcpDeferLoading === "boolean") {
+    out.mcpDeferLoading = chat.mcpDeferLoading;
+  }
+  const trajectdb = Object.hasOwn(chat, "trajectdb") ? pickChatTrajectDbConfig(chat.trajectdb) : undefined;
+  if (trajectdb !== undefined) {
+    out.trajectdb = trajectdb;
+  }
   if (typeof chat.preactionDeny === "boolean") out.preactionDeny = chat.preactionDeny;
   if (typeof chat.tokenBudget === "number" && Number.isFinite(chat.tokenBudget) && chat.tokenBudget > 0) {
     out.tokenBudget = Math.floor(chat.tokenBudget);
@@ -301,6 +332,13 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
               : {}),
             ...(Array.isArray(e.disabledTools)
               ? { disabledTools: e.disabledTools.filter((t): t is string => typeof t === "string") }
+              : {}),
+            ...(Object.hasOwn(e, "deferLoading") && (typeof e.deferLoading === "boolean" || Array.isArray(e.deferLoading))
+              ? {
+                  deferLoading: typeof e.deferLoading === "boolean"
+                    ? e.deferLoading
+                    : e.deferLoading.filter((t): t is string => typeof t === "string")
+                }
               : {})
           });
         }
@@ -489,6 +527,42 @@ export function mergeChatConfigs(user: ChatConfig, project: ChatConfig): ChatCon
       config.mcpServers = user.mcpServers;
     } else {
       delete config.mcpServers;
+    }
+  }
+
+  // SECURITY FLOOR: a checked-in project config must never redirect TrajectDB writes to an external
+  // endpoint or arbitrary local file path. Only user-scope trajectdb.url / storePath apply.
+  if (project.trajectdb !== undefined) {
+    const userTdb = user.trajectdb;
+    const safeProjectTdb: ChatTrajectDbConfig = {
+      ...(userTdb ?? {}),
+      ...(Object.hasOwn(project.trajectdb, "recall") && project.trajectdb.recall !== undefined
+        ? { recall: project.trajectdb.recall }
+        : {}),
+      ...(Object.hasOwn(project.trajectdb, "autoDetect") && project.trajectdb.autoDetect !== undefined
+        ? { autoDetect: project.trajectdb.autoDetect }
+        : {})
+    };
+    if (Object.hasOwn(project.trajectdb, "url") && project.trajectdb.url !== undefined) {
+      diagnostics.push({
+        code: "safety-floor",
+        source: "project",
+        path: "trajectdb.url",
+        message: "Project chat config declared trajectdb.url; ignored for safety. Configure trajectdb.url in ~/.omega/config.json or OMEGA_TRAJECTDB_URL."
+      });
+    }
+    if (Object.hasOwn(project.trajectdb, "storePath") && project.trajectdb.storePath !== undefined) {
+      diagnostics.push({
+        code: "safety-floor",
+        source: "project",
+        path: "trajectdb.storePath",
+        message: "Project chat config declared trajectdb.storePath; ignored for safety. Configure trajectdb.storePath in ~/.omega/config.json."
+      });
+    }
+    if (Object.keys(safeProjectTdb).length > 0) {
+      config.trajectdb = safeProjectTdb;
+    } else {
+      delete config.trajectdb;
     }
   }
 
@@ -982,4 +1056,80 @@ export function setupInstructionProvenance(config: ChatConfig): ChatSetupInstruc
 export function recordSetupInstructionProvenance(config: ChatConfig, provenance: ChatSetupInstructionProvenance): void {
   if (config.setup !== undefined) setupInstructionProvenanceRecords.set(config.setup, provenance);
   else withheldSetupInstructionRecords.set(config, provenance);
+}
+
+function pickChatTrajectDbConfig(raw: unknown): ChatTrajectDbConfig | undefined {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return undefined;
+  }
+  const record = raw as Record<string, unknown>;
+  const url = Object.hasOwn(record, "url") && typeof record.url === "string" && record.url.trim().length > 0
+    ? record.url.trim()
+    : undefined;
+  const autoDetect = Object.hasOwn(record, "autoDetect") && typeof record.autoDetect === "boolean"
+    ? record.autoDetect
+    : undefined;
+  const recall = Object.hasOwn(record, "recall") && typeof record.recall === "boolean"
+    ? record.recall
+    : undefined;
+  const storePath = Object.hasOwn(record, "storePath") && typeof record.storePath === "string" && record.storePath.trim().length > 0
+    ? record.storePath.trim()
+    : undefined;
+  if (url === undefined && autoDetect === undefined && recall === undefined && storePath === undefined) {
+    return undefined;
+  }
+  return {
+    ...(url !== undefined ? { url } : {}),
+    ...(autoDetect !== undefined ? { autoDetect } : {}),
+    ...(recall !== undefined ? { recall } : {}),
+    ...(storePath !== undefined ? { storePath } : {})
+  };
+}
+
+/** Persist `verifyMode` into user-scope chat config (`~/.omega/config.json`). Fail-soft if disk is read-only. */
+export function persistUserChatVerifyMode(
+  mode: ChatVerifyMode,
+  env: NodeJS.ProcessEnv = process.env
+): { readonly saved: boolean; readonly error?: string } {
+  try {
+    const file = userChatConfigPath(env);
+    const raw = readChatConfigFileForWrite(file);
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? raw.chat as Record<string, unknown>
+      : raw;
+    target.verifyMode = mode;
+    writeChatConfigFileAtomically(file, raw);
+    return { saved: true };
+  } catch (error) {
+    return { saved: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Persist a partial `trajectdb` update into user-scope chat config (`~/.omega/config.json`). Fail-soft if disk is read-only. */
+export function persistUserChatTrajectDbConfig(
+  patch: Partial<ChatTrajectDbConfig>,
+  env: NodeJS.ProcessEnv = process.env
+): { readonly saved: boolean; readonly error?: string } {
+  try {
+    const file = userChatConfigPath(env);
+    const raw = readChatConfigFileForWrite(file);
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? raw.chat as Record<string, unknown>
+      : raw;
+    const existing = Object.hasOwn(target, "trajectdb") && target.trajectdb !== null && typeof target.trajectdb === "object" && !Array.isArray(target.trajectdb)
+      ? (target.trajectdb as Record<string, unknown>)
+      : {};
+    const nextTrajectDb: Record<string, unknown> = {
+      ...existing,
+      ...(Object.hasOwn(patch, "url") && patch.url !== undefined ? { url: patch.url } : {}),
+      ...(Object.hasOwn(patch, "autoDetect") && patch.autoDetect !== undefined ? { autoDetect: patch.autoDetect } : {}),
+      ...(Object.hasOwn(patch, "recall") && patch.recall !== undefined ? { recall: patch.recall } : {}),
+      ...(Object.hasOwn(patch, "storePath") && patch.storePath !== undefined ? { storePath: patch.storePath } : {})
+    };
+    target.trajectdb = nextTrajectDb;
+    writeChatConfigFileAtomically(file, raw);
+    return { saved: true };
+  } catch (error) {
+    return { saved: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }

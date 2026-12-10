@@ -13,6 +13,8 @@ export interface DreamSlashCommandInput {
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly stateDir?: string;
+  /** Optional callback invoked after a completed (non-dry-run) dream cycle for Living Memory & TrajectDB synergy. */
+  readonly onDreamComplete?: (receipt: DreamReceipt) => void | Promise<void>;
 }
 
 function renderDreamSummary(receipt: DreamReceipt): string {
@@ -130,6 +132,13 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
         trigger: "tui",
         ...(maxCostUsd !== undefined ? { maxCostUsd } : {})
       });
+      if (!dryRun && input.onDreamComplete !== undefined) {
+        try {
+          await input.onDreamComplete(receipt);
+        } catch {
+          // Dream telemetry hook is best-effort and must never break /dream output.
+        }
+      }
       const { undo: _undo, ...printable } = receipt;
       if (inlineJson) {
         writeOut(input.io, `${JSON.stringify(printable, null, 2)}\n`);

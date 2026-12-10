@@ -114,8 +114,17 @@ function memoryStatusLines(content: JsonObject): readonly string[] {
   const scopes = jsonObjectField(memory, "scopes");
   const counts = jsonObjectField(scopes, "counts");
   const brain = jsonObjectField(content, "sharedBrain");
+  const living = jsonObjectField(content, "livingMemory");
   const latestWorkflow = jsonObjectField(content, "latestWorkflow");
   const memoryEvidence = jsonObjectField(latestWorkflow, "memoryEvidence");
+  const livingLine = Object.keys(living).length > 0
+    ? [
+        `living recall ${numberField(living, "recallCount") ?? 0}` +
+          ` · episodes ${numberField(living, "episodesSinceLastDream") ?? numberField(living, "episodesCaptured") ?? 0}` +
+          ` · dreams ${numberField(living, "dreamCount") ?? 0}` +
+          (booleanField(living, "dreamReady") === true ? " · /dream ready" : "")
+      ]
+    : [];
   return [
     `memory records ${numberField(memory, "recordCount") ?? 0}` +
       ` · conventions ${numberField(memory, "learnedCount") ?? 0}` +
@@ -123,6 +132,7 @@ function memoryStatusLines(content: JsonObject): readonly string[] {
       ` · session ${numberField(counts, "session") ?? 0}` +
       ` · brain ${yesNoUnknown(booleanField(brain, "attached"))}` +
       ` · shared ${yesNoUnknown(booleanField(brain, "shared"))}`,
+    ...livingLine,
     workflowEvidenceLine("memory workflow", latestWorkflow, memoryEvidence),
     ...nextActionLines(content),
   ];
@@ -133,11 +143,18 @@ function toolingStatusLines(content: JsonObject): readonly string[] {
   const mcp = jsonObjectField(content, "mcp");
   const mcpServers = jsonObjectField(mcp, "servers");
   const bridgedTools = jsonObjectField(mcp, "bridgedTools");
+  const smartRouting = jsonObjectField(mcp, "smartRouting");
   const connectors = jsonObjectField(content, "connectors");
   const drivers = jsonObjectField(content, "drivers");
   const browser = jsonObjectField(drivers, "browser");
   const latestWorkflow = jsonObjectField(content, "latestWorkflow");
   const toolingEvidence = jsonObjectField(latestWorkflow, "toolingEvidence");
+  const routingLine = booleanField(smartRouting, "active") === true
+    ? [
+        `mcp smart routing on · deferred ${numberField(smartRouting, "deferredCount") ?? 0}` +
+          ` · saved ~${numberField(smartRouting, "savedTokens") ?? 0} tok (-${numberField(smartRouting, "savingsPct") ?? 0}%)`
+      ]
+    : [];
   return [
     `tooling tools ${numberField(tools, "total") ?? 0}` +
       ` · mcp ${numberField(tools, "mcp") ?? 0}` +
@@ -147,6 +164,7 @@ function toolingStatusLines(content: JsonObject): readonly string[] {
       ` · bridged ${numberField(bridgedTools, "total") ?? 0}` +
       ` · browser ${yesNoUnknown(booleanField(browser, "available"))}` +
       ` · connectors ${numberField(connectors, "configured") ?? 0}`,
+    ...routingLine,
     workflowEvidenceLine("tooling workflow", latestWorkflow, toolingEvidence),
     ...nextActionLines(content),
   ];

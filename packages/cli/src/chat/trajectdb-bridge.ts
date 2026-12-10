@@ -1,0 +1,1069 @@
+/**
+ * First-Class Native TrajectDB Closed-Loop Bridge for `omega chat`.
+ *
+ * - Auto-connects to `OMEGA_TRAJECTDB_URL` / `chat.trajectdb.url` or performs a fast 300ms loopback
+ *   probe to `http://127.0.0.1:8090/health` when `autoDetect !== false`.
+ * - Zero-config durable local JSONL fallback (`<profileHome>/trajectories/trajectories.jsonl`) so
+ *   trajectory recording, search, inspection, and closed-loop recall work on Day 0 even without a
+ *   running TrajectDB server, and accelerate seamlessly when Rust TrajectDB is running.
+ * - Auto-records every completed/failed/interrupted turn with strict secret redaction
+ *   (`redactSensitiveText`) before writing to disk or transmitting to TrajectDB.
+ * - Closed-loop pre-turn recall queries top-K (`k <= 3`, bounded `<= 1,500 chars`) prior trajectories
+ *   with same-workspace priority + BM25 scoring and failure-lesson boosting.
+ * - Exposes the `/trajectdb` (alias `/traces`) slash command: `status`, `recent [n]`, `search <query>`,
+ *   `inspect <id>`, `connect <url>`, `recall on|off`.
+ */
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import {
+  deriveTrajectTraceId,
+  TrajectClient,
+  type TrajectHybridSearchHit
+} from "@omega/core";
+import type { ChatSlashCommand } from "../chat-slash-registry.js";
+import { ownField } from "../own-fields.js";
+import {
+  persistUserChatTrajectDbConfig,
+  type ChatTrajectDbConfig
+} from "./config.js";
+import { redactSensitiveText } from "./local-diagnostics.js";
+import { profileHome } from "./profiles.js";
+import type { ChatCommandIo } from "./types.js";
+import { writeOut } from "./utils.js";
+
+export const TRAJECTDB_BRIDGE_PROTOCOL = "omega-chat-trajectdb/v1";
+export const DEFAULT_TRAJECTDB_LOOPBACK_URL = "http://127.0.0.1:8090";
+export const TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS = 300;
+export const MAX_PRIOR_TRAJECTORIES_K = 3;
+export const MAX_PRIOR_TRAJECTORIES_CHARS = 1_500;
+const MAX_LOCAL_JSONL_READ_BYTES = 8 * 1024 * 1024;
+
+const STOPWORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "have", "what", "when", "where",
+  "which", "into", "your", "about", "please", "make", "just", "then", "than", "also",
+  "they", "them", "there", "their", "been", "being", "were", "will", "would", "could",
+  "should", "does", "done", "doing", "using", "used", "need", "want"
+]);
+
+const TRIVIAL_PROMPT_RE = /^(?:hi|hello|hey|yo|thanks|thank\s+you|ok|okay|yes|no|sure|cool|great|bye|exit|quit)[!.?]*$/iu;
+
+export type ChatTrajectoryStatus = "completed" | "failed" | "interrupted";
+
+export interface ChatTrajectoryTokens {
+  readonly input: number;
+  readonly output: number;
+}
+
+export interface ChatTrajectoryRecord {
+  readonly id: string;
+  readonly workspace: string;
+  readonly goal: string;
+  readonly model: string;
+  readonly toolsUsed: readonly string[];
+  readonly filesChanged: readonly string[];
+  readonly verifyVerdict: string;
+  readonly status: ChatTrajectoryStatus;
+  readonly lessons: readonly string[];
+  readonly tokens: ChatTrajectoryTokens;
+  readonly costUsd: number;
+  readonly durationMs: number;
+  readonly timestamp: string;
+  readonly sessionId?: string;
+}
+
+export interface RecordChatTrajectoryInput {
+  readonly id?: string;
+  readonly workspace: string;
+  readonly goal: string;
+  readonly model: string;
+  readonly toolsUsed?: readonly string[];
+  readonly filesChanged?: readonly string[];
+  readonly verifyVerdict?: string;
+  readonly status: ChatTrajectoryStatus;
+  readonly lessons?: readonly string[];
+  readonly tokens?: Partial<ChatTrajectoryTokens>;
+  readonly costUsd?: number;
+  readonly durationMs?: number;
+  readonly timestamp?: string;
+  readonly sessionId?: string;
+}
+
+export interface TrajectorySearchHit {
+  readonly record: ChatTrajectoryRecord;
+  readonly score: number;
+  readonly sameWorkspace: boolean;
+  readonly source: "local" | "remote";
+}
+
+export interface TrajectDbBridgeStatus {
+  readonly protocol: typeof TRAJECTDB_BRIDGE_PROTOCOL;
+  readonly mode: "connected" | "local-fallback";
+  readonly connected: boolean;
+  readonly url?: string;
+  readonly autoDetect: boolean;
+  readonly recallEnabled: boolean;
+  readonly storePath: string;
+  readonly totalTrajectories: number;
+  readonly workspaceTrajectories: number;
+  readonly lastRecordedId?: string;
+  readonly lastProbeError?: string;
+}
+
+export interface TrajectDbRemoteTransport {
+  health(url: string, timeoutMs: number): Promise<boolean>;
+  ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void>;
+  searchHybrid(url: string, query: string, limit: number, apiKey?: string): Promise<readonly TrajectHybridSearchHit[]>;
+}
+
+export interface CreateTrajectDbBridgeOptions {
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly config?: ChatTrajectDbConfig;
+  readonly storePath?: string;
+  readonly url?: string;
+  readonly apiKey?: string;
+  readonly autoDetect?: boolean;
+  readonly recallEnabled?: boolean;
+  readonly persistConfig?: boolean;
+  readonly probeTimeoutMs?: number;
+  readonly transport?: TrajectDbRemoteTransport;
+}
+
+export interface TrajectDbBridge {
+  readonly storePath: string;
+  getStatus(): TrajectDbBridgeStatus;
+  isRecallEnabled(): boolean;
+  setRecallEnabled(enabled: boolean): { readonly recallEnabled: boolean; readonly persisted: boolean };
+  probeAndConnect(url?: string, options?: { readonly persist?: boolean; readonly timeoutMs?: number }): Promise<{
+    readonly ok: boolean;
+    readonly connected: boolean;
+    readonly url?: string;
+    readonly error?: string;
+    readonly persisted: boolean;
+  }>;
+  /** Kick off a non-blocking background auto-detect probe (strictly <= 300ms, never throws). */
+  warmupAutoDetect(): Promise<boolean>;
+  recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord>;
+  listRecent(limit?: number): readonly ChatTrajectoryRecord[];
+  search(query: string, options?: { readonly limit?: number; readonly workspace?: string }): Promise<readonly TrajectorySearchHit[]>;
+  inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined;
+  recallForPrompt(prompt: string, options?: {
+    readonly workspace?: string;
+    readonly topK?: number;
+    readonly maxChars?: number;
+  }): Promise<{
+    readonly hits: readonly TrajectorySearchHit[];
+    readonly hint: string | undefined;
+  }>;
+}
+
+/** Resolve the default durable local JSONL path: `<profileHome>/trajectories/trajectories.jsonl`. */
+export function defaultTrajectDbStorePath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(profileHome(env), "trajectories", "trajectories.jsonl");
+}
+
+function normalizeHttpUrl(raw: string | undefined): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (parsed.username || parsed.password) return undefined;
+    return trimmed.replace(/\/+$/u, "");
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeText(text: string, maxLen: number): string {
+  const redacted = redactSensitiveText(text).split("\r\n").join("\n").trim();
+  return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
+}
+
+function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTrajectoryRecord {
+  const id = typeof input.id === "string" && input.id.trim().length > 0
+    ? input.id.trim()
+    : `trj-${randomUUID().slice(0, 12)}`;
+  const toolsUsed = [...new Set((input.toolsUsed ?? []).filter((t) => typeof t === "string" && t.trim().length > 0))]
+    .slice(0, 40)
+    .map((t) => sanitizeText(t, 80));
+  const filesChanged = [...new Set((input.filesChanged ?? []).filter((f) => typeof f === "string" && f.trim().length > 0))]
+    .slice(0, 60)
+    .map((f) => sanitizeText(f, 240));
+  const lessons = (input.lessons ?? [])
+    .filter((l): l is string => typeof l === "string" && l.trim().length > 0)
+    .slice(0, 12)
+    .map((l) => sanitizeText(l, 260));
+  const inputTok = Number.isFinite(input.tokens?.input) ? Math.max(0, Math.round(input.tokens!.input!)) : 0;
+  const outputTok = Number.isFinite(input.tokens?.output) ? Math.max(0, Math.round(input.tokens!.output!)) : 0;
+  const costUsd = Number.isFinite(input.costUsd) ? Math.max(0, Number(input.costUsd!.toFixed(6))) : 0;
+  const durationMs = Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs!)) : 0;
+  const inputSessionId = ownField(input, "sessionId");
+  return {
+    id,
+    workspace: sanitizeText(input.workspace, 320),
+    goal: sanitizeText(input.goal, 600),
+    model: sanitizeText(input.model || "unknown", 120),
+    toolsUsed,
+    filesChanged,
+    verifyVerdict: sanitizeText(input.verifyVerdict ?? "unverified", 80),
+    status: input.status,
+    lessons,
+    tokens: { input: inputTok, output: outputTok },
+    costUsd,
+    durationMs,
+    timestamp: input.timestamp ?? new Date().toISOString(),
+    ...(inputSessionId !== undefined && inputSessionId.trim().length > 0
+      ? { sessionId: sanitizeText(inputSessionId, 120) }
+      : {})
+  };
+}
+
+function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefined {
+  const trimmed = line.trim();
+  if (trimmed.length === 0) return undefined;
+  try {
+    const raw = JSON.parse(trimmed) as unknown;
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    const obj = raw as Record<string, unknown>;
+    const id = ownField(obj, "id");
+    const goal = ownField(obj, "goal");
+    const workspace = ownField(obj, "workspace");
+    if (typeof id !== "string" || typeof goal !== "string" || typeof workspace !== "string") {
+      return undefined;
+    }
+    const rawStatus = ownField(obj, "status");
+    const status: ChatTrajectoryStatus = rawStatus === "failed" || rawStatus === "interrupted"
+      ? rawStatus
+      : "completed";
+    const rawTokens = ownField(obj, "tokens");
+    const tokObj = rawTokens !== null && typeof rawTokens === "object" && !Array.isArray(rawTokens)
+      ? (rawTokens as Record<string, unknown>)
+      : undefined;
+    const inputTokens = tokObj !== undefined && typeof ownField(tokObj, "input") === "number"
+      ? (ownField(tokObj, "input") as number)
+      : 0;
+    const outputTokens = tokObj !== undefined && typeof ownField(tokObj, "output") === "number"
+      ? (ownField(tokObj, "output") as number)
+      : 0;
+    const rawTools = ownField(obj, "toolsUsed");
+    const rawFiles = ownField(obj, "filesChanged");
+    const rawLessons = ownField(obj, "lessons");
+    const rawModel = ownField(obj, "model");
+    const rawVerify = ownField(obj, "verifyVerdict");
+    const rawCost = ownField(obj, "costUsd");
+    const rawDuration = ownField(obj, "durationMs");
+    const rawTimestamp = ownField(obj, "timestamp");
+    const rawSessionId = ownField(obj, "sessionId");
+    return {
+      id,
+      workspace,
+      goal,
+      model: typeof rawModel === "string" ? rawModel : "unknown",
+      toolsUsed: Array.isArray(rawTools) ? rawTools.filter((v): v is string => typeof v === "string") : [],
+      filesChanged: Array.isArray(rawFiles) ? rawFiles.filter((v): v is string => typeof v === "string") : [],
+      verifyVerdict: typeof rawVerify === "string" ? rawVerify : "unverified",
+      status,
+      lessons: Array.isArray(rawLessons) ? rawLessons.filter((v): v is string => typeof v === "string") : [],
+      tokens: { input: inputTokens, output: outputTokens },
+      costUsd: typeof rawCost === "number" && Number.isFinite(rawCost) ? rawCost : 0,
+      durationMs: typeof rawDuration === "number" && Number.isFinite(rawDuration) ? rawDuration : 0,
+      timestamp: typeof rawTimestamp === "string" ? rawTimestamp : new Date(0).toISOString(),
+      ...(typeof rawSessionId === "string" ? { sessionId: rawSessionId } : {})
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function readLocalTrajectories(storePath: string): ChatTrajectoryRecord[] {
+  if (!existsSync(storePath)) return [];
+  try {
+    const raw = readFileSync(storePath, "utf8");
+    const slice = raw.length > MAX_LOCAL_JSONL_READ_BYTES
+      ? raw.slice(raw.length - MAX_LOCAL_JSONL_READ_BYTES)
+      : raw;
+    const out: ChatTrajectoryRecord[] = [];
+    for (const line of slice.split(/\r?\n/u)) {
+      const parsed = parseLocalTrajectoryLine(line);
+      if (parsed !== undefined) out.push(parsed);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function appendLocalTrajectory(storePath: string, record: ChatTrajectoryRecord): void {
+  mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 });
+  appendFileSync(storePath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
+}
+
+/** Tokenize text for lightweight BM25 + token-overlap ranking. */
+export function tokenizeTrajectoryText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9_./-]+/u)
+    .map((t) => t.replace(/^[./-]+|[./-]+$/gu, ""))
+    .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
+}
+
+function documentTokens(record: ChatTrajectoryRecord): string[] {
+  const parts = [
+    record.goal,
+    ...record.lessons,
+    ...record.filesChanged,
+    ...record.toolsUsed,
+    record.verifyVerdict
+  ];
+  return tokenizeTrajectoryText(parts.join(" "));
+}
+
+/**
+ * Pure BM25 + same-workspace priority + failure-lesson ranking over local trajectories.
+ * Returns top-K hits sorted descending by score.
+ */
+export function rankTrajectoriesBm25(
+  records: readonly ChatTrajectoryRecord[],
+  query: string,
+  options: {
+    readonly workspace?: string;
+    readonly limit?: number;
+  } = {}
+): TrajectorySearchHit[] {
+  const queryTokens = [...new Set(tokenizeTrajectoryText(query))];
+  if (queryTokens.length === 0 || records.length === 0) return [];
+  const limit = Math.max(1, Math.min(25, options.limit ?? MAX_PRIOR_TRAJECTORIES_K));
+
+  const docs = records.map((record) => ({
+    record,
+    tokens: documentTokens(record)
+  }));
+  const n = docs.length;
+  const avgDl = Math.max(1, docs.reduce((sum, d) => sum + d.tokens.length, 0) / n);
+  const df = new Map<string, number>();
+  for (const term of queryTokens) {
+    let count = 0;
+    for (const doc of docs) {
+      if (doc.tokens.includes(term)) count += 1;
+    }
+    df.set(term, count);
+  }
+
+  const k1 = 1.5;
+  const b = 0.75;
+  const targetWorkspace = options.workspace !== undefined ? path.resolve(options.workspace) : undefined;
+  const scored: TrajectorySearchHit[] = [];
+
+  for (const { record, tokens } of docs) {
+    const dl = tokens.length;
+    if (dl === 0) continue;
+    const tf = new Map<string, number>();
+    for (const tok of tokens) {
+      tf.set(tok, (tf.get(tok) ?? 0) + 1);
+    }
+
+    let bm25 = 0;
+    let matchedTerms = 0;
+    for (const term of queryTokens) {
+      const freq = tf.get(term) ?? 0;
+      if (freq === 0) continue;
+      matchedTerms += 1;
+      const docFreq = df.get(term) ?? 0;
+      const idf = Math.log(1 + (n - docFreq + 0.5) / (docFreq + 0.5));
+      bm25 += idf * ((freq * (k1 + 1)) / (freq + k1 * (1 - b + (b * dl) / avgDl)));
+    }
+    if (matchedTerms === 0 || bm25 <= 0) continue;
+
+    // Overlap bonus rewards matching multiple distinct query terms.
+    const overlapRatio = matchedTerms / queryTokens.length;
+    let score = bm25 * (1 + 0.5 * overlapRatio);
+    const sameWorkspace = targetWorkspace !== undefined
+      && path.resolve(record.workspace) === targetWorkspace;
+    if (sameWorkspace) {
+      score *= 2.0;
+    }
+    if (record.lessons.length > 0 || record.status === "failed") {
+      score *= 1.25;
+    }
+    scored.push({
+      record,
+      score: Number(score.toFixed(4)),
+      sameWorkspace,
+      source: "local"
+    });
+  }
+
+  return scored
+    .sort((a, bHit) => bHit.score - a.score || bHit.record.timestamp.localeCompare(a.record.timestamp))
+    .slice(0, limit);
+}
+
+/**
+ * Format compact `<prior_trajectories>` context block strictly bounded to `<= maxChars` (default 1,500 chars).
+ */
+export function formatPriorTrajectoriesHint(
+  hits: readonly TrajectorySearchHit[],
+  maxChars = MAX_PRIOR_TRAJECTORIES_CHARS
+): string | undefined {
+  if (hits.length === 0) return undefined;
+  const boundedMax = Math.max(200, Math.min(MAX_PRIOR_TRAJECTORIES_CHARS, maxChars));
+  const openTag = "<prior_trajectories>\n";
+  const closeTag = "\n</prior_trajectories>";
+  const header = "Relevant prior trajectories & lessons (background guidance — verify current state before acting):\n";
+  const budget = boundedMax - openTag.length - closeTag.length - header.length;
+  if (budget <= 40) return undefined;
+
+  const lines: string[] = [];
+  let used = 0;
+  for (const hit of hits.slice(0, MAX_PRIOR_TRAJECTORIES_K)) {
+    const r = hit.record;
+    const goalPreview = r.goal.replace(/\s+/gu, " ").slice(0, 140);
+    const toolsPart = r.toolsUsed.length > 0 ? ` tools=[${r.toolsUsed.slice(0, 4).join(",")}]` : "";
+    const filesPart = r.filesChanged.length > 0 ? ` files=[${r.filesChanged.slice(0, 3).join(",")}]` : "";
+    const lessonPart = r.lessons.length > 0
+      ? ` lesson="${r.lessons[0]!.replace(/\s+/gu, " ").slice(0, 180)}"`
+      : "";
+    const scopeTag = hit.sameWorkspace ? "ws" : "other";
+    const line = `- [${r.status}|${r.verifyVerdict}|${scopeTag}] ${goalPreview}${toolsPart}${filesPart}${lessonPart}`;
+    const sepLen = lines.length > 0 ? 1 : 0;
+    if (used + sepLen + line.length > budget) {
+      const remaining = budget - used - sepLen;
+      if (remaining >= 48) {
+        lines.push(`${line.slice(0, remaining - 1)}…`);
+      }
+      break;
+    }
+    lines.push(line);
+    used += sepLen + line.length;
+  }
+
+  if (lines.length === 0) return undefined;
+  const block = `${openTag}${header}${lines.join("\n")}${closeTag}`;
+  return block.length <= boundedMax ? block : `${block.slice(0, boundedMax - closeTag.length - 1)}…${closeTag}`;
+}
+
+function isComplexEnoughForRecall(prompt: string): boolean {
+  const trimmed = prompt.trim();
+  if (trimmed.length < 12) return false;
+  if (TRIVIAL_PROMPT_RE.test(trimmed)) return false;
+  return tokenizeTrajectoryText(trimmed).length >= 2;
+}
+
+function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
+  return {
+    async health(url: string, timeoutMs: number): Promise<boolean> {
+      const client = new TrajectClient({ baseUrl: url, timeoutMs, maxRetries: 0 });
+      try {
+        await client.health();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        client.close();
+      }
+    },
+    async ingest(url: string, record: ChatTrajectoryRecord, apiKey?: string): Promise<void> {
+      const client = new TrajectClient({
+        baseUrl: url,
+        ...(apiKey !== undefined ? { apiKey } : {}),
+        timeoutMs: 2_500,
+        maxRetries: 0
+      });
+      try {
+        const traceId = deriveTrajectTraceId(record.id);
+        const endMs = Date.parse(record.timestamp) || Date.now();
+        const startMs = Math.max(0, endMs - record.durationMs);
+        const recSessionId = ownField(record, "sessionId");
+        await client.ingestSpan({
+          trace_id: traceId,
+          name: "omega.chat.turn",
+          kind: "agent",
+          agent_name: "omega-chat",
+          ...(recSessionId !== undefined ? { session_id: recSessionId } : {}),
+          model: record.model,
+          start_ns: startMs * 1_000_000,
+          end_ns: endMs * 1_000_000,
+          status: record.status === "completed" ? "OK" : "ERROR",
+          input_tokens: record.tokens.input,
+          output_tokens: record.tokens.output,
+          cost_usd: record.costUsd,
+          attributes: {
+            trajectoryId: record.id,
+            workspace: record.workspace,
+            goal: record.goal,
+            toolsUsed: record.toolsUsed,
+            filesChanged: record.filesChanged,
+            verifyVerdict: record.verifyVerdict,
+            lessons: record.lessons
+          }
+        });
+        if (record.verifyVerdict !== "unverified") {
+          const scoreVal = record.verifyVerdict === "pass" ? 1 : record.verifyVerdict === "warn" ? 0.5 : 0;
+          await client.putScores({
+            trace_id: traceId,
+            name: "verify_tree",
+            value: scoreVal,
+            string_value: record.verifyVerdict,
+            annotator: "omega-chat"
+          }).catch(() => undefined);
+        }
+        for (const lesson of record.lessons.slice(0, 3)) {
+          await client.putMemory({
+            tier: "episodic",
+            agent_name: "omega-chat",
+            content: lesson,
+            source_trace_id: traceId,
+            tags: ["omega-chat", "lesson", record.status],
+            attributes: { workspace: record.workspace, trajectoryId: record.id }
+          }).catch(() => undefined);
+        }
+      } finally {
+        client.close();
+      }
+    },
+    async searchHybrid(url: string, query: string, limit: number, apiKey?: string): Promise<readonly TrajectHybridSearchHit[]> {
+      const client = new TrajectClient({
+        baseUrl: url,
+        ...(apiKey !== undefined ? { apiKey } : {}),
+        timeoutMs: 1_500,
+        maxRetries: 0
+      });
+      try {
+        return await client.searchHybrid(query, limit);
+      } catch {
+        return [];
+      } finally {
+        client.close();
+      }
+    }
+  };
+}
+
+/** Create a live TrajectDB bridge with zero-config local JSONL fallback and optional Rust TrajectDB sync. */
+export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): TrajectDbBridge {
+  const env = options.env ?? process.env;
+  const storePath = options.storePath
+    ?? (options.config !== undefined && Object.hasOwn(options.config, "storePath") && typeof options.config.storePath === "string"
+      ? options.config.storePath
+      : defaultTrajectDbStorePath(env));
+  const optionUrl = ownField(options, "url");
+  const optionApiKey = ownField(options, "apiKey");
+  const explicitUrl = normalizeHttpUrl(
+    optionUrl
+    ?? env["OMEGA_TRAJECTDB_URL"]
+    ?? env["TRAJECTDB_URL"]
+    ?? (options.config !== undefined && Object.hasOwn(options.config, "url") ? options.config.url : undefined)
+  );
+  const apiKey = optionApiKey ?? env["OMEGA_TRAJECTDB_API_KEY"]?.trim() ?? env["TRAJECTDB_API_KEY"]?.trim();
+  const envAutoDetect = env["OMEGA_TRAJECTDB_AUTODETECT"]?.trim().toLowerCase();
+  const autoDetect = options.autoDetect
+    ?? (envAutoDetect === "0" || envAutoDetect === "false" || envAutoDetect === "off"
+      ? false
+      : (options.config !== undefined && Object.hasOwn(options.config, "autoDetect") && options.config.autoDetect === false
+          ? false
+          : true));
+  const envRecall = env["OMEGA_TRAJECTDB_RECALL"]?.trim().toLowerCase();
+  let recallEnabled = options.recallEnabled
+    ?? (envRecall === "0" || envRecall === "false" || envRecall === "off"
+      ? false
+      : (options.config !== undefined && Object.hasOwn(options.config, "recall") && typeof options.config.recall === "boolean"
+          ? options.config.recall
+          : true));
+
+  const probeTimeoutMs = options.probeTimeoutMs ?? TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS;
+  const transport = options.transport ?? createDefaultTrajectDbTransport();
+  let activeUrl: string | undefined = explicitUrl;
+  let connected = false;
+  let lastRecordedId: string | undefined;
+  let lastProbeError: string | undefined;
+
+  const probeAndConnect = async (
+    targetUrl?: string,
+    opts?: { readonly persist?: boolean; readonly timeoutMs?: number }
+  ): Promise<{
+    readonly ok: boolean;
+    readonly connected: boolean;
+    readonly url?: string;
+    readonly error?: string;
+    readonly persisted: boolean;
+  }> => {
+    const raw = targetUrl ?? activeUrl ?? DEFAULT_TRAJECTDB_LOOPBACK_URL;
+    const normalized = normalizeHttpUrl(raw);
+    if (normalized === undefined) {
+      lastProbeError = `invalid TrajectDB URL: ${redactSensitiveText(raw).slice(0, 80)}`;
+      return { ok: false, connected: false, error: lastProbeError, persisted: false };
+    }
+    const timeoutMs = opts?.timeoutMs ?? (targetUrl !== undefined ? 2_000 : probeTimeoutMs);
+    const healthy = await transport.health(normalized, timeoutMs).catch(() => false);
+    if (healthy) {
+      activeUrl = normalized;
+      connected = true;
+      lastProbeError = undefined;
+      let persisted = false;
+      if ((opts?.persist ?? options.persistConfig) === true && targetUrl !== undefined) {
+        persisted = persistUserChatTrajectDbConfig({ url: normalized }, env).saved;
+      }
+      return { ok: true, connected: true, url: normalized, persisted };
+    }
+    connected = false;
+    lastProbeError = `health check failed on ${normalized} (using local JSONL store)`;
+    if (targetUrl !== undefined) {
+      activeUrl = normalized;
+    }
+    return {
+      ok: false,
+      connected: false,
+      url: normalized,
+      error: lastProbeError,
+      persisted: false
+    };
+  };
+
+  return {
+    storePath,
+    getStatus(): TrajectDbBridgeStatus {
+      const all = readLocalTrajectories(storePath);
+      const resolvedWs = path.resolve(options.workspaceRoot);
+      const wsCount = all.filter((r) => path.resolve(r.workspace) === resolvedWs).length;
+      return {
+        protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+        mode: connected && activeUrl !== undefined ? "connected" : "local-fallback",
+        connected: connected && activeUrl !== undefined,
+        ...(activeUrl !== undefined ? { url: activeUrl } : {}),
+        autoDetect,
+        recallEnabled,
+        storePath,
+        totalTrajectories: all.length,
+        workspaceTrajectories: wsCount,
+        ...(lastRecordedId !== undefined
+          ? { lastRecordedId }
+          : all.length > 0 ? { lastRecordedId: all[all.length - 1]!.id } : {}),
+        ...(lastProbeError !== undefined ? { lastProbeError } : {})
+      };
+    },
+    isRecallEnabled: () => recallEnabled,
+    setRecallEnabled(enabled: boolean) {
+      recallEnabled = enabled;
+      const persisted = options.persistConfig === true
+        ? persistUserChatTrajectDbConfig({ recall: enabled }, env).saved
+        : false;
+      return { recallEnabled, persisted };
+    },
+    probeAndConnect,
+    async warmupAutoDetect(): Promise<boolean> {
+      if (explicitUrl !== undefined) {
+        const res = await probeAndConnect(explicitUrl, { persist: false, timeoutMs: probeTimeoutMs });
+        return res.connected;
+      }
+      if (!autoDetect) return false;
+      const res = await probeAndConnect(DEFAULT_TRAJECTDB_LOOPBACK_URL, { persist: false, timeoutMs: probeTimeoutMs });
+      return res.connected;
+    },
+    async recordTurn(input: RecordChatTrajectoryInput): Promise<ChatTrajectoryRecord> {
+      const record = sanitizeTrajectoryRecord(input);
+      lastRecordedId = record.id;
+      try {
+        appendLocalTrajectory(storePath, record);
+      } catch {
+        // Local persistence is best-effort and must never break a chat turn.
+      }
+      if (connected && activeUrl !== undefined) {
+        try {
+          await transport.ingest(activeUrl, record, apiKey);
+        } catch {
+          // Remote server dropped; keep local JSONL store authoritative without disrupting chat.
+          connected = false;
+        }
+      }
+      return record;
+    },
+    listRecent(limit = 5): readonly ChatTrajectoryRecord[] {
+      const clamped = Math.max(1, Math.min(25, Math.floor(limit)));
+      const all = readLocalTrajectories(storePath);
+      return all.slice(-clamped).reverse();
+    },
+    async search(
+      query: string,
+      opts?: { readonly limit?: number; readonly workspace?: string }
+    ): Promise<readonly TrajectorySearchHit[]> {
+      const limit = Math.max(1, Math.min(25, opts?.limit ?? 5));
+      const workspace = opts?.workspace ?? options.workspaceRoot;
+      const localRecords = readLocalTrajectories(storePath);
+      const localHits = rankTrajectoriesBm25(localRecords, query, { workspace, limit });
+      if (!connected || activeUrl === undefined) {
+        return localHits;
+      }
+      const remoteHits = await transport.searchHybrid(activeUrl, query, limit, apiKey).catch(() => []);
+      if (remoteHits.length === 0) return localHits;
+      const byId = new Map<string, TrajectorySearchHit>();
+      for (const hit of localHits) {
+        byId.set(hit.record.id, hit);
+      }
+      for (const remote of remoteHits) {
+        const localMatch = localRecords.find(
+          (r) => r.id === remote.trace_id || deriveTrajectTraceId(r.id) === remote.trace_id
+        );
+        if (localMatch !== undefined) {
+          const existing = byId.get(localMatch.id);
+          const boosted = (existing?.score ?? 0) + Math.max(0.1, remote.rrf_score * 10);
+          byId.set(localMatch.id, {
+            record: localMatch,
+            score: Number(boosted.toFixed(4)),
+            sameWorkspace: path.resolve(localMatch.workspace) === path.resolve(workspace),
+            source: "remote"
+          });
+        } else if (typeof remote.preview === "string" && remote.preview.trim().length > 0) {
+          const synthetic: ChatTrajectoryRecord = {
+            id: remote.trace_id.slice(0, 16),
+            workspace: "remote",
+            goal: sanitizeText(remote.preview, 240),
+            model: "trajectdb",
+            toolsUsed: [],
+            filesChanged: [],
+            verifyVerdict: "unknown",
+            status: "completed",
+            lessons: [],
+            tokens: { input: 0, output: 0 },
+            costUsd: 0,
+            durationMs: 0,
+            timestamp: new Date(0).toISOString()
+          };
+          byId.set(synthetic.id, {
+            record: synthetic,
+            score: Number(Math.max(0.1, remote.rrf_score * 10).toFixed(4)),
+            sameWorkspace: false,
+            source: "remote"
+          });
+        }
+      }
+      return [...byId.values()]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit);
+    },
+    inspect(idOrPrefix: string): ChatTrajectoryRecord | undefined {
+      const needle = idOrPrefix.trim().toLowerCase();
+      if (needle.length === 0) return undefined;
+      const all = readLocalTrajectories(storePath);
+      const exact = all.find((r) => r.id.toLowerCase() === needle);
+      if (exact !== undefined) return exact;
+      const prefixMatches = all.filter((r) => r.id.toLowerCase().startsWith(needle));
+      return prefixMatches.length === 1 ? prefixMatches[0] : undefined;
+    },
+    async recallForPrompt(prompt: string, opts?: {
+      readonly workspace?: string;
+      readonly topK?: number;
+      readonly maxChars?: number;
+    }) {
+      if (!recallEnabled || !isComplexEnoughForRecall(prompt)) {
+        return { hits: [], hint: undefined };
+      }
+      const topK = Math.max(1, Math.min(MAX_PRIOR_TRAJECTORIES_K, opts?.topK ?? MAX_PRIOR_TRAJECTORIES_K));
+      const hits = await this.search(prompt, {
+        limit: topK,
+        workspace: opts?.workspace ?? options.workspaceRoot
+      });
+      if (hits.length === 0) return { hits: [], hint: undefined };
+      const hint = formatPriorTrajectoriesHint(hits, opts?.maxChars ?? MAX_PRIOR_TRAJECTORIES_CHARS);
+      return { hits, hint };
+    }
+  };
+}
+
+export interface TrajectDbSlashCommandInput {
+  readonly bridge: TrajectDbBridge;
+  readonly io: ChatCommandIo;
+  readonly json: boolean;
+}
+
+function formatStatusHuman(status: TrajectDbBridgeStatus): string {
+  const statusUrl = ownField(status, "url");
+  const conn = status.connected && statusUrl !== undefined
+    ? `connected (${statusUrl})`
+    : `local-fallback${statusUrl !== undefined ? ` (server unreachable: ${statusUrl})` : ""}`;
+  return [
+    "",
+    `  TrajectDB        : ${conn}`,
+    `  local store      : ${status.storePath}`,
+    `  trajectories     : ${status.totalTrajectories} total (${status.workspaceTrajectories} in this workspace)`,
+    `  pre-turn recall  : ${status.recallEnabled ? "on" : "off"}  (toggle: /trajectdb recall on|off)`,
+    ...(status.lastRecordedId !== undefined ? [`  latest trace     : ${status.lastRecordedId}  (inspect: /trajectdb inspect ${status.lastRecordedId})`] : []),
+    "  commands         : /trajectdb status | recent [n] | search <query> | inspect <id> | connect <url> | recall on|off",
+    ""
+  ].join("\n") + "\n";
+}
+
+function formatRecentHuman(records: readonly ChatTrajectoryRecord[]): string {
+  if (records.length === 0) {
+    return "\n  No trajectories recorded yet. Complete a turn and run /trajectdb recent.\n\n";
+  }
+  const lines = ["", `  Recent trajectories (${records.length}):`];
+  for (const r of records) {
+    const goal = r.goal.replace(/\s+/gu, " ").slice(0, 72);
+    lines.push(
+      `    ${r.id}  [${r.status}|${r.verifyVerdict}]  ${r.model}  tools=${r.toolsUsed.length}  files=${r.filesChanged.length}  ${r.durationMs}ms  $${r.costUsd.toFixed(4)} — ${goal}`
+    );
+  }
+  lines.push("  Inspect one: /trajectdb inspect <id>", "");
+  return `${lines.join("\n")}\n`;
+}
+
+function formatSearchHuman(query: string, hits: readonly TrajectorySearchHit[]): string {
+  if (hits.length === 0) {
+    return `\n  No trajectories matched "${query}".\n\n`;
+  }
+  const lines = ["", `  Trajectories matching "${query}" (${hits.length}):`];
+  for (const hit of hits) {
+    const r = hit.record;
+    const goal = r.goal.replace(/\s+/gu, " ").slice(0, 68);
+    const scope = hit.sameWorkspace ? "same-ws" : "other-ws";
+    lines.push(`    ${r.id}  score=${hit.score.toFixed(2)}  [${r.status}|${r.verifyVerdict}|${scope}] — ${goal}`);
+    if (r.lessons.length > 0) {
+      lines.push(`      lesson: ${r.lessons[0]!.slice(0, 120)}`);
+    }
+  }
+  lines.push("");
+  return `${lines.join("\n")}\n`;
+}
+
+function formatInspectHuman(record: ChatTrajectoryRecord): string {
+  return [
+    "",
+    `  trajectory : ${record.id}`,
+    `  status     : ${record.status} · verify=${record.verifyVerdict} · model=${record.model}`,
+    `  workspace  : ${record.workspace}`,
+    `  timestamp  : ${record.timestamp} · duration=${record.durationMs}ms · cost=$${record.costUsd.toFixed(4)} (${record.tokens.input} in / ${record.tokens.output} out)`,
+    `  goal       : ${record.goal}`,
+    `  tools      : ${record.toolsUsed.length > 0 ? record.toolsUsed.join(", ") : "none"}`,
+    `  files      : ${record.filesChanged.length > 0 ? record.filesChanged.join(", ") : "none"}`,
+    ...(record.lessons.length > 0 ? ["  lessons    :", ...record.lessons.map((l) => `    - ${l}`)] : ["  lessons    : none"]),
+    ""
+  ].join("\n") + "\n";
+}
+
+/**
+ * `/trajectdb` (alias `/traces`) slash command:
+ *   /trajectdb [status]
+ *   /trajectdb recent [n]
+ *   /trajectdb search <query>
+ *   /trajectdb inspect <id>
+ *   /trajectdb connect <url>
+ *   /trajectdb recall on|off
+ */
+export function createTrajectDbSlashCommand<Ctx>(
+  input: TrajectDbSlashCommandInput
+): ChatSlashCommand<Ctx> {
+  return {
+    name: "/trajectdb",
+    aliases: ["/traces"],
+    summary: "inspect recorded trajectories, search past runs, and toggle TrajectDB recall (/trajectdb [status|recent|search|inspect|connect|recall])",
+    acceptsArgs: true,
+    source: "builtin",
+    run: async (line: string) => {
+      const rawTokens = line.trim().split(/\s+/).slice(1);
+      const inlineJson = input.json || rawTokens.includes("--json");
+      const tokens = rawTokens.filter((t) => t !== "--json");
+      const sub = (tokens[0] ?? "status").toLowerCase();
+
+      if (sub === "status") {
+        const status = input.bridge.getStatus();
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({ trajectdb: status })}\n`);
+        } else {
+          writeOut(input.io, formatStatusHuman(status));
+        }
+        return;
+      }
+
+      if (sub === "recent") {
+        const parsedN = tokens[1] !== undefined ? Number.parseInt(tokens[1], 10) : 5;
+        const limit = Number.isFinite(parsedN) && parsedN > 0 ? parsedN : 5;
+        const records = input.bridge.listRecent(limit);
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({
+            trajectdb: {
+              protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+              action: "recent",
+              count: records.length,
+              records
+            }
+          })}\n`);
+        } else {
+          writeOut(input.io, formatRecentHuman(records));
+        }
+        return;
+      }
+
+      if (sub === "search") {
+        const query = tokens.slice(1).join(" ").trim();
+        if (query.length === 0) {
+          if (inlineJson) {
+            writeOut(input.io, `${JSON.stringify({
+              trajectdb: {
+                protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+                action: "search",
+                ok: false,
+                error: "Usage: /trajectdb search <query>"
+              }
+            })}\n`);
+          } else {
+            writeOut(input.io, "Usage: /trajectdb search <query>\n");
+          }
+          return;
+        }
+        const hits = await input.bridge.search(query, { limit: 8 });
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({
+            trajectdb: {
+              protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+              action: "search",
+              query,
+              count: hits.length,
+              hits
+            }
+          })}\n`);
+        } else {
+          writeOut(input.io, formatSearchHuman(query, hits));
+        }
+        return;
+      }
+
+      if (sub === "inspect") {
+        const id = tokens[1]?.trim() ?? "";
+        if (id.length === 0) {
+          if (inlineJson) {
+            writeOut(input.io, `${JSON.stringify({
+              trajectdb: {
+                protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+                action: "inspect",
+                ok: false,
+                error: "Usage: /trajectdb inspect <id>"
+              }
+            })}\n`);
+          } else {
+            writeOut(input.io, "Usage: /trajectdb inspect <id>\n");
+          }
+          return;
+        }
+        const record = input.bridge.inspect(id);
+        if (record === undefined) {
+          if (inlineJson) {
+            writeOut(input.io, `${JSON.stringify({
+              trajectdb: {
+                protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+                action: "inspect",
+                ok: false,
+                id,
+                error: `Trajectory "${id}" not found.`
+              }
+            })}\n`);
+          } else {
+            writeOut(input.io, `Trajectory "${id}" not found. Use /trajectdb recent to list ids.\n`);
+          }
+          return;
+        }
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({
+            trajectdb: {
+              protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+              action: "inspect",
+              ok: true,
+              record
+            }
+          })}\n`);
+        } else {
+          writeOut(input.io, formatInspectHuman(record));
+        }
+        return;
+      }
+
+      if (sub === "connect") {
+        const url = tokens[1]?.trim() ?? "";
+        if (url.length === 0) {
+          if (inlineJson) {
+            writeOut(input.io, `${JSON.stringify({
+              trajectdb: {
+                protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+                action: "connect",
+                ok: false,
+                error: "Usage: /trajectdb connect <http(s)://host:port>"
+              }
+            })}\n`);
+          } else {
+            writeOut(input.io, "Usage: /trajectdb connect <http(s)://host:port>\n");
+          }
+          return;
+        }
+        const result = await input.bridge.probeAndConnect(url, { persist: true });
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({
+            trajectdb: {
+              protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+              action: "connect",
+              ...result
+            }
+          })}\n`);
+        } else if (result.connected) {
+          const connectedUrl = ownField(result, "url");
+          writeOut(input.io, `\n  TrajectDB connected: ${connectedUrl ?? ""}${result.persisted ? " (saved to config)" : ""}\n\n`);
+        } else {
+          writeOut(input.io, `\n  TrajectDB connect failed: ${result.error ?? "unreachable"} — local JSONL fallback remains active.\n\n`);
+        }
+        return;
+      }
+
+      if (sub === "recall") {
+        const toggle = tokens[1]?.trim().toLowerCase();
+        if (toggle !== "on" && toggle !== "off") {
+          const current = input.bridge.isRecallEnabled();
+          if (inlineJson) {
+            writeOut(input.io, `${JSON.stringify({
+              trajectdb: {
+                protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+                action: "recall",
+                ok: false,
+                recallEnabled: current,
+                error: "Usage: /trajectdb recall on|off"
+              }
+            })}\n`);
+          } else {
+            writeOut(input.io, `TrajectDB pre-turn recall is currently ${current ? "on" : "off"}. Usage: /trajectdb recall on|off\n`);
+          }
+          return;
+        }
+        const updated = input.bridge.setRecallEnabled(toggle === "on");
+        if (inlineJson) {
+          writeOut(input.io, `${JSON.stringify({
+            trajectdb: {
+              protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+              action: "recall",
+              ok: true,
+              ...updated
+            }
+          })}\n`);
+        } else {
+          writeOut(
+            input.io,
+            `\n  TrajectDB pre-turn recall: ${updated.recallEnabled ? "on" : "off"}${updated.persisted ? " (saved to config)" : ""}\n\n`
+          );
+        }
+        return;
+      }
+
+      const usage = "Usage: /trajectdb [status | recent [n] | search <query> | inspect <id> | connect <url> | recall on|off]";
+      if (inlineJson) {
+        writeOut(input.io, `${JSON.stringify({
+          trajectdb: {
+            protocol: TRAJECTDB_BRIDGE_PROTOCOL,
+            ok: false,
+            error: usage
+          }
+        })}\n`);
+      } else {
+        writeOut(input.io, `${usage}\n`);
+      }
+    }
+  };
+}

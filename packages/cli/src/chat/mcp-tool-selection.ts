@@ -292,3 +292,159 @@ export function formatMcpToolSelectionReceipt(input: McpToolSelectionReceiptInpu
   const offNote = off > 0 ? ` (${off} off)` : "";
   return `✓ "${input.server}" tools: ${input.checkedCount} of ${input.totalCount} on${offNote} · ${formatMcpTokenDelta(input.tokenDelta)}`;
 }
+
+/**
+ * Omega MCP v3.1 Smart Tool Routing threshold: once connected MCP servers expose more than 12
+ * tools, progressive `deferLoading` / `tool_search` routing engages automatically (unless opted
+ * out via `deferLoading: false` on a server or `mcpDeferLoading: false` in chat config).
+ */
+export const MCP_SMART_ROUTING_TOOL_THRESHOLD = 12;
+
+export interface McpSmartRoutingServerHint {
+  readonly name: string;
+  readonly deferLoading?: boolean | readonly string[];
+}
+
+export interface McpSmartRoutingToolDescriptor {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema?: unknown;
+}
+
+export interface McpSmartRoutingPlan {
+  readonly active: boolean;
+  readonly threshold: number;
+  readonly totalMcpTools: number;
+  readonly eagerToolNames: readonly string[];
+  readonly deferredToolNames: readonly string[];
+  readonly eagerCount: number;
+  readonly deferredCount: number;
+  readonly fullSchemaTokens: number;
+  readonly eagerSchemaTokens: number;
+  readonly savedTokens: number;
+  readonly savingsPct: number;
+  readonly reason: string;
+  readonly receipt: string;
+}
+
+function normalizedServerPrefix(serverName: string): string {
+  return `${serverName.replace(/[^A-Za-z0-9_.-]/g, "_")}_`;
+}
+
+export function formatMcpSmartRoutingReceipt(plan: Omit<McpSmartRoutingPlan, "receipt">): string {
+  if (!plan.active) {
+    return `smart routing ${plan.reason} (${plan.totalMcpTools}/${plan.threshold} MCP tools eager)`;
+  }
+  return `smart routing on (deferLoading via tool_search) · ${plan.deferredCount}/${plan.totalMcpTools} MCP tools deferred · ~${formatMcpTokenCount(plan.savedTokens)} tokens saved (-${plan.savingsPct}% prompt schema tokens)`;
+}
+
+/**
+ * Compute the Omega MCP v3.1 progressive `deferLoading` / `tool_search` routing plan for bridged
+ * MCP tools. Pure over the bridged tool definitions and server config so startup, `/mcp`, `/status`,
+ * and TUI self-awareness always report identical counts and estimated token savings.
+ */
+export function computeMcpSmartRoutingPlan(input: {
+  readonly mcpTools: readonly McpSmartRoutingToolDescriptor[];
+  readonly servers?: readonly McpSmartRoutingServerHint[];
+  readonly configDeferLoading?: boolean;
+  readonly hasToolSearch?: boolean;
+  readonly threshold?: number;
+}): McpSmartRoutingPlan {
+  const threshold = Math.max(1, input.threshold ?? MCP_SMART_ROUTING_TOOL_THRESHOLD);
+  const totalMcpTools = input.mcpTools.length;
+  const tokenByName = new Map<string, number>();
+  let fullSchemaTokens = 0;
+  for (const tool of input.mcpTools) {
+    const tokens = estimateMcpToolSchemaTokens(tool);
+    tokenByName.set(tool.name, tokens);
+    fullSchemaTokens += tokens;
+  }
+
+  const buildPlan = (
+    active: boolean,
+    eagerToolNames: readonly string[],
+    deferredToolNames: readonly string[],
+    reason: string
+  ): McpSmartRoutingPlan => {
+    const eagerSchemaTokens = eagerToolNames.reduce((acc, name) => acc + (tokenByName.get(name) ?? 0), 0);
+    const savedTokens = Math.max(0, fullSchemaTokens - eagerSchemaTokens);
+    const savingsPct = fullSchemaTokens > 0 ? Math.round((savedTokens / fullSchemaTokens) * 100) : 0;
+    const base = {
+      active,
+      threshold,
+      totalMcpTools,
+      eagerToolNames,
+      deferredToolNames,
+      eagerCount: eagerToolNames.length,
+      deferredCount: deferredToolNames.length,
+      fullSchemaTokens,
+      eagerSchemaTokens,
+      savedTokens,
+      savingsPct,
+      reason
+    };
+    return {
+      ...base,
+      receipt: formatMcpSmartRoutingReceipt(base)
+    };
+  };
+
+  const allNames = input.mcpTools.map((t) => t.name);
+  if (totalMcpTools === 0) {
+    return buildPlan(false, [], [], "idle");
+  }
+  if (input.hasToolSearch === false) {
+    return buildPlan(false, allNames, [], "off (tool_search unavailable)");
+  }
+  if (input.configDeferLoading === false) {
+    return buildPlan(false, allNames, [], "off (mcpDeferLoading: false)");
+  }
+
+  const servers = input.servers ?? [];
+  const eagerPrefixes = new Set(
+    servers
+      .filter((s) => Object.hasOwn(s, "deferLoading") && s.deferLoading === false)
+      .map((s) => normalizedServerPrefix(s.name).toLowerCase())
+  );
+  const forcedDeferPrefixes = new Set(
+    servers
+      .filter((s) => Object.hasOwn(s, "deferLoading") && s.deferLoading === true)
+      .map((s) => normalizedServerPrefix(s.name).toLowerCase())
+  );
+
+  const overThreshold = totalMcpTools > threshold;
+  const hasExplicitDefer = forcedDeferPrefixes.size > 0;
+  if (!overThreshold && !hasExplicitDefer) {
+    return buildPlan(false, allNames, [], "standby");
+  }
+
+  const eagerToolNames: string[] = [];
+  const deferredToolNames: string[] = [];
+  for (const tool of input.mcpTools) {
+    const lower = tool.name.toLowerCase();
+    const explicitlyEager = [...eagerPrefixes].some((prefix) => lower.startsWith(prefix));
+    if (explicitlyEager) {
+      eagerToolNames.push(tool.name);
+      continue;
+    }
+    const explicitlyDeferred = [...forcedDeferPrefixes].some((prefix) => lower.startsWith(prefix));
+    if (overThreshold || explicitlyDeferred) {
+      deferredToolNames.push(tool.name);
+    } else {
+      eagerToolNames.push(tool.name);
+    }
+  }
+
+  if (deferredToolNames.length === 0) {
+    return buildPlan(false, eagerToolNames, [], "off (all servers set deferLoading: false)");
+  }
+
+  return buildPlan(
+    true,
+    eagerToolNames,
+    deferredToolNames,
+    overThreshold
+      ? `auto-enabled (${totalMcpTools} MCP tools > ${threshold} threshold)`
+      : "enabled by server deferLoading: true"
+  );
+}

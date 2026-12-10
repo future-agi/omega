@@ -170,6 +170,7 @@ function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv): { readon
   }
   roots.push({ scope: "project", dir: path.join(workspaceRoot, ".omega", "skills") });
   roots.push({ scope: "project", dir: path.join(workspaceRoot, ".claude", "skills") });
+  roots.push({ scope: "project", dir: path.join(workspaceRoot, ".agents", "skills") });
   return { roots, skipped };
 }
 

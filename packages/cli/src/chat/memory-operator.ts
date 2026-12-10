@@ -5,6 +5,7 @@
  */
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
+import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -244,7 +245,7 @@ export async function searchProjectMemoryRecords(
 
 export function formatTuiMemoryBoard(
   records: readonly MemoryRecord[],
-  options: { readonly jsonRequested?: boolean } = {}
+  options: { readonly jsonRequested?: boolean; readonly livingMemory?: LivingMemoryTelemetry } = {}
 ): string {
   const facts = records.filter(isUserFactRecord);
   const rest = records.filter((record) => !isUserFactRecord(record));
@@ -264,6 +265,9 @@ export function formatTuiMemoryBoard(
     }
   } else if (facts.length === 0) {
     lines.push("nothing else stored for this project yet.");
+  }
+  if (options.livingMemory !== undefined) {
+    lines.push(formatLivingMemoryStatusLine(options.livingMemory));
   }
   lines.push("/memory search <q>  ·  /forget <what>  ·  /learned");
   if (options.jsonRequested === true) {

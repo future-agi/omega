@@ -7,6 +7,7 @@ import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import { setMcpServerEnabled } from "../mcp-command.js";
 import { discoverSkillFileInventory, type ChatSkillFileInventory } from "./file-backed-inventory.js";
 import { mcpBridgeToolOutages, mcpServerToolPrefix, type ChatMcpBridgeDiagnostic } from "./mcp-bridge.js";
+import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { offeredChatCommands } from "./command-retirement.js";
 import { mcpServerAuthState, mcpAuthStateTag, type McpAuthStateResult } from "./mcp-auth-state.js";
 import { connectorByConfiguredName } from "./connectors.js";
@@ -110,6 +111,8 @@ export interface ChatCapabilitySlashCommandInput {
    * `mcpDiagnostics` is used (line mode, tests).
    */
   readonly getMcpDiagnostics?: () => readonly ChatMcpBridgeDiagnostic[];
+  /** Omega MCP v3.1 smart tool routing plan reader (progressive deferLoading + token savings). */
+  readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
 }
 
 /** The configured MCP servers to DISPLAY: the live reader when wired, else the startup snapshot. */
@@ -689,6 +692,7 @@ function formatMcpInventoryAction(
     ? buildWorkflowCockpitSummary(input.getLastWorkflowReceipt())
     : undefined;
   const diagnostics = mcpDiagnosticsField(input);
+  const smartRouting = input.getMcpSmartRouting?.();
   const inventoryInput = {
     json,
     workspaceRoot: input.workspaceRoot,
@@ -698,6 +702,8 @@ function formatMcpInventoryAction(
     mcpNotes: input.mcpNotes,
     ...diagnostics,
     mcpOutages: liveMcpOutages(input, diagnostics.mcpDiagnostics),
+    ...(smartRouting !== undefined ? { mcpSmartRouting: smartRouting } : {}),
+    ...(input.config.mcpDeferLoading !== undefined ? { mcpDeferLoading: input.config.mcpDeferLoading } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   };
   if (action.type === "inventory") {

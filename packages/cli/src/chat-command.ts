@@ -495,6 +495,18 @@ async function runChatCommand(
   // `--json` or `--no-tui` launch (e.g. `omega chat --print hello < /dev/null`) printed the banner, ran
   // 0 turns and exited 0 with the flag silently dropped.
   {
+    const verifyTreeLaunch = parseVerifyTreeLaunchArgs(args);
+    if (verifyTreeLaunch.error !== undefined) {
+      process.stderr.write(verifyTreeLaunch.error);
+      return 2;
+    }
+    args = verifyTreeLaunch.strippedArgs;
+    if (verifyTreeLaunch.mode !== undefined) {
+      io = {
+        ...io,
+        env: { ...(io.env ?? process.env), [CHAT_VERIFY_TREE_ENV]: verifyTreeLaunch.mode }
+      };
+    }
     const unknownFlags = unknownChatTuiFlags(args, io.env ?? process.env);
     if (unknownFlags.includes("--provider")) {
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
@@ -1151,10 +1163,12 @@ async function runChatCommand(
     getProvider: () => activeProvider,
     model: activeProviderId,
     tools,
-    // MCP servers are operator-enabled, so the default core/lean tool surface always sends their tools.
+    // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
     oneShot,
     alwaysVisibleToolNames: [
-      ...mcpToolNames,
+      ...(toolRuntime.mcpSmartRouting?.active === true
+        ? toolRuntime.mcpSmartRouting.eagerToolNames
+        : [...mcpToolNames]),
       ...learnedSkills.registeredTools.map((tool) => tool.name),
       ...(autonomyTools.orchestrationRuns !== undefined && tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
         ? [ORCHESTRATION_SCRIPT_TOOL_NAME] : []),
@@ -1177,6 +1191,34 @@ async function runChatCommand(
   runtimeFlagshipOrgans = flagshipOrgans;
   runtimeForgeEnabled = forgeEnabled;
   runtimePreactionDeny = preactionDeny;
+  const effectiveEnv = io.env ?? process.env;
+  const verifyTreeController = createVerifyTreeController({
+    initialMode: resolveVerifyTreeMode({ args, env: effectiveEnv, config }),
+    env: effectiveEnv,
+    persistToUserConfig: isInteractiveChatIo(io)
+  });
+  const vitestIsolatedTrajectoryStore =
+    process.env["VITEST"] !== undefined
+    && io.env?.["OMEGA_HOME"] === undefined
+    && io.env?.["HOME"] === undefined
+    && config.trajectdb?.storePath === undefined
+      ? path.join(workspaceRoot, ".omega", "trajectories.jsonl")
+      : undefined;
+  const trajectDbBridge = createTrajectDbBridge({
+    workspaceRoot,
+    env: effectiveEnv,
+    ...(config.trajectdb !== undefined ? { config: config.trajectdb } : {}),
+    ...(vitestIsolatedTrajectoryStore !== undefined ? { storePath: vitestIsolatedTrajectoryStore } : {}),
+    persistConfig: isInteractiveChatIo(io)
+  });
+  if (
+    io.provider === undefined
+    || effectiveEnv["OMEGA_TRAJECTDB_URL"] !== undefined
+    || (config.trajectdb !== undefined && ownField(config.trajectdb, "url") !== undefined)
+  ) {
+    void trajectDbBridge.warmupAutoDetect();
+  }
+  let livingMemoryCoordinator: LivingMemoryCoordinator | undefined;
   let lineSlashCommandsFn: () => readonly string[] = () => [];
   const lineChatEnvironment = (detail?: "compact" | "detailed"): ChatOperatingEnvironment => {
     const base: ChatOperatingEnvironment = {
@@ -1195,6 +1237,10 @@ async function runChatCommand(
       status: diag.status === "imported" ? "connected" : "unavailable",
       ...(diag.status === "imported" ? { toolCount: diag.toolCount } : {})
     }));
+    const vtStats = verifyTreeController.getStats();
+    const tdbStatus = trajectDbBridge.getStatus();
+    const tdbUrl = ownField(tdbStatus, "url");
+    const lmTelemetry = livingMemoryCoordinator?.telemetry();
     const selfAwareness: OmegaTuiSelfAwarenessInput = {
       surface: "cli",
       registeredSlashCommands: lineSlashCommandsFn(),
@@ -1203,6 +1249,15 @@ async function runChatCommand(
       permissionMode: operatorState.permissionMode,
       mcpServers,
       mcpToolCount: mcpToolNames.size,
+      ...(toolRuntime.mcpSmartRouting !== undefined ? {
+        mcpSmartRouting: {
+          active: toolRuntime.mcpSmartRouting.active,
+          deferredCount: toolRuntime.mcpSmartRouting.deferredCount,
+          totalMcpTools: toolRuntime.mcpSmartRouting.totalMcpTools,
+          savedTokens: toolRuntime.mcpSmartRouting.savedTokens,
+          savingsPct: toolRuntime.mcpSmartRouting.savingsPct
+        }
+      } : {}),
       loadedSkills: learnedSkills.entries.map((entry) => entry.name),
       forgedTools: forgeTools,
       hooks: inspectTuiSelfAwarenessHooks(workspaceRoot, io.env ?? process.env),
@@ -1210,6 +1265,31 @@ async function runChatCommand(
         enabled: true,
         learningEnabled: resolveLearningEnabled(cfgArgs),
         scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"]
+      },
+      ...(lmTelemetry !== undefined ? {
+        livingMemory: {
+          enabled: lmTelemetry.enabled,
+          autoRecall: lmTelemetry.enabled,
+          autoCapture: lmTelemetry.enabled,
+          recallCount: lmTelemetry.recallCount,
+          episodesCaptured: lmTelemetry.episodesCaptured,
+          episodesSinceLastDream: lmTelemetry.episodesSinceLastDream,
+          dreamCount: lmTelemetry.dreamCount,
+          dreamReady: lmTelemetry.dreamReady
+        }
+      } : {}),
+      verifyTree: {
+        mode: vtStats.mode,
+        ...(vtStats.lastReceipt !== undefined ? { lastVerdict: vtStats.lastReceipt.verdict } : {}),
+        totalRuns: vtStats.totalRuns,
+        totalRollbacks: vtStats.totalRollbacks
+      },
+      trajectDb: {
+        connected: tdbStatus.connected,
+        ...(tdbUrl !== undefined ? { url: tdbUrl } : {}),
+        storePath: tdbStatus.storePath,
+        totalTrajectories: tdbStatus.totalTrajectories,
+        recallEnabled: tdbStatus.recallEnabled
       },
       instructionFiles: {
         loaded: projectInstructionStatus.sources
@@ -1321,6 +1401,16 @@ async function runChatCommand(
   // no convention record is written and later sessions recall nothing — the falsifiable control that
   // proves the learning gain is the LEARNING, not the base model.
   const learningEnabled = resolveLearningEnabled(cfgArgs);
+  livingMemoryCoordinator = createLivingMemoryCoordinator({
+    memory,
+    projectId,
+    agentId: CHAT_AGENT_ID,
+    ...(userId !== undefined ? { userId } : {}),
+    enabled: learningEnabled,
+    dreamStateDir: path.join(workspaceRoot, ".omega"),
+    trajectDb: trajectDbBridge
+  });
+  void livingMemoryCoordinator.refreshDreamHistory();
   // Phase 3B recovery: a chat turn that fails on a TRANSIENT provider error (5xx / dropped connection
   // / rate limit / timeout) is retried with bounded exponential backoff so a provider blip does not
   // kill the session; a non-transient error (4xx / auth / content policy) fails the turn immediately,
@@ -1489,6 +1579,10 @@ async function runChatCommand(
     mcpToolNames,
     mcpNotes,
     mcpDiagnostics,
+    getMcpSmartRouting: () => toolRuntime.mcpSmartRouting,
+    verifyTree: verifyTreeController,
+    trajectDb: trajectDbBridge,
+    livingMemory: livingMemoryCoordinator,
     mentionSandbox,
     memory,
     operatorState,
@@ -1972,6 +2066,23 @@ async function runChatCommand(
     stopActiveTurnActivity = stopThisTurnActivity;
     activity.start();
 
+    const preTurnTrajectRecall = !oneShot && learningEnabled && trajectDbBridge.isRecallEnabled() && trajectDbBridge.getStatus().totalTrajectories > 0
+      ? await trajectDbBridge.recallForPrompt(typeof operatorModelInput === "string" ? operatorModelInput : line, {
+          workspace: workspaceRoot
+        }).catch(() => ({ hits: [], hint: undefined }))
+      : { hits: [], hint: undefined };
+    const actionableTrajectHits = preTurnTrajectRecall.hits.filter((hit) =>
+      hit.record.toolsUsed.length > 0
+      || hit.record.filesChanged.length > 0
+      || hit.record.lessons.length > 0
+      || hit.record.status === "failed"
+    );
+    const preTurnTrajectHint = actionableTrajectHits.length > 0
+      ? formatPriorTrajectoriesHint(actionableTrajectHits)
+      : undefined;
+    if (preTurnTrajectHint !== undefined) {
+      livingMemoryCoordinator?.recordRecall(actionableTrajectHits.length);
+    }
     const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
       // everything else `prompt === line`. `@file` mentions (X3) augment it with governed file context.
@@ -2044,7 +2155,7 @@ async function runChatCommand(
       // Scoped to this single turn's retry attempts so completed turn tool payloads are released for GC.
       const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();
       const turnInquiryText = typeof runInput.input === "string" ? runInput.input : line;
-      const turnAgentSpec =
+      const baseTurnAgentSpec =
         !oneShot &&
         io.oneShot !== true &&
         toolSurface.mode !== "lean" &&
@@ -2052,6 +2163,9 @@ async function runChatCommand(
         memberBaseAgentSpec.instructions === lastLineBaseInstructions
           ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
           : agent.spec;
+      const turnAgentSpec = preTurnTrajectHint !== undefined
+        ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
+        : baseTurnAgentSpec;
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
         run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, runInput, {
@@ -2288,6 +2402,18 @@ async function runChatCommand(
         sessionRecordId: sessionRecord.id,
         userContent: prompt, ...(userId !== undefined ? { userId } : {})
       });
+      await trajectDbBridge.recordTurn({
+        workspace: workspaceRoot,
+        goal: line,
+        model: activeProviderId,
+        toolsUsed: toolCalls.map((c) => c.name),
+        filesChanged: [],
+        verifyVerdict: "skipped",
+        status: "failed",
+        lessons: [message.slice(0, 200)],
+        durationMs: phase1ElapsedMs,
+        sessionId: liveSessionId
+      }).catch(() => undefined);
       renderChatTurnStatusline({
         io,
         json: json || oneShot,
@@ -2399,6 +2525,50 @@ async function runChatCommand(
       assistantContent: content,
       ...(correction !== undefined ? { correction } : {})
     });
+    const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
+    const verifyTreeReceipt = verifyTreeController.getMode() !== "off"
+      ? await verifyTreeController.evaluateTurn({
+          workspaceRoot,
+          goal: line,
+          assistantText: content,
+          filesChanged: turnFilesChanged,
+          toolResults: run.toolResults
+        }).catch(() => undefined)
+      : undefined;
+    const recordedTrajectory = await trajectDbBridge.recordTurn({
+      workspace: workspaceRoot,
+      goal: line,
+      model: activeProviderId,
+      toolsUsed: [...new Set([...toolCalls.map((c) => c.name), ...run.toolResults.map((r) => r.name)])],
+      filesChanged: turnFilesChanged,
+      verifyVerdict: verifyTreeReceipt?.verdict ?? "unverified",
+      status: "completed",
+      lessons: verifyTreeReceipt !== undefined && verifyTreeReceipt.findings.length > 0
+        ? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)
+        : [],
+      tokens: {
+        input: settledTurn.usage?.inputTokens ?? 0,
+        output: settledTurn.usage?.outputTokens ?? 0
+      },
+      costUsd: turnCostUsd ?? 0,
+      durationMs: phase1ElapsedMs,
+      sessionId: liveSessionId
+    }).catch(() => undefined);
+    const capturedEpisode: CaptureTaskEpisodeResult = learningEnabled && livingMemoryCoordinator !== undefined
+      ? await livingMemoryCoordinator.captureTaskEpisode({
+          goal: line,
+          status: "completed",
+          verifyVerdict: verifyTreeReceipt?.verdict ?? "unverified",
+          toolsUsed: [...new Set([...toolCalls.map((c) => c.name), ...run.toolResults.map((r) => r.name)])],
+          filesChanged: turnFilesChanged,
+          lessons: verifyTreeReceipt !== undefined && verifyTreeReceipt.findings.length > 0
+            ? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)
+            : [],
+          ...(recordedTrajectory !== undefined ? { trajectoryId: recordedTrajectory.id } : {}),
+          sessionId: liveSessionId,
+          runId: run.id
+        }).catch((): CaptureTaskEpisodeResult => ({ captured: false }))
+      : { captured: false };
     if (learningEnabled && toolCalls.length > 0) {
       const { recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
@@ -2451,6 +2621,12 @@ async function runChatCommand(
     const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
+    }
+    if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+      writeOut(io, `  ${verifyTreeReceipt.summaryLine}\n`);
+    }
+    if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
+      writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);
     }
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
@@ -2690,6 +2866,16 @@ import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, crea
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { chatHeadlessContractVerifierOption, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
+import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
+import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
+import { ownField } from "./own-fields.js";
+import {
+  CHAT_VERIFY_TREE_ENV,
+  createVerifyTreeController,
+  extractChangedFilesFromToolResults,
+  parseVerifyTreeLaunchArgs,
+  resolveVerifyTreeMode
+} from "./chat/verify-tree.js";
 
 function createSafeWorkspaceTransactions(workspaceRoot: string): WorkspaceTransactionManager | undefined {
   try {

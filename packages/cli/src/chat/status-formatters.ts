@@ -1,4 +1,5 @@
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
 import { chatSandboxReceipt } from "./sandbox-policy.js";
@@ -8,6 +9,10 @@ import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
+import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
+import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
+import type { TrajectDbBridgeStatus } from "./trajectdb-bridge.js";
+import type { VerifyTreeMode } from "./verify-tree.js";
 import {
   ACTIVITY_ALIASES,
   ACTIVITY_STOP_COMMANDS,
@@ -436,6 +441,8 @@ export interface ChatMcpInventoryInput {
   readonly mcpNotes: readonly string[];
   readonly mcpDiagnostics?: readonly ChatMcpBridgeDiagnostic[];
   readonly mcpOutages?: readonly ChatMcpToolOutage[];
+  readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  readonly mcpDeferLoading?: boolean;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly color?: boolean;
   readonly width?: number;
@@ -447,6 +454,7 @@ export interface ChatMcpInventory {
   readonly bridgedTools: readonly string[];
   readonly notes: readonly string[];
   readonly diagnostics: readonly ChatMcpBridgeDiagnostic[];
+  readonly smartRouting?: McpSmartRoutingPlan;
   readonly resources: ChatMcpCapabilityGate;
   readonly prompts: ChatMcpCapabilityGate;
   readonly sampling: ChatMcpCapabilityGate;
@@ -755,6 +763,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
     "",
     styledKv(s, "resources/prompts", `${inventory.resources.status} · ${inventory.resources.gate} · ${inventory.resources.reason}`, 19),
     styledKv(s, "sampling/elicit", `${inventory.sampling.status} · ${inventory.sampling.gate}`, 19),
+    ...(inventory.smartRouting?.active === true ? [styledKv(s, "smart routing", inventory.smartRouting.receipt, 19)] : []),
     ...(inventory.workflow !== undefined ? [styledKv(s, "workflow", formatWorkflowCockpitSummary(inventory.workflow), 19)] : []),
     styledKv(s, "safety", "no server auto-start, no default network probe, configuration lists environment and header names", 19),
     `  ${s.muted(inventory.manage.join("  ·  "))}`,
@@ -935,12 +944,23 @@ export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, "json"> & {
       reconnect: `/mcp reconnect ${server.name} re-applies config live — loads it if unloaded, tears down + re-bridges if connected; no restart`
     };
   });
+  const computedSmartRouting = input.mcpSmartRouting ?? (
+    toolNames.length > 0
+      ? computeMcpSmartRoutingPlan({
+          mcpTools: input.tools.filter((tool) => input.mcpToolNames.has(tool.name) && !withheld.has(tool.name)),
+          servers: input.mcpServers,
+          ...(input.mcpDeferLoading !== undefined ? { configDeferLoading: input.mcpDeferLoading } : {}),
+          hasToolSearch: input.tools.some((tool) => tool.name === "tool_search")
+        })
+      : undefined
+  );
   return {
     protocol: "omega-chat-mcp-inventory/v0",
     servers,
     bridgedTools: toolNames,
     notes: [...input.mcpNotes],
     diagnostics: input.mcpDiagnostics ?? [],
+    ...(computedSmartRouting?.active === true ? { smartRouting: computedSmartRouting } : {}),
     resources: {
       status: "not-probed",
       gate: "human-review",
@@ -1836,6 +1856,10 @@ export interface ChatSessionStatus {
   readonly turns: number;
   readonly cost: { readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly operator: ChatOperatorSnapshot;
+  readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
+  readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
+  readonly livingMemory?: LivingMemoryTelemetry;
 }
 
 export interface ChatStatusOperatorLoop {
@@ -1949,6 +1973,10 @@ export function formatSessionStatus(status: ChatSessionStatus, json: boolean): s
           ...(status.cost.priced ? { usd: Number(status.cost.usd.toFixed(4)) } : {})
         },
         operator: status.operator,
+        ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
+        ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
+        ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
       }
@@ -1963,6 +1991,21 @@ export function formatSessionStatus(status: ChatSessionStatus, json: boolean): s
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
+    ...(status.verifyTree !== undefined
+      ? [`  verify-tree: ${status.verifyTree.mode}${status.verifyTree.lastVerdict !== undefined ? ` (last: ${status.verifyTree.lastVerdict})` : ""}`]
+      : []),
+    ...(status.trajectDb !== undefined
+      ? (() => {
+          const tdbUrl = ownField(status.trajectDb, "url");
+          return [`  trajectdb: ${status.trajectDb.mode}${status.trajectDb.connected && tdbUrl !== undefined ? ` (${tdbUrl})` : ""} · ${status.trajectDb.totalTrajectories} trace(s) · recall=${status.trajectDb.recallEnabled ? "on" : "off"}`];
+        })()
+      : []),
+    ...(status.livingMemory !== undefined
+      ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.mcpSmartRouting?.active === true
+      ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
+      : []),
     `  operator loop: ${operatorLoop.nowCommand} · ${operatorLoop.activityCommand} (${operatorLoop.activityAliases.join(", ")}) · ${operatorLoop.terminalSetupCommand} · ${operatorLoop.homeCommand} · stop ${operatorLoop.interruptCommands.join(" | ")} · queues command-only slash after turn`,
     `  live ux: ${formatLiveTerminalUxOneLine(liveTerminalUx)}`,
     `  states: ${formatOperatorStateGuide(operatorLoop.stateGuide)}`,

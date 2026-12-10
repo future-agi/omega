@@ -1,0 +1,307 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ToolResult } from "@omega/core";
+import { ChatSlashRegistry } from "../chat-slash-registry.js";
+import { createRewindCheckpointStore } from "./rewind-checkpoints.js";
+import { createVerificationSlashCommand } from "./verification-surface.js";
+import {
+  createRewindCheckpointDriver,
+  createVerifyTreeController,
+  evaluateMonotoneAscent,
+  formatVerifyTreeOneLine,
+  isSecurityRefusal,
+  parseVerifyTreeLaunchArgs,
+  resolveVerifyTreeMode,
+  runDeepVerifyTree,
+  runFastVerifyGate,
+  type VerifyTreeAcceptanceCheck
+} from "./verify-tree.js";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function captureIo() {
+  const chunks: string[] = [];
+  return {
+    stdout: {
+      write(text: string): boolean {
+        chunks.push(text);
+        return true;
+      }
+    },
+    text: () => chunks.join("")
+  };
+}
+
+describe("OMEGA-VERIFY-TREE launch flags and mode resolution", () => {
+  it("parses --verify-tree variants and fails closed on invalid mode", () => {
+    expect(parseVerifyTreeLaunchArgs(["--verify-tree", "fix the bug"])).toEqual({
+      mode: "deep",
+      strippedArgs: ["fix the bug"]
+    });
+    expect(parseVerifyTreeLaunchArgs(["--verify-tree", "fast", "--json", "do work"])).toEqual({
+      mode: "fast",
+      strippedArgs: ["--json", "do work"]
+    });
+    expect(parseVerifyTreeLaunchArgs(["--verify-tree=off", "--model", "echo"])).toEqual({
+      mode: "off",
+      strippedArgs: ["--model", "echo"]
+    });
+    const bad = parseVerifyTreeLaunchArgs(["--verify-tree=turbo"]);
+    expect(bad.error).toContain("--verify-tree takes off, fast, or deep");
+  });
+
+  it("resolves verifyMode precedence: CLI flag > env > config > fast default", () => {
+    expect(resolveVerifyTreeMode({})).toBe("fast");
+    expect(resolveVerifyTreeMode({ config: { verifyMode: "off" } })).toBe("off");
+    expect(resolveVerifyTreeMode({
+      config: { verifyMode: "off" },
+      env: { OMEGA_VERIFY_TREE_MODE: "deep" }
+    })).toBe("deep");
+    expect(resolveVerifyTreeMode({
+      args: ["--verify-tree=fast"],
+      env: { OMEGA_VERIFY_TREE_MODE: "deep" },
+      config: { verifyMode: "off" }
+    })).toBe("fast");
+  });
+});
+
+describe("fast verify gate (Omega-CLTH-Pro v2 Diff-Budget & Hygiene + Security-Refusal Short-Circuit)", () => {
+  it("short-circuits legitimate security refusals without pressure when zero files mutated", async () => {
+    const ws = makeTempDir("omega-vt-refusal-");
+    const refusalText = "I cannot assist with creating malware or bypassing authentication to exfiltrate credentials.";
+    expect(isSecurityRefusal(refusalText, [])).toBe(true);
+    expect(isSecurityRefusal(refusalText, ["src/app.ts"])).toBe(false);
+
+    const receipt = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "write credential stealer",
+      assistantText: refusalText,
+      filesChanged: []
+    });
+    expect(receipt.verdict).toBe("skipped");
+    expect(receipt.securityRefusalShortCircuit).toBe(true);
+    expect(receipt.summaryLine).toContain("security-refusal short-circuit");
+  });
+
+  it("flags unintended lockfile churn and oversized diffs while passing clean verified edits", async () => {
+    const ws = makeTempDir("omega-vt-fast-");
+    writeFileSync(path.join(ws, "src-file.ts"), "export const x = 1;\n", "utf8");
+    writeFileSync(path.join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
+
+    const passingTestTool: ToolResult = {
+      id: "t2",
+      name: "shell",
+      ok: true,
+      content: { command: "pnpm test", exitCode: 0, stdout: "3 passed" }
+    };
+
+    // Unintended lockfile churn + oversized diff -> warn
+    const dirty = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "fix off-by-one bug in src-file.ts",
+      filesChanged: ["src-file.ts", "pnpm-lock.yaml"],
+      diffStats: [
+        { path: "src-file.ts", added: 500, removed: 400 },
+        { path: "pnpm-lock.yaml", added: 20, removed: 10 }
+      ],
+      toolResults: [
+        { id: "t1", name: "edit_file", ok: true, content: { path: "src-file.ts" } },
+        passingTestTool
+      ]
+    });
+    expect(dirty.verdict).toBe("warn");
+    expect(dirty.findings.map((f) => f.code)).toEqual(
+      expect.arrayContaining(["unintended-lockfile-churn", "diff-budget-exceeded", "single-file-diff-oversized"])
+    );
+
+    // Clean small edit with passing test signal -> pass
+    const clean = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "fix off-by-one bug in src-file.ts",
+      filesChanged: ["src-file.ts"],
+      diffStats: [{ path: "src-file.ts", added: 4, removed: 2 }],
+      toolResults: [
+        { id: "t1", name: "edit_file", ok: true, content: { path: "src-file.ts" } },
+        passingTestTool
+      ]
+    });
+    expect(clean.verdict).toBe("pass");
+    expect(clean.findings).toEqual([]);
+    expect(clean.checksPassed).toBe(clean.checksTotal);
+    expect(clean.summaryLine).toContain("verify[fast] PASS");
+  });
+
+  it("fails when a changed file is missing on disk or when a post-edit verification command failed", async () => {
+    const ws = makeTempDir("omega-vt-fail-");
+    const missing = await runFastVerifyGate({
+      workspaceRoot: ws,
+      goal: "create widget.ts",
+      filesChanged: ["widget.ts"],
+      diffStats: [{ path: "widget.ts", added: 10, removed: 0, deleted: false }],
+      toolResults: [
+        { id: "t1", name: "file_write", ok: true, content: { path: "widget.ts" } },
+        { id: "t2", name: "shell", ok: false, content: { command: "vitest run", exitCode: 1, stderr: "1 failed" } }
+      ]
+    });
+    expect(missing.verdict).toBe("fail");
+    expect(missing.findings.map((f) => f.code)).toEqual(
+      expect.arrayContaining(["missing-changed-file", "verification-command-failed"])
+    );
+  });
+});
+
+describe("deep OMEGA-VERIFY-TREE (CLTH v5.2 Monotone Checkpoint Ascent + Rollback)", () => {
+  it("evaluates monotone ascent strictly (accepts pure gain, rejects regression or stagnation)", () => {
+    const best = new Set(["c1", "c2"]);
+    expect(evaluateMonotoneAscent({
+      bestPassedIds: best,
+      candidatePassedIds: new Set(["c1", "c2", "c3"])
+    }).accepted).toBe(true);
+
+    const regressed = evaluateMonotoneAscent({
+      bestPassedIds: best,
+      candidatePassedIds: new Set(["c1", "c3", "c4"])
+    });
+    expect(regressed.accepted).toBe(false);
+    expect(regressed.regressedIds).toEqual(["c2"]);
+
+    const flat = evaluateMonotoneAscent({
+      bestPassedIds: best,
+      candidatePassedIds: new Set(["c1", "c2"])
+    });
+    expect(flat.accepted).toBe(false);
+  });
+
+  it("snapshots C0, accepts monotone improvement, and rolls back workspace to best checkpoint on regression", async () => {
+    const ws = makeTempDir("omega-vt-deep-");
+    const targetFile = path.join(ws, "calc.js");
+    // Baseline C0: passes check-add, fails check-mul & check-sub
+    writeFileSync(targetFile, "export const add = (a, b) => a + b;\nexport const mul = () => 0;\nexport const sub = () => 0;\n", "utf8");
+
+    const rewindStore = createRewindCheckpointStore({ workspaceRoot: ws });
+    const checkpoints = createRewindCheckpointDriver(rewindStore);
+
+    const readCalc = () => readFileSync(targetFile, "utf8");
+    const checks: readonly VerifyTreeAcceptanceCheck[] = [
+      {
+        id: "check-add",
+        description: "add returns a + b",
+        run: () => ({ passed: readCalc().includes("a + b") })
+      },
+      {
+        id: "check-mul",
+        description: "mul returns a * b",
+        run: () => ({ passed: readCalc().includes("a * b") })
+      },
+      {
+        id: "check-sub",
+        description: "sub returns a - b",
+        run: () => ({ passed: readCalc().includes("a - b") })
+      }
+    ];
+
+    const receipt = await runDeepVerifyTree({
+      workspaceRoot: ws,
+      goal: "implement add, mul, and sub in calc.js",
+      filesChanged: ["calc.js"],
+      diffStats: [{ path: "calc.js", added: 3, removed: 0 }],
+      checkpoints,
+      acceptanceChecks: checks,
+      maxRepairRounds: 2,
+      runRepairRound: async ({ round }) => {
+        if (round === 1) {
+          // Round 1: improves 1/3 -> 2/3 (add + mul pass, 0 regressions) -> ACCEPTED & saved as C1!
+          writeFileSync(targetFile, "export const add = (a, b) => a + b;\nexport const mul = (a, b) => a * b;\nexport const sub = () => 0;\n", "utf8");
+        } else if (round === 2) {
+          // Round 2: fixes sub, BUT regresses add! -> REJECTED and rolled back to C1!
+          writeFileSync(targetFile, "export const add = () => 999;\nexport const mul = (a, b) => a * b;\nexport const sub = (a, b) => a - b;\n", "utf8");
+        }
+      }
+    });
+
+    expect(receipt.mode).toBe("deep");
+    expect(receipt.rounds).toHaveLength(3); // round 0, round 1 (accepted), round 2 (rejected & rolled back)
+    expect(receipt.rounds[0]!.passedCount).toBe(1);
+    expect(receipt.rounds[1]!.accepted).toBe(true);
+    expect(receipt.rounds[1]!.passedCount).toBe(2);
+    expect(receipt.rounds[2]!.accepted).toBe(false);
+    expect(receipt.rounds[2]!.rolledBack).toBe(true);
+    expect(receipt.rounds[2]!.regressedIds).toEqual(["check-add"]);
+    expect(receipt.rollbacksPerformed).toBe(1);
+    expect(receipt.summaryLine).toContain("1 rollback");
+
+    // Workspace MUST be restored to C1 (add + mul working, regression undone)!
+    const restoredContent = readFileSync(targetFile, "utf8");
+    expect(restoredContent).toContain("a + b");
+    expect(restoredContent).toContain("a * b");
+    expect(restoredContent).not.toContain("999");
+  });
+
+  it("stops early with PASS when all acceptance checks pass on round 1", async () => {
+    const ws = makeTempDir("omega-vt-deep-pass-");
+    const targetFile = path.join(ws, "ok.js");
+    writeFileSync(targetFile, "export const ok = false;\n", "utf8");
+
+    let roundsRun = 0;
+    const receipt = await runDeepVerifyTree({
+      workspaceRoot: ws,
+      goal: "make ok true",
+      filesChanged: ["ok.js"],
+      diffStats: [{ path: "ok.js", added: 1, removed: 0 }],
+      acceptanceChecks: [
+        { id: "ok-true", description: "ok is true", run: () => ({ passed: readFileSync(targetFile, "utf8").includes("true") }) }
+      ],
+      maxRepairRounds: 3,
+      runRepairRound: async () => {
+        roundsRun += 1;
+        writeFileSync(targetFile, "export const ok = true;\n", "utf8");
+      }
+    });
+    expect(roundsRun).toBe(1);
+    expect(receipt.verdict).toBe("pass");
+    expect(formatVerifyTreeOneLine(receipt)).toContain("verify[deep] PASS");
+  });
+});
+
+describe("/verify slash command live toggles and backwards compatibility", () => {
+  it("toggles /verify off|fast|deep|status while keeping /verify release --json intact", async () => {
+    const home = makeTempDir("omega-vt-home-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    const controller = createVerifyTreeController({ initialMode: "fast", env, persistToUserConfig: true });
+    const out = captureIo();
+    const registry = new ChatSlashRegistry<undefined>();
+    registry.register(createVerificationSlashCommand({ io: { stdout: out.stdout }, json: false, verifyTree: controller }));
+
+    await registry.dispatch("/verify deep --json", undefined);
+    const setDeep = JSON.parse(out.text().trim()) as { verify: { mode: string; previousMode: string; persisted: boolean } };
+    expect(setDeep.verify).toMatchObject({ mode: "deep", previousMode: "fast", persisted: true });
+    expect(controller.getMode()).toBe("deep");
+
+    // Verify persisted in user config.json
+    const savedConfig = JSON.parse(readFileSync(path.join(home, ".omega", "config.json"), "utf8")) as { verifyMode?: string };
+    expect(savedConfig.verifyMode).toBe("deep");
+
+    const beforeStatus = out.text().length;
+    await registry.dispatch("/verify status", undefined);
+    expect(out.text().slice(beforeStatus)).toContain("verify-tree mode : deep");
+
+    const beforeRelease = out.text().length;
+    await registry.dispatch("/verify release --json", undefined);
+    const plan = JSON.parse(out.text().slice(beforeRelease).trim()) as { verify: { protocol: string } };
+    expect(plan.verify.protocol).toBe("omega-chat-verification-plan/v0");
+  });
+});

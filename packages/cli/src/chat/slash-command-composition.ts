@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
+import { ownField } from "../own-fields.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import {
   estimateContextTokens, generateViaStream, modelContextWindow, ORGANIZED_COMPACTION_PINNED_METADATA_KEY,
@@ -88,6 +89,14 @@ import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
 import { createEvolveSlashCommand } from "./evolve-slash-command.js";
+import type { LivingMemoryCoordinator } from "./living-memory-bridge.js";
+import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
+import {
+  createTrajectDbBridge,
+  createTrajectDbSlashCommand,
+  type TrajectDbBridge
+} from "./trajectdb-bridge.js";
+import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
 import type { OrchestrationRunRegistry } from "./orchestration-script-registry.js";
@@ -194,6 +203,14 @@ export interface ChatSlashCompositionInput {
   readonly getMcpServers?: () => readonly ChatMcpServerConfig[];
   /** f0000 — the per-server bridge outcomes as they are NOW (after a `/mcp reconnect`); absent ⇒ `mcpDiagnostics`. */
   readonly getMcpDiagnostics?: () => readonly ChatMcpBridgeDiagnostic[];
+  /** Omega MCP v3.1 smart tool routing plan reader (progressive deferLoading + token savings). */
+  readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
+  /** Native OMEGA-VERIFY-TREE controller for `/verify [off|fast|deep|status]` and `/status`. */
+  readonly verifyTree?: VerifyTreeController;
+  /** Native TrajectDB closed-loop bridge for `/trajectdb` (`/traces`) and `/status`. */
+  readonly trajectDb?: TrajectDbBridge;
+  /** Living Memory coordinator for `/memory`, `/dream` synergy, and `/status`. */
+  readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
   readonly mentionSandbox: LocalSandbox;
@@ -353,6 +370,7 @@ export function createChatSlashComposition(
     ...(input.mcpDiagnostics !== undefined ? { mcpDiagnostics: input.mcpDiagnostics } : {}),
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
     ...(input.getMcpDiagnostics !== undefined ? { getMcpDiagnostics: input.getMcpDiagnostics } : {}),
+    ...(input.getMcpSmartRouting !== undefined ? { getMcpSmartRouting: input.getMcpSmartRouting } : {}),
     createMcpClient: (server) => io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env),
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
     learningEnabled: input.learningEnabled,
@@ -828,13 +846,17 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
     io: io,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
     memory: input.memory,
     json: input.json,
     io: io,
-    stateDir: path.join(input.workspaceRoot, ".omega")
+    stateDir: path.join(input.workspaceRoot, ".omega"),
+    ...(input.livingMemory !== undefined
+      ? { onDreamComplete: (receipt) => input.livingMemory!.observeDreamCycle(receipt) }
+      : {})
   });
   const memoryEvolveSlashCommand = createEvolveSlashCommand<ChatSlashContext>({
     memory: input.memory,
@@ -843,6 +865,17 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
     io: io
+  });
+  const trajectDbBridge = input.trajectDb ?? createTrajectDbBridge({
+    workspaceRoot: input.workspaceRoot,
+    env: io.env ?? process.env,
+    ...(input.config.trajectdb !== undefined ? { config: input.config.trajectdb } : {}),
+    autoDetect: false
+  });
+  const trajectDbSlashCommand = createTrajectDbSlashCommand<ChatSlashContext>({
+    bridge: trajectDbBridge,
+    io,
+    json: input.json
   });
   const teamSlashCommands = createTeamSlashCommands<ChatSlashContext>({
     io: io,
@@ -1272,7 +1305,8 @@ export function createChatSlashComposition(
     verification: {
       io: io,
       json: input.json,
-      getLastWorkflowReceipt: input.getLastWorkflowReceipt
+      getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+      ...(input.verifyTree !== undefined ? { verifyTree: input.verifyTree } : {})
     },
     dogfood: {
       io: io,
@@ -1465,17 +1499,45 @@ export function createChatSlashComposition(
     status: {
       io: io,
       json: input.json,
-      buildStatus: () => ({
-        sessionId: liveSessionId(),
-        agentId: input.getAgent().spec.id,
-        model: input.getModel(), requestedModel: input.requestedModel?.get(),
-        provider: input.getActiveProviderId(),
-        projectId: input.projectId,
-        workspaceRoot: input.workspaceRoot,
-        turns: countTurns(input.history), // OME-1102: a `/compact` summary row stands for the turns it folded, a steering row is not a turn
-        cost: input.sessionCost,
-        operator: operatorSnapshot(input.operatorState)
-      }),
+      buildStatus: () => {
+        const vtStats = input.verifyTree?.getStats();
+        const tdbStatus = input.trajectDb?.getStatus();
+        const lmTelemetry = input.livingMemory?.telemetry();
+        const smartRouting = input.getMcpSmartRouting?.();
+        return {
+          sessionId: liveSessionId(),
+          agentId: input.getAgent().spec.id,
+          model: input.getModel(), requestedModel: input.requestedModel?.get(),
+          provider: input.getActiveProviderId(),
+          projectId: input.projectId,
+          workspaceRoot: input.workspaceRoot,
+          turns: countTurns(input.history), // OME-1102: a `/compact` summary row stands for the turns it folded, a steering row is not a turn
+          cost: input.sessionCost,
+          operator: operatorSnapshot(input.operatorState),
+          ...(vtStats !== undefined ? {
+            verifyTree: {
+              mode: vtStats.mode,
+              ...(vtStats.lastReceipt !== undefined ? { lastVerdict: vtStats.lastReceipt.verdict } : {}),
+              totalRuns: vtStats.totalRuns,
+              totalRollbacks: vtStats.totalRollbacks
+            }
+          } : {}),
+          ...(tdbStatus !== undefined ? (() => {
+            const tdbUrl = ownField(tdbStatus, "url");
+            return {
+              trajectDb: {
+                mode: tdbStatus.mode,
+                connected: tdbStatus.connected,
+                ...(tdbUrl !== undefined ? { url: tdbUrl } : {}),
+                recallEnabled: tdbStatus.recallEnabled,
+                totalTrajectories: tdbStatus.totalTrajectories
+              }
+            };
+          })() : {}),
+          ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
+          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
+        };
+      },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
@@ -1605,6 +1667,7 @@ export function createChatSlashComposition(
     memoryTransparency: memoryTransparencySlashCommand,
     memoryDream: memoryDreamSlashCommand,
     memoryEvolve: memoryEvolveSlashCommand,
+    trajectdb: trajectDbSlashCommand,
     why: whySlashCommand,
     evals: evalSlashCommands,
     forge: forgeSlashCommands,

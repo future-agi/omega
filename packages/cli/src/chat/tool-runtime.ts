@@ -1353,7 +1353,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const mcp: ChatMcpBridgeResult = await loadMcpTools(
     pluginServers?.servers ?? [],
     options.io,
-    { hintSurface: options.mcpHintSurface ?? "interactive", onClient: (client) => { openMcpClients.add(client); } }
+    {
+      hintSurface: options.mcpHintSurface ?? "interactive",
+      onClient: (client) => { openMcpClients.add(client); },
+      ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
+    }
   );
   if (pluginServers !== undefined) mcp.notes.push(...pluginMcpSkipNotes(pluginServers.plugins));
   // Browser, web search, platform tools, MCP, and late-bound status tools execute outside the
@@ -1509,6 +1513,11 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     mcpToolNames,
     mcpNotes: mcp.notes,
     mcpDiagnostics: mcp.diagnostics,
+    mcpSmartRouting: mcp.smartRouting ?? computeMcpSmartRoutingPlan({
+      mcpTools: mcp.tools,
+      servers: pluginServers?.servers ?? [],
+      ...(options.config.mcpDeferLoading !== undefined ? { configDeferLoading: options.config.mcpDeferLoading } : {})
+    }),
     platformNotes: platform.notes,
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
@@ -1536,6 +1545,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
 
 // Declared last (interfaces merge, imports are hoisted) so the line numbers the docs cite above are unchanged.
 import type { ChatUploadAttachmentStore } from "./browser-upload-attachments.js";
+import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 
 export interface ChatToolRuntime {
   /**
@@ -1543,6 +1553,8 @@ export interface ChatToolRuntime {
    * files the user attaches, and `browser_upload_file` resolves their ids from it. Cleared by `dispose`.
    */
   readonly uploadAttachments?: ChatUploadAttachmentStore;
+  /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan for bridged MCP tools. */
+  readonly mcpSmartRouting?: McpSmartRoutingPlan;
 }
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.

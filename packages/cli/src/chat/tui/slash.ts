@@ -143,6 +143,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/forget", summary: "erase a remembered fact — /forget <what> (with deletion proof)" },
   { name: "/dream", summary: "run or preview a 4-phase memory sleep consolidation cycle (/dream [--dry-run|status|history|rollback <id>])" },
   { name: "/evolve", summary: "run or preview a governed self-improvement & living reconciliation cycle (/evolve [--dry-run|--apply|status])" },
+  { name: "/trajectdb", summary: "inspect recorded trajectories, search past runs, and toggle TrajectDB recall (/trajectdb [status|recent|search|inspect|connect|recall])", aliases: ["/traces"] },
   { name: "/skills", summary: "inspect stored custom tools and loaded skill entries", aliases: ["/forged"] },
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
@@ -1328,7 +1329,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/workflow", "/society-mode", "/talk", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
     return "workflow";
   }
-  if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/skills"].includes(name)) {
+  if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/trajectdb", "/skills"].includes(name)) {
     return "memory";
   }
   if (["/sessions", "/resume", "/continue", "/new", "/clear", "/overview", "/exit"].includes(name)) {
@@ -1377,6 +1378,8 @@ function tuiNativeUsage(name: string): string {
       return "/dream [--dry-run | status | history | rollback <dreamId>]";
     case "/evolve":
       return "/evolve [--dry-run | --apply | status]";
+    case "/trajectdb":
+      return "/trajectdb [status | recent [n] | search <query> | inspect <id> | connect <url> | recall on|off]";
     case "/society-config":
       return "/society-config [depth|agents] <n>";
     case "/mode":
@@ -1415,6 +1418,7 @@ function tuiNativeAcceptsArgs(name: string): boolean {
     "/forget",
     "/dream",
     "/evolve",
+    "/trajectdb",
     "/society-config",
     "/mode",
     "/motion",

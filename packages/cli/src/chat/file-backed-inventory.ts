@@ -152,9 +152,14 @@ interface InventoryIo {
 export const SKILL_MD_INVENTORY_REASON = "no omega-skill-artifact permission manifest, so it grants nothing; a SKILL.md loads as guidance only (load state in the Skill files list)";
 
 export function discoverSkillFileInventory(workspaceRoot: string, io: InventoryIo = {}): ChatSkillFileInventory {
-  // `.claude/skills` holds SKILL.md folders only: a JSON file there is not an omega artifact and is not listed.
+  // `.claude/skills` and `.agents/skills` hold SKILL.md folders only: a JSON file there is not an omega artifact and is not listed.
   const claudeRoot = path.join(workspaceRoot, ".claude", "skills");
-  const roots = [{ dir: path.join(workspaceRoot, ".omega", "skills"), skillMdOnly: false }, { dir: claudeRoot, skillMdOnly: true }];
+  const agentsRoot = path.join(workspaceRoot, ".agents", "skills");
+  const roots = [
+    { dir: path.join(workspaceRoot, ".omega", "skills"), skillMdOnly: false },
+    { dir: claudeRoot, skillMdOnly: true },
+    { dir: agentsRoot, skillMdOnly: true }
+  ];
   const rows: ChatSkillInventoryRow[] = [];
   const notes: ChatInventoryNote[] = [];
   let invalid = 0;
@@ -204,10 +209,14 @@ export function discoverSkillFileInventory(workspaceRoot: string, io: InventoryI
     }
   }
 
-  // The .claude/skills root row only where it holds a SKILL.md, so a folder of other files changes nothing.
-  const claudePrefix = `${workspacePath(workspaceRoot, claudeRoot)}/`;
+  // Secondary SKILL.md roots (.claude/skills, .agents/skills) appear only where they hold a SKILL.md,
+  // so a folder of other files changes nothing.
   const rootRows = roots
-    .filter((_root, index) => index === 0 || rows.some((row) => row.path.startsWith(claudePrefix)))
+    .filter((root, index) => {
+      if (index === 0) return true;
+      const prefix = `${workspacePath(workspaceRoot, root.dir)}/`;
+      return rows.some((row) => row.path.startsWith(prefix));
+    })
     .map((root) => rootStatus(workspaceRoot, root.dir, io));
   const accepted = rows.filter((row) => row.verification.ok).length;
   const blocked = rows.filter((row) => !row.verification.ok).length;

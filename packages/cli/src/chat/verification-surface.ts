@@ -4,6 +4,13 @@ import { CHAT_MANUAL_HANDOFF_COMMANDS } from "./handoff-command-paths.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
+  createVerifyTreeController,
+  formatVerifyTreeStatus,
+  isValidVerifyTreeMode,
+  VERIFY_TREE_PROTOCOL,
+  type VerifyTreeController
+} from "./verify-tree.js";
+import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
@@ -23,6 +30,8 @@ export interface VerificationSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Optional live verify-tree controller for `/verify [off|fast|deep|status]`. */
+  readonly verifyTree?: VerifyTreeController;
 }
 
 export interface ChatVerificationPlanStep {
@@ -72,13 +81,73 @@ interface ParsedVerificationCommand {
 export function createVerificationSlashCommand<Ctx>(
   input: VerificationSlashCommandInput
 ): ChatSlashCommand<Ctx> {
+  const fallbackController = input.verifyTree ?? createVerifyTreeController();
   return {
     name: "/verify",
-    summary: "build a command-only verification plan - /verify [target]",
+    summary: "control automatic verification or build a verification plan - /verify [off|fast|deep|status|target]",
     acceptsArgs: true,
     source: "builtin",
     run: (line) => {
       const parsed = parseVerificationCommand(input, line);
+      const lower = parsed.target.toLowerCase();
+      const controller = input.verifyTree ?? fallbackController;
+      if (lower === "status" || isValidVerifyTreeMode(lower)) {
+        const workflow = verificationWorkflowCockpit(input);
+        if (lower === "status") {
+          const stats = controller.getStats();
+          if (parsed.json) {
+            writeOut(input.io, `${JSON.stringify({
+              verify: {
+                protocol: VERIFY_TREE_PROTOCOL,
+                command: "/verify",
+                action: "status",
+                ...stats,
+                ...workflow,
+                safety: {
+                  runsCommands: false,
+                  writes: false,
+                  liveNetwork: false,
+                  modelTurn: false
+                }
+              }
+            })}\n`);
+          } else {
+            writeOut(input.io, formatVerifyTreeStatus(stats));
+          }
+          return;
+        }
+        const changed = controller.setMode(lower);
+        const stats = controller.getStats();
+        if (parsed.json) {
+          writeOut(input.io, `${JSON.stringify({
+            verify: {
+              protocol: VERIFY_TREE_PROTOCOL,
+              command: "/verify",
+              action: "set-mode",
+              ...changed,
+              totalRuns: stats.totalRuns,
+              totalRollbacks: stats.totalRollbacks,
+              ...(stats.lastReceipt !== undefined ? { lastReceipt: stats.lastReceipt } : {}),
+              ...workflow,
+              safety: {
+                runsCommands: false,
+                writes: changed.persisted,
+                liveNetwork: false,
+                modelTurn: false
+              }
+            }
+          })}\n`);
+        } else {
+          const desc = lower === "off"
+            ? "disabled (no post-turn verification checks)"
+            : lower === "fast"
+              ? "fast diff-budget & hygiene gate + security-refusal short-circuit"
+              : "deep OMEGA-VERIFY-TREE (C0 checkpoint + independent acceptance check + monotone rollback)";
+          const savedNote = changed.persisted ? " (saved to config)" : "";
+          writeOut(input.io, `\n  verify-tree mode: ${changed.mode}${savedNote} — ${desc}\n\n`);
+        }
+        return;
+      }
       const receipt = buildChatVerificationPlanReceipt({
         invokedAs: slashToken(line.trim()) ?? "/verify",
         target: parsed.target,

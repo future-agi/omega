@@ -41,6 +41,10 @@ import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
+import {
+  formatLivingMemoryStatusLine,
+  type LivingMemoryTelemetry
+} from "./living-memory-bridge.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const TRANSPARENCY_COMMANDS = new Set([
@@ -80,6 +84,8 @@ export interface MemoryTransparencySlashCommandInput {
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Optional live Living Memory telemetry (recall, episodes, dreams, TrajectDB count). */
+  readonly getLivingMemoryTelemetry?: () => LivingMemoryTelemetry | undefined;
 }
 
 export interface ChatMemoryTransparencyStatusInput {
@@ -392,6 +398,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
   const records = await recallProjectMemoryRecords(ctx);
   const status = memoryStatus(records, ctx);
   const workflow = memoryWorkflowCockpit(ctx);
+  const livingMemory = ctx.getLivingMemoryTelemetry?.();
   if (ctx.json) {
     const views = records.map((record) => toMemoryRecordView(record));
     writeOut(
@@ -402,6 +409,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
         learnedCount: status.learnedCount,
         scopes: status.scopes,
         capabilities: status.capabilities,
+        ...(livingMemory !== undefined ? { livingMemory } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         records: views
       }, false)
@@ -410,6 +418,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
   }
   writeOut(ctx.io, renderMemoryTable(records, ctx.projectId, status, {
     ...transparencyStyleOptions(ctx),
+    ...(livingMemory !== undefined ? { livingMemory } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   }));
 }
@@ -1138,6 +1147,7 @@ interface TransparencyStyleOptions {
   readonly color: boolean;
   readonly width?: number;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  readonly livingMemory?: LivingMemoryTelemetry;
 }
 
 /** Derive the color + terminal-width styling decision for a human transparency list from the chat io. */
@@ -1160,6 +1170,9 @@ function renderMemoryTable(
   const style = chatStyle(options.color);
   const width = transparencyRuleWidth(options.width);
   const statusLines = renderMemoryStatusLines(status, style);
+  const livingMemoryLine = options.livingMemory !== undefined
+    ? `  ${style.muted(formatLivingMemoryStatusLine(options.livingMemory))}`
+    : undefined;
   const workflowLine = options.workflow !== undefined
     ? `  ${style.muted(`workflow: ${formatWorkflowCockpitSummary(options.workflow)}`)}`
     : undefined;
@@ -1168,6 +1181,7 @@ function renderMemoryTable(
       "",
       `  ${sectionRule(`memory \u00b7 ${projectId}`, width, style)}`,
       statusLines,
+      ...(livingMemoryLine !== undefined ? [livingMemoryLine] : []),
       ...(workflowLine !== undefined ? [workflowLine] : []),
       `  ${style.muted("no memory yet for this project.")}`,
       ""
@@ -1186,6 +1200,7 @@ function renderMemoryTable(
     "",
     `  ${sectionRule(`memory \u00b7 ${records.length}`, width, style)}`,
     statusLines,
+    ...(livingMemoryLine !== undefined ? [livingMemoryLine] : []),
     ...(workflowLine !== undefined ? [workflowLine] : []),
     body,
     "",

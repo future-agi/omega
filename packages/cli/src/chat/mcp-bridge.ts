@@ -23,9 +23,11 @@ import {
 import { getMcpSecret, mcpSecretNames } from "./mcp-secrets.js";
 import { PrivateFileUnsafePathError } from "./private-file-write.js";
 import {
+  computeMcpSmartRoutingPlan,
   estimateMcpToolSchemaTokens,
   formatMcpTokenCount,
-  isMcpToolSelected
+  isMcpToolSelected,
+  type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
 import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
@@ -292,12 +294,16 @@ export interface ChatMcpBridgeOptions {
    * the child's pipes holding the event loop open.
    */
   readonly onClient?: (client: McpClient) => void;
+  /** Omega MCP v3.1 — global deferLoading toggle (defaults to auto above 12 MCP tools unless false). */
+  readonly deferLoading?: boolean;
 }
 
 export interface ChatMcpBridgeResult {
   readonly tools: ToolDefinition[];
   readonly notes: string[];
   readonly diagnostics: ChatMcpBridgeDiagnostic[];
+  /** Omega MCP v3.1 progressive deferLoading / tool_search routing plan & token-savings receipt. */
+  readonly smartRouting?: McpSmartRoutingPlan;
 }
 
 export interface ChatMcpBridgeDiagnostic {
@@ -485,7 +491,15 @@ export async function loadChatMcpTools(
       });
     }
   }
-  return { tools, notes, diagnostics };
+  const smartRouting = computeMcpSmartRoutingPlan({
+    mcpTools: tools,
+    servers,
+    ...(options.deferLoading !== undefined ? { configDeferLoading: options.deferLoading } : {})
+  });
+  if (smartRouting.active) {
+    notes.push(`  · ${smartRouting.receipt}`);
+  }
+  return { tools, notes, diagnostics, smartRouting };
 }
 
 function registerMcpHeldValues(values: Iterable<string>): void {
