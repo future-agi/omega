@@ -20,6 +20,7 @@ function object(properties: Record<string, Schema>, optional: readonly string[] 
   return { type: "object", properties, required: Object.keys(properties).filter((key) => !optional.includes(key)), additionalProperties: false };
 }
 
+const breakpoints = object({ before: list(text), after: list(text) }, ["before", "after"]);
 const decision = object({ nodeId: nullableText, bag: { enum: ["workflowApprovals", "workflowResumes"] }, key: text });
 
 export const STUDIO_FORK_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
@@ -31,8 +32,8 @@ export const STUDIO_FORK_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
   },
   StudioForkRequest: object({
     checkpointId: text, patch: { anyOf: [patchList("StudioForkPatchOperation"), ref("StudioForkPatch")] }, reason: str, acknowledgeDrift: bool, allowGraphChange: bool, allowUnfingerprintedCheckpoint: bool, ns: list(text),
-    preset: ref("StudioPresetRef"), asNode: text, checkpointNs: { ...text, maxLength: 1024 }
-  }, ["patch", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint", "ns", "preset", "asNode", "checkpointNs"]),
+    preset: ref("StudioPresetRef"), asNode: text, checkpointNs: { ...text, maxLength: 1024 }, breakpoints
+  }, ["patch", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint", "ns", "preset", "asNode", "checkpointNs", "breakpoints"]),
   StudioSubgraphCheckpoint: object({
     checkpointId: text, checkpointNs: text, ns: { ...list(text), minItems: 1 }, group: text, nodeId: text, createdAt: text, next: list(text)
   }),
@@ -48,8 +49,9 @@ export const STUDIO_FORK_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     drift: object({ status: { enum: ["ok", "warn"] }, reason: nullableText, nodeIds: list(text), acknowledged: bool }), notRewound: list(text),
     settings: ref("StudioForkSettings"),
     loops: list(ref("StudioForkLoopPlan")),
-    graphChange: object({ warning: text })
-  }, ["settings", "loops", "graphChange"]),
+    graphChange: object({ warning: text }),
+    breakpoints
+  }, ["settings", "loops", "graphChange", "breakpoints"]),
   StudioForkPreview: object({ plan: ref("StudioForkPlan") }),
   StudioForkResult: object({ run: ref("StudioRunView"), plan: ref("StudioForkPlan") }),
   StudioRunLineage: object({

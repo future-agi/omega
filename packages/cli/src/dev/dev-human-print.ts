@@ -82,7 +82,10 @@ export function problemLine(label: string, message: string, hint: string | null)
   return `${label} did not load: ${said}${hint === null || hint.trim() === "" ? "" : ` ${hint.trim()}`}`;
 }
 
-/** The five lines (more only when an agent did not load or cannot run; no key line for OMEGA_STUDIO_TOKEN's key). */
+/** Live Omega Studio quickstart guide shown in the terminal start banner (OME-1547). */
+export const STUDIO_GUIDE_URL = "https://docs.futureagi.com/omega/studio";
+
+/** The terminal start lines (more only when an agent did not load or cannot run; no key line for OMEGA_STUDIO_TOKEN's key). */
 export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
   const store = relativeStore(input.root, input.storePath);
   return [
@@ -91,6 +94,7 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
     ...(input.keyFile === undefined ? [] : [keyFileLine(input.keyFile)]),
     ...projectLines(input.project, input.runnable),
     `${input.models} · conversations are kept in ${store} on this machine`,
+    `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
     ...(input.keys ? ["Press o to open Studio, q to stop"] : [])
   ];
 }

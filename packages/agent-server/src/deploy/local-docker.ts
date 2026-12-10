@@ -1750,7 +1750,17 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       } catch (error) {
         if (error instanceof RevisionControlError && error.refusal !== undefined) activationRefusal = error.refusal;
         if (!(error instanceof RevisionControlError) || error.outcome !== "unknown") throw error;
-        const dead = await provenDeadContainer(docker, candidateId!) ? candidateId : undefined;
+        let dead = await provenDeadContainer(docker, candidateId!) ? candidateId : undefined;
+        // A definite 409 activation refusal (fixed ADMISSION_REFUSAL cause) proves the candidate did not commit the CAS.
+        // Stop and prove it dead before reconciling whenever the previous boot is still active, so a refused candidate
+        // never wedges the deployment in pendingCutover or leaks an orphaned container (C1273).
+        if (dead === undefined && activationRefusal !== undefined) {
+          const prevReply = await previousBootState(docker, project.root, name, previousManaged!.containerId, controlPort)(previousManaged!.receipt).catch(() => undefined);
+          if (controlField(prevReply, "phase") === "active") {
+            await docker(["stop", candidateId!]);
+            if (await provenDeadContainer(docker, candidateId!)) dead = candidateId;
+          }
+        }
         const outcome = await reconcilePendingCutover(project.root, name, generation + 1, "", dead, {
           candidate: (action, ack) => revisionControlExec(docker, candidateId!, controlPort,
             controlCredential(project.root, name, ack.runtime.revision), ack.runtime, action, ack),

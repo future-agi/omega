@@ -311,12 +311,19 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
   const target = snapshot?.target === "self-hosted" ? "Self-hosted deployment configured by your operator. " : snapshot !== null ? "Docker for this project. "
     : available && error === null ? "Reading deployment target. " : "";
   const deployment = servedDeployment(connection.info);
-  const matchedLocal = !served(connection.info) && url !== null
-    ? devLocalItems.find((item) => item.url !== null && item.url.replace(/\/+$/, "") === url.replace(/\/+$/, ""))
+  const matchedLocal = !served(connection.info)
+    ? (url !== null
+      ? devLocalItems.find((item) => item.url !== null && item.url.replace(/\/+$/, "") === url.replace(/\/+$/, ""))
+      : undefined)
+      ?? devLocalItems.find((item) => item.name === project)
+      ?? (devLocalItems.length === 1 ? devLocalItems[0] : undefined)
     : undefined;
   const phase = error ?? (running ? logs.at(-1) ?? "Deploying…"
     : snapshot?.state === "succeeded"
-      ? (matchedLocal?.status === "stopped" ? "Stopped. New runs are refused until you resume it." : "Deployed.")
+      ? (matchedLocal?.status === "stopped" ? "Stopped. New runs are refused until you resume it."
+        : matchedLocal !== undefined && deploymentContainerGone(matchedLocal) ? "Deployment container is not running. Deploy again to start it."
+        : matchedLocal?.status === "unknown" ? "Last deploy succeeded, but live container status is unavailable."
+        : "Deployed.")
     : snapshot?.state === "failed" ? "The deployment did not finish. The omega dev terminal says why."
     : snapshot === null ? "Reading deployment status…" : "Ready to deploy.");
   return <><div className="sheet-backdrop" onClick={close}>
@@ -342,6 +349,12 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
           <summary>Log</summary><pre className="value">{logs.join("\n")}</pre>
         </details>}
         <p className="muted">Closing this does not stop a deployment already requested. Open Deploy again to read its status.</p>
+        {!served(connection.info) && snapshot?.target !== "self-hosted" && (
+          <p className="muted" data-testid="deploy-secrets-note">
+            Local Docker deploys do not automatically forward API keys from your shell. If your agents call external
+            models, pass credentials with <code>omega deploy --local-docker --secret VAR_NAME</code>.
+          </p>
+        )}
       </>}
       <StopControls project={connection.info?.project.name ?? null} />
       {available && !served(connection.info) && (

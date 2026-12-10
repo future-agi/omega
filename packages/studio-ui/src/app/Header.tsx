@@ -37,6 +37,8 @@ export interface HeaderProps {
   readonly live: boolean;
   readonly theme: ThemeChoice;
   readonly onTheme: () => void;
+  /** Opens the in-product Help, quickstart orientation and keyboard shortcuts sheet (OME-1547). */
+  readonly onHelp?: () => void;
   /** Quiet words in the status position (the worker reloading). */
   readonly status?: ReactNode;
   /** A card is over the page (the key is old or missing): the header is behind it, so it takes no focus or clicks. */
@@ -53,7 +55,7 @@ function useHeaderInfo(): StudioInfo | undefined {
   return useOptionalConnection()?.connection.info;
 }
 
-export function Header({ project, entry, thread, turn, run, waiting, live, theme, onTheme, status, inert = false, slot }: HeaderProps): ReactElement {
+export function Header({ project, entry, thread, turn, run, waiting, live, theme, onTheme, onHelp, status, inert = false, slot }: HeaderProps): ReactElement {
   const info = useHeaderInfo();
   const server = info !== undefined && Object.hasOwn(info, "server") ? info.server : undefined;
   const stamp = server !== undefined && Object.hasOwn(server, "name") && server.name === "omega serve"
@@ -110,6 +112,14 @@ export function Header({ project, entry, thread, turn, run, waiting, live, theme
         {waiting > 0 && <WaitingBadge />}
         <span className="header-slot" ref={slot} data-testid="header-slot" />
         <CallerChip />
+        {onHelp !== undefined && (
+          <button
+            type="button" className="icon-button header-help" onClick={onHelp} data-testid="header-help"
+            aria-label="Help and keyboard shortcuts (?)" title="Help and keyboard shortcuts (?)"
+          >
+            <Icon name="help" />
+          </button>
+        )}
         <button
           type="button" className="icon-button" onClick={onTheme} data-testid="theme-toggle" data-theme-choice={theme}
           aria-label={`Theme: ${THEME_WORD[theme]}. Change theme`} title={`Theme: ${THEME_WORD[theme]}`}

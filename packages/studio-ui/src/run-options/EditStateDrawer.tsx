@@ -4,6 +4,7 @@ import { parseStudioThreadStateUpdate, StudioClientError, type StudioCheckpoint,
 import type { DrawerProps } from "../app/registry.js";
 import { DrawerFollow } from "../app/drawer-follow.js";
 import { useLoad } from "../app/hooks.js";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { useProject } from "../changes/ProjectProvider.js";
 import { useDevState } from "../drift/DevEvents.js";
@@ -163,6 +164,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   const { connection } = useConnection();
   const [route, navigate] = useRoute();
   const follow = useContext(DrawerFollow);
+  const breakpoints = useOptionalBreakpoints();
   // Fork from here posts the thread's state (POST /studio/v1/threads/{id}/state), which makes a run: the server decides it as
   // runs:create (actions.ts, updateThreadState). A caller whose list refuses runs:create, or running this agent at all, reads the
   // values but cannot change them, and Fork from here is off in the one refused look with FORK_REFUSED_WORDS on its own line under
@@ -314,7 +316,11 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
     if ("problem" in edited) { setProblem(`${jsonWords("This")} Text goes in double quotes, such as "Where is order 43?".`); return; }
     if (runId === undefined) { setProblem("Open this checkpoint from its run to edit this step's output."); return; }
     pending.current = true; setBusy(true);
-    const answer = await connection.call((api) => api.fork(runId, { checkpointId: checkpoint.id, patch: [{ nodeId, op: "replace", path: "", value: edited.value as JsonValue }] }, { background: true }));
+    const savedBreakpoints = breakpoints?.sendable();
+    const answer = await connection.call((api) => api.fork(runId, {
+      checkpointId: checkpoint.id, patch: [{ nodeId, op: "replace", path: "", value: edited.value as JsonValue }],
+      ...(savedBreakpoints === undefined ? {} : { breakpoints: savedBreakpoints })
+    }, { background: true }));
     const after = { ...checkpoint.state, nodes: { ...(isObject(nodes) ? nodes : {}), [nodeId]: edited.value } };
     const sides = editedSides(checkpoint.state, after, nodeId);
     rememberStateEdit(answer.run.id, sides);
@@ -325,8 +331,9 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   // Continue runs the steps after the edit and opens the run; if it cannot start, the run stays open to read and the page says why.
   const carryOn = async (answer: StudioThreadStateUpdateResult) => {
     setProblem(undefined); setContinuing(true);
+    const savedBreakpoints = breakpoints?.sendable();
     try {
-      await connection.call((api) => api.continueRun(answer.run.id, {}, { background: true }));
+      await connection.call((api) => api.continueRun(answer.run.id, savedBreakpoints === undefined ? {} : { breakpoints: savedBreakpoints }, { background: true }));
       if (active.current) open(answer); else navigate({ kind: "thread", threadId: answer.run.threadId ?? threadId, runId: answer.run.id, xray: 0 });
     } catch (error) {
       if (active.current) setProblem(refusedOnAttempt(error, "run", connection.info) ?? `Could not continue: ${error instanceof Error ? error.message : String(error)}`);

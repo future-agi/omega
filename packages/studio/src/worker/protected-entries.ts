@@ -173,11 +173,34 @@ function describeEntry(entry: StudioProjectEntry, fixture: StudioWorkflowFixture
         ...(body.agent === undefined ? {} : { agent: json(body.agent) }),
         agents: json(body.agents), tools: json(body.tools),
         ...carriedOf(fixture === undefined ? body : { ...body, fixture }),
+        ...fallbackModelProvidersOf(fixture),
         ...(body.outputSchema === undefined ? {} : { outputSchema: json(body.outputSchema) }),
         runnable: fixture !== undefined
       }
     })
   };
+}
+
+/** Alternative provider ids declared on registered providers (e.g. `houseModel().studioFallbackProviders`), keyed by model id. */
+function fallbackModelProvidersOf(fixture: StudioWorkflowFixture | undefined): { readonly fallbackModelProviders?: Record<string, readonly string[]> } {
+  type RegistryLike = { readonly list?: () => readonly string[]; readonly has?: (id: string) => boolean; readonly get?: (id: string) => unknown };
+  const app = fixture?.app as { readonly providers?: RegistryLike; readonly runtime?: { readonly providers?: RegistryLike } } | undefined;
+  const runner = fixture?.runnerOptions?.runtime as { readonly providers?: RegistryLike } | undefined;
+  const map: Record<string, readonly string[]> = {};
+  for (const registry of [app?.providers, app?.runtime?.providers, runner?.providers]) {
+    if (typeof registry?.list !== "function" || typeof registry?.get !== "function") continue;
+    for (const id of registry.list()) {
+      if (typeof id !== "string" || id === "" || Object.hasOwn(map, id)) continue;
+      let item: unknown;
+      try { item = registry.has === undefined || registry.has(id) ? registry.get(id) : undefined; } catch { continue; }
+      if (item === null || typeof item !== "object") continue;
+      const fallbacks = (item as { studioFallbackProviders?: unknown }).studioFallbackProviders;
+      if (Array.isArray(fallbacks) && fallbacks.every((v): v is string => typeof v === "string" && v !== "")) {
+        map[id] = [...fallbacks];
+      }
+    }
+  }
+  return Object.keys(map).length === 0 ? {} : { fallbackModelProviders: map };
 }
 
 /** The agents the entry carries beside its own, described where the code is; nothing when there are none (team/carried.ts). */

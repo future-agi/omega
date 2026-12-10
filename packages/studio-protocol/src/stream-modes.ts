@@ -6,6 +6,7 @@
 //
 // Browser-safe: no Node or `@omega/core` imports at runtime.
 
+import { parseStudioBreakpoints, type StudioBreakpoints } from "./breakpoints.js";
 import { StudioProtocolError } from "./errors.js";
 import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";
 
@@ -211,9 +212,10 @@ export interface StudioRunEventView {
   readonly webhookStatus: string | null;
 }
 
-/** Body of `POST /runs/{id}/rerun`: a policy of its own, and `webhook: null` to send the rerun's result nowhere. */
+/** Body of `POST /runs/{id}/rerun`: a policy of its own, optional breakpoints, and `webhook: null` to send the rerun's result nowhere. */
 export interface StudioRerunRequest extends StudioRunPolicy {
   readonly webhook?: null;
+  readonly breakpoints?: StudioBreakpoints;
 }
 
 /** Validates the policy fields of a run request body (other fields are left to the run request parser). */
@@ -333,14 +335,16 @@ export function parseStudioRerunRequest(value: unknown): StudioRerunRequest {
     parseStudioRunPolicy({ afterSeconds: (value as Record<string, unknown>).afterSeconds });
   }
   if (!isJsonObject(value)) throw invalidRun("rerun request must be a JSON object", "body");
-  const unknown = Object.keys(value).find((key) => key !== "webhook" && !(STUDIO_RUN_POLICY_KEYS as readonly string[]).includes(key));
+  const unknown = Object.keys(value).find((key) => key !== "webhook" && key !== "breakpoints" && !(STUDIO_RUN_POLICY_KEYS as readonly string[]).includes(key));
   if (unknown !== undefined) {
     throw invalidRun(`rerun request cannot set ${unknown}: a rerun keeps the run's own input, entry and thread`, unknown);
   }
   // A rerun keeps the run's own webhook; it may only drop it.
   if (value.webhook !== undefined && value.webhook !== null) throw invalidRun("a rerun keeps the original run's webhook; set webhook to null to send none.", "webhook");
+  const rawBreakpoints = Object.hasOwn(value, "breakpoints") ? value.breakpoints : undefined;
+  const breakpoints = rawBreakpoints === undefined ? undefined : parseStudioBreakpoints(rawBreakpoints);
   const policy = parseStudioRunPolicy(value);
-  return value.webhook === null ? { webhook: null, ...policy } : policy;
+  return { ...(value.webhook === null ? { webhook: null } : {}), ...(breakpoints === undefined ? {} : { breakpoints }), ...policy };
 }
 
 const STUDIO_CUSTOM_HOOK = Symbol.for("omega.studio.custom");

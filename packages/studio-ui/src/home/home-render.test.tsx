@@ -142,8 +142,9 @@ describe("an empty project", () => {
   it("names a langgraph.json it found, in one line, and says which LangGraph configs still do not open", () => {
     const html = renderToStaticMarkup(<EmptyProject project="graphs" found={["langgraph.json"]} />);
     expect(html).toContain(`<p data-testid="found-framework">Found <code>langgraph.json</code>. LangGraph configs that use dotted module selectors, `
-      + `object-form Python graph locations, an env file path, Python dependencies, python_version or other settings Studio does not apply, `
-      + `or TypeScript sources don&#x27;t open here yet.</p>`);
+      + `object-form Python graph locations, a Python env file path, Python dependencies, python_version or other settings Studio does not apply `
+      + `don&#x27;t open here yet.</p>`);
+    expect(html).not.toContain("TypeScript sources don&#x27;t open here yet.");
     expect(html).not.toContain("LangGraph projects don&#x27;t open here yet.");
     expect(html.match(/data-testid="found-framework"/g)).toHaveLength(1);
     // The line is words only: no control that would imply Studio opens it (critique B2).
@@ -271,8 +272,11 @@ describe("start from a sample", () => {
     expect(html.indexOf('data-testid="start-slot"')).toBeLessThan(html.indexOf('id="start-add"'));
     expect(html).toMatch(/<details class="not-yet" data-testid="not-yet"><summary>What Studio can&#x27;t do yet<\/summary>/);
     expect(html.match(/<li>/g)).toHaveLength(NOT_YET.length);
-    expect(text(html)).toContain("Opening a LangGraph config with dotted module selectors, object-form Python graph locations, an env file path, Python dependencies,"
-      + " python_version or other settings Studio does not apply, or TypeScript sources · until each is proven on an unmodified project");
+    expect(text(html)).toContain("Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies,"
+      + " python_version or other settings Studio does not apply · until each is proven on an unmodified project");
+    expect(text(html)).not.toContain("TypeScript sources ·");
+    expect(text(html)).toContain("Python LangGraph supports --debug-port (debugpy); Node uses --inspect");
+    expect(text(html)).not.toContain("Node's --inspect only");
     expect(text(html)).not.toContain("Opening a LangGraph project ·");
   });
 

@@ -245,4 +245,40 @@ describe("OME57-DOCKER: managed cutover names the candidate's activation refusal
     expect(arbitrary).not.toContain("activation was refused");
     expect(arbitrary).not.toContain("marker-arb");
   });
+
+  it("C1273: a definite 409 tickets refusal stops and removes the failed candidate, clears pendingCutover, and lets the next deploy succeed", async () => {
+    await deploy(18080);
+    const oldId = fake.containers.get(NAMES.container(1))!.id;
+    // Simulate real Docker stop semantics: stopping a container moves it to dead/exited state so provenDeadContainer confirms it.
+    fake.overrides.push((args) => {
+      if (args[0] === "stop" && args.at(-1) !== oldId) {
+        const ref = args.at(-1)!;
+        fake.dead.add(ref);
+        for (const item of fake.containers.values()) if (item.id === ref) item.running = false;
+        return OK;
+      }
+      return undefined;
+    });
+    let refuseOnce = true;
+    fake.overrides.push((args) => {
+      if (refuseOnce && args[0] === "exec" && args[8] === "activate" && args[4] !== oldId) {
+        return { code: 0, stdout: JSON.stringify({ status: 409, body: { error: "activation_conflict", cause: "Revision admission refused: tickets" } }), stderr: "" };
+      }
+      return undefined;
+    });
+    const message = await failureOf(18081);
+    expect(message).toContain("The candidate's activation was refused: Revision admission refused: tickets.");
+    expect(message).toContain("Its candidate container was removed.");
+    // No wedge left behind: pendingCutover is cleared, candidate container & its retired credential are gone, and rev 1 stays live.
+    expect(readLocalRecord(root, NAME)?.pendingCutover).toBeUndefined();
+    expect(fake.containers.has(NAMES.container(2))).toBe(false);
+    expect(readControlCredential(root, NAME, 2)).toBeUndefined();
+    expect(fake.containers.get(NAMES.container(1))).toMatchObject({ id: oldId, running: true });
+
+    // Once the refusal condition clears, the next deploy proceeds cleanly without manual intervention.
+    refuseOnce = false;
+    const settled = await deploy(18082);
+    expect(settled.revision).toBe(3);
+    expect(readLocalRecord(root, NAME)?.pendingCutover).toBeUndefined();
+  });
 });

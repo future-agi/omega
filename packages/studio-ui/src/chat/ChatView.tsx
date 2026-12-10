@@ -267,7 +267,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
           )}
         </div>
         <Transcript
-          entryId={appendOnly ? undefined : entryId} messages={messages} navigation={chat.view?.navigation ?? []} title={title} loading={chat.loading} showTools={showTools}
+          entryId={appendOnly ? undefined : entryId} threadId={threadId} messages={messages} navigation={chat.view?.navigation ?? []} title={title} loading={chat.loading} showTools={showTools}
           actions={!appendOnly && runnable && !answering && !chat.sending} onChoose={choose} onEdit={chat.edit} onRetry={chat.retry}
           onSubagents={openSubagents} live={chat.live} agentNames={agentNames} onDraftQuestion={draftQuestion}
           onCollect={collect} collectDisabled={collectBusy}

@@ -19,11 +19,14 @@ lists the four agents. From the Omega repository, after building (`pnpm --filter
 omega dev -p packages/studio/samples/support-desk
 ```
 
-In a terminal, Studio opens in your browser. Support, Research team and Draft and review need Google credentials for
-Vertex: set `GOOGLE_APPLICATION_CREDENTIALS` (or `OMEGA_VERTEX_CREDS`) to a service-account key file. Without one,
-Studio asks for one (Add a model) before a turn starts; a turn that runs anyway fails with a sentence naming what to
-set. A key given in Add a model, also one replacing a key Google refused, is used from the next model call, for as
-long as omega dev runs. The Order router needs no key.
+In a terminal, Studio opens in your browser. Support, Research team and Draft and review automatically use whichever
+model provider credentials are set in your environment: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY` (or
+`GEMINI_API_KEY`), `OPENROUTER_API_KEY`, `FUTUREAGI_API_KEY` (or `AGENTCC_API_KEY`), or Google Vertex credentials
+(`GOOGLE_APPLICATION_CREDENTIALS` / `OMEGA_VERTEX_CREDS` pointing to a service-account key file). Set
+`OMEGA_SAMPLE_MODEL` (e.g. `openai:gpt-4o-mini`) to choose a specific `vendor:model`. Without any credentials, Studio
+asks for one (Add a model) before a turn starts; a turn that runs anyway fails with one sentence naming what to set. A
+key given in Add a model, also one replacing a key a provider refused, is used from the next model call, for as long as
+omega dev runs. The Order router needs no key.
 
 What the tools write (the refund note, the refunds log) goes to this folder's `.omega/outbox/`; omega dev keeps its
 conversations and the project's key under the project's own `.omega/`. Nothing leaves this machine except the model calls.

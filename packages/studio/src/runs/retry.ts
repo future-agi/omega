@@ -100,7 +100,7 @@ async function rerun(context: StudioRouteContext): Promise<void> {
     editedNodeIds: [], inheritedNodeIds: [], reason: null, createdAt: new Date().toISOString()
     });
   };
-  const rerunBody: JsonValue = { rerunOf: view.id, ...policy };
+  const rerunBody: JsonValue = { rerunOf: view.id, ...(policy as unknown as JsonObject) };
   const start = (runInput: AgentWorkflowRunInput["input"]) => {
     const body = { ...requestOf({ ...own, input: runInput }, threadId), entry: link.entryId, preset, ...policy, ...webhook };
     return startStudioV1RunFromRequest(context, threadId, parseStudioEntryRunRequest(body), rerunBody, view.id, recorded);

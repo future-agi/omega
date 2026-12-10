@@ -89,12 +89,45 @@ export const keyRoutes: readonly StudioRoute[] = [
       // advisory there.
       const namesOnly = context.state.identity.mode === "serve";
       if (!namesOnly) await sessionKeys.loadOneKeyCatalogue();
+      const env = sessionKeys.check.env ?? process.env;
+      const fallbackProvidersOf = (model: string): readonly string[] => {
+        const declared = entry.body?.fallbackModelProviders;
+        if (declared !== undefined && Object.hasOwn(declared, model)) return declared[model]!;
+        type RegistryLike = { readonly has?: (id: string) => boolean; readonly get?: (id: string) => unknown };
+        const app = entry.body?.fixture?.app as { readonly providers?: RegistryLike; readonly runtime?: { readonly providers?: RegistryLike } } | undefined;
+        const runner = entry.body?.fixture?.runnerOptions?.runtime as { readonly providers?: RegistryLike } | undefined;
+        for (const registry of [app?.providers, app?.runtime?.providers, runner?.providers]) {
+          if (typeof registry?.get !== "function") continue;
+          let registered: unknown;
+          try { registered = registry.has === undefined || registry.has(model) ? registry.get(model) : undefined; } catch { continue; }
+          const fallbacks = registered !== null && typeof registered === "object" ? (registered as { studioFallbackProviders?: unknown }).studioFallbackProviders : undefined;
+          if (Array.isArray(fallbacks) && fallbacks.every((v): v is string => typeof v === "string" && v !== "")) return fallbacks;
+        }
+        return [];
+      };
+      const fallbackReady = (model: string): boolean => {
+        const fallbacks = fallbackProvidersOf(model);
+        if (fallbacks.length === 0) return false;
+        const override = env.OMEGA_SAMPLE_MODEL?.trim() || env.OMEGA_MODEL?.trim();
+        if (override) {
+          const overrideProvider = studioKeyProviderOfModel(override, sessionKeys.oneKeyRoute);
+          if (overrideProvider === undefined) return true;
+          return namesOnly ? sessionKeys.heldByName(overrideProvider) : sessionKeys.ready(overrideProvider, override);
+        }
+        return fallbacks.some((id) => {
+          if (id === "futureagi") {
+            return Boolean(env.AGENTCC_API_KEY?.trim() || env.FUTUREAGI_API_KEY?.trim() || env.OMEGA_API_KEY?.trim() || sessionKeys.has(ONE_KEY_PROVIDER_ID));
+          }
+          const candidate = studioKeyProvider(id, sessionKeys.oneKeyRoute);
+          return candidate !== undefined && (namesOnly ? sessionKeys.heldByName(candidate) : sessionKeys.ready(candidate));
+        });
+      };
       context.reply.json(200, modelNeedOf(
-        entry, (provider, model) => (namesOnly ? sessionKeys.heldByName(provider) : sessionKeys.ready(provider, model)),
+        entry, (provider, model) => (namesOnly ? sessionKeys.heldByName(provider) : sessionKeys.ready(provider, model)) || fallbackReady(model),
         (provider) => sessionKeys.setupCommand(provider),
         (model) => studioKeyProviderOfModel(model, sessionKeys.oneKeyRoute),
         (_provider, model) => (namesOnly ? undefined : sessionKeys.oneKeyNotReadyReason(model)),
-        (model) => studioModelLeg(model, sessionKeys.check.env ?? process.env, sessionKeys.oneKeyRoute)
+        (model) => studioModelLeg(model, env, sessionKeys.oneKeyRoute)
       ));
     }
   }

@@ -15,6 +15,7 @@ import { isRunExecuting, type RunPhase } from "../run/status.js";
 import type { ThreadTotals, TurnCostTotals, TurnTotals } from "../run/run-totals.js";
 import { countWords } from "../threads/rail-turns.js";
 import { plural } from "../util/shared-guards.js";
+import { ECHO_RUN_COST_HINT, ECHO_RUN_COST_TEXT, isEchoModel } from "./echo-model.js";
 export { plural };
 
 /** "0.4 s", "6.3 s", "2 min 5 s". */
@@ -46,8 +47,11 @@ export interface CostWords {
  * The run line's cost, from the priced calls only. Undefined when no model was called. Every call priced and nothing
  * spent says why, in words true either way (a model that runs on this machine, or a $0 price you set: totals cannot tell).
  */
-export function costWords(cost: TurnCostTotals, modelCalls: number, reportedCalls?: number): CostWords | undefined {
+export function costWords(cost: TurnCostTotals, modelCalls: number, reportedCalls?: number, models?: readonly string[]): CostWords | undefined {
   if (modelCalls === 0) return undefined;
+  const echoOnly = (models !== undefined && models.length > 0 && models.every(isEchoModel))
+    || (cost.unpriced.length > 0 && cost.pricedCalls === 0 && cost.unpriced.every((item) => isEchoModel(item.model)));
+  if (echoOnly) return { text: ECHO_RUN_COST_TEXT, hint: ECHO_RUN_COST_HINT };
   if (reportedCalls === 0) return { text: UNKNOWN_USAGE_COST, hint: undefined };
   const reasons = cost.unpriced.map((item) => item.reason === "no-usage"
     ? `${item.model} reported no token counts for ${plural(item.calls, "call")}`
@@ -138,6 +142,8 @@ export interface RunLine {
   readonly costHint: string | undefined;
   /** The models whose calls had no price, each with a way to set one where the line is shown. */
   readonly unpricedModels?: readonly string[];
+  /** True when this run called the built-in offline echo stub model (OME-1553). */
+  readonly echo?: boolean;
 }
 
 const WORDS: Readonly<Record<RunPhase, string>> = {
@@ -161,7 +167,7 @@ export function runLine({ status, totals, failedAt, rejected, parent }: RunLineI
     : status === "failed" && failedAt !== undefined ? `Failed at ${failedAt}` : WORDS[status];
   // A turn still under way (or queued to start) has no totals worth saying: its time grows and its calls are not all in.
   if (totals === undefined || totals.live || isRunExecuting(status)) return { status, word, parts: [], costHint: undefined };
-  const cost = costWords(totals.cost, totals.modelCalls, totals.tokens.reportedCalls);
+  const cost = costWords(totals.cost, totals.modelCalls, totals.tokens.reportedCalls, totals.models);
   const tokens = tokenWords(totals);
   // A turn that waits for a person says that as its state: the time it has waited is not a duration of work.
   const parts = [
@@ -171,8 +177,9 @@ export function runLine({ status, totals, failedAt, rejected, parent }: RunLineI
     ...(cost === undefined ? [] : [cost.text]),
     ...(parent === undefined || parent.totals.live ? [] : [deltaWords(totals, parent.totals, parent.number)])
   ];
-  const unpricedModels = modelsWithoutPrice(totals.cost.unpriced);
-  return { status, word, parts, costHint: cost?.hint, ...(unpricedModels.length === 0 ? {} : { unpricedModels }) };
+  const echo = totals.models.some(isEchoModel) || totals.cost.unpriced.some((item) => isEchoModel(item.model));
+  const unpricedModels = modelsWithoutPrice(totals.cost.unpriced).filter((model) => !isEchoModel(model));
+  return { status, word, parts, costHint: cost?.hint, ...(unpricedModels.length === 0 ? {} : { unpricedModels }), ...(echo ? { echo: true } : {}) };
 }
 
 /** "Rejected at Approve reply by the access token: Not today"; each part only when known. */

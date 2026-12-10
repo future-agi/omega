@@ -5,6 +5,7 @@ import {
   type AgentWorkflowRunInput, type AgentWorkflowRunOutput, type AgentWorkflowRunStatus, type ContentPart,
   type WorkflowBreakpointPause, type WorkflowRunRecord
 } from "@omega/core";
+import { parseStudioBreakpoints, type StudioBreakpoints } from "./breakpoints.js";
 import { StudioProtocolError } from "./errors.js";
 import { STUDIO_DECISION_REASON_LIMIT } from "./interrupt.js";
 import { publicRunMetadata } from "./public-value.js";
@@ -26,11 +27,7 @@ export const STUDIO_LIFECYCLE_STATUSES: readonly StudioLifecycleStatus[] = ["run
 /** Every status a Studio run can report: core's four (`refused` is a stop a core refusal made, not an error) plus Studio's lifecycle statuses. */
 export type StudioRunStatus = AgentWorkflowRunStatus | StudioLifecycleStatus;
 
-/** Nodes of the top-level workflow to pause before or after. Core refuses ones that could never fire. */
-export interface StudioBreakpoints {
-  readonly before?: readonly string[];
-  readonly after?: readonly string[];
-}
+export { parseStudioBreakpoints, type StudioBreakpoints };
 
 /** The pause a run stopped at a breakpoint carries (core's `output.waiting`). */
 export type StudioBreakpointPause = WorkflowBreakpointPause;
@@ -239,20 +236,6 @@ export function parseStudioRunRequest(value: unknown): StudioRunRequest {
   rejectReservedMetadata(candidate, RESERVED_INITIAL_RUN_METADATA, "Run request");
   if (candidate.breakpoints !== undefined) parseStudioBreakpoints(candidate.breakpoints);
   return value as unknown as StudioRunRequest;
-}
-
-/** Shape only: lists of node ids. Whether a breakpoint can fire on the workflow is core's typed check. */
-export function parseStudioBreakpoints(value: unknown): StudioBreakpoints {
-  if (!isJsonObject(value) || Object.keys(value).some((key) => key !== "before" && key !== "after")) {
-    throw new StudioProtocolError("invalid_breakpoint", "breakpoints must be an object with optional before and after node id lists", 400);
-  }
-  for (const side of ["before", "after"] as const) {
-    const list = value[side];
-    if (list !== undefined && (!Array.isArray(list) || !list.every((item) => typeof item === "string" && item.trim() !== ""))) {
-      throw new StudioProtocolError("invalid_breakpoint", `breakpoints.${side} must be a list of node ids`, 400, { side });
-    }
-  }
-  return value as unknown as StudioBreakpoints;
 }
 
 export function parseStudioContinueRequest(value: unknown): StudioContinueRequest {

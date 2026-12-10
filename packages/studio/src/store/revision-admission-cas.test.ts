@@ -81,6 +81,23 @@ describe("admission CAS with control and owner preconditions", () => {
     expect(cutover(second)).toBe(2);
   });
 
+  it("pending tickets of an OOM-killed or superseded incarnation are cancelled on restart/cutover and never wedge future deploys (C1273)", async () => {
+    const { first, second } = await admitted();
+    // In-flight admission tickets under incarnation 1 right before OOM kill.
+    expect(issueAdmissionTicket(first.sqlite, { deploymentId: "dep-1", requestId: "req-oom-1", runtime: runtime(1), bodyTimeoutMs: 30_000 })).toMatchObject({ issued: true });
+    // Container restarts as a new incarnation of the same revision 1 (e.g. Docker restart after OOM).
+    expect(second.revisionOwnership.activate(runtime(1, "-restarted"), 1, 1, 60_000)).toBe(2);
+    // Cutover to revision 2 discards the superseded dead incarnation's orphaned ticket and succeeds instead of wedging on "tickets".
+    expect(second.revisionOwnership.activate(runtime(2), 2, 1, 60_000)).toBe(3);
+    expect(first.sqlite.prepare("SELECT state FROM studio_admission_tickets WHERE request_id = 'req-oom-1'").get()?.state).toBe("cancelled");
+
+    // Even if an incarnation dies without restarting and its lease expires, its orphaned pending ticket does not block cutover.
+    expect(issueAdmissionTicket(second.sqlite, { deploymentId: "dep-1", requestId: "req-expired-lease", runtime: runtime(2), bodyTimeoutMs: 30_000 })).toMatchObject({ issued: true });
+    second.sqlite.prepare("UPDATE studio_runtime_leases SET expires_at = 0 WHERE identity = ?").run(key(2));
+    expect(first.revisionOwnership.activate(runtime(3), 3, 1, 60_000)).toBe(4);
+    expect(first.sqlite.prepare("SELECT state FROM studio_admission_tickets WHERE request_id = 'req-expired-lease'").get()?.state).toBe("cancelled");
+  });
+
   it("(control) a restart of the same revision while stopped still re-elects", async () => {
     const { first, second } = await admitted();
     stop(first, "stopped", 0);

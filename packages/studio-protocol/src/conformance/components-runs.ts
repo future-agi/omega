@@ -179,7 +179,7 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     noticeId: text, attempt: count, event: { enum: ["run.completed", "run.failed", "run.waiting"] }, state: { enum: ["pending", "sent", "rejected", "expired"] },
     code: nullableText, webhookStatus: nullableText
   }),
-  StudioRerunRequest: object({ ...policyFields, webhook: { type: "null" } }, [...Object.keys(policyFields), "webhook"]),
+  StudioRerunRequest: object({ ...policyFields, webhook: { type: "null" }, breakpoints: object({ before: list(text), after: list(text) }, ["before", "after"]) }, [...Object.keys(policyFields), "webhook", "breakpoints"]),
   StudioRunListItem: object({
     id: text, workflowId: text, traceId: str, status: runStatus, createdAt: text, updatedAt: text, lastCheckpointId: nullableText,
     threadId: nullableText, entryId: nullable(entryId), agent: object({ id: text, name: text }), project: nullableText, deletedProject: object({ id: text, name: text }), startedBy: ref("StudioRunStarter"),

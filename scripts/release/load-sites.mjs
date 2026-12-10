@@ -549,9 +549,10 @@ function bareRoot(specifier) {
  * node-executable site a reviewed row allows) and the sites. `nodeExecutableRows` is the row table, NODE_EXECUTABLE_SITE_ROWS
  * unless a test passes its own.
  */
-/** What a shipped file is to this check: "js", "shell", "data" (JSON, Markdown, the licence), "browser", or undefined. */
+/** What a shipped file is to this check: "js", "shell", "data" (JSON, Markdown, the licence), "browser", "python-bridge", or undefined. */
 export function shippedFileKind(file) {
   if (file.startsWith("studio-ui-app/")) return "browser";
+  if (/^python-bridge\/omega_bridge\/(?:[A-Za-z0-9_]+\/)*[A-Za-z0-9_]+\.py$/.test(file)) return "python-bridge";
   if (/\.[cm]?js$/.test(file)) return "js";
   if (/\.sh$/.test(file)) return "shell";
   if (/\.(?:json|md|txt)$/.test(file) || /^(?:LICENSE|NOTICE|COPYING|THIRD-PARTY-NOTICES)(?:\.[a-z]+)?$/i.test(path.posix.basename(file))) return "data";

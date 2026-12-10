@@ -114,7 +114,7 @@ export interface StudioExecutionContext {
 export type StudioExecutionRequest =
   | { readonly kind: "run"; readonly request: StudioRunRequest }
   /** A fork or replay: a NEW run that resumes from `from` (a checkpoint of another run, maybe edited) with `input`. */
-  | { readonly kind: "fork"; readonly input: AgentWorkflowRunInput; readonly from: StudioResumePoint }
+  | { readonly kind: "fork"; readonly input: AgentWorkflowRunInput; readonly from: StudioResumePoint; readonly breakpoints?: WorkflowBreakpoints }
   | { readonly kind: "resume"; readonly runId: string; readonly request: StudioResumeRequest; readonly batch?: readonly StudioResumeRequest[]; readonly onApproval?: (approval: StudioSelectedApproval) => void }
   /** `answer`: a bridged question's answer sent by a Continue (the run was cut off while it waited, Studio's decision path only). */
   | { readonly kind: "continue"; readonly runId: string; readonly request: StudioContinueRequest; readonly answer?: StudioContinueAnswer };
@@ -372,7 +372,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
       const record = what.kind === "run"
         ? await executeRun(ctx, what.request, owner, execute, attemptEvents, hooks.queued)
         : what.kind === "fork"
-          ? await executeFork(ctx, what.input, what.from, owner, execute, attemptEvents)
+          ? await executeFork(ctx, what.input, what.from, owner, execute, attemptEvents, what.breakpoints)
           : what.kind === "resume"
             ? await resumeRun(ctx, what.runId, what.request, owner, execute, attemptEvents, what.batch, what.onApproval)
             : await continueRun(ctx, what.runId, what.request, owner, execute, attemptEvents, what.answer);
@@ -510,14 +510,23 @@ async function executeRun(
 // A fork or replay runs the current code from its planned checkpoint as a new run, seeded with what it inherits; the
 // run it came from is never read or written here.
 async function executeFork(
-  ctx: StudioExecutionContext, input: AgentWorkflowRunInput, from: StudioResumePoint, owner: StudioRunOwner, execute: Execute, events: JsonObject[]
+  ctx: StudioExecutionContext, input: AgentWorkflowRunInput, from: StudioResumePoint, owner: StudioRunOwner, execute: Execute, events: JsonObject[],
+  breakpoints?: WorkflowBreakpoints
 ): Promise<WorkflowRunRecord> {
   const seed = { steps: from.previousSteps, checkpoints: from.previousCheckpoints };
   // A fork or replay answers nothing: it never carries the answers its parent's resume recorded.
   input = resumeApprovalInput(withoutLangGraphAnswers(input));
+  const pause = breakpoints === undefined ? {} : { breakpoints: { ...breakpoints } };
+  // Core's resume() skips `before` breakpoint checks on the initial resumed frontier (because Continue must advance past
+  // a pause at that frontier). A fork/replay starts a new run at `from.checkpoint`, so if a `before` breakpoint targets
+  // any node in `from.checkpoint.nextNodeIds`, pause before that frontier runs (OME-1561).
+  const beforeFrontier = !from.pauseAtStart && !isBridgeWorkflow(ctx.fixture.workflow)
+    && Array.isArray(breakpoints?.before)
+    && from.checkpoint.nextNodeIds.some((nodeId) => breakpoints.before!.includes(nodeId));
+  const resumePoint: StudioResumePoint = beforeFrontier ? { ...from, pauseAtStart: true } : from;
   let run: AgentWorkflowRunOutput;
   try {
-    run = await execute({ attempt: { kind: "new", workflow: ctx.fixture.workflow, input, seed }, input, from, history: [] });
+    run = await execute({ attempt: { kind: "new", workflow: ctx.fixture.workflow, input, seed, ...pause }, input, from: resumePoint, history: [], ...pause });
   } catch (error) {
     // Core refused the checkpoint's graph before any step ran: a 409, as a resume answers it.
     const refusal = events.length === 0 ? graphChangedRefusal(error) : undefined;

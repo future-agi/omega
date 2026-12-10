@@ -32,6 +32,12 @@ export interface StudioEntryBody {
    * the code: a worker describes them to its parent, which holds no app. Absent in a process that holds the code itself.
    */
   readonly carriedAgents?: readonly StudioCarriedAgent[];
+  /**
+   * Alternative provider ids that a registered custom provider (such as the support-desk sample's `houseModel()`) accepts
+   * at call time in addition to the declared model's own prefix, keyed by model id. Propagated over worker IPC so Studio's
+   * model-need check recognizes any configured vendor key.
+   */
+  readonly fallbackModelProviders?: Readonly<Record<string, readonly string[]>>;
 }
 
 // Derive the shared display shape from the existing public entry export; no new barrel export is needed.

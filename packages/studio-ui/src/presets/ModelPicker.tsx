@@ -9,14 +9,17 @@
 // under each; choosing a model for the next run is not a change of the conversation and stays. A 403 that still comes back is
 // said in the same voice (refusedOnAttempt); any other failure keeps its own words.
 
-import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from "react";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { isEchoModel } from "../story/echo-model.js";
 import { assistantModel } from "./assistant-words.js";
 import { usePresets } from "./usePresets.js";
 import { useModelChoice, useReadModels } from "./useModelChoice.js";
 import "./presets.css";
+
+const LazySwitchModelSheet = lazy(() => import("../add-model/SwitchModelSheet.js").then((found) => ({ default: found.SwitchModelSheet })));
 
 export interface ModelPickerProps {
   readonly entryId: string;
@@ -41,6 +44,7 @@ export function ModelPicker({ entryId, threadId, readOnly = false, visibleLabel 
   const [kept, setKept] = useState<string | null>(null);
   const [reads, setReads] = useState(0);
   const [problem, setProblem] = useState<string | undefined>();
+  const [switching, setSwitching] = useState(false);
   const keepRefused = refusedReason(connection.info, "threads:update");
   useEffect(() => {
     if (threadId === undefined || !ready) { setKept(null); return; }
@@ -90,12 +94,22 @@ export function ModelPicker({ entryId, threadId, readOnly = false, visibleLabel 
             : (
               <select id={id} className="preset-select" data-testid="model-picker" value={choice.chosen ?? ""}
                 onChange={(event) => choice.choose(event.target.value === "" ? undefined : event.target.value)}>
-                <option value="">{`Default (${single.model})`}</option>
-                {models.map((model) => (
-                  <option key={model.id} value={model.id} title={model.id}>{ownText(model, "displayName") ?? model.id}</option>
-                ))}
+                {[
+                  <option key="__default__" value="">{isEchoModel(single.model) ? "Default (echo — offline stub)" : `Default (${single.model})`}</option>,
+                  ...(choice.chosen !== undefined && !models.some((model) => model.id === choice.chosen)
+                    ? [<option key={`__chosen__:${choice.chosen}`} value={choice.chosen} title={choice.chosen}>{choice.chosen}</option>]
+                    : []),
+                  ...models.map((model) => (
+                    <option key={model.id} value={model.id} title={model.id}>{ownText(model, "displayName") ?? model.id}</option>
+                  ))
+                ]}
               </select>
             )}
+          {set === undefined && choice.chosen === undefined && (kept === null || isEchoModel(kept)) && isEchoModel(single.model) && (
+            <button type="button" className="link-button" data-testid="picker-switch-model" onClick={() => setSwitching(true)}>
+              Switch to a real model
+            </button>
+          )}
           {set === undefined && threadId !== undefined && choice.chosen !== undefined && choice.chosen !== kept && (
             <span className="refused-control">
               <button type="button" className="link-button" data-testid="keep-model" disabled={keepRefused !== null} data-refused={keepRefused === null ? undefined : true}
@@ -118,6 +132,11 @@ export function ModelPicker({ entryId, threadId, readOnly = false, visibleLabel 
         </>
       )}
       {problem !== undefined && <span className="form-problem" role="alert" data-testid="model-problem">{problem}</span>}
+      {switching && (
+        <Suspense fallback={null}>
+          <LazySwitchModelSheet entryId={entryId} threadId={threadId} close={() => setSwitching(false)} onSwitched={() => setReads((count) => count + 1)} />
+        </Suspense>
+      )}
     </div>
   );
 }

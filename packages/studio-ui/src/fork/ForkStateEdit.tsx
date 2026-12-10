@@ -7,6 +7,7 @@
 import { useState, type ReactElement } from "react";
 import type { StudioCheckpoint, StudioGraphDocument } from "@omega/studio-protocol/client";
 import type { PanelProps } from "../app/registry.js";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { PanelFrame } from "../run/PanelFrame.js";
 import { stepNumber } from "../graph/map-moment.js";
@@ -21,6 +22,7 @@ export function ForkStateEdit({ graph, run, readOnly, close, openRun, index, nod
   readonly index: number; readonly nodeId: string;
 }): ReactElement {
   const { connection } = useConnection();
+  const breakpoints = useOptionalBreakpoints();
   const steps = run === undefined ? [] : stepCheckpoints(run);
   const checkpoint = steps[index];
   const nodes = (graph as StudioGraphDocument | undefined)?.nodes ?? [];
@@ -47,7 +49,8 @@ export function ForkStateEdit({ graph, run, readOnly, close, openRun, index, nod
     if (!updates.ok) { setProblem(updates.problem); return; }
     setStarting(true);
     setProblem(undefined);
-    connection.call((api) => api.fork(run.runId, stateEditRequest(checkpoint.id, updates.state, asNode, reason), { background: true })).then(
+    const savedBreakpoints = breakpoints?.sendable();
+    connection.call((api) => api.fork(run.runId, { ...stateEditRequest(checkpoint.id, updates.state, asNode, reason), ...(savedBreakpoints === undefined ? {} : { breakpoints: savedBreakpoints }) }, { background: true })).then(
       (answer) => {
         // The edited channels before and after, for the fork's lineage note; kept only once the answer holds the edit.
         const pick = (at: StudioCheckpoint | undefined) => Object.fromEntries(updates.state.flatMap(({ channel }) =>

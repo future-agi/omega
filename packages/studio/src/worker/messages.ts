@@ -33,6 +33,8 @@ export interface StudioWorkerEntryBody {
   readonly outputSchema?: JsonObject;
   /** The agents the entry carries besides its own (team/carried.ts), read where the code is: the parent holds no app. */
   readonly carriedAgents?: readonly StudioCarriedAgent[];
+  /** Alternative provider ids accepted by registered custom providers (e.g. support-desk `houseModel()`), keyed by model id. */
+  readonly fallbackModelProviders?: Readonly<Record<string, readonly string[]>>;
   /** The worker has a fixture for it (an app, or a bare graph it runs on the runner). */
   readonly runnable: boolean;
 }

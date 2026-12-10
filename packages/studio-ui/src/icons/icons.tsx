@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 export type IconName =
   | "input" | "agent" | "tool" | "decision" | "wait" | "approval" | "output" | "workflow" | "map"
   | "check" | "cross" | "pause" | "hand" | "dot" | "broken" | "stop" | "warning"
-  | "expand" | "collapse" | "sun" | "moon" | "monitor" | "back" | "enter" | "arrow" | "copy" | "chevron" | "key" | "menu" | "chart";
+  | "expand" | "collapse" | "sun" | "moon" | "monitor" | "back" | "enter" | "arrow" | "copy" | "chevron" | "key" | "menu" | "chart" | "help";
 
 const PATHS: Readonly<Record<IconName, ReactElement>> = {
   input: <path d="M2 8h8M7 5l3 3-3 3M13 3v10" />,
@@ -38,7 +38,8 @@ const PATHS: Readonly<Record<IconName, ReactElement>> = {
   chevron: <path d="M6 4l4 4-4 4" />,
   key: <><circle cx="5.5" cy="10.5" r="2.5" /><path d="M7.4 8.6L13 3M11 5l2 2" /></>,
   menu: <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
-  chart: <path d="M2.5 2.5v11h11M5 10l2.5-3 2.5 2 3.5-4.5" />
+  chart: <path d="M2.5 2.5v11h11M5 10l2.5-3 2.5 2 3.5-4.5" />,
+  help: <><circle cx="8" cy="8" r="6" /><path d="M6.3 6.2a1.9 1.9 0 0 1 3.5.9c0 1.2-1.8 1.5-1.8 2.4M8 12h.01" /></>
 };
 
 export interface IconProps {

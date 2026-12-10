@@ -45,7 +45,14 @@ export function assertAdmissionPreconditions(db: Pick<SqliteConnection, "prepare
   }
   const barrier = db.prepare("SELECT expected_generation, old_identity FROM studio_revision_barrier WHERE deployment_id = ? AND state = 'holding'").get(deploymentId);
   if (barrier !== undefined && (barrier.expected_generation !== generation || barrier.old_identity !== predecessor)) throw new Error("Revision admission refused: generation");
-  if (db.prepare("SELECT 1 FROM studio_admission_tickets WHERE deployment_id = ? AND state = 'pending' LIMIT 1").get(deploymentId) !== undefined) {
+  // Only pending tickets owned by a currently live runtime lease of the admitted predecessor block cutover (C1273).
+  // Pending tickets left behind by an OOM-killed or superseded incarnation whose lease is dead or no longer the
+  // predecessor cannot complete and must never wedge future deployments.
+  if (db.prepare(`SELECT 1 FROM studio_admission_tickets t
+      WHERE t.deployment_id = ? AND t.state = 'pending' AND t.runtime_identity = ?
+        AND EXISTS (SELECT 1 FROM studio_runtime_leases l WHERE l.identity = t.runtime_identity
+          AND l.phase IN ('prepared', 'active', 'draining') AND l.expires_at > ${NOW})
+      LIMIT 1`).get(deploymentId, predecessor) !== undefined) {
     throw new Error("Revision admission refused: tickets");
   }
 }

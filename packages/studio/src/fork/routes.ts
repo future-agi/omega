@@ -89,7 +89,11 @@ async function forkRun(context: StudioRouteContext): Promise<void> {
     const runtime = external && Object.hasOwn(planned.execution, "runtime") ? planned.execution.runtime : undefined;
     const execution = withStudioAskHandleBinding(context, planned.execution, planned.threadId);
     const askPrincipal = execution.askHandles?.userId;
-    const started = startStudioExecution(withStudioServerAuthUser(execution, studioServerAuthUser(context)), { kind: "fork", input: planned.core.input, from: { ...planned.core, ...(planned.allowUnfingerprintedCheckpoint === true ? { allowUnfingerprintedCheckpoint: true } : {}) } }, {
+    const started = startStudioExecution(withStudioServerAuthUser(execution, studioServerAuthUser(context)), {
+      kind: "fork", input: planned.core.input,
+      from: { ...planned.core, ...(planned.allowUnfingerprintedCheckpoint === true ? { allowUnfingerprintedCheckpoint: true } : {}) },
+      ...(planned.breakpoints === undefined ? {} : { breakpoints: planned.breakpoints })
+    }, {
       threadId: planned.threadId,
       onRunId: (id) => {
         newRunId = id;

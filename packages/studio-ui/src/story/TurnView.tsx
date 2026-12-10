@@ -122,6 +122,8 @@ export interface TurnViewProps {
   readonly caller?: StudioCaller | null | undefined;
   /** The earlier turn this one repeats (a Chat retry keeps that turn's chat turn id): "Repeated from Turn 1". */
   readonly repeatOf?: number | undefined;
+  /** The entry id, so an echo-model notice on the run line can switch models cleanly (OME-1553). */
+  readonly entryId?: string | undefined;
 }
 
 /** "just now", "3 min ago", "2 h ago", else the date. */
@@ -289,6 +291,7 @@ export function TurnView(props: TurnViewProps): ReactElement {
       {level === "raw" ? <RawEvents runId={version.runId} threadId={view?.threadId ?? null} traceId={view?.traceId} />
         : answer !== undefined && <AnswerView agent={agent} output={view?.output} turn channel={view?.metadata?.channelStartedBy !== undefined} />}
       <RunLineView line={line} selected={props.saysPageStatus} setting={view === undefined ? undefined : runSettingLabel(view, agent)}
+        entryId={props.entryId ?? view?.entryId ?? undefined} threadId={view?.threadId ?? undefined}
         subagentModel={view !== undefined && Object.hasOwn(view, "subagentModel") ? view.subagentModel : undefined} subagentFailure={subagentFailure}
         defaults={agentSteps.length === 0 ? undefined : <TurnDefaults runId={version.runId} nodeIds={agentSteps} changed={`${status}:${view?.updatedAt ?? ""}`} />} />
       <HeldNote view={view} />

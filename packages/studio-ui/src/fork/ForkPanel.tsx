@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type ReactElement } f
 import { StudioClientError, type StudioForkPlan, type StudioForkRequest, type StudioInfo } from "@omega/studio-protocol/client";
 import type { PanelProps } from "../app/registry.js";
 import { useLoad } from "../app/hooks.js";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { isRefusalWords, refusedOnAttempt } from "../connection/caller-may.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
@@ -62,6 +63,8 @@ function ForkTakeover({ graph, run, readOnly, close, openFork, openRun, index, n
   readonly index: number; readonly nodeId: string | undefined;
 }): ReactElement {
   const { connection } = useConnection();
+  const savedBreakpoints = useOptionalBreakpoints()?.sendable();
+  const breakpointsKey = JSON.stringify(savedBreakpoints ?? null);
   const steps = useMemo(() => (run === undefined ? [] : stepCheckpoints(run)), [run]);
   const checkpoint = steps[index];
   const mode = nodeId === undefined ? "replay" : "fork";
@@ -95,9 +98,13 @@ function ForkTakeover({ graph, run, readOnly, close, openFork, openRun, index, n
   const reasonId = `${formId}-reason`;
   const edited = editedOutput(edit);
   const patch = mode === "fork" && "value" in edited && nodeId !== undefined ? editPatch(nodeId, original, edited.value) : [];
-  const request = useCallback((extra: Partial<StudioForkRequest> = {}): StudioForkRequest => ({
-    checkpointId: checkpoint?.id ?? "", ...(patch.length === 0 ? {} : { patch }), ...(acknowledged ? { acknowledgeDrift: true } : {}), ...extra
-  }), [checkpoint?.id, patch, acknowledged]);
+  const request = useCallback((extra: Partial<StudioForkRequest> = {}): StudioForkRequest => {
+    const bp = JSON.parse(breakpointsKey) as NonNullable<StudioForkRequest["breakpoints"]> | null;
+    return {
+      checkpointId: checkpoint?.id ?? "", ...(patch.length === 0 ? {} : { patch }), ...(acknowledged ? { acknowledgeDrift: true } : {}),
+      ...(bp === null ? {} : { breakpoints: bp }), ...extra
+    };
+  }, [checkpoint?.id, patch, acknowledged, breakpointsKey]);
 
   // An edit sets the editor's value; a preview already shown goes, as the edit is not in it.
   const change = (next: (current: OutputEdit) => OutputEdit) => {

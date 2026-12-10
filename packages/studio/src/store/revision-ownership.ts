@@ -1,6 +1,7 @@
 import type { StudioRunOwner } from "../runs/run-index.js";
 import { changes, sqliteTransaction, type SqliteConnection } from "./sqlite.js";
 import { assertAdmissionPreconditions } from "./revision-eligibility.js";
+import { revisionOverlapEnabled } from "./revision-work.js";
 
 export interface RuntimeIdentity {
   readonly deploymentId: string;
@@ -255,6 +256,17 @@ export class RevisionOwnership {
       const marker = this.db.prepare("SELECT anchor, floor, ticket FROM studio_admission_floor WHERE deployment_id = ?").get(identity.deploymentId);
       const predecessor = current === undefined ? null : text(ownField(current, "identity"));
       if (expectedOwner !== undefined && expectedOwner !== predecessor) throw new Error("Revision ownership lost");
+      // Discard orphaned pending tickets belonging to dead (expired/revoked lease) or superseded incarnations
+      // before checking preconditions (C1273), while keeping a live predecessor's pending tickets intact.
+      if (revisionOverlapEnabled() && predecessor !== null &&
+          this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'studio_admission_tickets'").get() !== undefined) {
+        this.db.prepare(`UPDATE studio_admission_tickets SET state = 'cancelled'
+          WHERE deployment_id = ? AND state = 'pending'
+            AND (runtime_identity <> ? OR NOT EXISTS (
+              SELECT 1 FROM studio_runtime_leases l WHERE l.identity = studio_admission_tickets.runtime_identity
+                AND l.phase IN ('prepared', 'active', 'draining') AND l.expires_at > ${NOW}
+            ))`).run(identity.deploymentId, predecessor);
+      }
       assertAdmissionPreconditions(this.db, identity.deploymentId, identity.revision, generation, predecessor, carriedStop); // only with revision overlap on
       const explained = this.db.prepare(`SELECT generation, identity FROM studio_admission_ledger WHERE deployment_id = ? ORDER BY generation DESC LIMIT 1`).get(identity.deploymentId) ??
         this.db.prepare("SELECT generation, identity FROM studio_admission_base WHERE deployment_id = ?").get(identity.deploymentId);

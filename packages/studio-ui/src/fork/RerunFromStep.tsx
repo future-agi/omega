@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { StudioClientError, type StudioForkPlan, type StudioForkRequest, type StudioInfo } from "@omega/studio-protocol/client";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { isRefusalWords, refusedOnAttempt } from "../connection/caller-may.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
@@ -39,15 +40,21 @@ export interface RerunFromStepProps {
 
 export function RerunFromStep({ run, nodeId, index, extra, ready, version, nameOf, openRun, primary }: RerunFromStepProps): ReactElement | null {
   const { connection } = useConnection();
+  const savedBreakpoints = useOptionalBreakpoints()?.sendable();
+  const breakpointsKey = JSON.stringify(savedBreakpoints ?? null);
   const checkpoint = run === undefined ? undefined : stepCheckpoints(run)[index];
   const [preview, setPreview] = useState<Preview>({ state: "idle" });
   const [acknowledged, setAcknowledged] = useState(false);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const extraKey = JSON.stringify(extra);
-  const request = useCallback((): StudioForkRequest => ({
-    checkpointId: checkpoint?.id ?? "", ...(JSON.parse(extraKey) as Partial<StudioForkRequest>), ...(acknowledged ? { acknowledgeDrift: true } : {})
-  }), [checkpoint?.id, extraKey, acknowledged]);
+  const request = useCallback((): StudioForkRequest => {
+    const bp = JSON.parse(breakpointsKey) as NonNullable<StudioForkRequest["breakpoints"]> | null;
+    return {
+      checkpointId: checkpoint?.id ?? "", ...(JSON.parse(extraKey) as Partial<StudioForkRequest>), ...(acknowledged ? { acknowledgeDrift: true } : {}),
+      ...(bp === null ? {} : { breakpoints: bp })
+    };
+  }, [checkpoint?.id, extraKey, acknowledged, breakpointsKey]);
   const executing = run === undefined || isRunExecuting(run.status);
   useEffect(() => {
     if (!ready || executing || run === undefined || checkpoint === undefined) { setPreview({ state: "idle" }); return; }

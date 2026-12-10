@@ -9,7 +9,7 @@ import type { StudioDevArgs } from "./dev-command.js";
 import { studioDevHumanLines } from "./dev-human-print.js";
 import { STUDIO_KEY_FILE } from "./dev-key.js";
 import { listenForDevKeys } from "./dev-keys-input.js";
-import { credentialNames, declaredEnvNames, modelsLine, projectModels, projectModelSpecs } from "./dev-models.js";
+import { credentialNames, declaredEnvNames, modelsLine, projectModels, projectModelSpecs, projectUsesEcho } from "./dev-models.js";
 import { studioOpener, type StudioOpenResult } from "./dev-open.js";
 import { platformLinkLine, printStudioDevStart } from "./dev-print.js";
 import type { StudioDevHandle } from "./dev-start.js";
@@ -57,7 +57,7 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
   const platformLine = platformLinkLine(server, args.platformOrigin);
   for (const line of studioDevHumanLines({
     url: server.url, pageUrl: server.pageUrl, opened, project: server.project, runnable,
-    models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY)),
+    models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY), projectUsesEcho(server.project)),
     storePath: args.storePath, root, keys: keys !== undefined, ...(platformLine === undefined ? {} : { platformLine }),
     // The key file, as the script listing names it; OMEGA_STUDIO_TOKEN's key is not saved there.
     ...(handle.key.origin === "environment" ? {} : { keyFile: STUDIO_KEY_FILE.split("\\").join("/") })

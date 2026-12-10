@@ -8,10 +8,10 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { signInGuardInstalled, signInGuardNodeOption } from "../../../../scripts/lib/no-sign-in-guard.mjs";
 import { parseStudioDevArgs, startStudioDev, type StudioDevHandle } from "./dev-command.js";
-import { problemLine, projectLines, studioDevHumanLines, whereLine } from "./dev-human-print.js";
+import { problemLine, projectLines, STUDIO_GUIDE_URL, studioDevHumanLines, whereLine } from "./dev-human-print.js";
 import { mintStudioKey, projectStudioKey, STUDIO_KEY_FILE } from "./dev-key.js";
 import { keyAction } from "./dev-keys-input.js";
-import { credentialNames, declaredEnvNames, modelsLine, projectModels, projectModelSpecs } from "./dev-models.js";
+import { credentialNames, declaredEnvNames, modelsLine, projectModels, projectModelSpecs, projectUsesEcho } from "./dev-models.js";
 import { forwardingPage, httpHandler, openCommand, STUDIO_OPEN_FILE, studioOpener } from "./dev-open.js";
 import { BROWSER_BLOCKED_PORTS, candidatePorts, DEFAULT_STUDIO_PORT, exactPortProblem, startOnFreePort } from "./dev-port.js";
 import { keyLine, printStudioDevStart } from "./dev-print.js";
@@ -163,6 +163,9 @@ describe("the models line (names only)", () => {
     const mixed = projectModels(projectModelSpecs(project), credentialNames({ OMEGA_VERTEX_CREDS: "/k.json" }));
     expect(modelsLine(mixed, false)).toBe("Models: gemini-3.5-flash (Vertex); none found for gpt-5-mini (OpenAI), set OPENAI_API_KEY to run the agents that use it");
     expect(modelsLine([], false)).toBe("Models: none needed");
+    expect(modelsLine([], true, true)).toBe("Models: echo (offline stub — repeats your message); connect a real model in Studio or run omega login <vendor>");
+    expect(projectUsesEcho({ entries: [{ body: { agents: [{ model: "echo" }], workflow: { nodes: [] } } }] } as never)).toBe(true);
+    expect(projectUsesEcho(project)).toBe(false);
     expect(projectModels(["acme:big"], new Set())[0]).toMatchObject({ vendor: "acme", ready: null });
   });
 
@@ -191,6 +194,7 @@ describe("the four lines a terminal gets", () => {
       "Studio is open at http://127.0.0.1:4191  (opened in your browser; press o to open it again)",
       "Project support-desk · 3 agents ready · Omega",
       "Models: gemini-3.5-flash (Vertex) · conversations are kept in .omega/studio/studio.sqlite on this machine",
+      `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
       "Press o to open Studio, q to stop"
     ]);
     expect(lines.join("\n")).not.toContain("KEY");
@@ -239,7 +243,8 @@ describe("the four lines a terminal gets", () => {
     expect(lines).toEqual([
       "Studio is open at http://127.0.0.1:4191  (opened in your browser)",
       "Project scratch · no agents yet · Studio shows what to add (an omega.studio.json listing your agents)",
-      "Models: gemini-3.5-flash (Vertex) · conversations are kept in .omega/studio/studio.sqlite on this machine"
+      "Models: gemini-3.5-flash (Vertex) · conversations are kept in .omega/studio/studio.sqlite on this machine",
+      `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`
     ]);
   });
 });

@@ -598,3 +598,20 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
 /* 4px of padding inside the scroller, given back as a -4px margin, so a 2px focus ring at its edge is not clipped. */
 .deploy-content { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 4px; margin: -4px; scroll-padding-block: 4px; }
 .deploy-content > * { flex-shrink: 0; }
+
+/* In-product orientation, Help sheet (OME-1547) and offline echo model switch (OME-1553). */
+.home-orientation {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface);
+}
+.home-orientation-copy { margin: 0; font-size: 13px; color: var(--text-2); flex: 1 1 320px; }
+.home-orientation-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.sheet.help-sheet, .sheet.switch-model-sheet { width: min(520px, calc(100% - 32px)); max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); overflow: hidden; }
+.help-sheet-body { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.help-sheet-body > p { margin: 0; }
+.help-sheet-guide { display: flex; }
+.help-section-title { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.echo-notice { margin: 4px 0 0; font-size: 12px; }
+.switch-model-section, .switch-model-form { display: flex; flex-direction: column; gap: 8px; }
+.switch-model-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.switch-model-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }

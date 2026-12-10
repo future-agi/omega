@@ -16,6 +16,7 @@ import {
 import { NOW_MS, type PostgresPool, type Transact } from "./postgres-connection.js";
 import { revisionGate } from "./postgres-revision-lock.js";
 import { assertAdmissionPreconditions } from "./postgres-revision-eligibility.js";
+import { revisionOverlapEnabled } from "../store/revision-work.js";
 import { RUNTIME_LEASE_MAX_MS, RUNTIME_LEASE_MIN_MS } from "./runtime-leases.js";
 
 const LIVE = `phase IN ('prepared', 'active', 'draining') AND expires_at > ${NOW_MS}`;
@@ -174,6 +175,16 @@ export class PostgresRevisionOwnership {
         const marker = (await sql("SELECT anchor, floor, ticket FROM studio_admission_floor WHERE deployment_id = $1", [deploymentId])).rows[0];
         const predecessor = current === undefined ? null : text(ownField(current, "identity"));
         if (expectedOwner !== undefined && expectedOwner !== predecessor) lost();
+        // Discard orphaned pending tickets of dead (expired/revoked lease) or superseded incarnations
+        // before checking preconditions (C1273), while keeping a live predecessor's pending tickets intact.
+        if (revisionOverlapEnabled() && predecessor !== null) {
+          await sql(`UPDATE studio_admission_tickets SET state = 'cancelled'
+            WHERE deployment_id = $1 AND state = 'pending'
+              AND (runtime_identity <> $2 OR NOT EXISTS (
+                SELECT 1 FROM studio_runtime_leases l WHERE l.identity = studio_admission_tickets.runtime_identity
+                  AND l.phase IN ('prepared', 'active', 'draining') AND l.expires_at > ${NOW_MS}
+              ))`, [deploymentId, predecessor]);
+        }
         await assertAdmissionPreconditions(sql, deploymentId, identity.revision, generation, predecessor, carriedStop); // only with revision overlap on
         const explained = (await sql("SELECT generation, identity FROM studio_admission_ledger WHERE deployment_id = $1 ORDER BY generation DESC LIMIT 1", [deploymentId])).rows[0] ??
           (await sql("SELECT generation, identity FROM studio_admission_base WHERE deployment_id = $1", [deploymentId])).rows[0];

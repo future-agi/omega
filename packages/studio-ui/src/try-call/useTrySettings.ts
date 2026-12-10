@@ -15,8 +15,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  StudioClientError, studioTriedSettingConfig, type StudioCallTrySetting, type StudioForkPlan, type StudioPreset, type StudioPresetAgentOverride
+  StudioClientError, studioTriedSettingConfig, type StudioBreakpoints, type StudioCallTrySetting, type StudioForkPlan, type StudioPreset, type StudioPresetAgentOverride
 } from "@omega/studio-protocol/client";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
@@ -54,6 +55,8 @@ export function useTrySettings(options: {
 }): TrySettings {
   const { run, entryId, nodeId, stepName, agent, presets, basis, openRun } = options;
   const { connection } = useConnection();
+  const savedBreakpoints = useOptionalBreakpoints()?.sendable();
+  const breakpointsKey = JSON.stringify(savedBreakpoints ?? null);
   const [plan, setPlan] = useState<RerunPlan>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
@@ -63,7 +66,8 @@ export function useTrySettings(options: {
   useEffect(() => {
     if (checkpointId === undefined) { setPlan({ state: "none", why: `This turn kept no checkpoint before ${stepName}, so it cannot rerun from there.` }); return; }
     let alive = true;
-    const look = (acknowledgeDrift: boolean): Promise<void> => connection.call((api) => api.previewFork(run.runId, { checkpointId, ...(acknowledgeDrift ? { acknowledgeDrift } : {}) })).then(
+    const bp = JSON.parse(breakpointsKey) as StudioBreakpoints | null;
+    const look = (acknowledgeDrift: boolean): Promise<void> => connection.call((api) => api.previewFork(run.runId, { checkpointId, ...(acknowledgeDrift ? { acknowledgeDrift } : {}), ...(bp === null ? {} : { breakpoints: bp }) })).then(
       (answer) => { if (alive) setPlan({ state: "ready", plan: answer.plan, checkpointId, newCode: acknowledgeDrift }); },
       (error: unknown) => {
         if (!alive) return;
@@ -74,7 +78,7 @@ export function useTrySettings(options: {
     );
     void look(false);
     return () => { alive = false; };
-  }, [connection, run.runId, checkpointId, stepName]);
+  }, [connection, run.runId, checkpointId, stepName, breakpointsKey]);
 
   /** Writes the setting the turn ran with plus the step's tried settings (a new version when it exists) and answers it. */
   const write = useCallback(async (settings: StudioPresetAgentOverride): Promise<StudioPreset> => {
@@ -105,11 +109,13 @@ export function useTrySettings(options: {
   const rerun = useCallback((settings: StudioPresetAgentOverride) => {
     if (plan.state !== "ready") return;
     setBusy(true); setProblem(undefined);
+    const bp = JSON.parse(breakpointsKey) as StudioBreakpoints | null;
     write(settings).then((preset) => connection.call((api) => api.fork(run.runId, {
       checkpointId: plan.checkpointId, preset: { id: preset.id, version: preset.activeVersion },
-      reason: `Rerun from ${stepName} with the settings tried`, ...(plan.newCode ? { acknowledgeDrift: true } : {})
+      reason: `Rerun from ${stepName} with the settings tried`, ...(plan.newCode ? { acknowledgeDrift: true } : {}),
+      ...(bp === null ? {} : { breakpoints: bp })
     }, { background: true }))).then((answer) => { setBusy(false); openRun?.(answer.run.id, answer.run.threadId); }, fail);
-  }, [plan, write, connection, run.runId, stepName, openRun]);
+  }, [plan, write, connection, run.runId, stepName, openRun, breakpointsKey]);
 
   return { plan, busy, problem, done, useForNewTurns, rerun };
 }

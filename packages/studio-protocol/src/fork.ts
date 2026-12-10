@@ -8,6 +8,7 @@
 
 import { refuseProviderFileId } from "./provider-file-id.js";
 import { refuseMcpServers } from "./mcp-refusal.js";
+import { parseStudioBreakpoints, type StudioBreakpoints } from "./breakpoints.js";
 import { StudioProtocolError } from "./errors.js";
 import { isJsonObject, isJsonValue, type JsonObject, type JsonValue } from "./json.js";
 import type { StudioRunState } from "./history.js";
@@ -85,6 +86,8 @@ export interface StudioForkRequest {
    * checkpoint's own native id, as read from the thread's subgraph checkpoint list. Absent: a root checkpoint.
    */
   readonly checkpointNs?: string;
+  /** Nodes of the top-level workflow to pause before or after when this fork or replay executes (OME-1561). */
+  readonly breakpoints?: StudioBreakpoints;
 }
 
 /** What a rerun with other settings changes (present on a plan only when the request named `preset`). */
@@ -134,6 +137,8 @@ export interface StudioForkPlan {
   readonly loops?: readonly StudioForkLoopPlan[];
   /** Present when the run uses a workflow graph that changed since the checkpoint, accepted through `allowGraphChange`. */
   readonly graphChange?: { readonly warning: string };
+  /** Present when the request carried breakpoints that apply to steps this fork or replay can run (OME-1561). */
+  readonly breakpoints?: StudioBreakpoints;
 }
 
 /** The dry-run response describing a fork or replay without creating a run. */
@@ -187,12 +192,13 @@ export function parseStudioForkRequest(value: unknown): StudioForkRequest {
   refuseProviderFileId(value);
   refuseMcpServers(value);
   if (!isJsonObject(value)) throw new StudioProtocolError("invalid_request", "fork request must be a JSON object", 400);
-  const unknown = Object.keys(value).find((key) => !["checkpointId", "patch", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint", "ns", "preset", "asNode", "checkpointNs"].includes(key));
+  const unknown = Object.keys(value).find((key) => !["checkpointId", "patch", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint", "ns", "preset", "asNode", "checkpointNs", "breakpoints"].includes(key));
   if (unknown !== undefined) throw new StudioProtocolError("invalid_request", `fork request cannot set ${unknown}`, 400, { field: unknown });
   const checkpointId = ownField(value, "checkpointId"), reason = ownField(value, "reason");
   const acknowledgeDrift = ownField(value, "acknowledgeDrift"), ns = ownField(value, "ns");
   const preset = ownField(value, "preset"), patch = ownField(value, "patch"), asNode = ownField(value, "asNode");
   const checkpointNs = ownField(value, "checkpointNs");
+  const rawBreakpoints = ownField(value, "breakpoints");
   const allowGraphChange = ownField(value, "allowGraphChange"), allowUnfingerprintedCheckpoint = ownField(value, "allowUnfingerprintedCheckpoint");
   for (const [field, flag] of [["allowGraphChange", allowGraphChange], ["allowUnfingerprintedCheckpoint", allowUnfingerprintedCheckpoint]] as const) {
     if (flag !== undefined && typeof flag !== "boolean") {
@@ -219,6 +225,7 @@ export function parseStudioForkRequest(value: unknown): StudioForkRequest {
   }
   if (preset !== undefined) parseStudioPresetRef(preset);
   if (patch !== undefined) assertPatch(patch);
+  const breakpoints = rawBreakpoints === undefined ? undefined : parseStudioBreakpoints(rawBreakpoints);
   // Downstream consumers may use ordinary property reads. Preserve only validated own fields,
   // with no prototype from which an absent optional field could acquire a value later.
   return Object.assign(Object.create(null), {
@@ -231,7 +238,8 @@ export function parseStudioForkRequest(value: unknown): StudioForkRequest {
     ...(ns === undefined ? {} : { ns }),
     ...(preset === undefined ? {} : { preset }),
     ...(asNode === undefined ? {} : { asNode }),
-    ...(checkpointNs === undefined ? {} : { checkpointNs })
+    ...(checkpointNs === undefined ? {} : { checkpointNs }),
+    ...(breakpoints === undefined ? {} : { breakpoints })
   }) as StudioForkRequest;
 }
 

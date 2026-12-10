@@ -24,6 +24,7 @@ import { deploymentRefusal, servedBy, STOP_REFUSED_AFTER_UNKNOWN, STOP_REFUSED_A
 import { serveOwnStop } from "../app/header-actions.js";
 import { useDevState } from "../drift/DevEvents.js";
 import { releaseBootShell } from "../app/boot-shell.js";
+import { HOME_ORIENTATION_KEY, STUDIO_GUIDE_URL } from "../app/help-content.js";
 import type { Navigate } from "../router/useRoute.js";
 import { agentPurpose, entryInput, exampleTexts } from "./agent-input.js";
 import { AgentCard } from "./AgentCard.js";
@@ -99,7 +100,7 @@ function chatClient(api: StudioClient): StudioClient {
 export const HOME_AWAY = "Home shows again once the page is connected to omega dev.";
 const SAVED_INPUT_RETENTION = "Saved input is kept only while this page stays open. Copy it to keep it: reloading or closing the page clears it.";
 
-export function HomeScreen({ navigate, beforeSend }: { readonly navigate: Navigate; readonly beforeSend?: BeforeSend | undefined }): ReactElement {
+export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate: Navigate; readonly beforeSend?: BeforeSend | undefined; readonly onHelp?: (() => void) | undefined }): ReactElement {
   const home = useHome();
   const { connection } = useConnection();
   const live = useLive();
@@ -138,6 +139,17 @@ export function HomeScreen({ navigate, beforeSend }: { readonly navigate: Naviga
   const firstSchema = home.schemaStates.get(agents[0]?.id ?? "");
   useHomeKeys(root, firstSchema !== undefined && firstSchema.state !== "loading");
   const projectName = connection.info?.project.name ?? "this project";
+  const orientationKey = HOME_ORIENTATION_KEY(projectName);
+  const [orientationDismissed, setOrientationDismissed] = useState<boolean>(() => {
+    try { return typeof window !== "undefined" && window.localStorage.getItem(orientationKey) === "1"; } catch { return false; }
+  });
+  useEffect(() => {
+    try { setOrientationDismissed(typeof window !== "undefined" && window.localStorage.getItem(orientationKey) === "1"); } catch { setOrientationDismissed(false); }
+  }, [orientationKey]);
+  const dismissOrientation = () => {
+    setOrientationDismissed(true);
+    try { window.localStorage.setItem(orientationKey, "1"); } catch { /* private browsing */ }
+  };
   const labels = new Map(home.entries.state === "ready" ? home.entries.value.map((entry) => [entry.id, entry.label]) : []);
 
   const writeDraft = (entry: StudioEntry, text: string) => {
@@ -316,6 +328,28 @@ export function HomeScreen({ navigate, beforeSend }: { readonly navigate: Naviga
         ) : (
           <>
             <h1 className="sr-only">Home</h1>
+            {agents.length > 0 && !orientationDismissed && (
+              <section className="home-orientation" data-testid="home-orientation" aria-label="Getting started">
+                <p className="home-orientation-copy">
+                  New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.
+                </p>
+                <div className="home-orientation-actions">
+                  <a href={STUDIO_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="link-button" data-testid="home-guide-link">
+                    Read the Studio guide
+                  </a>
+                  {live && onHelp !== undefined && (
+                    <button type="button" className="link-button" data-testid="home-help-open" onClick={onHelp}>
+                      Help &amp; shortcuts (?)
+                    </button>
+                  )}
+                  {live && (
+                    <button type="button" className="text-button" data-testid="home-orientation-dismiss" onClick={dismissOrientation}>
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
             <WaitingSection items={decisions} agentOf={(id) => (id === null ? "An agent" : labels.get(id) ?? "An agent")} titleOfThread={threadTitle}
               now={home.now} live={live} known={home.known} />
             {agents.length > 0 && (

@@ -5,7 +5,7 @@
 // comes back as it was once the page is connected again. When
 // only the browser lost its network, the view stays shown and usable under a "Connection lost. Reconnecting…" notice.
 
-import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from "react";
 import { ModelGateContext, useModelGate } from "../add-model/useModelGate.js";
 import { ReconnectView } from "../connection/ReconnectView.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -35,9 +35,12 @@ import { pageTitle } from "./page-title.js";
 import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
 import { useBootShellRelease } from "./boot-shell.js";
+import { visibleModal } from "./read-lifetime.js";
 
 // The shown branch's name is read in its own chunk (the branch reads stay out of the initial load).
 const RunName = lazyChunk(() => import("./RunName.js").then((found) => found.RunName));
+// In-product help, orientation and shortcuts load on demand so they add nothing to the initial bundle.
+const LazyHelpSheet = lazy(() => import("./HelpSheet.js").then((found) => ({ default: found.HelpSheet })));
 
 export function App(): ReactElement {
   const { connection, gate, offerRefused } = useConnection();
@@ -48,6 +51,10 @@ export function App(): ReactElement {
   const models = useModelGate();
   const [seen, setSeen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  const toggleHelp = useCallback(() => setHelpOpen((open) => !open), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   // "N waiting for you": the decisions that wait across runs, kept current by the project change stream.
   const { decisions, project: changes } = useProject();
   const waiting = decisions.length;
@@ -103,12 +110,27 @@ export function App(): ReactElement {
   const turn = thread === undefined || shownTurn === undefined ? undefined : turnInput === undefined ? `Turn ${shownTurn.number}` : `Turn ${shownTurn.number} ${turnInput}`;
   const title = pageTitle({ run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
+  // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
+  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus (OME-1547).
+  useEffect(() => {
+    if (!seen || !ready || modal || typeof window === "undefined") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.key !== "?") return;
+      if (typeof document !== "undefined" && (document.activeElement?.closest('[aria-modal="true"]') || visibleModal() || document.querySelector(".view[inert]") !== null)) return;
+      const target = event.target as HTMLElement | null;
+      if (target !== null && target.closest("input, textarea, select, [contenteditable]") !== null) return;
+      event.preventDefault();
+      setHelpOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [seen, ready, modal]);
   return (
     <div className="studio" data-testid="studio" data-gate={gate.kind} data-banner={seen && (offline || look === "banner" || (ready && offerRefused !== undefined))}>
       {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={shown.runs.map((item) => item.id).join("\n")} onName={nameRun} />}
       {seen && (
         <Header project={project} entry={entry} thread={thread} turn={turn} run={run} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
-          theme={theme.choice} onTheme={theme.cycle} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />
+          theme={theme.choice} onTheme={theme.cycle} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />
             {screen.kind === "graph" && <StopAction />}{listsSchedules && <SchedulesAction />}<MonitorAction /></> : offline ? undefined : <ChangesStatus held />} />
       )}
       {/* Right after the header, so connection notices are read and tabbed to before the view. */}
@@ -121,13 +143,13 @@ export function App(): ReactElement {
         <HeaderSlotContext.Provider value={slot}>
         <ModelGateContext.Provider value={models.gate}>
         <div className="view" data-away={away} hidden={away && screen.kind !== "home"} {...(modal ? { inert: "", "aria-hidden": true } : {})}>
-          {screen.kind === "home" && <HomeScreen navigate={navigate} beforeSend={models.gate.beforeSend} />}
+          {screen.kind === "home" && <HomeScreen navigate={navigate} beforeSend={models.gate.beforeSend} onHelp={openHelp} />}
           {screen.kind === "projects" && <LazyProjectsScreen navigate={navigate} />}
           {screen.kind === "project" && <LazyProjectScreen key={screen.projectId} projectId={screen.projectId} navigate={navigate} />}
           {screen.kind === "runs" && <LazyRunsScreen navigate={navigate} {...(screen.project === undefined ? {} : { project: screen.project })} {...(screen.status === undefined ? {} : { status: screen.status })} />}
           {screen.kind === "graph" && (
             <EntryScreen key={screen.entryId} route={screen.route} entryId={screen.entryId} navigate={navigate} theme={theme.resolved}
-              onThreadChange={bumpThreads} onEntry={nameEntry} />
+              onThreadChange={bumpThreads} onEntry={nameEntry} onHelp={openHelp} />
           )}
           {screen.kind === "loading" && (
             <main className="home" aria-busy="true"><h1 className="sr-only">Chat</h1><p className="muted">Opening the chat…</p></main>
@@ -153,6 +175,7 @@ export function App(): ReactElement {
         </main>
       )}
       {ready && models.sheet}
+      {seen && helpOpen && <Suspense fallback={null}><LazyHelpSheet close={closeHelp} /></Suspense>}
     </div>
   );
 }

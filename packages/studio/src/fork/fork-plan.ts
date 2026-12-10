@@ -19,10 +19,11 @@ import {
   planWorkflowFork, planWorkflowForkAsync, WorkflowForkError, WorkflowGraphChangedError, type AgentWorkflowCheckpoint, type AgentWorkflowRunInput, type JsonObject, type WorkflowForkPlan
 } from "@omega/core";
 import {
-  STUDIO_EXPERIMENT_METADATA_KEY, STUDIO_GRAPH_CHANGE_WARNING, STUDIO_NOT_REWOUND, StudioProtocolError, studioPresetRunOf, type StudioForkPlan, type StudioForkRequest, type StudioRunView
+  STUDIO_EXPERIMENT_METADATA_KEY, STUDIO_GRAPH_CHANGE_WARNING, STUDIO_NOT_REWOUND, StudioProtocolError, studioPresetRunOf, type StudioBreakpoints, type StudioForkPlan, type StudioForkRequest, type StudioRunView
 } from "@omega/studio-protocol";
 import { BRIDGE_ENTRY_KIND } from "@omega/studio-adapter-bridge";
 import type { IncomingMessage } from "node:http";
+import { assertLiveBreakpoints } from "../breakpoints/live-breakpoints.js";
 import { ownField } from "../own-fields.js";
 import { computeRunDrift } from "../drift/compare.js";
 import { studioForkSettings } from "./fork-settings.js";
@@ -43,6 +44,8 @@ export interface StudioPlannedFork {
   readonly plan: StudioForkPlan;
   /** The request's allowUnfingerprintedCheckpoint, carried only when it is true: the run starts from a checkpoint written before graph fingerprints. */
   readonly allowUnfingerprintedCheckpoint?: true;
+  /** Validated breakpoints requested for the forked/replayed run (OME-1561). */
+  readonly breakpoints?: StudioBreakpoints;
 }
 
 /** Who accepted a changed graph: Studio's page (the request has an origin header) or a caller holding the token. */
@@ -146,6 +149,13 @@ export async function planStudioFork(
   if (accepted) {
     core = { ...core, input: { ...core.input, metadata: { ...core.input.metadata, graphChangeAccepted: { by, at: new Date().toISOString() } } } };
   }
+  const requestedBreakpoints = ownField(request, "breakpoints");
+  if (requestedBreakpoints !== undefined) assertLiveBreakpoints(execution.fixture.workflow, requestedBreakpoints);
+  const plannedBreakpoints: StudioBreakpoints | undefined = requestedBreakpoints === undefined ? undefined : (() => {
+    const before = (requestedBreakpoints.before ?? []).filter((id) => bridge || core.willRun.includes(id));
+    const after = (requestedBreakpoints.after ?? []).filter((id) => bridge || core.willRun.includes(id));
+    return before.length === 0 && after.length === 0 ? undefined : { ...(before.length > 0 ? { before } : {}), ...(after.length > 0 ? { after } : {}) };
+  })();
   const plan: StudioForkPlan = {
     kind: core.kind, runId, checkpointId: core.fromCheckpointId, step: core.step, editedNodeIds: [...core.editedNodeIds],
     inheritedNodeIds: [...core.inheritedNodeIds], reroute: { removedEdgeIds: [...core.reroute.removedEdgeIds], addedEdgeIds: [...core.reroute.addedEdgeIds] },
@@ -157,9 +167,13 @@ export async function planStudioFork(
     notRewound: [...STUDIO_NOT_REWOUND],
     ...(accepted ? { graphChange: { warning: STUDIO_GRAPH_CHANGE_WARNING } } : {}),
     // A graph with loop edges: each loop's pass at the new run's start and how many more passes may run.
-    ...(core.loops === undefined ? {} : { loops: core.loops.map((loop) => ({ ...loop })) })
+    ...(core.loops === undefined ? {} : { loops: core.loops.map((loop) => ({ ...loop })) }),
+    ...(plannedBreakpoints === undefined ? {} : { breakpoints: plannedBreakpoints })
   };
-  const carried = allowUnfingerprinted ? { allowUnfingerprintedCheckpoint: true as const } : {};
+  const carried = {
+    ...(allowUnfingerprinted ? { allowUnfingerprintedCheckpoint: true as const } : {}),
+    ...(requestedBreakpoints === undefined ? {} : { breakpoints: requestedBreakpoints })
+  };
   if (request.preset === undefined) {
     // The fork keeps the preset its parent ran with, so it passes the decision a run start does on that one (a rerun's rule): a preset
     // the caller may not read, or that is outside their scope, answers as an unknown id and nothing starts.

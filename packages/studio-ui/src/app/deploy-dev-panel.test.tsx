@@ -129,4 +129,40 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     await waitFor(() => sheet.querySelector<HTMLButtonElement>('[data-testid="deployment-stop"]'), "Stop button in sheet after resume");
     expect(context.connection.api.send).toHaveBeenCalledWith("POST", "/studio/v1/deployments/order-support/resume", {});
   });
+
+  it("reflects stopped/gone state even when the local deployment URL is null, and shows the local Docker secrets notice (OME-1570 / C1283)", async () => {
+    const connection = createDevConnection("stopped");
+    connection.api.listLocalDeployments = vi.fn(async () => [{
+      ...makeDeployment("stopped"),
+      url: null
+    } as never]);
+    context = { connection, gate: connection.gate, epoch: connection.epoch };
+
+    render();
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="header-deploy"]')!.click());
+    await waitFor(() => document.querySelector('[data-testid="dev-local-deployment-row"]'), "local deployment row");
+
+    const dialog = document.querySelector('[aria-labelledby="deploy-title"]')!;
+    expect(dialog.textContent).toContain("Stopped. New runs are refused until you resume it.");
+    expect(dialog.querySelector('[data-testid="deploy-secrets-note"]')?.textContent).toContain("omega deploy --local-docker --secret");
+
+    // When Docker reports the container is gone (status: "unknown", container: "gone"), do not stick on "Deployed."
+    act(() => root?.unmount());
+    host?.remove();
+    const goneConnection = createDevConnection("live");
+    goneConnection.api.listLocalDeployments = vi.fn(async () => [{
+      ...makeDeployment("live"),
+      status: "unknown",
+      url: null,
+      container: "gone"
+    } as never]);
+    context = { connection: goneConnection, gate: goneConnection.gate, epoch: goneConnection.epoch };
+
+    render();
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="header-deploy"]')!.click());
+    await waitFor(() => document.querySelector('[data-testid="dev-local-deployment-row"]'), "gone deployment row");
+    const goneDialog = document.querySelector('[aria-labelledby="deploy-title"]')!;
+    expect(goneDialog.textContent).toContain("Deployment container is not running. Deploy again to start it.");
+    expect(goneDialog.textContent).not.toContain(">Deployed.<");
+  });
 });

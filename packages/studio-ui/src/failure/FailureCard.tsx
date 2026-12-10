@@ -20,6 +20,7 @@ import { useEntryModel } from "../add-model/useEntryModel.js";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import { StudioClientError, type StudioForkPlan, type StudioRunView } from "@omega/studio-protocol/client";
 import { readsKeyStatus, takesKeys } from "../add-model/model-access.js";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { isRefusalWords, refusedOnAttempt, useCallerRefusal } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
@@ -91,6 +92,8 @@ type Plan = { readonly state: "loading" } | { readonly state: "ready"; readonly 
 
 export function FailureCard({ runId, view, agent, failed, rejected, title, canRetry, onRetried, primary: filled, onPlan }: FailureCardProps): ReactElement {
   const { connection } = useConnection();
+  const savedBreakpoints = useOptionalBreakpoints()?.sendable();
+  const breakpointsKey = JSON.stringify(savedBreakpoints ?? null);
   // New code loaded (a file was saved): the dry run is asked again, so the plan and the button say what Enter runs now.
   const { generation } = useDevState();
   // A credentials failure whose error names no model (a token exchange) is said with the entry's one model, when it has one.
@@ -115,7 +118,8 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
     if (!canRetry || refused !== null || checkpoint === undefined) return;
     let alive = true;
     setPlan({ state: "loading" });
-    connection.call((api) => api.previewFork(runId, { checkpointId: checkpoint.id })).then(
+    const bp = JSON.parse(breakpointsKey) as import("@omega/studio-protocol/client").StudioBreakpoints | null;
+    connection.call((api) => api.previewFork(runId, { checkpointId: checkpoint.id, ...(bp === null ? {} : { breakpoints: bp }) })).then(
       (preview) => { if (alive) setPlan({ state: "ready", plan: preview.plan, checkpointId: checkpoint.id }); },
       (error: unknown) => {
         if (!alive) return;
@@ -124,15 +128,17 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
       }
     );
     return () => { alive = false; };
-  }, [connection, runId, checkpoint?.id, canRetry, generation, refused]);
+  }, [connection, runId, checkpoint?.id, canRetry, generation, refused, breakpointsKey]);
   useEffect(() => { onPlan?.(plan.state === "refused" || plan.state === "unavailable" || refused !== null); }, [onPlan, plan.state, refused]);
 
   const retry = () => {
     if (!canRetry || refused !== null || checkpoint === undefined || plan.state !== "ready" || plan.checkpointId !== checkpoint.id || busy) return;
     setBusy(true); setProblem(undefined);
+    const bp = JSON.parse(breakpointsKey) as import("@omega/studio-protocol/client").StudioBreakpoints | null;
     connection.call((api) => api.fork(runId, {
       checkpointId: plan.checkpointId, reason: retryLabel,
-      ...(plan.plan.drift.status === "warn" ? { acknowledgeDrift: true } : {})
+      ...(plan.plan.drift.status === "warn" ? { acknowledgeDrift: true } : {}),
+      ...(bp === null ? {} : { breakpoints: bp })
     }, { background: true })).then(
       (result) => onRetried(result.run.id),
       // A stopped deployment's refusal says how to resume; a refusal for the caller's role (403) is said in the one reason, in place.

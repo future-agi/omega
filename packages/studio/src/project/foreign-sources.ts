@@ -104,7 +104,9 @@ export function importedLangGraphBridge(
   /** Told why a JavaScript langgraph.json was skipped (`nodeRefusals: "skip"` only). */
   onSkipped?: (skipped: StudioSkippedConfig) => void,
   /** `langgraph.json` settings the caller accepts although Omega does not run them (a control plane that translates them). */
-  acceptedSettings: readonly string[] = []
+  acceptedSettings: readonly string[] = [],
+  /** Optional trusted Omega runtime root override (for tests). */
+  trustedRoot?: string
 ): {
   bridge: BridgeSource; selection?: LangGraphSelection;
   /** A JavaScript config with several graphs: one bridge and one selection per runnable graph, in the order written (`bridge` and `selection` are the first). */
@@ -242,8 +244,8 @@ export function importedLangGraphBridge(
     // A collection has one discovery transport, but no single selected-graph identity.
     // Inline env applies to the one discovery child, for a single graph or a collection.
     const env = { ...(inlineEnv === undefined ? {} : { inlineEnv }), ...(threadTtl === undefined ? {} : { threadTtl }), ...(app === undefined ? {} : { httpApp: { config, ...app } }) };
-    return selection === undefined ? { ...env, bridge: { ...pythonDiscoveryBridge(root), env: Object.keys(inlineEnv ?? {}) } }
-      : { selection, ...env, bridge: { ...pythonDiscoveryBridge(root, selection.id), env: Object.keys(inlineEnv ?? {}) } };
+    return selection === undefined ? { ...env, bridge: { ...pythonDiscoveryBridge(root, "python-discovery", trustedRoot), env: Object.keys(inlineEnv ?? {}) } }
+      : { selection, ...env, bridge: { ...pythonDiscoveryBridge(root, selection.id, trustedRoot), env: Object.keys(inlineEnv ?? {}) } };
   }
   let outcome: NodeGraphOutcome;
   try { outcome = nodeLangGraphSelections(root, configFile, config, raw, graphMap, fileInside, acceptedSettings, skip); }
@@ -297,7 +299,7 @@ export interface LangGraphAuthSelection {
  * when it declares one that cannot run: the same selector rules as a Python graph (`./pkg/module.py:export`, public
  * identifiers, a regular file inside the project without symbolic links), on a config the Python bridge executes.
  */
-export function importedLangGraphAuth(location: string): LangGraphAuthSelection | undefined {
+export function importedLangGraphAuth(location: string, trustedRoot?: string): LangGraphAuthSelection | undefined {
   const root = realpathSync(location);
   const configFile = path.join(root, "langgraph.json");
   let raw: unknown;
@@ -310,7 +312,7 @@ export function importedLangGraphAuth(location: string): LangGraphAuthSelection 
   if (!isJsonObject(raw) || !Object.hasOwn(raw, "auth")) return undefined;
   const problems = langGraphAuthProblems(raw.auth, "./langgraph.json", Object.hasOwn(raw, "graphs") ? raw.graphs : undefined);
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  const executed = importedLangGraphBridge(root, [{ format: "langgraph", path: "./langgraph.json" }], "skip");
+  const executed = importedLangGraphBridge(root, [{ format: "langgraph", path: "./langgraph.json" }], "skip", undefined, [], trustedRoot);
   if (executed === undefined || !isPythonDiscoveryBridge(executed.bridge)) throw new Error("./langgraph.json auth runs only with Python graphs the bridge executes.");
   const target = ownString(raw.auth, "path")!;
   const colon = target.indexOf(":");
@@ -324,8 +326,8 @@ export function importedLangGraphAuth(location: string): LangGraphAuthSelection 
   if (!withinRoot(root, file) || !existsSync(file) || realpathSync(file) !== file || !statSync(file).isFile()) {
     throw new Error(`${module} must be a regular file inside the project without symbolic links.`);
   }
-  const trusted = resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
-  for (const relative of ["packages/studio-adapter-bridge/dist/omega_bridge/langgraph_auth.py", "@omega/studio-adapter-bridge/dist/omega_bridge/langgraph_auth.py", "node_modules/@omega/studio-adapter-bridge/dist/omega_bridge/langgraph_auth.py"]) {
+  const trusted = trustedRoot ?? resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
+  for (const relative of PYTHON_BRIDGE_AUTH_WORKER_PATHS) {
     try {
       const worker = realpathSync(path.join(trusted, relative));
       if (withinRoot(trusted, worker) && statSync(worker).isFile()) {
@@ -333,7 +335,7 @@ export function importedLangGraphAuth(location: string): LangGraphAuthSelection 
       }
     } catch { /* Only installed, contained runtime files are eligible. */ }
   }
-  throw new Error("The installed Python bridge runtime is missing; build or reinstall Omega.");
+  throw new Error(PYTHON_BRIDGE_MISSING_MESSAGE);
 }
 
 interface NodeGraphOutcome {
@@ -406,8 +408,25 @@ const PYTHON_EXCLUDED = new Set(["venv", "env", "node_modules", "__pycache__", "
 const PYTHON_IDENTIFIER = /^[_\p{ID_Start}][\p{ID_Continue}]*$/u;
 // Capture exec itself: a captured test would still look up the mutable exec method.
 const pythonIdentifierExec = RegExp.prototype.exec.bind(PYTHON_IDENTIFIER);
+const PYTHON_BRIDGE_LAUNCHER_PATHS = [
+  "packages/studio-adapter-bridge/dist/runtimes.js",
+  "@omega/studio-adapter-bridge/dist/runtimes.js",
+  "node_modules/@omega/studio-adapter-bridge/dist/runtimes.js",
+  "python-bridge/runtimes.js"
+] as const;
+
+const PYTHON_BRIDGE_AUTH_WORKER_PATHS = [
+  "packages/studio-adapter-bridge/dist/omega_bridge/langgraph_auth.py",
+  "@omega/studio-adapter-bridge/dist/omega_bridge/langgraph_auth.py",
+  "node_modules/@omega/studio-adapter-bridge/dist/omega_bridge/langgraph_auth.py",
+  "python-bridge/omega_bridge/langgraph_auth.py"
+] as const;
+
+const PYTHON_BRIDGE_MISSING_MESSAGE =
+  "The installed Python bridge runtime is missing (expected python-bridge/runtimes.js or @omega/studio-adapter-bridge/dist/runtimes.js inside the Omega installation). Reinstall Omega, or in a source checkout run pnpm --filter @omega/studio-adapter-bridge build.";
+
 /** Candidate files only, not SDK detection or readiness. Python owns AST selection and all project imports. */
-export function discoverPythonBridge(location: string): BridgeSource | undefined {
+export function discoverPythonBridge(location: string, trustedRoot?: string): BridgeSource | undefined {
   const root = realpathSync(location);
   const files = readdirSync(root, { withFileTypes: true });
   if (files.some((file) => file.name === "langgraph.json")) return undefined;
@@ -427,23 +446,23 @@ export function discoverPythonBridge(location: string): BridgeSource | undefined
     });
   };
   if (!candidate(root, false)) return undefined;
-  // An Omega with no Python bridge runtime at all (the CLI bundle `npm install -g` installs) serves a folder whose scripts are
+  // An Omega with no Python bridge runtime at all serves a folder whose scripts are
   // not a Python project, such as the folder someone ran `omega chat` in (pythonProjectWithoutRuntime).
-  if (pythonProjectWithoutRuntime(root) === false) return undefined;
-  return pythonDiscoveryBridge(root);
+  if (pythonProjectWithoutRuntime(root, trustedRoot) === false) return undefined;
+  return pythonDiscoveryBridge(root, "python-discovery", trustedRoot);
 }
 
-function pythonDiscoveryBridge(root: string, id = "python-discovery"): BridgeSource {
+function pythonDiscoveryBridge(root: string, id = "python-discovery", trustedRoot?: string): BridgeSource {
   // Use the existing validated workspace/staged/package root, never a bare package lookup or project path.
-  const trusted = resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
+  const trusted = trustedRoot ?? resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
   let runtime: string | undefined;
-  for (const relative of ["packages/studio-adapter-bridge/dist/runtimes.js", "@omega/studio-adapter-bridge/dist/runtimes.js", "node_modules/@omega/studio-adapter-bridge/dist/runtimes.js"]) {
+  for (const relative of PYTHON_BRIDGE_LAUNCHER_PATHS) {
     try {
       const target = realpathSync(path.join(trusted, relative));
       if (withinRoot(trusted, target) && statSync(target).isFile()) { runtime = target; break; }
     } catch { /* Missing or escaping candidates never authorize project or registry resolution. */ }
   }
-  if (runtime === undefined) throw new Error("The installed Python bridge runtime is missing; build or reinstall Omega.");
+  if (runtime === undefined) throw new Error(PYTHON_BRIDGE_MISSING_MESSAGE);
   return { id, module: PYTHON_DISCOVERY, argv: ["node", runtime], cwd: root, env: [] };
 }
 
@@ -507,9 +526,9 @@ export const PYTHON_PROJECT_FILES: readonly string[] = ["pyproject.toml", "requi
  * False when the trusted root holds no Python bridge runtime path at all and the folder is no Python project (none of
  * PYTHON_PROJECT_FILES): discovery then asks for no bridge. Otherwise true, and pythonDiscoveryBridge resolves or refuses as it does.
  */
-function pythonProjectWithoutRuntime(root: string): boolean {
-  const trusted = resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
-  const present = ["packages/studio-adapter-bridge/dist/runtimes.js", "@omega/studio-adapter-bridge/dist/runtimes.js", "node_modules/@omega/studio-adapter-bridge/dist/runtimes.js"]
+function pythonProjectWithoutRuntime(root: string, trustedRoot?: string): boolean {
+  const trusted = trustedRoot ?? resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
+  const present = PYTHON_BRIDGE_LAUNCHER_PATHS
     .some((relative) => lstatSync(path.join(trusted, relative), { throwIfNoEntry: false }) !== undefined);
   return present || PYTHON_PROJECT_FILES.some((name) => lstatSync(path.join(root, name), { throwIfNoEntry: false }) !== undefined);
 }

@@ -3,6 +3,7 @@ import {
   STUDIO_REASONING_EFFORT_METADATA_KEY, STUDIO_SUBAGENT_MODEL_METADATA_KEY, STUDIO_TEAM_METADATA_KEY, StudioProtocolError, parseStudioSubagentModelId, parseStudioSubagentModelPolicy, studioPresetRunOf,
   type StudioEntryRunRequest, type StudioRunSubagentModel, type StudioRunView, type StudioSubagentModelPolicy
 } from "@omega/studio-protocol";
+import { studioKeyProviderOfModel } from "../keys/one-key.js";
 import { studioConfiguredModels } from "../models/configured.js";
 import { changeableAgents, studioPresetOptions } from "../presets/options.js";
 import type { StudioServerState } from "../routes/route.js";
@@ -110,7 +111,20 @@ function withModelSelection(state: StudioServerState, entryId: string, request: 
 /** Thread writes and run admission share the loaded entry's configured-model check. Null clears a thread. */
 export function assertStudioModel(state: StudioServerState, entryId: string | undefined, model: string | null | undefined): void {
   if (model == null) return;
-  try { validateModelSelection(model, studioConfiguredModels(entryId === undefined ? undefined : state.executions.get(entryId)?.fixture)); }
+  const configured = studioConfiguredModels(entryId === undefined ? undefined : state.executions.get(entryId)?.fixture);
+  // An entry on the offline `echo` stub may switch directly to a standard vendor model once that provider has a
+  // credential in env or session keys (OME-1553), without editing omega.agent.json or restarting omega dev.
+  if (model.includes(":") && configured.some((item) => item.id.toLowerCase() === "echo") && !configured.some((item) => item.id === model)) {
+    const keys = state.calls?.keys;
+    if (keys !== undefined) {
+      const provider = studioKeyProviderOfModel(model, keys.oneKeyRoute);
+      if (provider !== undefined) {
+        const namesOnly = state.identity?.mode === "serve";
+        if (namesOnly ? keys.heldByName(provider) : keys.ready(provider, model)) return;
+      }
+    }
+  }
+  try { validateModelSelection(model, configured); }
   catch (error) {
     if (!(error instanceof OmegaModelSelectionError)) throw error;
     throw studioModelSelectionError(error);

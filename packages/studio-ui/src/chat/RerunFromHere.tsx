@@ -3,6 +3,7 @@
 // code"; any other refusal is one plain line.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useOptionalBreakpoints } from "../breakpoints/breakpoints-context.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { rerunRefusal, type RerunRefusal } from "./bridge-rerun.js";
 
@@ -14,6 +15,7 @@ export function RerunFromHere({ runId, checkpointId, label, onStarted, busy, set
   readonly busy: boolean; readonly setBusy: (busy: boolean) => void;
 }): ReactElement {
   const { connection } = useConnection();
+  const breakpoints = useOptionalBreakpoints();
   const [starting, setStarting] = useState(false);
   const [refusal, setRefusal] = useState<RerunRefusal | undefined>();
   // A rerun that settles after this message's action is gone (the person moved on) says nothing here.
@@ -24,7 +26,8 @@ export function RerunFromHere({ runId, checkpointId, label, onStarted, busy, set
     setStarting(true);
     setBusy(true);
     setRefusal(undefined);
-    connection.call((api) => api.fork(runId, { checkpointId, ...(acknowledgeDrift ? { acknowledgeDrift: true } : {}) }, { background: true })).then(
+    const savedBreakpoints = breakpoints?.sendable();
+    connection.call((api) => api.fork(runId, { checkpointId, ...(acknowledgeDrift ? { acknowledgeDrift: true } : {}), ...(savedBreakpoints === undefined ? {} : { breakpoints: savedBreakpoints }) }, { background: true })).then(
       (answer) => { setBusy(false); if (alive.current) onStarted(answer.run); },
       (error: unknown) => { setBusy(false); if (!alive.current) return; setStarting(false); setRefusal(rerunRefusal(error, connection.info)); }
     );

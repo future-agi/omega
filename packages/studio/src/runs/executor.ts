@@ -19,7 +19,8 @@ import { studioStepLimitOf } from "@omega/studio-protocol";
 import { langGraphResumeValue } from "../interrupts/langgraph-pause.js";
 import { entryToolLookup, forgetStudioRunAsks, studioCallStepHooks } from "../calls/step-hooks.js";
 import { studioGatewayStepEvents } from "../calls/gateway-step-events.js";
-import { studioPresetAgents } from "../presets/apply.js";
+import { studioModelProvider } from "../keys/one-key.js";
+import { frozenStudioModel, studioPresetAgents } from "../presets/apply.js";
 import { registerStudioTeam } from "../team/register.js";
 import { tapStudioRunEffort, withStudioRunEffort } from "./run-effort.js";
 import { tapStudioRunSubagentModel, withStudioRunSubagentModel } from "./run-subagent-model.js";
@@ -172,6 +173,19 @@ export function runStudioAttempt(fixture: StudioWorkflowFixture, options: Studio
 function runUntapped(
   fixture: StudioWorkflowFixture, options: StudioAttemptOptions, from?: StudioResumePoint, resolveScope?: () => AskAgentServerScope | undefined
 ): Promise<AgentWorkflowRunOutput> {
+  // When an offline echo-stub entry switches onto a real vendor:model for a run or thread (OME-1553),
+  // register its native provider lazily on the runtime so the run executes without restarting omega dev.
+  const selectedModel = frozenStudioModel(options.input.metadata)?.effective;
+  if (selectedModel !== undefined && selectedModel.includes(":")) {
+    const appLike = fixture.app as { readonly providers?: OmegaRuntime["providers"]; readonly runtime?: { readonly providers?: OmegaRuntime["providers"] } } | undefined;
+    const registries = [appLike?.providers, appLike?.runtime?.providers, fixture.runnerOptions?.runtime?.providers];
+    for (const providers of registries) {
+      if (providers !== undefined && typeof providers.has === "function" && typeof providers.register === "function"
+        && providers.has("echo") && !providers.has(selectedModel)) {
+        try { providers.register(studioModelProvider(selectedModel)); } catch { /* contract reports unknown route */ }
+      }
+    }
+  }
   // The entry's team is on its app before the run starts, so the entry's other agents are offered the agents a person added.
   registerStudioTeam(fixture, options.input.metadata);
   const presetAgents = studioPresetAgents(fixture, options.input.metadata);

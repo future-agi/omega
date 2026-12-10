@@ -153,12 +153,35 @@ export function credentialNames(env: Readonly<Record<string, string | undefined>
   return new Set([...Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== "").map(([name]) => name), ...declared]);
 }
 
+/** True when a project's loaded agents use only the built-in offline `echo` stub model (OME-1553). */
+export function projectUsesEcho(project: Pick<StudioProject, "entries">): boolean {
+  let sawEcho = false;
+  for (const entry of project.entries) {
+    const body = entry.body;
+    if (body === undefined) continue;
+    const named = [...body.agents.map((agent) => agent.model), ...(body.agent === undefined ? [] : [body.agent.model])];
+    for (const node of body.workflow?.nodes ?? []) {
+      const inline = (node.config as { agent?: { model?: unknown } } | undefined)?.agent?.model;
+      if (typeof inline === "string") named.push(inline);
+    }
+    for (const model of named) {
+      if (model.includes(":")) return false;
+      if (model.trim().toLowerCase() === "echo") sawEcho = true;
+    }
+  }
+  return sawEcho;
+}
+
 /**
  * Line 3's first half: the models that can run ("Models: gemini-3.5-flash (Vertex)"), or what is missing and what
  * happens then. `asks` is true when this Studio asks for a key in the page (the `model-keys` capability).
  */
-export function modelsLine(models: readonly ProjectModel[], asks: boolean): string {
-  if (models.length === 0) return "Models: none needed";
+export function modelsLine(models: readonly ProjectModel[], asks: boolean, usesEcho = false): string {
+  if (models.length === 0) {
+    return usesEcho
+      ? "Models: echo (offline stub — repeats your message); connect a real model in Studio or run omega login <vendor>"
+      : "Models: none needed";
+  }
   const label = (item: ProjectModel) => `${item.model} (${item.vendor}${item.routeDetail === undefined ? "" : `; ${item.routeDetail}`})`;
   const ready = models.filter((item) => item.ready !== false);
   const missing = models.filter((item) => item.ready === false);

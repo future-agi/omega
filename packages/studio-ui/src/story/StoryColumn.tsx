@@ -510,7 +510,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
           const parentInput = (parentVersion ?? turn.versions[0])?.runId === version.runId ? undefined
             : shownInput(conversation.runs.get((parentVersion ?? turn.versions[0])!.runId)?.view);
           return (
-            <TurnView key={`${turn.number}:${version.runId}`} parentInput={parentInput} turn={turn} version={version} record={record} agent={agent} graph={graph}
+            <TurnView key={`${turn.number}:${version.runId}`} entryId={entryId} parentInput={parentInput} turn={turn} version={version} record={record} agent={agent} graph={graph}
               parent={parentVersion === undefined || parentTotals === undefined ? undefined : { number: parentVersion.number, totals: parentTotals }}
               selected={version.runId === (route.runId ?? last?.version.runId)} saysPageStatus={version.runId === statusRunId}
               atRest={atRest} last={index === plan.shown.length - 1} branchBelow={index === plan.shown.length - 1 && plan.branch !== undefined}

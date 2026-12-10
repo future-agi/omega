@@ -39,6 +39,8 @@ export interface TranscriptProps {
   readonly title: string;
   /** The agent's entry: when given, each reply says which assistant it ran with (absent for an observed run, which has none). */
   readonly entryId?: string | undefined;
+  /** The open thread id, so an echo-model notice can switch the chat onto a real model (OME-1553). */
+  readonly threadId?: string | undefined;
   readonly loading: boolean;
   readonly showTools: boolean;
   readonly captureOff?: boolean;
@@ -242,7 +244,7 @@ export function deniedNext(error: string | null): string | undefined {
 }
 
 function AgentMessage({
-  message, choices, actions, showTools, entryId, title, onChoose, onRetry, onSubagents, picked, live, names, onDraftQuestion, onCollect, collectDisabled,
+  message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, live, names, onDraftQuestion, onCollect, collectDisabled,
   reviewOf, readReviews, waitingOn, captureOff = false
 }: AgentRowProps): ReactElement {
   const running = message.status === "running";
@@ -298,7 +300,7 @@ function AgentMessage({
         </div>
       )}
       {/* The turn's meta line, as Graph shows it under the same turn: it says which assistant the reply ran with. */}
-      {!running && <ReplyRunLine runId={message.runId} status={message.status}
+      {!running && <ReplyRunLine runId={message.runId} status={message.status} entryId={entryId} threadId={threadId}
         setting={message.preset !== undefined || entryId !== undefined ? ranWithLabel(entryId ?? "", message.preset, title) : undefined} />}
       <div className="chat-tools">
         <Choices navigation={choices} what="Attempt" onChoose={onChoose} />

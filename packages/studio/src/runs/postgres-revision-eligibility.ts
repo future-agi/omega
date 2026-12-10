@@ -26,7 +26,12 @@ export async function assertAdmissionPreconditions(sql: Transact, deploymentId: 
   }
   const barrier = (await sql("SELECT expected_generation, old_identity FROM studio_revision_barrier WHERE deployment_id = $1 AND state = 'holding'", [deploymentId])).rows[0];
   if (barrier !== undefined && (Number(barrier.expected_generation) !== generation || barrier.old_identity !== predecessor)) throw new Error("Revision admission refused: generation");
-  if ((await sql("SELECT 1 FROM studio_admission_tickets WHERE deployment_id = $1 AND state = 'pending' LIMIT 1", [deploymentId])).rows[0] !== undefined) {
+  // Only pending tickets owned by a currently live runtime lease of the admitted predecessor block cutover (C1273).
+  if ((await sql(`SELECT 1 FROM studio_admission_tickets t
+      WHERE t.deployment_id = $1 AND t.state = 'pending' AND t.runtime_identity = $2
+        AND EXISTS (SELECT 1 FROM studio_runtime_leases l WHERE l.identity = t.runtime_identity
+          AND l.phase IN ('prepared', 'active', 'draining') AND l.expires_at > ${NOW_MS})
+      LIMIT 1`, [deploymentId, predecessor])).rows[0] !== undefined) {
     throw new Error("Revision admission refused: tickets");
   }
 }

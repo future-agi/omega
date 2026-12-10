@@ -10,7 +10,7 @@
 // are drawn but off (disabled, the reason as their title), `b` and the whole-workflow actions change nothing, and the line that
 // would say "Saved for next run" says the reason instead, once, in the run ability's one sentence (caller-may.ts).
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { getRunBreakpoints, setRunBreakpoints, type StudioBreakpoints, type StudioGraphDocument, type StudioRunBreakpoints } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { maxBodyBytes } from "../connection/request-limit.js";
@@ -18,31 +18,14 @@ import {
   breakpointRules, loadBreakpoints, NO_BREAKPOINTS, sameBreakpoints, saveBreakpoints, sendableBreakpoints, toggleBreakpoint,
   type BreakpointRules, type BreakpointSet, type BreakpointSide
 } from "./breakpoint-rules.js";
+import { BreakpointsContext, BreakpointsProvider, useOptionalBreakpoints, type BreakpointsValue } from "./breakpoints-context.js";
 import { BREAKPOINTS_REFUSED_ID, StepThrough, type StepThroughActions } from "./StepThrough.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { composerRefusal } from "../input/composer-refusal.js";
 import "./breakpoints.css";
 
-export interface BreakpointsValue {
-  readonly set: BreakpointSet;
-  readonly rules: BreakpointRules;
-  readonly cleared?: boolean;
-  /** Feedback belongs to the current entry/run and latest edit, never just the saved preference. */
-  readonly application?: { readonly message: string; readonly accepted?: StudioRunBreakpoints; readonly unchanged?: true } | undefined;
-  /** The selected run's own pause points, once read; differs: they are not the saved ones. */
-  readonly run?: { readonly set: BreakpointSet; readonly differs: boolean } | undefined;
-  /** The selected run's own pause points could not be read: the saved ones are shown. */
-  readonly runReadFailed?: boolean;
-  toggle(nodeId: string, side: BreakpointSide): void;
-  /** Offered when at least one step can pause after it. */
-  readonly stepThrough?: StepThroughActions | undefined;
-  /** The breakpoints a new run of the entry starts with (only ones that can fire on its graph now). */
-  sendable(): StudioBreakpoints | undefined;
-  /** Why this caller may not set pause points (their role may not run this agent); absent or null when they may. */
-  readonly refused?: string | null;
-}
+export { BreakpointsProvider, useOptionalBreakpoints, type BreakpointsValue };
 
-const BreakpointsContext = createContext<BreakpointsValue | undefined>(undefined);
 // Keep requested replacements ordered even while this page leaves and returns to a run.
 const pendingWrites = new WeakMap<object, Map<string, Promise<void>>>();
 

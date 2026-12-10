@@ -172,6 +172,14 @@ export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => i
   // run next ("Next:" above); the rest can run, depending on what each step returns.
   const after = plan.willRun.filter((id) => !plan.frontier.includes(id));
   if (after.length > 0) lines.push({ id: "can-run", pieces: [{ text: "Can run after that: " }, ...names(after)] });
+  if (plan.breakpoints !== undefined) {
+    if ((plan.breakpoints.before?.length ?? 0) > 0) {
+      lines.push({ id: "pause-before", pieces: [{ text: "Pauses before: " }, ...names(plan.breakpoints.before!)] });
+    }
+    if ((plan.breakpoints.after?.length ?? 0) > 0) {
+      lines.push({ id: "pause-after", pieces: [{ text: "Pauses after: " }, ...names(plan.breakpoints.after!)] });
+    }
+  }
   if (plan.willRun.length > 0 || plan.frontier.length > 0) {
     lines.push({ id: "calls", pieces: [{ text: "Steps that run make their model and tool calls again." }] });
   }

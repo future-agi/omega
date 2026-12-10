@@ -21780,6 +21780,27 @@
           },
           "webhook": {
             "type": "null"
+          },
+          "breakpoints": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "after": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
           }
         },
         "required": [],
@@ -25314,6 +25335,27 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024
+          },
+          "breakpoints": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "after": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -25638,6 +25680,27 @@
             "required": [
               "warning"
             ],
+            "additionalProperties": false
+          },
+          "breakpoints": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "after": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [],
             "additionalProperties": false
           }
         },

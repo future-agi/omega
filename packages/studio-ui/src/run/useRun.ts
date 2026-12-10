@@ -13,7 +13,7 @@
 // newly accepted key reads the run again.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StudioClientError, type StudioRunPolicy, type StudioRunView } from "@omega/studio-protocol/client";
+import { StudioClientError, type StudioRerunRequest, type StudioRunView } from "@omega/studio-protocol/client";
 import { reduceRunEvent } from "../app/registry.js";
 import { useProject } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -45,7 +45,7 @@ export interface RunControls {
   cancel(): void;
   continueRun(): void; isContinuing(runId: string): boolean;
   /** "Run again": a version of this run's turn, replayed from its own stored input on its thread; the page moves to it. */
-  runAgain(policy?: StudioRunPolicy): void;
+  runAgain(policy?: StudioRerunRequest): void;
   /** Read the run again and follow it while it executes. */
   refresh(): void;
 }
@@ -241,7 +241,7 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
 
   const refresh = useCallback(() => setFollow((count) => count + 1), []);
 
-  const runAgain = useCallback((policy?: StudioRunPolicy) => void act(async () => {
+  const runAgain = useCallback((policy?: StudioRerunRequest) => void act(async () => {
     if (runId === undefined) return;
     const again = await connection.call((api) => api.rerun(runId, policy ?? {}, { background: true }));
     setModel(startingRun(again.id));
