@@ -116,7 +116,7 @@ The agent has three tools: `read_file` is `readOnly`, `save_note` has the policy
 
 <details><summary>Source</summary>
 
-The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:9982-10163`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7466-7552`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2393`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8319-8336`, `packages/core/src/runtime.ts:8333`).
+The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10004-10185`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7488-7574`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2399`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8341-8358`, `packages/core/src/runtime.ts:8355`).
 
 </details>
 
@@ -215,7 +215,7 @@ Here the refund is `medium` risk with an `on-risk` policy, so it reaches the han
 
 <details><summary>Source</summary>
 
-The runtime builds the request from the call and the tool (`packages/core/src/runtime.ts:10023-10031`), and the `tool.approval.requested` event records the argument keys, not their values (`packages/core/src/runtime.ts:10915-10925`).
+The runtime builds the request from the call and the tool (`packages/core/src/runtime.ts:10045-10053`), and the `tool.approval.requested` event records the argument keys, not their values (`packages/core/src/runtime.ts:10937-10947`).
 
 </details>
 
@@ -242,7 +242,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2155-2161`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7556-7593`.
+`packages/core/src/types.ts:2155-2161`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7578-7615`.
 
 </details>
 
@@ -250,7 +250,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2131-2140`, `packages/core/src/runtime.ts:9819-9836`, `packages/core/src/models.ts:2657-2667`.
+`packages/core/src/types.ts:2131-2140`, `packages/core/src/runtime.ts:9841-9858`, `packages/core/src/models.ts:2657-2667`.
 
 </details>
 
@@ -294,7 +294,7 @@ A reviewer `response` or `result` requires `approved: false` and no `arguments`,
 
 <details><summary>Source</summary>
 
-The runtime keeps `approved`, `reason`, `reviewerId`, `metadata` and an approval's `arguments`, and nothing else (`packages/core/src/approval-arguments.ts:54-78`, `packages/core/src/runtime.ts:10129-10133`). A refusal's result and the attribution are built in `packages/core/src/runtime.ts:10965-10997`.
+The runtime keeps `approved`, `reason`, `reviewerId`, `metadata` and an approval's `arguments`, and nothing else (`packages/core/src/approval-arguments.ts:54-78`, `packages/core/src/runtime.ts:10151-10155`). A refusal's result and the attribution are built in `packages/core/src/runtime.ts:10987-11019`.
 
 </details>
 
@@ -821,6 +821,10 @@ An authorizer is any object with `authorize(input)`, which gets the input below 
 | `arguments` | `JsonObject` | Yes | — | The arguments the model passed to the tool. |
 | `context` | `RuntimeContext` | Yes | — | The run's context: its ids, agent, user, workspace and metadata. |
 | `tool` | [`ToolDefinition`](tools-options.md#defining-a-tool) | No | — | The tool definition, when registered — for risk/annotation-aware decisions. |
+| `systemPrompt` | `string` | No | — | Optional system prompt active for the run, when provided by the runtime. |
+| `messages` | [`Message[]`](messages-and-multimodal.md#message) | No | — | Optional read-only view of the conversation messages observed so far. |
+| `toolResults` | `ToolResult[]` | No | — | Optional read-only view of prior tool results observed so far in this run. |
+| `hasPriorHistory` | `boolean` | No | — | Whether the run started with prior conversation history (`RunInput.history`). |
 
 <!-- /fields -->
 
@@ -834,5 +838,5 @@ An authorizer is any object with `authorize(input)`, which gets the input below 
 
 <!-- /fields -->
 
-`toolName`, `toolCallId` and `arguments` describe the call; `context` is the run's identity, and `tool` the tool's definition, when the tool is registered. `allowed` decides, `reason` is what the model reads on a denial, and `leaseId` is recorded with an allow.
+`toolName`, `toolCallId` and `arguments` describe the call; `context` is the run's identity, and `tool` the tool's definition, when the tool is registered. Optional read-only run state—`systemPrompt`, `messages`, `toolResults` and `hasPriorHistory`—lets policies inspect prompt context, prior outputs and whether `RunInput.history` seeded the run. `allowed` decides, `reason` is what the model reads on a denial, and `leaseId` is recorded with an allow.
 

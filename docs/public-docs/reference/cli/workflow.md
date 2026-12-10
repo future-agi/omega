@@ -70,7 +70,7 @@ Pass an id to `get` and `approve`, as in [Pause for human approval](../../how-to
 
 A wait or approval step with `expiresAfterMs` records its deadline as `expiresAt`. Nothing runs at that time on its own. Every `omega workflow` command that opens a run store first marks each waiting run whose deadline has passed: the run keeps its stored status `waiting`, a mark goes into its metadata, and `list` and `get` show the status `expired`. With `--json` the run carries an `expiry` object with `status`, `reason`, `expiredAt` and `expiresAt`. No step runs.
 
-So `list --status waiting` includes the expired runs, and `--status expired` is not accepted. The step takes its `onExpire` answer when `omega workflow expire` runs after the deadline, or when the run is resumed with no decision: either one ends the run `succeeded` with `approved` false and `expired` true (for `onExpire: { value: { approved: false } }`). A decision made after the deadline, before either of those, still counts: `approve` answers the step, and the output carries the decision. To act close to each deadline, run `omega workflow expire` on a schedule.
+So `list --status waiting` includes the expired runs, and `--status expired` is not accepted. The step takes its `onExpire` answer when `omega workflow expire` runs after the deadline, or when the run is resumed with no decision: either one ends the run `succeeded` with `approved` false and `expired` true (for `onExpire: { value: { approved: false } }`). Once the deadline has passed, `approve` refuses the decision with `Approval decision has expired.` and exits 1. To act close to each deadline, run `omega workflow expire` on a schedule.
 
 The run in this example uses an in-code workflow with `expiresAfterMs: 300` saved in a file store, as [`expiresAfterMs` and `onExpire`](../../orchestration/workflows-options.md#expiresafterms-and-onexpire) describes; the CLI runs as a separate process after the deadline. `<first>` and `<second>` stand for the two run ids:
 
@@ -104,9 +104,8 @@ Output: {"kind":"approval","nodeId":"sign-off","approvalId":"sign-off","approved
 exit 0
 
 $ omega workflow approve <second> --reason "Late, but fine."
-Status: succeeded
-Output: {"kind":"approval","nodeId":"sign-off","approvalId":"sign-off","approved":true,"input":{"version":"2.5.0"},"reason":"Late, but fine.","approvedBy":"<you>"}
-exit 0
+Approval decision has expired.
+exit 1
 ```
 
 <details><summary>Source</summary>

@@ -63,6 +63,16 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
+  [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
+  [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
+  [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
+  [cli("chat/saved-workflows.ts")]: { writes: [] },
+  [cli("chat/skill-files.ts")]: { writes: [] },
+  [cli("chat/tui/themes.ts")]: { writes: ["config.json", "tui-preferences.json"] },
+  [cli("migrate/detect.ts")]: {
+    writes: [],
+    other: ["settings.json", "opencode.json", "mcp.json", "langgraph.json", "mem0.json", "config.json", "composio.json"]
+  },
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
   [cli("plugin-store.ts")]: {

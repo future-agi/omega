@@ -80,8 +80,8 @@ if (process.argv[1] === import.meta.filename) await main(process.argv.includes("
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/huggingface.ts -->
 ```text
 tei-embedder:BAAI/bge-small-en-v1.5@384
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST http://127.0.0.1:8080/embed
   auth none, 1 texts, fields {"normalize":true,"truncate":true,"truncation_direction":"Right","prompt_name":"query"}
 POST http://127.0.0.1:8080/embed

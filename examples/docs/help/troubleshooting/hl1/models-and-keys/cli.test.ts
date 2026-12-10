@@ -33,14 +33,14 @@ test("the gateway and vertex backends refuse without their settings; an unknown 
 test("without --backend only the echo model is registered; --backend echo runs the spec", async () => {
   const { transcript, runs } = await main("no-provider");
   assert.deepEqual(runs.map((run) => run.status), [1, 0]);
-  assert.match(transcript, /Agent contract blocked:\n\$\.model: No provider is registered for model 'vertex:gemini-3\.5-flash'\./);
-  assert.match(transcript, /Echo: What is the capital of Portugal\?$/);
+  assert.match(transcript, /omega run: no provider for model vertex:gemini-3\.5-flash; pass --backend vertex --model gemini-3\.5-flash, or set the spec's model to echo for a local check\./);
+  assert.match(transcript, /Echo: What is the capital of Portugal\?$/m);
 });
 
 test("with OMEGA_MODEL_BASE_URL and OMEGA_MODEL set, the gateway backend reaches the endpoint", async () => {
   const { transcript, runs } = await main("gateway-set");
   assert.equal(runs[0]?.status, 0);
-  assert.match(transcript, /--backend gateway\nLisbon is the capital of Portugal\.$/);
+  assert.match(transcript, /--backend gateway\nLisbon is the capital of Portugal\.$/m);
 });
 
 test("a stored keyless ollama account resolves through the account, with no key", async () => {
@@ -48,7 +48,7 @@ test("a stored keyless ollama account resolves through the account, with no key"
   assert.deepEqual(stored.runs.map((run) => run.status), [0, 0]);
   assert.match(
     stored.transcript,
-    /\$ omega providers check ollama\/qwen2\.5:7b-instruct\nok  ollama\/api\/qwen2\.5:7b-instruct  transport=chat-completions  credential=account  account=acct_ollama_<id>$/
+    /\$ omega providers check ollama\/qwen2\.5:7b-instruct\nkey found  ollama\/api\/qwen2\.5:7b-instruct  transport=chat-completions  credential=account  account=acct_ollama_<id>  \(not checked with ollama\)$/
   );
   assert.doesNotMatch(stored.transcript, /keyless_account_unsupported/);
 });
@@ -59,12 +59,13 @@ test("with a Vertex AI key in the environment and no backend, chat says it bills
     transcript,
     "$ GOOGLE_APPLICATION_CREDENTIALS=~/keys/omega-sa.json omega chat --no-tui\n" +
       "omega: no --backend given, so chat is using Vertex AI (gemini-3.5-flash) because GOOGLE_APPLICATION_CREDENTIALS " +
-      'is set; this bills Google Cloud project "my-project". Pass --backend echo to stay offline.'
+      'is set; this bills Google Cloud project "my-project". Pass --backend echo to stay offline.\n' +
+      "omega chat: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so the run stops at the first one. To trust it, run `omega permissions trust-directory trusted` in .."
   );
   const [chat, echo] = runs;
   assert.equal(chat?.status, 0);
   assert.equal(echo?.status, 0);
-  assert.equal(echo?.stderr, "", "with --backend echo there is no notice");
+  assert.doesNotMatch(echo?.stderr ?? "", /using Vertex AI/, "with --backend echo there is no Vertex billing notice");
   for (const run of runs) assert.doesNotMatch(run.stderr, /\[no-network\]/, "no request left the machine");
 });
 

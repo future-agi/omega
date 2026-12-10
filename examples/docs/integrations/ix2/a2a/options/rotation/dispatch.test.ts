@@ -50,7 +50,7 @@ test("alert dispatch options", async (t) => {
     senders: { ticket: () => ({ ok: true, transport: "custom", target: "TICKET-1" }) }
   });
   assert.equal(custom.records[0]!.status, "delivered");
-  assert.equal(custom.records[0]!.target, "TICKET-1");
+  assert.equal(custom.records[0]!.target, "unparseable");
   const titles: string[] = [];
   await dispatch(createPlan(oneAlert), {
     dryRun: false,

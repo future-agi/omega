@@ -19,7 +19,7 @@ test("the second run of the session recalls the first turn from memory", async (
   // The first request has no memory context; the second has both records of the first turn.
   assert.equal(requests[0]!.view.system, INSTRUCTIONS);
   assert.ok(requests[1]!.view.system.startsWith(`${INSTRUCTIONS}\n\nMemory context:\n`));
-  assert.match(requests[1]!.view.system, /\[session\] t=\S+ said-at=\S+ My flight to Lisbon leaves at 07:40 from gate B12\./);
+  assert.match(requests[1]!.view.system, /\[session\] said-at=\S+ My flight to Lisbon leaves at 07:40 from gate B12\./);
   assert.equal(first!.memoriesRecalled, undefined);
   assert.deepEqual(second!.memoriesRecalled?.map((r) => r.content).sort(), [
     "My flight to Lisbon leaves at 07:40 from gate B12.",

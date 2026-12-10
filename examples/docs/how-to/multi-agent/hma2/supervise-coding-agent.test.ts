@@ -40,9 +40,12 @@ test("step 3: the agent edits the checkout and sees none of the parent's secrets
       "export const formatAmount = (n) => `$${n}`;\nformatAmount(3);\n"
     );
 
-    // The same run in a sandbox with inheritEnv: true passes the secret through.
+    // Even inheritEnv: true strips provider credential env vars; only explicit secretEnv passes OPENAI_API_KEY through.
     const supervisor = new SubagentSupervisor();
-    const leaky = await supervisor.start({ ...RENAME, profile: coder, sandbox: new LocalSandbox({ mode: "local", root: demoCheckout(), inheritEnv: true }) });
+    const inherited = await supervisor.start({ ...RENAME, profile: coder, sandbox: new LocalSandbox({ mode: "local", root: demoCheckout(), inheritEnv: true }) });
+    const inheritedDone = await supervisor.wait(inherited.id);
+    assert.match(String(inheritedDone.result?.stdout), /^OPENAI_API_KEY visible: no$/m);
+    const leaky = await supervisor.start({ ...RENAME, profile: coder, sandbox: new LocalSandbox({ mode: "local", root: demoCheckout(), secretEnv: ["OPENAI_API_KEY"] }) });
     const finished = await supervisor.wait(leaky.id);
     supervisor.dispose();
     assert.match(String(finished.result?.stdout), /^OPENAI_API_KEY visible: yes$/m);

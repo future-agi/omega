@@ -74,9 +74,9 @@ test("checkpoint 1: the second turn recalls the first from the file; another con
   assert.equal(requests[0]!.view.system, instructions, "turn 1: the file was empty, nothing recalled");
   const recalled = memoryBlock(requests[1]!.view.system);
   assert.match(recalled, /^Memory context:\nCurrent date \(UTC\): \d{4}-\d{2}-\d{2}\.\n/);
-  assert.ok(recalled.includes(`[session] t=`) && recalled.includes(FLIGHT) && recalled.includes(NOTED));
+  assert.ok(recalled.includes(`[session] said-at=`) && recalled.includes(FLIGHT) && recalled.includes(NOTED));
   assert.deepEqual(requests[1]!.view.messages.map((m) => m.role), ["user"], "memory is in the system prompt, not the history");
-  assert.equal(requests[2]!.view.system, instructions, "trip-2 recalls nothing from trip-1");
+  assert.doesNotMatch(requests[2]!.view.system, /Relevant memory|Lisbon|B12/, "trip-2 recalls nothing from trip-1");
 });
 
 test("checkpoint 1 memory: the page's memory block is the one the model was sent, with its ids masked", async (t) => {
@@ -117,7 +117,7 @@ test("checkpoint 2: maya's preferences reach her new conversation, and never sam
   assert.equal(requests.length, 4);
   for (const request of requests) assert.deepEqual(request.view.tools, ["remember"]);
   const maya = memoryBlock(requests[2]!.view.system);
-  assert.ok(maya.includes(`[user] t=`) && maya.includes(MEAL) && maya.includes(SEAT));
+  assert.ok(maya.includes("[user] ") && maya.includes(MEAL) && maya.includes(SEAT));
   assert.ok(!maya.includes("I'm vegetarian"), "Monday's session records stay in Monday's conversation");
   assert.ok(!maya.includes(MAYA_SAVED), "nor does the chatbot's Monday answer");
   assert.ok(!maya.includes("[session]"), "no session record at all: only her user records");

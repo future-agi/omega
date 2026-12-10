@@ -69,7 +69,7 @@ kill -TERM <pid of omega gateway>
 
 <details><summary>Source</summary>
 
-The working directory: `packages/cli/src/gateway/gateway-command.ts:109`. The saved sessions and the two flags: `packages/cli/src/gateway/gateway-command.ts:115`, `packages/cli/src/gateway/gateway-command.ts:123`, `packages/cli/src/gateway/gateway-sessions.ts:33-38`, `packages/cli/src/gateway/gateway-turn-policy.ts:24-36`. Long polling, with no server of its own: `packages/gateway/src/adapters/telegram.ts:348`, `packages/gateway/src/adapters/telegram.ts:444-445`. The backend chosen when none is named: `packages/cli/src/chat/backend-resolution.ts:278-291`. Credential resolution and the separate project override: `packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:69-84`. The stop: `packages/cli/src/gateway/gateway-command.ts:171-177`. The poller's silent retry: `packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:447-449`, `packages/gateway/src/adapters/telegram.ts:367-385`. The resumed conversation after a restart, and `--new-session`, are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
+The working directory: `packages/cli/src/gateway/gateway-command.ts:109`. The saved sessions and the two flags: `packages/cli/src/gateway/gateway-command.ts:115`, `packages/cli/src/gateway/gateway-command.ts:123`, `packages/cli/src/gateway/gateway-sessions.ts:33-38`, `packages/cli/src/gateway/gateway-turn-policy.ts:24-36`. Long polling, with no server of its own: `packages/gateway/src/adapters/telegram.ts:348`, `packages/gateway/src/adapters/telegram.ts:444-445`. The backend chosen when none is named: `packages/cli/src/chat/backend-resolution.ts:298-311`. Credential resolution and the separate project override: `packages/core/src/vertex-credentials.ts:3-18`, `packages/cli/src/chat/vertex-backend.ts:69-84`. The stop: `packages/cli/src/gateway/gateway-command.ts:171-177`. The poller's silent retry: `packages/gateway/src/adapters/telegram.ts:351`, `packages/gateway/src/adapters/telegram.ts:447-449`, `packages/gateway/src/adapters/telegram.ts:367-385`. The resumed conversation after a restart, and `--new-session`, are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`.
 
 </details>
 
@@ -85,7 +85,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/depl
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/deploy/gateway-bot/check.ts -->
 ```text
 $ omega gateway --platform telegram --allow 42 --backend gateway   (run 1)
-✓ live on telegram as gateway · allowlist: 42
+✓ live on telegram as my-model · allowlist: 42
 · ignored a message from non-allowlisted user 99
 ↳ replied to 42
 omega gateway — stopped.
@@ -93,7 +93,7 @@ sent to 42: I have 1 message(s) from you. The first: "My order number is 1042.".
 exit code 0
 state in .omega/: chat-memory.json, chat-memory.json.key, chat-memory.json.tombstones.json, chat-sessions.v2
 $ omega gateway --platform telegram --allow 42 --backend gateway   (run 2, same directory)
-✓ live on telegram as gateway · allowlist: 42
+✓ live on telegram as my-model · allowlist: 42
 ↳ replied to 42
 omega gateway — stopped.
 sent to 42: I have 2 message(s) from you. The first: "My order number is 1042.".
@@ -146,7 +146,7 @@ omega gateway --platform telegram --allow <your user id> --allow <their user id>
 
 <details><summary>Source</summary>
 
-`packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all`, `--session`, store-flag and Omega-home checks at `packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli/src/gateway/gateway-command.ts:60-65` and `packages/cli/src/gateway/gateway-command.ts:77-82`. Several users: each user's project, stores and the slash refusal at `packages/cli/src/gateway/gateway-command.ts:125-128` and `packages/cli/src/gateway/gateway-command.ts:136`, the args per user at `packages/cli/src/gateway/gateway-turn-policy.ts:62-77`, the project and directory names at `packages/cli/src/gateway/gateway-turn-policy.ts:82-97`, the refusal text at `packages/cli/src/gateway/gateway-turn-policy.ts:137-138` and `packages/cli/src/gateway/gateway-sessions.ts:100-102`, the default project at `packages/cli/src/chat/agent-runtime.ts:915-931`. Separate group conversations kept across a restart are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`; the refused slash command is asserted in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:78-80`, and memory kept in each user's own directory in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:97-106`. The failed connection: `packages/cli/src/gateway/gateway-command.ts:163-168`.
+`packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all`, `--session`, store-flag and Omega-home checks at `packages/cli/src/gateway/gateway-command.ts:54-59`, `packages/cli/src/gateway/gateway-command.ts:60-65` and `packages/cli/src/gateway/gateway-command.ts:77-82`. Several users: each user's project, stores and the slash refusal at `packages/cli/src/gateway/gateway-command.ts:125-128` and `packages/cli/src/gateway/gateway-command.ts:136`, the args per user at `packages/cli/src/gateway/gateway-turn-policy.ts:62-77`, the project and directory names at `packages/cli/src/gateway/gateway-turn-policy.ts:82-97`, the refusal text at `packages/cli/src/gateway/gateway-turn-policy.ts:137-138` and `packages/cli/src/gateway/gateway-sessions.ts:100-102`, the default project at `packages/cli/src/chat/agent-runtime.ts:978-994`. Separate group conversations kept across a restart are asserted in `examples/docs/deploy/gateway-bot/bot.test.ts`; the refused slash command is asserted in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:78-80`, and memory kept in each user's own directory in `examples/cookbook/64-telegram-dm-bot/index.test.mjs:97-106`. The failed connection: `packages/cli/src/gateway/gateway-command.ts:163-168`.
 
 </details>
 

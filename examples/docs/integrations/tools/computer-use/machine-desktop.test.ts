@@ -13,8 +13,8 @@ assert.equal(typeof main, "function");
 assert.equal(typeof advanced, "function");
 const example = readFileSync(here("./machine-desktop-advanced.ts"), "utf8");
 const helperExample = readFileSync(here("./machine-desktop.ts"), "utf8");
-const docs = readFileSync(new URL("../../../../../docs/public-docs/integrations/tools/computer-use.md", import.meta.url), "utf8");
-const subsection = docs.slice(docs.indexOf("### A desktop over the machine-exec provider"));
+const docs = readFileSync(new URL("../../../../../docs/public-docs/integrations/tools/computer-use-options.md", import.meta.url), "utf8");
+const subsection = docs.slice(docs.indexOf("## A desktop over the machine-exec provider"));
 
 test("the example tears down with the names its providers have", async () => {
   // The machine-exec provider has no close(): the workspace goes with destroyWorkspace, the machine with the pool's release.

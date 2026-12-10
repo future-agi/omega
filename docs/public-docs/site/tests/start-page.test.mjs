@@ -16,7 +16,7 @@ test("start page names the release coordinates without renaming checkout imports
     assert.ok(page.includes(`\`${publishedNpmName(dist, `@omega/${name}`)}${name === "agent-harness" ? "/agents" : ""}\``), name);
   }
   assert.doesNotMatch(page, /Python spec authoring|omega_agents|futureagi-omega/);
-  assert.match(page, /These release coordinates identify npm packages; this checkout has no publication receipt for them\./);
+  assert.match(page, /These release coordinates identify Omega's published `@future-agi` npm packages\. You can also build from source by following \[Installation\]\(installation\.md\)\./);
   assert.match(page, /`packages\/studio`, `packages\/agent-server` and `packages\/hub`; they are not published separately/);
   // The published scope is @future-agi; the retired @futureagi spelling must not reappear.
   assert.doesNotMatch(page, /@futureagi\//);

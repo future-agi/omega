@@ -188,6 +188,17 @@ function named(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value, (key, item: unknown) => {
     if (key === "data" && typeof item === "string") return "<the tar.gz, base64>";
     if (key === "idempotencyKey" && typeof item === "string") return item.replace(/[0-9a-f-]{36}$/, "<uuid>");
+    // gzip output bytes (bundle.sha256 and bundle.size) vary slightly across zlib builds while contentSha256 is byte-exact.
+    if (key === "bundle" && item !== null && typeof item === "object") {
+      const b = item as Record<string, unknown>;
+      assert.match(String(b.sha256 ?? ""), /^[0-9a-f]{64}$/);
+      const out: Record<string, unknown> = { ...b, sha256: "<gzip-sha256>" };
+      if ("size" in b) {
+        assert.ok(typeof b.size === "number" && b.size > 0);
+        out.size = "<gzip-bytes>";
+      }
+      return out;
+    }
     return item;
   })) as unknown;
 }
@@ -204,16 +215,18 @@ function answer(ran: Session, item: StubExchange): unknown {
 test("the API page's request and answer bodies are what the CLI sent and accepted", async () => {
   const ran = await session();
   const create = only(ran, "deploy", "POST", "/workspace/deployments");
-  assert.deepEqual(named(create.body), fixture(new URL("./api/create-request.json", import.meta.url)));
+  assert.deepEqual(named(create.body), named(fixture(new URL("./api/create-request.json", import.meta.url))));
   assert.deepEqual(answer(ran, create), fixture(new URL("./api/create-response.json", import.meta.url)));
   assert.deepEqual(answer(ran, only(ran, "list", "GET", "/workspace/deployments")), fixture(new URL("./api/list-response.json", import.meta.url)));
-  assert.deepEqual(answer(ran, only(ran, "revisions", "GET", `/workspace/deployments/${ID}`)), fixture(new URL("./api/deployment.json", import.meta.url)));
+  assert.deepEqual(named(answer(ran, only(ran, "revisions", "GET", `/workspace/deployments/${ID}`))), named(fixture(new URL("./api/deployment.json", import.meta.url))));
   assert.deepEqual(answer(ran, only(ran, "status", "GET", `/workspace/deployments/${ID}/health`)), fixture(new URL("./api/health.json", import.meta.url)));
   const rollback = only(ran, "rollback", "POST", `/workspace/deployments/${ID}/revisions/1/rollback`);
   assert.deepEqual(rollback.body, fixture(new URL("./api/rollback-request.json", import.meta.url)));
-  assert.deepEqual(answer(ran, rollback), fixture(new URL("./api/rollback-response.json", import.meta.url)));
+  assert.deepEqual(named(answer(ran, rollback)), named(fixture(new URL("./api/rollback-response.json", import.meta.url))));
   assert.deepEqual(answer(ran, only(ran, "rollback-refused", "POST", `/workspace/deployments/${ID}/revisions/1/rollback`)), fixture(new URL("./api/conflict.json", import.meta.url)));
   assert.deepEqual(named(answer(ran, only(ran, "teardown", "DELETE", `/workspace/deployments/${ID}`))), fixture(new URL("./api/delete-response.json", import.meta.url)));
-  const buildLog = only(ran, "logs-build", "GET", `/workspace/deployments/${ID}/logs`).answer;
-  assert.equal(String(buildLog).trimEnd(), readFileSync(new URL("./api/build-log.txt", import.meta.url), "utf8").trimEnd());
+  const buildLog = String(only(ran, "logs-build", "GET", `/workspace/deployments/${ID}/logs`).answer).trimEnd();
+  const normSha12 = (text: string) => text.replace(/sha256 [0-9a-f]{12}/g, "sha256 <gzip-sha256-12>");
+  assert.match(buildLog, /sha256 [0-9a-f]{12}/);
+  assert.equal(normSha12(buildLog), normSha12(readFileSync(new URL("./api/build-log.txt", import.meta.url), "utf8").trimEnd()));
 });

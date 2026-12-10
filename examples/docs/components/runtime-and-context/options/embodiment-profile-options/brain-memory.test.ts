@@ -9,11 +9,11 @@ import { main, recalled, seeded } from "./brain-memory.ts";
 test("each option changes what the profile recalls or keeps", async (t) => {
   t.mock.method(console, "log", () => {});
   assert.deepEqual(await main(), [
-    "defaults           refund api timed out, refund api returned ok, invoice pdf was blank",
-    "tau 0.3            refund api timed out, refund api returned ok",
-    "weights.wBase 10   refund api returned ok, refund api timed out, invoice pdf was blank",
-    "decayExponent 0.2  refund api returned ok, refund api timed out, invoice pdf was blank",
-    'similarity         "money back": lexical nothing; embedding refund api timed out, refund api returned ok',
+    'defaults           "refund api timed out", "refund api returned ok", "invoice pdf was blank"',
+    'tau 0.3            "refund api timed out", "refund api returned ok"',
+    'weights.wBase 10   "refund api returned ok", "refund api timed out", "invoice pdf was blank"',
+    'decayExponent 0.2  "refund api returned ok", "refund api timed out", "invoice pdf was blank"',
+    'similarity         "money back": lexical nothing; embedding "refund api timed out", "refund api returned ok"',
     "surpriseImportance stored importance 1.0, 0.2, 1.0",
     "strengthFloor      0.05: forgotten after 4 sweeps; 0.2: forgotten after 2 sweeps"
   ]);
@@ -22,10 +22,10 @@ test("each option changes what the profile recalls or keeps", async (t) => {
 test("the other weights: wRel 0 ignores the query, wImp 3 puts the important memory back on top", async () => {
   const first = async (backend: Parameters<typeof seeded>[0], query: string) =>
     (await recalled(await seeded(backend), query)).split(", ")[0];
-  assert.equal(await first({}, "invoice"), "invoice pdf was blank");
-  assert.equal(await first({ weights: { wRel: 0 } }, "invoice"), "refund api timed out");
-  assert.equal(await first({ decayExponent: 0.2 }, "refund api"), "refund api returned ok");
-  assert.equal(await first({ decayExponent: 0.2, weights: { wImp: 3 } }, "refund api"), "refund api timed out");
+  assert.equal(await first({}, "invoice"), '"invoice pdf was blank"');
+  assert.equal(await first({ weights: { wRel: 0 } }, "invoice"), '"refund api timed out"');
+  assert.equal(await first({ decayExponent: 0.2 }, "refund api"), '"refund api returned ok"');
+  assert.equal(await first({ decayExponent: 0.2, weights: { wImp: 3 } }, "refund api"), '"refund api timed out"');
 });
 
 test("an asynchronous embedder is refused", () => {

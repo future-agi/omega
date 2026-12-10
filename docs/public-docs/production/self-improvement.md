@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3816-3851`, `packages/core/src/runtime.ts:9050-9051`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3824-3859`, `packages/core/src/runtime.ts:9072-9073`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
 
 </details>
 
@@ -1705,7 +1705,7 @@ support-bot (tenant acme) — current v0
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:17-27`, `packages/cli/src/living-agents-command.ts:97-102`, `packages/cli/src/living-agents-command.ts:140-176`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:108-113`, `packages/cli/src/living-agents-command.ts:151-187`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:693-741`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:694-742`.
 
 </details>
 

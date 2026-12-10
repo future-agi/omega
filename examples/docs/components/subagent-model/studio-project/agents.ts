@@ -1,17 +1,22 @@
-import { agent, createAgentTool, createOmega } from "@omega/core";
+import { agent, createAgentTool, createOmega, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { functionModel } from "@omega/core/testing";
 
 // These providers answer locally and can handle repeated requests or parent overrides.
-function reply({ agent, messages, tools }) {
-  if (agent.id === "researcher") return "A waggle dance.";
+function reply({ agent: activeAgent, messages, tools }: ModelRequest): string | ModelResponse {
+  if (activeAgent.id === "researcher") return "A waggle dance.";
   if (messages.some(({ role }) => role === "tool")) {
     return "Bees share locations with a waggle dance.";
   }
   const research = tools.find(({ name }) => name.startsWith("research"));
   if (!research) throw new Error("Expected a research tool.");
-  return { toolCalls: [{
-    id: "research-1", name: research.name, arguments: { question: "How do bees share locations?" }
-  }] };
+  return {
+    content: "",
+    toolCalls: [{
+      id: "research-1",
+      name: research.name,
+      arguments: { question: "How do bees share locations?" }
+    }]
+  };
 }
 
 const parent = functionModel({ id: "mistral:mistral-large-latest", stream: true, respond: reply });
@@ -21,7 +26,7 @@ const researcher = agent({
   instructions: "Answer the question briefly.", memory: false
 });
 
-function makeLead(id, name, providers) {
+function makeLead(id: string, name: string, providers: readonly ModelProvider[]) {
   const childApp = createOmega({ agents: [researcher], providers, autoTracing: false });
   const research = createAgentTool({
     app: childApp, agentId: "researcher",

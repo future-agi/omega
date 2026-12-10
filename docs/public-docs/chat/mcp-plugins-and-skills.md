@@ -166,7 +166,7 @@ Deselected tools are not bridged: no model offer, agent call or schema context c
 
 <details><summary>Source</summary>
 
-The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:13-39`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist is `packages/cli/src/chat/tui/components/McpToolChecklist.tsx:14-19`.
+The entry's fields are `ChatMcpServerConfig`, `packages/cli/src/chat/config.ts:13-39`. The selection rules and the checklist defaults are `packages/cli/src/chat/mcp-tool-selection.ts:1-30`, and the checklist builders are `packages/cli/src/chat/mcp-tool-selection.ts:114-160`.
 
 </details>
 
@@ -197,7 +197,8 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
   said: Two blockers are open: ISS-101 has no fix yet, and ISS-103 has a fix in PR #88. RELEASE.md says 2.4 ships when both are closed.
 you: Comment on ISS-101 that it blocks release 2.4
   tracker tools offered to the main agent: tracker_comment_on_issue, tracker_get_issue, tracker_list_issues
-  tracker_comment_on_issue: refused, Declined: high-risk tool request not confirmed (destructive_tool).
+  tracker_comment_on_issue: refused, no_interactive_channel: no interactive channel was available to approve this high-risk tool request (destructive_tool).
+Rerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.
   said: The comment needs your approval and was not approved, so ISS-101 is unchanged.
 tracker.json: ISS-101 has 0 comments
 ```

@@ -22,7 +22,14 @@ const OPENROUTER: VendorCase = {
 checkVendor(OPENROUTER);
 
 test("the output block prints the endpoint, the headers and the body fields", async () => {
-  assert.deepEqual(await output(), expectedOutput(OPENROUTER));
+  const base = expectedOutput(OPENROUTER);
+  const expected = [
+    ...base.slice(0, 4),
+    "  http-referer: https://docs.futureagi.com/",
+    "  x-title: Omega",
+    ...base.slice(4)
+  ];
+  assert.deepEqual(await output(), expected);
 });
 
 test("everything after the first colon is sent as the model name", async () => {

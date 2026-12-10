@@ -16,6 +16,6 @@ test("kinds filters recall by record kind; a kindless record is excluded", async
     "Ada likes aisle seats."
   ]);
   assert.deepEqual(result.preferences.memoriesRecalled?.map((r) => r.content), ["Ada likes aisle seats."]);
-  assert.match(requests[1]!.view.system, /\[user\] t=\S+ recorded-at=\S+ Ada likes aisle seats\./);
+  assert.match(requests[1]!.view.system, /\[user\] recorded-at=\S+ Ada likes aisle seats\./);
   assert.doesNotMatch(requests[1]!.view.system, /Oslo|yesterday/);
 });

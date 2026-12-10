@@ -171,7 +171,7 @@ Compile all four blocks into `tick.js`; it ticks once at the current time. No te
 
 <details><summary>Source</summary>
 
-The schedule, its intervals and epoch names: `packages/core/src/durable-task.ts:377-401`, `packages/core/src/durable-task.ts:1136-1143`, `packages/core/src/durable-task.ts:2443-2458`, `packages/core/src/durable-task.ts:2508-2516`. Due or not: `packages/core/src/durable-task.ts:1179-1243`. The drain: `packages/core/src/durable-task.ts:1252-1338`. The key and the duplicate check: `packages/core/src/durable-task.ts:1341-1347`, `packages/core/src/runs.ts:1693-1763`. What a queued run carries: `packages/core/src/runs.ts:2166-2193`.
+The schedule, its intervals and epoch names: `packages/core/src/durable-task.ts:377-401`, `packages/core/src/durable-task.ts:1136-1143`, `packages/core/src/durable-task.ts:2443-2458`, `packages/core/src/durable-task.ts:2508-2516`. Due or not: `packages/core/src/durable-task.ts:1179-1243`. The drain: `packages/core/src/durable-task.ts:1252-1338`. The key and the duplicate check: `packages/core/src/durable-task.ts:1341-1347`, `packages/core/src/runs.ts:1693-1763`. What a queued run carries: `packages/core/src/runs.ts:2174-2201`.
 
 </details>
 

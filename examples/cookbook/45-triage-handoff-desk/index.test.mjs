@@ -22,16 +22,17 @@ test("a refund question is routed triage -> billing, and billing is shown the wh
   assert.equal(model.calls, 2);
   const [triageCall, billingCall] = model.requests;
 
-  // Only triage declares handoffs, so only triage is offered omega_handoff, limited to its two targets.
+  // Triage declares handoffs, so it is offered omega_handoff (limited to its two targets) alongside
+  // the multi-agent app's default ask_agent / ask_agent_result tools.
   assert.equal(triageCall.agent.id, "triage");
-  assert.deepEqual(toolNames(triageCall), [OMEGA_HANDOFF_TOOL_NAME]);
-  const handoffSchema = triageCall.tools[0].inputSchema;
+  assert.deepEqual(toolNames(triageCall), ["ask_agent", "ask_agent_result", OMEGA_HANDOFF_TOOL_NAME]);
+  const handoffSchema = triageCall.tools.find((schema) => schema.name === OMEGA_HANDOFF_TOOL_NAME).inputSchema;
   assert.deepEqual(handoffSchema.properties.agent.enum, ["billing", "security"]);
   assert.deepEqual(handoffSchema.required, ["agent", "reason"]);
 
   // The hop is a fresh run of billing: its own system prompt, no handoff tool, and triage's turns carried over.
   assert.equal(billingCall.agent.id, "billing");
-  assert.deepEqual(toolNames(billingCall), []);
+  assert.deepEqual(toolNames(billingCall), ["ask_agent", "ask_agent_result"]);
   assert.deepEqual(roles(billingCall.messages), ["system", "user", "assistant", "tool", "user"]);
   assert.equal(billingCall.messages[0].content, BILLING_INSTRUCTIONS);
   assert.equal(billingCall.messages[1].content, REFUND);
@@ -185,7 +186,7 @@ test("in an app of several agents, an agent with no tools key is offered only it
   const app = createOmega({ providers: [model], agents: [desk.triage, billing, desk.security] });
   await app.run("triage", REFUND, { maxHandoffs: 0 });
 
-  assert.deepEqual(toolNames(model.requests[0]), [OMEGA_HANDOFF_TOOL_NAME]);
+  assert.deepEqual(toolNames(model.requests[0]), ["ask_agent", "ask_agent_result", OMEGA_HANDOFF_TOOL_NAME]);
 
   const openModel = scriptedModel({ id: "scripted-desk", turns: [deskTurn] });
   const openDesk = createDeskAgents(openModel);
@@ -194,7 +195,7 @@ test("in an app of several agents, an agent with no tools key is offered only it
   const openApp = createOmega({ providers: [openModel], agents: [openTriage, openBilling, openDesk.security] });
   await openApp.run("triage", REFUND, { maxHandoffs: 0 });
 
-  assert.deepEqual(toolNames(openModel.requests[0]), ["issue_refund", OMEGA_HANDOFF_TOOL_NAME]);
+  assert.deepEqual(toolNames(openModel.requests[0]), ["issue_refund", "ask_agent", "ask_agent_result", OMEGA_HANDOFF_TOOL_NAME]);
 });
 
 test("an agent built with tools: [] is offered only its handoff tool, and a forced call to billing's tool is refused (W-004)", async () => {
@@ -218,7 +219,7 @@ test("an agent built with tools: [] is offered only its handoff tool, and a forc
   const app = createOmega({ providers: [model], agents: [triage, billing, desk.security] });
   const result = await app.run("triage", REFUND, { maxHandoffs: 1 });
 
-  assert.deepEqual(toolNames(model.requests[0]), [OMEGA_HANDOFF_TOOL_NAME]);
+  assert.deepEqual(toolNames(model.requests[0]), ["ask_agent", "ask_agent_result", OMEGA_HANDOFF_TOOL_NAME]);
   assert.deepEqual(result.toolResults.map((item) => [item.name, item.ok, item.error]), [
     ["issue_refund", false, "tool 'issue_refund' is not permitted for agent 'triage' (not in its runtime tool allowlist)."]
   ]);

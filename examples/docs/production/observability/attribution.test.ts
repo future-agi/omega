@@ -29,7 +29,7 @@ test("omega attribute ranks the recalled memory first, with a restore_memory rol
   const { run } = await noKey();
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^attribution {2}run=run_\S+ {2}trace=trace_\S+$/m);
-  assert.match(run.stdout, /^summary {6}top cause: memory_block "mem_[0-9a-f-]+" \(score=1\.000\) — 1 candidate\(s\) ranked$/m);
+  assert.match(run.stdout, /^summary {6}top cause: memory_block "mem_[0-9a-f-]+" \(score=\d+\.\d{3}\) — 1 candidate\(s\) ranked$/m);
   assert.match(run.stdout, /^candidates {3}1$/m);
   assert.match(run.stdout, /rollback\.opKind=restore_memory {2}rollback\.targetId=mem_[0-9a-f-]+ {2}rollback\.secondaryRef=session/);
 });

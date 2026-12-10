@@ -97,7 +97,7 @@ app.run(input)     -> Echo: hello | app.run(id, input) sessionId: s1
 
 <details><summary>Source</summary>
 
-`runtime.run` takes the agent first (`packages/core/src/runtime.ts:2513`); `app.run` looks the agent up
+`runtime.run` takes the agent first (`packages/core/src/runtime.ts:2519`); `app.run` looks the agent up
 and falls back to `defaultAgent` (`packages/core/src/framework.ts:1757-1761`, `packages/core/src/framework.ts:1809-1820`, `packages/core/src/framework.ts:1864-1867`); `runAgent` is
 `packages/core/src/framework.ts:2706`.
 

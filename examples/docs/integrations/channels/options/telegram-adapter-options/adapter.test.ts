@@ -20,7 +20,7 @@ test("every call goes through the injected fetch, to a URL that carries the toke
 
 test("a refused send is success: false with Telegram's description; nothing throws", async () => {
   const { result } = await withPlatformApis(() => main("123456:demo-token"), { failSends: true });
-  assert.deepEqual(result.sent, { success: false, error: "Forbidden: bot was blocked by the user", retryable: true });
+  assert.deepEqual(result.sent, { success: false, error: "Forbidden: bot was blocked by the user", retryable: false });
 });
 
 test("an edit that Telegram answers 'message is not modified' counts as success", async () => {

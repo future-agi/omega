@@ -34,5 +34,8 @@ test("shared blocks follow the namespace and the run's user", async () => {
   assert.equal(blockLines(requests[1]!.view.system).length, 1);
   assert.match(requests[1]!.view.system, /Write times in 24-hour format\./);
   assert.doesNotMatch(requests[1]!.view.system, /economy/);
-  assert.equal(requests[2]!.view.system, "Answer in one sentence.");
+  assert.equal(
+    requests[2]!.view.system,
+    "Answer in one sentence.\n\nMemory context:\nIf the question requires a remembered fact missing from the conversation, reply exactly: not in memory"
+  );
 });

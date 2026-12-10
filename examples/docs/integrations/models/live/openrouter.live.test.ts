@@ -13,5 +13,5 @@ defineVendorSmoke({
   maxOutputTokens: 1024,
   standIn: {"OPENROUTER_API_KEY": "stand-in"},
   firstUrl: "https://openrouter.ai/api/v1/chat/completions",
-  structuredOutput: "none (the schema travels in the system prompt)"
+  structuredOutput: "response_format"
 });

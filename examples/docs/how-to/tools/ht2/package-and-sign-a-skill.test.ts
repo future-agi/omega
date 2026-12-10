@@ -88,7 +88,7 @@ test("the install scan refuses a skill that carries a credential", async () => {
     await writeFile(file, JSON.stringify(defineSkillArtifact(leaky, permissions, signed)));
     await assert.rejects(
       installSkill(file, "demo-signing-key"),
-      /skill install scan blocked: skill body contains forbidden pattern: inline credential assignment/
+      /skill install scan blocked: skill body contains forbidden pattern: (?:inline credential assignment|OpenAI API key token)/
     );
   });
 });

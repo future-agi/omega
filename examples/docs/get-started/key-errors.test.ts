@@ -33,7 +33,7 @@ const reach = (host: string, code: string) => `Could not reach ${host}: ${MEANIN
 
 function run(args: readonly string[], env: Record<string, string> = {}, preload: readonly string[] = []) {
   const clean = { ...process.env };
-  for (const name of Object.keys(clean)) if (/_API_KEY$|^OMEGA_|^NODE_OPTIONS$/.test(name)) delete clean[name];
+  for (const name of Object.keys(clean)) if (/_API_KEY$|^OMEGA_(?!STORE_KEY$)|^NODE_OPTIONS$/.test(name)) delete clean[name];
   const imports = ["tsx", ...preload].flatMap((entry) => ["--import", entry]);
   const result = spawnSync(process.execPath, [...imports, ...args], { cwd: ROOT, env: { ...clean, ...env }, encoding: "utf8" });
   return { stdout: result.stdout, stderr: result.stderr, status: result.status };

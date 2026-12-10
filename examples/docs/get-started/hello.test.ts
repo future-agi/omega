@@ -278,7 +278,7 @@ const PROXY_URL = "http://user:s3cret@proxy.example:3128";
 
 function runOffline(args: readonly string[], env: Record<string, string> = {}) {
   const clean = { ...process.env };
-  for (const name of Object.keys(clean)) if (/_API_KEY$|^OMEGA_|^NODE_OPTIONS$|^NODE_USE_ENV_PROXY$|^(HTTPS?|https?)_(PROXY|proxy)$|^NODE_TEST_CONTEXT$/.test(name)) delete clean[name];
+  for (const name of Object.keys(clean)) if (/_API_KEY$|^OMEGA_(?!STORE_KEY$)|^NODE_OPTIONS$|^NODE_USE_ENV_PROXY$|^(HTTPS?|https?)_(PROXY|proxy)$|^NODE_TEST_CONTEXT$/.test(name)) delete clean[name];
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const result = spawnSync(
     process.execPath,

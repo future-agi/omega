@@ -14,6 +14,9 @@
     "compare": {
       "--fail-on-regression": "Exit 1 when any row regressed or lost a pass the baseline had (failed, unscored or missing in the candidate), after printing the full result, and write one line to stderr; stdout is unchanged."
     },
+    "inspect": {
+      "--regressed": "Show only rows that regressed compared with `--baseline`."
+    },
     "start": {
       "--dataset": "The dataset whose rows the workflow runs on: 1 to 64 letters, digits, `_` or `-`, starting with a letter or digit.",
       "--workflow": "The ID of the workflow entry to run on every row of the dataset, at most 256 characters.",
@@ -32,6 +35,9 @@
     },
     "compare": {
       "id": "The ID of the candidate experiment to compare with the --baseline experiment."
+    },
+    "inspect": {
+      "id": "The ID of the experiment to inspect."
     }
   }
 }

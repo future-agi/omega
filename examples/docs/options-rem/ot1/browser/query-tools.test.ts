@@ -57,7 +57,7 @@ test("browser_links lists hidden menu links, filters by term, and caps the list"
 test("the console and network tools list a page's messages and requests, and mark a refused request", async (t) => {
   assert.deepEqual(await printed("page-logs", t), [
     "console 1 log: diagnose loaded",
-    "console 2 warning: session token=[REDACTED] expires soon",
+    "console 2 warning: session [REDACTED]",
     "console 3 error: stock is unavailable",
     "returned 3, truncated true, dropped 0",
     "level error: 3 stock is unavailable",

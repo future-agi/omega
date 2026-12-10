@@ -75,7 +75,7 @@ test is named.
 | # | Seam | Interface | Level | Core edit needed? |
 | --- | --- | --- | --- | --- |
 | [1](#111-a-custom-embedder) | Embedder | `MemoryEmbedder` (`packages/memory/src/embedding.ts:71`) | **PUBLISHED** | no |
-| [2](#112-an-ingestion-connector) | Ingestion connector | `MemorySourceConnector` (`packages/memory/src/ingest/connector-types.ts:188-197`) | **PUBLISHED** | no |
+| [2](#112-an-ingestion-connector) | Ingestion connector | `MemorySourceConnector` (`packages/memory/src/ingest/connector-types.ts`) | **PUBLISHED** | no |
 | [3](#113-a-live-source-puller) | Live-source puller | `MemorySourcePuller` (`packages/memory/src/ingest/source-pull.ts:86-91`) | **PUBLISHED** | no |
 | [4](#114-a-retrieval-leg--the-honest-answer) | Retrieval leg (a fifth one) | — | **none** | **YES — `packages/memory/src/stores/memory.ts`** |
 | [5](#115-a-store-backend) | Store backend | `MemoryStore` (`packages/memory/src/stores/memory.ts`) | **PUBLISHED** | no, but see §11.5.3 |
@@ -91,6 +91,7 @@ test is named.
 <details><summary>Source</summary>
 
 Event-log persistence: `MemoryEventStore` at `packages/memory/src/event-log/event-log.ts:123`.
+Ingestion connector: `MemorySourceConnector` at `packages/memory/src/ingest/connector-types.ts:188-197`.
 
 `packages/memory/src/stores/memory.ts:258-284`.
 
@@ -467,7 +468,7 @@ documented beside the constant: the
 earlier value of 60 balanced an embedding leg whose stored records were in query
 space. After that task-type defect was repaired, the re-sweep selected 120.
 
-The July measurements in [`RESWEEP-2026-07-29.md`](../programs/memory-eval/RESWEEP-2026-07-29.md)
+The July measurements in `RESWEEP-2026-07-29.md`
 remain historical measurements; they do not establish today's default or a
 current reason to choose `embeddingWeight: 180`. The source records 180 versus
 120 as unresolved at the reported cutoffs, and the measured range-equalising
@@ -486,18 +487,23 @@ is your knob. Re-measure rather than assuming either the old 60 or the current
 
 ## 11.2 An ingestion connector
 
-**Level: PUBLISHED.** `packages/memory/src/ingest/connector-types.ts:188-197`. Tests
-that break if it changes: `harness-os-memory-connectors.test.ts` (27),
+**Level: PUBLISHED.** Tests that break if it changes: `harness-os-memory-connectors.test.ts` (27),
 `harness-os-memory-ingest-formats.test.ts`.
+
+<details><summary>Source</summary>
+
+`packages/memory/src/ingest/connector-types.ts:188-197`.
+
+</details>
 
 ### 11.2.1 The interface
 
-```ts
+```signature
 export interface MemorySourceConnector {          // :188
   readonly id: string;
   readonly extensions: readonly string[];         // lowercase, WITHOUT the dot
   readonly mediaTypes: readonly string[];
-  canHandle(source: MemoryConnectorSource): boolean;      // :166 — must not throw
+  canHandle(source: MemoryConnectorSource): boolean;      // :194 — must not throw
   parse(source: MemoryConnectorSource): MemoryConnectorParse;  // :196 — pure
 }
 ```
@@ -510,7 +516,7 @@ comparison against cognee's side-effecting `LoaderInterface.load()`, is on
 
 ### 11.2.2 What you must return
 
-```ts
+```signature
 interface MemoryConnectorParse {   // :157
   connectorId: string;
   sourceFormat: string;            // recorded on every chunk
@@ -1994,7 +2000,7 @@ export interface MemoryGraphExtractor {   // packages/memory/src/graph/types.ts:
 }
 ```
 
-Injected at `MemoryGraphRecallOptions.extractor` (`packages/memory/src/memory-graph-recall.ts:119-144, packages/memory/src/memory-graph-recall.ts:188-167`),
+Injected at `MemoryGraphRecallOptions.extractor` (`packages/memory/src/memory-graph-recall.ts:119-144, packages/memory/src/memory-graph-recall.ts:160-167`),
 threaded into the index at `:162`. `extract` may be async so a model-backed
 extractor fits without changing the seam. Run, against the default:
 
@@ -2132,7 +2138,7 @@ typing pass that throws is never invoked and `passFallbacks` is correctly empty.
 
 ### 11.8.4 Two confidence fields are ignored; entity types depend on the port
 
-`ProposedEntity` declares `typeId` and `confidence`. `admitProposedEntities` reads the name and supplies `STAGE_BASE_CONFIDENCE.model`, not the proposed confidence (`packages/memory/src/extract/admit.ts:73-127`). A candidate pass's `typeId` is ignored, but a single-shot `modelStage` type is adapted into `ProposedType` by the cascade (`packages/memory/src/extract/cascade.ts:176-156`). Both those types and typing-pass proposals go through the same schema-checked, fill-only gate (`packages/memory/src/extract/admit.ts:136-166`). `ProposedRelation.confidence` is also ignored: model relations are claimed at `STAGE_BASE_CONFIDENCE.model` (`packages/memory/src/extract/cascade.ts:277-287`).
+`ProposedEntity` declares `typeId` and `confidence`. `admitProposedEntities` reads the name and supplies `STAGE_BASE_CONFIDENCE.model`, not the proposed confidence (`packages/memory/src/extract/admit.ts:73-127`). A candidate pass's `typeId` is ignored, but a single-shot `modelStage` type is adapted into `ProposedType` by the cascade (`packages/memory/src/extract/cascade.ts:151-156`). Both those types and typing-pass proposals go through the same schema-checked, fill-only gate (`packages/memory/src/extract/admit.ts:136-166`). `ProposedRelation.confidence` is also ignored: model relations are claimed at `STAGE_BASE_CONFIDENCE.model` (`packages/memory/src/extract/cascade.ts:277-287`).
 
 You can see it in the run above: `quarterly reconciliation` was proposed with
 `typeId: "policy"` and came out `system`, because the deterministic typer typed it
@@ -2399,7 +2405,7 @@ real time, and two are one-line fixes.
 | 2 | **Closed since this page was written.** A refused claim uses `co_occurs_with` only when the ontology admits that fallback between the endpoint types; otherwise it is dropped and counted in `relationsDropped` (`packages/memory/src/extract/cascade.ts:203-250`). | `packages/memory/src/extract/cascade.ts:203-250` | closed |
 | 3 | **Closed since this page was written.** `MemoryExtractionPasses` was unreachable from every ingestion door when this was found; ingestion now takes `passes` beside `modelStage` and forwards both to the extraction cascade | the ingestion pipeline's cascade call vs `packages/memory/src/extract/types.ts:266-271` | closed |
 | 4 | A new relation id has no deterministic producer. Refused claims demote only when the ontology admits `co_occurs_with`; otherwise they are dropped. Model passes can propose new ids through ingest. | `packages/memory/src/graph/types.ts:205-212`, `packages/memory/src/extract/relations.ts:44-54` | high — needs documenting, which §11.7.2 now does |
-| 5 | Candidate-pass `ProposedEntity.typeId` is ignored, but single-shot `modelStage` types are schema-checked and fill only untyped entities. `ProposedEntity.confidence` and `ProposedRelation.confidence` remain ignored. | `packages/memory/src/extract/cascade.ts:176-156`, `packages/memory/src/extract/admit.ts:136-166` | medium |
+| 5 | Candidate-pass `ProposedEntity.typeId` is ignored, but single-shot `modelStage` types are schema-checked and fill only untyped entities. `ProposedEntity.confidence` and `ProposedRelation.confidence` remain ignored. | `packages/memory/src/extract/cascade.ts:151-156`, `packages/memory/src/extract/admit.ts:136-166` | medium |
 | 6 | `relationsAdmitted` counts demoted edges (`relations.length`), so `admitted == demoted` reads as success | `packages/memory/src/extract/cascade.ts:299`; type has no doc comment | medium |
 | 7 | `MemoryFeedReceipt.documentCount` is successes only while `documents` holds all attempts; neither field is commented | `packages/memory/src/ingest/source-pull.ts:287-301, packages/memory/src/ingest/source-pull.ts:141-157` | low |
 | 8 | `OmegaMemoryBackend` has zero consumers outside its own four modules; the name reads like the store seam and is not | `packages/memory/src/memory-backend.ts:119` | low — a rename or a header line |
@@ -2431,7 +2437,7 @@ MISSING: ["resolveMemoryLexicalRequest","matchesMemoryQuery"]
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:111-117`, `packages/memory/src/ingest/pipeline.ts:937-944`, `packages/memory/src/extract/types.ts:282-314`, `packages/memory/src/graph/types.ts:205-212`, `packages/memory/src/extract/relations.ts:44-54`, `packages/memory/src/extract/cascade.ts:203-250`, `packages/memory/src/ingest/pipeline.ts:937-944`, `packages/memory/src/extract/cascade.ts:176-156`, `packages/memory/src/extract/admit.ts:136-166`, `packages/memory/src/memory-graph-recall.ts:186`.
+`packages/memory/src/ingest/pipeline.ts:111-117`, `packages/memory/src/ingest/pipeline.ts:937-944`, `packages/memory/src/extract/types.ts:282-314`, `packages/memory/src/graph/types.ts:205-212`, `packages/memory/src/extract/relations.ts:44-54`, `packages/memory/src/extract/cascade.ts:203-250`, `packages/memory/src/ingest/pipeline.ts:937-944`, `packages/memory/src/extract/cascade.ts:151-156`, `packages/memory/src/extract/admit.ts:136-166`, `packages/memory/src/memory-graph-recall.ts:186`.
 
 </details>
 

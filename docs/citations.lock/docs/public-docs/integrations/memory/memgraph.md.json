@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/memgraph.md": {
-      "docs/memory/16-backends.md:605-606": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-memgraph.docker.test.ts` — conformance PASS against", "sha": "641befcec68f" }],
+      "docs/memory/16-backends.md:605-606": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-memgraph.docker.test.ts` — conformance PASS against", "sha": "d9fc6f368e74" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:139-156": [{ "text": "new Promise<void>((resolve, reject) => {", "sha": "99eb3197ef1d" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:180-213": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "fce3d59fe3f6" }],
       "packages/memory/src/backends/memory-memgraph-client.ts:218-244": [{ "text": "const reset = async (active: Socket): Promise<void> => {", "sha": "2b96829d9522" }],

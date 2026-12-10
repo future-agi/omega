@@ -3,7 +3,6 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/milvus.md": {
-      "docs/programs/memory-eval/INTEGRATIONS-TABLE-2026-08-07.md:40-42": [{ "text": "were bought back by re-runs, never invented. **Milvus was attempted and CUT**: v2.4.15", "sha": "427dd527f4be" }],
       "packages/memory/src/backends/memory-milvus.docker.test.ts:19-24": [{ "text": "*   docker run -d --name omega-mk-milvus --security-opt seccomp:unconfined \\", "sha": "5c9cf83afd52" }],
       "packages/memory/src/backends/memory-milvus.ts:101-114": [{ "text": "export interface MilvusFetchClientOptions {", "sha": "b68e8172c02a" }],
       "packages/memory/src/backends/memory-milvus.ts:110-111": [{ "text": "/** Ignored: the client sends no database name, so every request goes to the server's default database. */", "sha": "2767ee338165" }],
@@ -23,7 +22,7 @@
       "packages/memory/src/backends/memory-milvus.ts:47-75": [{ "text": "* ## Five properties of THIS server, each probed against a live daemon BEFORE the driver asserted it", "sha": "e74785ba719b" }],
       "packages/memory/src/backends/memory-milvus.ts:479-522": [{ "text": "async indexVectors(): Promise<number> {", "sha": "99b8c56f919f" }],
       "packages/memory/src/backends/memory-milvus.ts:503-506": [{ "text": "const exact = JSON.stringify(result.vector);", "sha": "21318feacf2f" }],
-      "packages/memory/src/backends/memory-milvus.ts:538-577": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "9328efd4e9a2" }],
+      "packages/memory/src/backends/memory-milvus.ts:538-577": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "37edf54d01c9" }],
       "packages/memory/src/backends/memory-milvus.ts:77-91": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "891dd4e68072" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],

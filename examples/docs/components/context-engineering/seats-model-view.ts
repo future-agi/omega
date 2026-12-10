@@ -10,7 +10,8 @@ const stable = (text: string) =>
   text
     .replace(/ctxv_[0-9a-f]+/g, "<version>")
     .replace(/mem:mem_[0-9a-f-]+/g, "mem:<id>")
-    .replace(/written=\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "written=<time>");
+    .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "<time>")
+    .replace(/Current date \(UTC\): \d{4}-\d{2}-\d{2}\./g, "Current date (UTC): <date>.");
 
 export function describeView(view: ModelRequestView): string[] {
   return [

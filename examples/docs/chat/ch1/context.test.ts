@@ -38,7 +38,7 @@ test("pinned and mentioned files reach the model; a learned convention outlives 
     "> /memory",
     "  2 records (1 convention) · scopes project 2 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network"
   ]);
-  const page = readFileSync(new URL("../../../../docs/public-docs/chat/sessions-and-context.md", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../../../docs/public-docs/chat/sessions-and-context-details.md", import.meta.url), "utf8");
   const output = /<!-- output-of: [^\n]*\bcontext\.ts[^\n]*-->\s*```text\n([\s\S]*?)\n```/.exec(page);
   assert.ok(output, "the page declares the context output block");
   assert.deepEqual(output[1]!.split("\n").map((line) => line.trimEnd()), lines.map((line) => line.trimEnd()),

@@ -8,7 +8,10 @@ import { FileMemoryStore, recordOperationalLesson } from "@omega/memory";
 import { BACKUP, PRUNE, RESTORE, main } from "./drill.ts";
 import { OpsSession, REPO } from "./ops-session.ts";
 
-const PAGE = readFileSync(join(REPO, "docs/public-docs/deploy/memory-operations.md"), "utf8");
+const PAGE =
+  readFileSync(join(REPO, "docs/public-docs/deploy/memory-operations.md"), "utf8") +
+  "\n" +
+  readFileSync(join(REPO, "docs/public-docs/deploy/memory-operations-recovery.md"), "utf8");
 const DAY = 86_400_000;
 
 test("the page's backup and restore steps are the commands this drill runs", () => {

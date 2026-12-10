@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/deploy/self-hosting.md": {
-      "docs/public-docs/get-started/installation.md:52-77": [{ "text": "### Clone and build", "sha": "50db4d3ca574" }],
+      "docs/public-docs/get-started/installation.md:51-76": [{ "text": "### Clone and build", "sha": "b859131f93fb" }],
       "package.json:106": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
       "packages/cli/src/auth-command.ts:591-595": [{ "text": "}", "sha": "2d7ceb459c47" }],
@@ -16,7 +16,7 @@
       "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398": [{ "text": "function importNodeSqlite(): SqliteModule {", "sha": "10fc90d8d565" }],
       "packages/core/src/sqlite.ts:2306-2317": [{ "text": "async function importNodeSqlite(): Promise<unknown> {", "sha": "d789a139c47d" }],
       "packages/gateway/src/fs-stores.ts:6-20": [{ "text": "* Files (under `$OMEGA_HOME` or `~/.omega`, all 0600):", "sha": "9a777c9a556b" }],
-      "packages/memory/src/event-log/postgres-store.ts:322-358": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "e68b8460986d" }],
+      "packages/memory/src/event-log/postgres-store.ts:322-358": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "eb3de8bd2290" }],
       "release/distribution.json:2-7": [{ "text": "\"$comment\": \"The one place Omega's published package coordinates live. Read it through scripts/release/coordinates.mjs; every published name derives from `names`. The in-tree workspace names stay @omega/* (internal only: npm @omega/* is held by third parties). Nothing here publishes anything: staged manifests point publishConfig.registry at the loopback placeholder below, and scripts/release/publish-local.mjs publishes only where registryVerdict in scripts/release/coordinates.mjs allows (loopback or a configured private channel), binding npm's scope registry to that URL, so every public registry is refused. Signing and the public publish belong to the launch gate.\",", "sha": "9b1e3e9a299d" }],
       "release/npm-publish-receipts.json:1-4": [{ "text": "{", "sha": "5d6b3902227d" }]
     }

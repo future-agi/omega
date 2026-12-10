@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/orchestration/delegated-work.md": {
       "packages/cli/src/delegated-work-dispatch-command.ts:296-315": [{ "text": "const worktreeScopeConflictEvaluatedAt =", "sha": "f70923e7520d" }],
-      "packages/core/src/code-merge-back.ts:173-219": [{ "text": "export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment {", "sha": "46c1505cecd6" }],
+      "packages/core/src/code-merge-back.ts:173-219": [{ "text": "export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment {", "sha": "e7465628ff19" }],
       "packages/core/src/code-merge-back.ts:96-159": [{ "text": "export async function mergeBackForgedCode(", "sha": "caaca071acaa" }],
       "packages/core/src/code-worker-patch-release-gate.ts:113-123": [{ "text": "const TRANSITIONS: ReadonlyArray<{", "sha": "f14428e2411b" }],
       "packages/core/src/delegated-work.ts:1601-1629": [{ "text": "export function createOmegaWorktreeLease(input: CreateOmegaWorktreeLeaseInput): OmegaWorktreeLease {", "sha": "5262e8ec3d8d" }],

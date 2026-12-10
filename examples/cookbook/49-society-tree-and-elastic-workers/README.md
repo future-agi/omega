@@ -37,8 +37,8 @@ tree: 4 nodes, depth 1, succeeded=true
   verify node-1 (node-output): ok
   verify node-2 (node-output): ok
   verify vendor-choice (node-output): rejected, Bolt lead time 21d misses the 14-day deadline
-  expanded node-54: add-verifier "Resolve the unmet goal (the team struggled — verification failed: Bolt l…"
-  verify node-54 (node-output): ok
+  expanded node-3: add-verifier "Resolve the unmet goal (the team struggled — verification failed: Bolt l…"
+  verify node-3 (node-output): ok
   verify vendor-choice (post-merge): ok
   final: RECOMMEND Acme unit=$12.50 lead=9d
 elastic: accepted=true rounds=2 peakMembers=5 peakInFlight=2
@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:23
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2787-2817`. The peer review default: `packages/core/src/society-runtime.ts:2933`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6275-6319`, `packages/core/src/runtime.ts:904-939`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2787-2817`. The peer review default: `packages/core/src/society-runtime.ts:2933`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6297-6341`, `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

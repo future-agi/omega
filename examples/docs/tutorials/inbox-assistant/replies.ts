@@ -52,7 +52,8 @@ export function triageRun(prefix: string): ReplayExchange[] {
     turn(`${prefix}-4`, { calls: [call(`${prefix}_draft`, "draft_reply", { emailId: "e-3", body: DRAFT_BODY })] }, {
       toolResultIncludes: ['"decision":"respond"']
     }),
-    turn(`${prefix}-5`, { text: TRIAGE_SUMMARY }, { toolResultIncludes: ['"draftId":"d-1"'] })
+    turn(`${prefix}-5`, { text: TRIAGE_SUMMARY }, { toolResultIncludes: ['"draftId":"d-1"'] }),
+    turn(`${prefix}-6`, { text: TRIAGE_SUMMARY }, { userIncludes: ["[PRE-FINISH CHECK]"] })
   ];
 }
 

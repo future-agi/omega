@@ -31,7 +31,7 @@ test("alice's profile reaches a brand-new session; bob's session sees none of it
   assert.equal(model.calls, 2);
 
   // What each model call was shown.
-  assert.ok(memoryContext(model.requests[0]).includes(`[user] t=`));
+  assert.ok(memoryContext(model.requests[0]).includes(`[user] recorded-at=`));
   assert.ok(memoryContext(model.requests[0]).includes(WINDOW));
   assert.ok(memoryContext(model.requests[0]).includes(VEGETARIAN));
   assert.equal(memoryContext(model.requests[1]), "");

@@ -16,7 +16,7 @@
       "packages/core/src/ollama-chat.ts:374-395": [{ "text": "function ollamaMessages(messages: readonly Message[], names: NativeToolNames, providerId: string): JsonObject[] {", "sha": "9223a4d7ecf5" }],
       "packages/core/src/ollama-chat.ts:374-417": [{ "text": "function ollamaMessages(messages: readonly Message[], names: NativeToolNames, providerId: string): JsonObject[] {", "sha": "9a462f3fae55" }],
       "packages/core/src/ollama-chat.ts:412-417": [{ "text": "function imageBase64(data: string | undefined, url: string | undefined, providerId: string): string {", "sha": "54834c7b5b0f" }],
-      "packages/core/src/ollama-chat.ts:419-444": [{ "text": "function ollamaToolCalls(value: unknown, offset: number, names: NativeToolNames): ToolCall[] {", "sha": "0bc63cd7d64f" }],
+      "packages/core/src/ollama-chat.ts:419-444": [{ "text": "function ollamaToolCalls(value: unknown, offset: number, names: NativeToolNames): ToolCall[] {", "sha": "cdba8c510631" }],
       "packages/core/src/ollama-chat.ts:70-145": [{ "text": "export interface OllamaChatProviderOptions {", "sha": "1d05578b8e14" }]
     }
   }

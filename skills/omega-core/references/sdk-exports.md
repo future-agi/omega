@@ -11,13 +11,17 @@ Every value `@omega/sdk` exports. Import these names from `@omega/sdk`; the omeg
 | `Client` | class | `@omega/sdk` | A LangGraph-style constructor over one existing connect client; construction sends no request. |
 | `compilePrompt` | function | `@omega/sdk` | Fills the `{{variables}}` of a version's template. |
 | `connect` | function | `@omega/sdk` | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. |
+| `createFleetClient` | function | `@omega/sdk` | Factory helper for creating a FleetClient. |
 | `createOmega` | function | `@omega/core` | Create an Omega app: a registry of agents, model providers and tools over one runtime. |
 | `createRunStreamStore` | function | `@omega/sdk` | Creates a run stream store over `client`; nothing is sent until `submit` or `join`. |
 | `defineHarness` | function | `@omega/core/harness-os-sdk` | Validate a harness config and return a not-yet-started definition. |
 | `DeploymentClient` | class | `@omega/sdk` | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. |
 | `DeploymentClientError` | class | `@omega/sdk` | An error carrying a deployment-client failure code and optional control-plane refusal details. |
 | `evaluate` | function | `@omega/sdk` | Runs `target` on each example and scores each output with `evaluators`, up to `concurrency` examples at once. |
+| `FleetClient` | class | `@omega/sdk` | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). |
+| `FleetClientError` | class | `@omega/sdk` | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. |
 | `HarnessSdkError` | class | `@omega/core/harness-os-sdk` | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). |
+| `isFleetClientError` | function | `@omega/sdk` | Type guard for FleetClientError, optionally narrowing by error code. |
 | `isHarnessSdkError` | function | `@omega/core/harness-os-sdk` | Type guard: is `value` a `HarnessSdkError` (optionally of a specific code)? |
 | `isRealtimeRoomError` | function | `@omega/core/harness-os-realtime-rooms` | Type guard for `RealtimeRoomError`. |
 | `isRemoteAgentError` | function | `@omega/sdk` | Whether `value` is a RemoteAgentError, and, when `code` is given, one with that code. |

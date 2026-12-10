@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-136`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:23-26`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-146`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:23-26`).
 
 </details>
 
@@ -253,7 +253,7 @@ The test restarts the desk between two messages, and the second request still ca
 
 <details><summary>Source</summary>
 
-The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7567-7569`).
+The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7596-7598`).
 
 </details>
 

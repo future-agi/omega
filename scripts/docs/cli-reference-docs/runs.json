@@ -147,6 +147,12 @@
     },
     "evaluate": {
       "--evaluator": "A registry evaluator to score the run with, as `name` or `name@version`; repeat the flag for up to 20 evaluators.",
+      "--backfill": "Evaluate historical runs matching the filter instead of a single run ID.",
+      "--interval-ms": "Polling interval in milliseconds when `--watch` is enabled.",
+      "--max-runs": "Maximum number of historical runs to score in one backfill or watch pass.",
+      "--sample": "Fraction of matching runs to sample for evaluation (between 0 and 1).",
+      "--seed": "Deterministic seed used when sampling runs with `--sample`.",
+      "--watch": "Continuously poll for new completed runs and evaluate them as they arrive.",
       "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
     },
     "feedback add": {

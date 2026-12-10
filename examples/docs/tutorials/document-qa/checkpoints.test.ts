@@ -103,10 +103,10 @@ test("checkpoint 3: the explanation adds up, and names the same chunks the run r
   assert.deepEqual(lines(log), [
     "#1 0.03 = fusion.bm25 0.01639344 x 1 + fusion.lexical 0.01639344 x 1",
     "   handbook.md, Expenses",
-    "#2 0.03 = fusion.bm25 0.01587302 x 1 + fusion.lexical 0.01574803 x 1",
-    "   handbook.md, Remote work",
-    "#3 0.03 = fusion.bm25 0.01612903 x 1 + fusion.lexical 0.01612903 x 1",
+    "#2 0.03 = fusion.bm25 0.01612903 x 1 + fusion.lexical 0.01612903 x 1",
     "   handbook.md, Travel",
+    "#3 0.03 = fusion.bm25 0.01587302 x 1 + fusion.lexical 0.01574803 x 1",
+    "   handbook.md, Remote work",
     "reconciled: true; same chunks as the run: true",
     "admitted 6 of 6 chunks"
   ]);
@@ -199,7 +199,7 @@ test("checkpoint 6: a question in other words recalls nothing by words, and the 
   assert.equal(requests.length, 1);
   const shown = recalled(requests[0]!.view.system);
   assert.equal(shown.length, 2, "only the two office rows have any score");
-  assert.match(shown[0]!.text, /city: Oslo\nwifi_network: acme-north/);
+  assert.match(shown[0]!.text, /city: Oslo(?:\\n|\n)wifi_network: acme-north/);
 
   // What createOpenAIEmbedder sent: Ollama's route and model name, no key, the six chunks in one
   // request, then the question, then, for the agent's default recall, the six chunks' gists.

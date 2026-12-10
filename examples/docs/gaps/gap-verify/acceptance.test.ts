@@ -35,7 +35,8 @@ test("a missing value, and a check that throws, are violations; nothing failing 
   assert.equal(acceptanceFeedback(ok), "");
   const zeroes = await verifyAcceptance({ a: null, b: "", c: [] }, ["a", "b", "c"].map((path) =>
     ({ kind: "range" as const, path, min: 0, max: 1 })));
-  assert.equal(zeroes.accepted, true, "Number() reads null, an empty string and [] as 0");
+  assert.equal(zeroes.accepted, false, "null, an empty string and [] are rejected instead of coercing to 0");
+  assert.equal(zeroes.violations.length, 3);
   const text = await verifyAcceptance({ a: "heavy" }, [{ kind: "range", path: "a", min: 0, max: 1 }]);
   assert.deepEqual(text.violations, ['a: missing or non-numeric (got "heavy") — expected a number in [0, 1]']);
 });

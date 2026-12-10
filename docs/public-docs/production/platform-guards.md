@@ -210,7 +210,7 @@ A height of 0 is not recorded, and a directory that cannot be written returns `u
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:120-132`, `packages/core/src/declined-write-ledger.ts:220-261`, `packages/core/src/secret-redaction.ts:19-36`, `packages/core/src/secret-redaction.ts:177-188`, `packages/core/src/audit-chain-anchor.ts:40-67`, `packages/core/src/audit-chain-anchor.ts:115-171`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:38-49`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:78-118`.
+`packages/core/src/declined-write-ledger.ts:120-132`, `packages/core/src/declined-write-ledger.ts:220-261`, `packages/core/src/secret-redaction.ts:18-35`, `packages/core/src/secret-redaction.ts:180-191`, `packages/core/src/audit-chain-anchor.ts:40-67`, `packages/core/src/audit-chain-anchor.ts:115-171`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:38-49`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:78-118`.
 
 </details>
 
@@ -437,7 +437,7 @@ A field name is compared with dashes, underscores and spaces removed and in lowe
 
 <details><summary>Source</summary>
 
-`packages/core/src/secret-redaction.ts:6-18`, `packages/core/src/secret-redaction.ts:47-89`, `packages/core/src/secret-redaction.ts:113-162`, `packages/core/src/secret-redaction.ts:190-226`, `packages/core/src/secret-redaction.ts:261-267`.
+`packages/core/src/secret-redaction.ts:5-17`, `packages/core/src/secret-redaction.ts:46-88`, `packages/core/src/secret-redaction.ts:112-161`, `packages/core/src/secret-redaction.ts:193-229`, `packages/core/src/secret-redaction.ts:264-270`.
 
 </details>
 

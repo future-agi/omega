@@ -302,7 +302,7 @@ Every statement on this page about another system's current documentation comes 
 
 ## Where the records are
 
-Every measurement on this page comes from the memory evaluation records under `docs/programs/memory-eval/`. Cite [VERDICT.md](../../../programs/memory-eval/VERDICT.md): the current standing on every axis, with its sample size and p-value, each earlier reading, what replaced it, and the run behind each number.
+Every measurement on this page comes from the memory evaluation records under `docs/programs/memory-eval/`. Cite VERDICT.md: the current standing on every axis, with its sample size and p-value, each earlier reading, what replaced it, and the run behind each number.
 
 ## Limits
 

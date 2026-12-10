@@ -66,7 +66,7 @@ test("the omega command from the CLI page's scripts-and-CI block runs in a child
     rmSync(elsewhere, { recursive: true, force: true });
   });
   const repo = new URL("../../../", import.meta.url).pathname.replace(/\/$/, "");
-  const block = pageBlock("cli.md", "### An `omega` command for scripts and CI");
+  const block = pageBlock("cli-workflows.md", "## An `omega` command for scripts and CI");
   const path = `${home}/.local/bin:${dirname(process.execPath)}:/usr/bin:/bin`;
   const env = { PATH: path, HOME: home, NODE_NO_WARNINGS: "1", OMEGA_NO_UPDATE_CHECK: "1" };
   // install.sh links ~/.local/bin/omega to its installed copy; the block must replace the link, not

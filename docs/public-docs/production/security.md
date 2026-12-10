@@ -976,7 +976,7 @@ export async function main(project = true) {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/security/tool-output-no-key.ts -->
 ```text
-without: {"customerId":"C-7","name":"Ana Silva","plan":"pro","resetToken":"reset-4471"}
+without: {"customerId":"C-7","name":"Ana Silva","plan":"pro","resetToken":"[Omega masked 1 secret-named field in this result before you saw it; its value was not available to you.]\n[redacted]"}
 with projectResultForModel: {"customerId":"C-7","name":"Ana Silva","plan":"pro"}
 ```
 
@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3149-3155`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9929-9980`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2396`); `omega run` enables it (`packages/cli/src/cli-main.ts:1443`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3156-3162`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9951-10002`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1443`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 

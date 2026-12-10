@@ -47,7 +47,7 @@ test("an item with a ttl is hidden and swept once it expires", async () => {
 });
 
 test("the table DDL on the page is the statements the store runs", async () => {
-  const page = readFileSync(new URL("../../../../../docs/public-docs/how-to/workflows/keep-long-term-memory-in-postgres.md", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../../../../docs/public-docs/how-to/workflows/keep-long-term-memory-in-postgres-details.md", import.meta.url), "utf8");
   const sql = /```sql\n([\s\S]*?)```/.exec(page)?.[1];
   assert.ok(sql !== undefined);
   const flat = (text: string) => text.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim();

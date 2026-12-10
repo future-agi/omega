@@ -16,5 +16,5 @@ test("send posts with the bot token as a bearer token; edit updates by ts; the r
 
 test("an error from Slack is success: false with Slack's error code", async () => {
   const { result } = await withPlatformApis(() => main("xoxb-demo"), { failSends: true });
-  assert.deepEqual(result.sent, { success: false, error: "channel_not_found", retryable: true });
+  assert.deepEqual(result.sent, { success: false, error: "channel_not_found", retryable: false });
 });

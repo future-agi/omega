@@ -16,6 +16,6 @@ test("the report says the shell is not confined when confineShell is off", async
     "shell writes:             unenforced",
     "shell reads:              unenforced",
     "protected paths, denylist: text-guard-only",
-    "warnings:                 3"
+    "warnings:                 4"
   ]);
 });

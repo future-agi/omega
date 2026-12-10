@@ -22,12 +22,12 @@ test("writeUserMessages, writeAssistantMessages and tags shape the automatic rec
   assert.deepEqual(stored!.tags, ["trip"]);
   const timestamp = (stored!.metadata as { source?: { timestamp?: string } }).source?.timestamp;
   assert.match(timestamp ?? "", /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
-  assert.deepEqual(stored!.metadata, { runId: result.userOnly.id, source: { timestamp } });
+  assert.deepEqual(stored!.metadata, { runId: result.userOnly.id, source: { timestamp }, turnRole: "user" });
   assert.equal(stored!.kind, undefined);
   assert.equal(stored!.orgId, "acme");
   assert.equal(stored!.workspaceId, "travel");
 
-  assert.deepEqual(result.both.memoriesWritten.map((r) => r.content), ["My hotel is the Alfama Inn.", reply]);
+  assert.deepEqual(result.both.memoriesWritten.map((r) => r.content), ["My flight lands at 14:20.", reply]);
   assert.ok(result.both.memoriesWritten.every((r) => r.tags.length === 1 && r.tags[0] === "conversation"));
   assert.deepEqual(result.neither.memoriesWritten, []);
 });

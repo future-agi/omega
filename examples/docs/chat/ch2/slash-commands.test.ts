@@ -217,7 +217,7 @@ test("line mode: /schedule writes the task to the project's schedule file, a bar
   try {
     const run = pipeChat(
       ws,
-      ["--backend", "echo"],
+      ["--backend", "echo", "--trust-directory", "trusted"],
       "/schedule in 5m summarize README.md\n/schedule\n/schedule when-file ./done.json summarize\n/mcp key GITHUB_TOKEN\n/login\n"
     );
     assert.equal(run.status, 0, run.stderr);

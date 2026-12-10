@@ -130,7 +130,17 @@ test("without the branch edge, a rejected release fails at the approval and neve
   const gate = run.steps.find((step) => step.nodeId === "approval")!;
   assert.equal(gate.status, "failed");
   assert.equal(gate.error, "Approval release-approval was rejected: Not ready.");
-  assert.deepEqual(gate.metadata, { failure: "approval_rejected", approvalId: "release-approval" });
+  assert.deepEqual(gate.metadata, {
+    failure: "approval_rejected",
+    approvalId: "release-approval",
+    refusal: {
+      kind: "policy",
+      code: "WORKFLOW_APPROVAL_REJECTED",
+      cause: "The required approval release-approval was rejected, so the run stops at this step.",
+      next: "Ask the approver to approve release-approval and resume the run, or add a branch edge that routes on the decision.",
+      docs: "docs/public-docs/reference/refusals.md#workflow_approval_rejected"
+    }
+  });
   assert.ok(!run.steps.some((step) => step.nodeId === "publish" || step.nodeId === "hold"));
 });
 

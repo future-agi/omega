@@ -43,7 +43,7 @@ SDK run -> collector:
   spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat scripted-orders, execute_tool lookup_order, chat scripted-orders
   question, email or order id on the wire: no
   usage reported by the model: 276 tokens; gen_ai.usage.* on the wire: yes
-  egress stats: exported 6, attributes withheld 53, failed posts 0
+  egress stats: exported 6, attributes withheld 58, failed posts 0
 
 omega run (exit 0): Echo: Where is order A-1001?
   POST /v1/traces  authorization: Bearer demo-token  service.name: order-desk-cli
@@ -82,7 +82,7 @@ The collector stays local, and the CLI and outage parts stay on the echo and scr
 
 <details><summary>Source</summary>
 
-The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:5622-5681`).
+The three-call cap on the live model (`packages/core/src/testing/live-model.ts:185-190`); the refused tool call on an answer turn and its one retry (`packages/core/src/runtime.ts:5644-5703`).
 
 </details>
 
@@ -124,7 +124,7 @@ The composition matters. Evals, workflow evals and simulations read a run's trac
 
 <details><summary>Source</summary>
 
-The variables and their defaults (`packages/core/src/otel-egress.ts:1071-1110`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2367-2369`) and the composite it builds (`packages/core/src/default-trace-sink.ts:160-193`).
+The variables and their defaults (`packages/core/src/otel-egress.ts:1071-1110`, `packages/core/src/otel-egress.ts:323-327`); the `/v1/traces` rule (`packages/core/src/otel-egress.ts:385-388`); per-trace sampling (`packages/core/src/otel-egress.ts:401-410`); the runtime's default sink (`packages/core/src/runtime.ts:2373-2375`) and the composite it builds (`packages/core/src/default-trace-sink.ts:160-193`).
 
 </details>
 
@@ -173,7 +173,7 @@ Omega's own ids (`trace_…`, `span_…`) are rewritten into the 32- and 16-hex-
 
 <details><summary>Source</summary>
 
-A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:574-580`); delivery and span batching are at `packages/core/src/otel-egress.ts:853-899`, with retries at `packages/core/src/otel-egress.ts:901-919`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:837-843`, `packages/core/src/runtime.ts:9475-9489`). The OTLP ids are normalized at `packages/core/src/otel-egress.ts:372-377`; `flush` is at `packages/core/src/otel-egress.ts:692-709`, `close` at `packages/core/src/otel-egress.ts:772-792`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:507-516`.
+A terminal event can trigger delivery when no calls remain open (`packages/core/src/otel-egress.ts:574-580`); delivery and span batching are at `packages/core/src/otel-egress.ts:853-899`, with retries at `packages/core/src/otel-egress.ts:901-919`. The span mapping is at `packages/core/src/otel-genai-spans.ts:45-62` and `packages/core/src/otel-export.ts:134-136`. A root span with a `run.failed` event has `ERROR` status and uses that event's error message (`packages/core/src/otel-genai-spans.ts:153-164`). The runtime uses different public messages for execution, sandbox-construction and cleanup failures (`packages/core/src/runtime.ts:839-845`, `packages/core/src/runtime.ts:9497-9511`). The OTLP ids are normalized at `packages/core/src/otel-egress.ts:372-377`; `flush` is at `packages/core/src/otel-egress.ts:692-709`, `close` at `packages/core/src/otel-egress.ts:772-792`, and the `beforeExit` hook at `packages/core/src/otel-egress.ts:507-516`.
 
 </details>
 

@@ -201,8 +201,8 @@ export async function main() {
 ```text
 in-memory: 2 results; sqlite-vector: 2 results
 byte-identical: true
-121.0000 = 1.0000 base + 120.0000 embedding  Deploy freezes run from December 20 to January 3.
-85.8528 = 1.0000 base + 84.8528 embedding  Ada approves releases during the freeze.
+121.1000 = 1.1000 base + 120.0000 embedding  Deploy freezes run from December 20 to January 3.
+85.9528 = 1.1000 base + 84.8528 embedding  Ada approves releases during the freeze.
 ```
 
 Drivers share `searchAdmittedMemory` ranking, but different candidate sets can produce different results. The one store option a driver does not read is `vectorSource`: it serves its own vectors. Pgvector `ann` with `vectorDimensions` bounds indexed candidates but includes every admitted unindexed record; without dimensions it reads all admitted records. The interface does not enforce this: `MemoryStore.search` returns ranked results, and a store could rank its own way.

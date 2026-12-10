@@ -26,5 +26,5 @@ test("remember writes through context.remember, checks the disk, and a later ses
   assert.equal(saved!.sessionId, undefined, "the tool did not bind the record to the Monday session");
   assert.deepEqual(result.monday.toolResults.map((r) => r.content), [{ ok: true, checkedAgainst: "disk" }]);
   assert.deepEqual(result.friday.memoriesRecalled?.map((r) => r.content), ["Ada prefers aisle seats."]);
-  assert.match(requests[2]!.view.system, /\[user\] t=\S+ said-at=\S+ Ada prefers aisle seats\./);
+  assert.match(requests[2]!.view.system, /\[user\] said-at=\S+ Ada prefers aisle seats\./);
 });

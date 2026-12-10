@@ -38,10 +38,10 @@ echo "/instructions" | omega chat --backend echo --json --trust-directory reduce
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/trust.ts timeout=90 -->
 ```text
 $ omega chat --backend echo --json --trust-directory reduced    # then /instructions
-  AGENTS.md withheld: directory not trusted (run reduced) — repo instruction file withheld from the prompt
+  AGENTS.md withheld: not trusted
 $ omega chat --backend echo --json --trust-directory trusted    # same directory, later, from a script
   omega chat: --trust-directory trusted: not recorded. <project> is recorded reduced, and changing that to trusted needs you at a terminal (stdin and stdout); run omega chat there and type /trust
-  AGENTS.md withheld: directory not trusted (run reduced) — repo instruction file withheld from the prompt
+  AGENTS.md withheld: not trusted
 $ omega chat --backend echo --json --trust-directory trusted    # another directory
   AGENTS.md in the prompt
 $ omega chat --backend echo --json --spend-max-usd 5

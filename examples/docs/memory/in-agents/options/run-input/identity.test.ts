@@ -14,7 +14,10 @@ test("userId, orgId and workspaceId open exactly their own scopes", async () => 
   assert.deepEqual(recalled(result.ada), ["org", "user", "workspace"]);
   assert.deepEqual(recalled(result.bob), ["org"]);
   assert.equal(result.anonymous.memoriesRecalled, undefined);
-  assert.equal(requests[2]!.view.system, "Answer in one sentence.");
+  assert.equal(
+    requests[2]!.view.system,
+    "Answer in one sentence.\n\nMemory context:\nIf the question requires a remembered fact missing from the conversation, reply exactly: not in memory"
+  );
   assert.equal(result.ada.sessionId, "desk-7");
   assert.match(result.bob.sessionId, /^session_/);
   assert.notEqual(result.bob.sessionId, result.anonymous.sessionId);

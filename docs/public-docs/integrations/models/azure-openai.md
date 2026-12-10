@@ -319,7 +319,7 @@ Azure's reasoning models accept only `max_completion_tokens`, and every current 
 
 <details><summary>Source</summary>
 
-The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, else from `modelSettings.maxOutputTokens`: `packages/core/src/runtime.ts:5220-5258`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-324`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
+The fields the provider passes on: `packages/core/src/azure-openai-provider.ts:156-166`. The cap field: `packages/core/src/azure-openai-provider.ts:259-268`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, else from `modelSettings.maxOutputTokens`: `packages/core/src/runtime.ts:5242-5280`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-324`. Each row is asserted by `packages/core/src/azure-openai.test.ts:1-405`.
 
 </details>
 
@@ -418,7 +418,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`. The retry: `packages/core/src/models.ts:6977`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The decline: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8856-8865`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-324`. The budget: `packages/core/src/spend-budget.ts:1015-1023`. The modality check: `packages/core/src/runtime.ts:9634-9637`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`.
+The endpoint checks: `packages/core/src/azure-openai-provider.ts:212-217`, `packages/core/src/azure-openai-endpoint.ts:84-122`. The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`. The retry: `packages/core/src/models.ts:6977`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The decline: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8856-8865`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-324`. The budget: `packages/core/src/spend-budget.ts:1015-1023`. The modality check: `packages/core/src/runtime.ts:9656-9659`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`.
 
 </details>
 

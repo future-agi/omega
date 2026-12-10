@@ -1,0 +1,17 @@
+{
+  "flags": {
+    "--agent": "Scope reconciliation and evolution to this agent ID.",
+    "--apply": "Apply accepted evolution proposals to the agent spec instead of running read-only.",
+    "--holdout": "Path to the held-out evaluation suite JSON used to gate candidate changes.",
+    "--org": "Organization tenant ID for memory and evolution state scoping.",
+    "--scope": "Memory scope to read during reconciliation (for example `workspace`, `org`, or `user`).",
+    "--spec": "Path to the `AgentSpec` JSON file to evaluate and evolve.",
+    "--state": "Path to the JSON file tracking evolution cycle state and lineage.",
+    "--store": "Path to the memory store file (`.json` or `.sqlite`) inspected during reconciliation.",
+    "--user": "User tenant ID for memory scoping.",
+    "--workspace": "Workspace tenant ID for memory scoping."
+  },
+  "arguments": {
+    "alias:": "Help-header alias token for `omega memory evolve`."
+  }
+}

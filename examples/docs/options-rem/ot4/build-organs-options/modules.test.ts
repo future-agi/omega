@@ -31,7 +31,7 @@ test("organs picks the modules; provider and agentIds shape the skeptic's model 
   const model = skepticModel();
   const web = recordingFetch();
   const { modules, verdict } = await main(model.provider, web.fetchImpl);
-  assert.deepEqual(modules.sort(), ["adversarialVerify", "foraging"]);
+  assert.deepEqual(modules.sort(), ["adversarialVerify", "foraging", "sideCalls"]);
   // The skeptic ran on the provider passed in, under the id given in agentIds.
   assert.equal(model.requests.length, 1);
   assert.equal(model.requests[0]?.agent.id, "support-skeptic");

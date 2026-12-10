@@ -11,5 +11,5 @@ defineVendorSmoke({
   needs: ["GEMINI_API_KEY"],
   standIn: {"GEMINI_API_KEY": "stand-in"},
   firstUrl: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-  structuredOutput: "none (the schema travels in the system prompt)"
+  structuredOutput: "response_format"
 });

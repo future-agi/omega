@@ -103,6 +103,7 @@ phone number still in the store file: false
 | `now` | `() => string` | No | — | Injected clock for deterministic tests, returning an ISO-8601 timestamp for the receipt's `deletedAt`. Defaults to wall-clock (`new Date().toISOString()`). |
 | `verifyAttempts` | `number` | No | `5` | How many times to re-read the store before reporting that the record is still there (default 5). An eventually consistent store (a serverless vector index) can list a deleted record for a few seconds. A store that is consistent passes on the first read and never waits. |
 | `verifyRetryDelayMs` | `number` | No | — | Wait between those re-reads, in milliseconds (default 1500). |
+| `remoteMirrors` | `RemoteMemoryMirror[]` | No | — | Optional explicit remote memory mirrors to erase & verify alongside any registered mirrors. |
 
 <!-- /fields -->
 
@@ -111,6 +112,7 @@ phone number still in the store file: false
 - **`redactAuditContent`** scrubs associated audit payloads, including record and link snapshots, actor metadata, labels and nested copies, keeping only an audit envelope and SHA-256 digests. It defaults to `true`. With `false`, or a store that cannot redact its log, the report says `auditContentResidual: true`, `auditEntriesRedacted: 0` and `verified: false`. A raw connector re-reads its audit after redaction. The file store also re-reads the actual backing file: unsupported or malformed entries remain preserved, but prevent verification and produce a value-free `auditVerificationReason`. Tenant views cannot scrub hidden links: they report those obligations without exposing link ids, also through provenance and explainable wrappers. Reported `physicalResidual: true` also prevents verification.
 - **`reason`** and **`requestedBy`** are copied onto the report as they are, for your audit trail: why the record was erased and who asked. Omitted, the report has no such field. They are not written to the store.
 - **`now`** is the clock that stamps the report's `deletedAt`, as an ISO-8601 string. It defaults to the wall clock. Pass one in tests, or to stamp the time a request was received rather than the time it was processed.
+- **`remoteMirrors`** lists explicit remote memory mirrors to erase and verify alongside any mirrors registered on the store; when absent, only registered mirrors run.
 
 <!-- include: examples/docs/memory/erasure-and-retention/options/verifiable-delete-options/cascade-links.ts#L2-L33 -->
 ```ts

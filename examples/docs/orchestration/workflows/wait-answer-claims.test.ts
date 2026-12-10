@@ -32,6 +32,6 @@ test("the pages that describe wait steps say omega workflow resume --value answe
     assert.doesNotMatch(text, /reference\/cli\/workflow\.md\)[^\n]{0,4}(lists )?every flag/, `${page} sends readers to a stub for every flag`);
   }
 
-  const row = read(WORKFLOWS).split("\n").find((line) => line.startsWith("| `resume <runId>")) ?? "";
+  const row = read("docs/public-docs/orchestration/workflows-execution.md").split("\n").find((line) => line.startsWith("| `resume <runId>")) ?? "";
   for (const flag of ["--value", "--value-json", "--resume-key"]) assert.ok(row.includes(flag), `the workflows page's resume row names ${flag}`);
 });

@@ -10,7 +10,7 @@ const events = async (adapter: ReturnType<typeof createRealtimeRoomDataChannelAd
   (await adapter.bridge.session.events()).filter((event) => event.kind === kind);
 
 test("the web binding records its counts; a browser track's state rides on every frame; the peer is the visitor", async () => {
-  const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["caller"], agent });
+  const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["visitor-7"], agent });
   const mic = new FakeDomTrack("mic-track");
   async function* screen() { yield { url: "https://cdn.example.com/screen-1.png", mimeType: "image/png" }; }
   const binding = bindVisitor(adapter, mic, screen());
@@ -47,7 +47,7 @@ test("the web binding records its counts; a browser track's state rides on every
 test("createOmegaWebRealtimeTrackBinding hands a browser track to the room provider", async () => {
   const { createOmegaWebRealtimeTrackBinding } = await import("@omega/realtime-web-provider");
   const { createOmegaRoomRealtimeProvider } = await import("@omega/realtime-room-provider");
-  const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["caller"], agent });
+  const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["visitor-7"], agent });
   const mic = new FakeDomTrack("mic-track");
   createOmegaRoomRealtimeProvider().createBinding({ adapter, tracks: [createOmegaWebRealtimeTrackBinding({ track: mic })] });
   await mic.fire("frame", { data: words("hello") });

@@ -1055,7 +1055,7 @@ Regression suite: regressions.eval.json (1 failed case)
 $ omega eval --spec chat.agent.json --suite omega.eval.json --provider chat-completions --provider-id local-llama --model openai/gpt-oss-120b
 Warning: OMEGA_MODEL_API_KEY is not set; sending requests without a key.
 Eval suite: order-desk
-Provider: local-llama
+Provider: chat-completions (model openai/gpt-oss-120b, provider id local-llama)
 Spec: chat.agent.json
 Suite: omega.eval.json
 Result: passed (2/2 cases, score 1.000)
@@ -1427,7 +1427,7 @@ model call throws in case b: a passed: Output contained 1/1 expected text fragme
 
 <details><summary>Source</summary>
 
-`assertEvalSuite` and `validateJudges`: `packages/core/src/evals.ts:641-666`, `packages/core/src/eval-judge-validation.ts:12-48`; the judge-key check: `packages/core/src/eval-suite-keys.ts:4-49`. Judge-free scoring: `packages/core/src/evals.ts:352-368`, `packages/core/src/evals.ts:1162-1165`. A run that throws becomes a failed case: `packages/core/src/evals.ts:396-405`, `packages/core/src/evals.ts:1189-1232`; the contract is checked once first: `packages/core/src/evals.ts:338-346`. A tool error becomes a failed result: `packages/core/src/runtime.ts:1359-1364`, `packages/core/src/tools.ts:941-971`. The empty tools list: `packages/core/src/agent-tool-allowlist.ts:16-22`. The trace-unavailable result: `packages/core/src/eval-judge-checks.ts:10-67`, `packages/core/src/evals.ts:444-449`; the same for workflow evals and simulations: `packages/core/src/workflow-evals.ts:357-364`, `packages/core/src/simulation.ts:143-149`. The default sinks all list: `packages/core/src/default-trace-sink.ts:23-27`.
+`assertEvalSuite` and `validateJudges`: `packages/core/src/evals.ts:641-666`, `packages/core/src/eval-judge-validation.ts:12-48`; the judge-key check: `packages/core/src/eval-suite-keys.ts:4-49`. Judge-free scoring: `packages/core/src/evals.ts:352-368`, `packages/core/src/evals.ts:1162-1165`. A run that throws becomes a failed case: `packages/core/src/evals.ts:396-405`, `packages/core/src/evals.ts:1189-1232`; the contract is checked once first: `packages/core/src/evals.ts:338-346`. A tool error becomes a failed result: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:941-971`. The empty tools list: `packages/core/src/agent-tool-allowlist.ts:16-22`. The trace-unavailable result: `packages/core/src/eval-judge-checks.ts:10-67`, `packages/core/src/evals.ts:444-449`; the same for workflow evals and simulations: `packages/core/src/workflow-evals.ts:357-364`, `packages/core/src/simulation.ts:143-149`. The default sinks all list: `packages/core/src/default-trace-sink.ts:23-27`.
 
 </details>
 

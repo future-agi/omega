@@ -92,7 +92,7 @@ export function answerFrom(fact: RegExp, text: string): (view: ModelRequestView)
 }
 
 /** Step 6: the Oslo row of the office list, put in a sentence. */
-export const OSLO_ROW = /city: Oslo\nwifi_network: acme-north/;
+export const OSLO_ROW = /city: Oslo(?:\\n|\n)wifi_network: acme-north/;
 export const OSLO_ANSWER = "In the Oslo office, join the acme-north wifi network.";
 
 /** Step 4: two searches in one turn, then an answer that cites what they returned. */

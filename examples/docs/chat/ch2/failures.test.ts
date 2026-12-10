@@ -68,7 +68,7 @@ test("a piped session declines a task tree that a turn starts, because no one ca
     const results = turn["toolResults"] as { name: string; ok: boolean; error?: string }[];
     const tree = results.find((result) => result.name === "run_task_tree");
     assert.equal(tree?.ok, false);
-    assert.match(tree?.error ?? "", /did not approve this task-tree step \(Plan and run this as a task tree:/);
+    assert.match(tree?.error ?? "", /no interactive channel was available to approve this task-tree step \(Plan and run this as a task tree:/);
     assert.ok(!model.exchanges.some((exchange) => exchange.rule === "planner"), "nothing was planned");
   } finally {
     await chat.close();

@@ -582,7 +582,7 @@ Wait for each command's acknowledgement before sending the next: the adapter han
 
 <details><summary>Source</summary>
 
-The room is `packages/core/src/realtime-duplex-transport.ts:51-110`: `publishData` writes to the channel and inbound bytes are emitted as `dataReceived` with the remote identity and the room's topic. The adapter's command handling is `packages/core/src/realtime.ts:2597-2693`. A turn result carries the run's id, content and metadata, and a summary of its tool results unless `turnResultToolResults` says otherwise (`packages/core/src/realtime.ts:5131-5158`), and a model stream event carries a tool call's id, name and argument names (`packages/core/src/streaming.ts:393-444`).
+The room is `packages/core/src/realtime-duplex-transport.ts:51-110`: `publishData` writes to the channel and inbound bytes are emitted as `dataReceived` with the remote identity and the room's topic. The adapter's command handling is `packages/core/src/realtime.ts:2597-2693`. A turn result carries the run's id, content and metadata, and a summary of its tool results unless `turnResultToolResults` says otherwise (`packages/core/src/realtime.ts:5131-5158`), and a model stream event carries a tool call's id, name and argument names (`packages/core/src/streaming.ts:394-445`).
 
 </details>
 

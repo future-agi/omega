@@ -30,11 +30,18 @@ test("the reply passes the JSON Schema, Zod's refinement refuses it, and the rep
   assert.deepEqual(format.schema.properties.lines, { type: "array", items: { type: "integer", exclusiveMinimum: 0, maximum: 9007199254740991 } });
 });
 
-test("the Zod this repository pins (3.25, zod/v4) gives no JSON Schema, so straight to output it is refused, as the page says", async () => {
+test("Zod 4.6 gives a Standard JSON Schema, so straight to output works; a schema without one is refused, as the page says", async () => {
   const Refund = z.object({ orderId: z.string(), totalCents: z.number().int() });
   const standard = Refund["~standard"] as unknown as Record<string, unknown>;
-  assert.equal(standard.jsonSchema, undefined, "no Standard JSON Schema on Zod 3.25's zod/v4");
-  assert.equal((Refund as unknown as Record<string, unknown>).toJSONSchema, undefined, "and no toJSONSchema() method");
+  assert.ok(standard.jsonSchema !== undefined, "Standard JSON Schema is present on Zod 4.6");
+
+  const withoutJsonSchema = {
+    "~standard": {
+      version: 1 as const,
+      vendor: "zod",
+      validate: (value: unknown) => ({ value })
+    }
+  };
 
   let calls = 0;
   const provider = {
@@ -47,9 +54,13 @@ test("the Zod this repository pins (3.25, zod/v4) gives no JSON Schema, so strai
   };
   const refusal = /^Cannot derive a JSON Schema from this zod schema: the model needs one to see the output contract\. Pass it yourself with structuredOutput\(schema, \{ jsonSchema \}\)/;
   const app = createOmega({ providers: [provider], agents: [agent({ name: "Refunds", instructions: "Read the refund request.", model: provider.id })] });
-  await assert.rejects(app.runJson("Refund order A-1.", { output: Refund }), (error: Error) => error instanceof TypeError && refusal.test(error.message));
-  assert.throws(() => agent({ name: "Refunds", instructions: "x", model: provider.id, output: Refund }), TypeError);
+  await assert.rejects(app.runJson("Refund order A-1.", { output: withoutJsonSchema }), (error: Error) => error instanceof TypeError && refusal.test(error.message));
+  assert.throws(() => agent({ name: "Refunds", instructions: "x", model: provider.id, output: withoutJsonSchema }), TypeError);
   assert.equal(calls, 0, "refused before any model call");
+
+  const direct = await app.runJson("Refund order A-1.", { output: Refund });
+  assert.deepEqual(direct.value, { orderId: "A-1", totalCents: 1 });
+  assert.equal(calls, 1);
 
   // The page states that boundary: straight to output needs the library's own JSON Schema, and Zod 3.25 needs jsonSchema.
   const page = readFileSync(new URL("../../../../docs/public-docs/components/structured-output.md", import.meta.url), "utf8");

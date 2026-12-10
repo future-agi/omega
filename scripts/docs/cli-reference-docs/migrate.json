@@ -1,0 +1,11 @@
+{
+  "flags": {
+    "--from": "Comma-separated source tools to detect or migrate (for example `claude-code`, `cursor`, `opencode`, `codex`, `langgraph`, `crewai`, `mem0`, or `composio`).",
+    "--backup-id": "The backup ID to restore during rollback; defaults to the latest migration backup."
+  },
+  "subcommandArguments": {
+    "rollback": {
+      "1-click": "Shorthand descriptive token from the migration rollback help text."
+    }
+  }
+}

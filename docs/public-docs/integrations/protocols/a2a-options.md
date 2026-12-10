@@ -48,7 +48,7 @@ Every field of the A2A client, its per-call options and inputs, the auth and sig
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/a2a-client.ts:524-525`); v1 validation and discovery (`packages/core/src/a2a-client.ts:1543-1568`); cache lifetime and validators (`packages/core/src/a2a-client.ts:887-910`); legacy caching without the option (`packages/core/src/a2a-client.ts:1003-1006`).
+Declaration (`packages/core/src/a2a-client.ts:524-525`); v1 validation and discovery (`packages/core/src/a2a-client.ts:1545-1570`); cache lifetime and validators (`packages/core/src/a2a-client.ts:887-910`); legacy caching without the option (`packages/core/src/a2a-client.ts:1003-1006`).
 
 </details>
 
@@ -149,7 +149,7 @@ agentCard + endpointUrl: POST /a2a
 
 <details><summary>Source</summary>
 
-The limits are `packages/core/src/a2a-client.ts:12-14` and are applied in `packages/core/src/a2a-client.ts:1622-1699`; the reply checks are at `packages/core/src/a2a-client.ts:3671-3707`.
+The limits are `packages/core/src/a2a-client.ts:12-14` and are applied in `packages/core/src/a2a-client.ts:1626-1703`; the reply checks are at `packages/core/src/a2a-client.ts:3675-3711`.
 
 </details>
 
@@ -207,7 +207,7 @@ metadata: team travel, ticket T-9
 
 <details><summary>Source</summary>
 
-The card cache and the endpoint (`packages/core/src/a2a-client.ts:920-1007`, `packages/core/src/a2a-client.ts:1844-1886`, `packages/core/src/a2a-client.ts:3732-3737`, and an A2A 1.0 card's 0.3 interface at `packages/core/src/a2a-client.ts:5075-5100`); header merging (`packages/core/src/a2a-client.ts:1925-1938`); the trace (`packages/core/src/a2a-client.ts:1758-1801`, `packages/core/src/a2a-client.ts:3007-3021`).
+The card cache and the endpoint (`packages/core/src/a2a-client.ts:920-1007`, `packages/core/src/a2a-client.ts:1848-1890`, `packages/core/src/a2a-client.ts:3736-3741`, and an A2A 1.0 card's 0.3 interface at `packages/core/src/a2a-client.ts:5079-5104`); header merging (`packages/core/src/a2a-client.ts:1929-1942`); the trace (`packages/core/src/a2a-client.ts:1762-1805`, `packages/core/src/a2a-client.ts:3011-3025`).
 
 </details>
 
@@ -272,7 +272,7 @@ no sink: 5 events returned; audit sink holds 10
 
 <details><summary>Source</summary>
 
-The options and the function (`packages/core/src/a2a-client.ts:686-689`, `packages/core/src/a2a-client.ts:3007-3021`); what the client passes (`packages/core/src/a2a-client.ts:1774-1787`).
+The options and the function (`packages/core/src/a2a-client.ts:686-689`, `packages/core/src/a2a-client.ts:3011-3025`); what the client passes (`packages/core/src/a2a-client.ts:1778-1791`).
 
 </details>
 
@@ -374,7 +374,7 @@ bearer or none: requires false, anonymous true
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/a2a-client.ts:2452-2527`, `packages/core/src/a2a-client.ts:3756-3767`); which header satisfies which scheme (`packages/core/src/a2a-client.ts:4894-4975`); enforcement in the client (`packages/core/src/a2a-client.ts:1962-1984`).
+The policy and its defaults (`packages/core/src/a2a-client.ts:2456-2531`, `packages/core/src/a2a-client.ts:3760-3771`); which header satisfies which scheme (`packages/core/src/a2a-client.ts:4898-4979`); enforcement in the client (`packages/core/src/a2a-client.ts:1966-1988`).
 
 </details>
 
@@ -610,7 +610,7 @@ fetched through trustProviderFetch: /jwks.json, /jwks.json
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/a2a-client.ts:3769-3797`); verification (`packages/core/src/a2a-client.ts:2586-2687`, `packages/core/src/a2a-client.ts:4220-4351`, `packages/core/src/a2a-client.ts:4373-4440`); the algorithms each key verifies (`packages/core/src/a2a-signature-keys.ts:64-154`); trust providers and `jku` (`packages/core/src/a2a-client.ts:3853-4194`); rotation (`packages/core/src/a2a-client.ts:2698-2772`).
+The policy and its defaults (`packages/core/src/a2a-client.ts:3773-3801`); verification (`packages/core/src/a2a-client.ts:2590-2691`, `packages/core/src/a2a-client.ts:4224-4355`, `packages/core/src/a2a-client.ts:4377-4444`); the algorithms each key verifies (`packages/core/src/a2a-signature-keys.ts:64-154`); trust providers and `jku` (`packages/core/src/a2a-client.ts:3857-4198`); rotation (`packages/core/src/a2a-client.ts:2702-2776`).
 
 </details>
 
@@ -765,7 +765,7 @@ unsigned, required:    ok false; signature_required
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/a2a-client.ts:311-340`); the three functions (`packages/core/src/a2a-client.ts:2586-2696`); without `mode`, a report reads `enforce` when the options give a key or key set and `inspect` otherwise, and a signature is required under `enforce` or `requireSignature` (`packages/core/src/a2a-client.ts:3769-3797`).
+The options (`packages/core/src/a2a-client.ts:311-340`); the three functions (`packages/core/src/a2a-client.ts:2590-2700`); without `mode`, a report reads `enforce` when the options give a key or key set and `inspect` otherwise, and a signature is required under `enforce` or `requireSignature` (`packages/core/src/a2a-client.ts:3773-3801`).
 
 </details>
 
@@ -1120,7 +1120,7 @@ The `key-audit` delivery is appended to the outbox file as one line of JSON.
 
 <details><summary>Source</summary>
 
-Counting only the named keys (`packages/core/src/a2a-client.ts:3857-3858`, `packages/core/src/a2a-client.ts:4103-4105`); the types (`packages/core/src/a2a-client.ts:174-305`); the snapshot, history and plan (`packages/core/src/a2a-client.ts:2774-2885`); the alerts and failure count (`packages/core/src/a2a-client.ts:4507-4572`); sinks, filters and deliveries (`packages/core/src/a2a-client.ts:4589-4683`, `packages/core/src/a2a-client.ts:4782-4791`, `packages/core/src/a2a-client.ts:5034-5036`); the dispatcher (`packages/core/src/release-alerts.ts:425-434`, `packages/core/src/release-alerts.ts:1047-1122`, `packages/core/src/release-alerts.ts:1169-1267`, `packages/core/src/release-alerts.ts:1317-1332`, `packages/core/src/release-alerts.ts:1336-1386`, `packages/core/src/release-alerts.ts:1515-1529`); the CLI (`packages/cli/src/a2a-command.ts:246-326`, `packages/cli/src/a2a-command.ts:775-805`, `packages/cli/src/a2a-command.ts:866-900`, `packages/cli/src/a2a-command.ts:970-974`).
+Counting only the named keys (`packages/core/src/a2a-client.ts:3861-3862`, `packages/core/src/a2a-client.ts:4107-4109`); the types (`packages/core/src/a2a-client.ts:174-305`); the snapshot, history and plan (`packages/core/src/a2a-client.ts:2778-2889`); the alerts and failure count (`packages/core/src/a2a-client.ts:4511-4576`); sinks, filters and deliveries (`packages/core/src/a2a-client.ts:4593-4687`, `packages/core/src/a2a-client.ts:4786-4795`, `packages/core/src/a2a-client.ts:5038-5040`); the dispatcher (`packages/core/src/release-alerts.ts:425-434`, `packages/core/src/release-alerts.ts:1047-1122`, `packages/core/src/release-alerts.ts:1169-1267`, `packages/core/src/release-alerts.ts:1317-1332`, `packages/core/src/release-alerts.ts:1336-1386`, `packages/core/src/release-alerts.ts:1515-1529`); the CLI (`packages/cli/src/a2a-command.ts:246-326`, `packages/cli/src/a2a-command.ts:775-805`, `packages/cli/src/a2a-command.ts:866-900`, `packages/cli/src/a2a-command.ts:970-974`).
 
 </details>
 
@@ -1391,7 +1391,7 @@ configuration: {"messageId":"a2a_msg_…","kind":"message","role":"user","parts"
 
 <details><summary>Source</summary>
 
-The message and params (`packages/core/src/a2a-client.ts:1803-1842`); content parts (`packages/core/src/a2a-client.ts:3570-3618`).
+The message and params (`packages/core/src/a2a-client.ts:1807-1846`); content parts (`packages/core/src/a2a-client.ts:3574-3622`).
 
 </details>
 
@@ -1549,7 +1549,7 @@ keep the card    GetExtendedAgentCard: 2 skills; the client's card has 1
 
 <details><summary>Source</summary>
 
-Task and push-config params (`packages/core/src/a2a-client.ts:1258-1343`, `packages/core/src/a2a-client.ts:3289-3301`); the extended card (`packages/core/src/a2a-client.ts:1009-1066`, `packages/core/src/a2a-client.ts:3553-3564`).
+Task and push-config params (`packages/core/src/a2a-client.ts:1260-1345`, `packages/core/src/a2a-client.ts:3293-3305`); the extended card (`packages/core/src/a2a-client.ts:1009-1066`, `packages/core/src/a2a-client.ts:3557-3568`).
 
 </details>
 
@@ -1701,7 +1701,7 @@ trace trip-42: agent.task.delegated, agent.task.completed
 
 <details><summary>Source</summary>
 
-Verification (`packages/core/src/a2a-client.ts:2931-3005`); the payload, config match, credentials and delivery id (`packages/core/src/a2a-client.ts:3303-3339`, `packages/core/src/a2a-client.ts:3395-3520`).
+Verification (`packages/core/src/a2a-client.ts:2935-3009`); the payload, config match, credentials and delivery id (`packages/core/src/a2a-client.ts:3307-3343`, `packages/core/src/a2a-client.ts:3399-3524`).
 
 </details>
 

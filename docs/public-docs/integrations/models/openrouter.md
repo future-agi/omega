@@ -149,6 +149,8 @@ request 1: POST https://openrouter.ai/api/v1/chat/completions
   accept: text/event-stream
   authorization: Bearer <OPENROUTER_API_KEY>
   content-type: application/json
+  http-referer: https://docs.futureagi.com/
+  x-title: Omega
   body: model "qwen/qwen3-coder", tools [get_weather], stream true
         stream_options {"include_usage":true}
 request 2: POST https://openrouter.ai/api/v1/chat/completions
@@ -354,7 +356,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4291-4301`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from `modelSettings.temperature`, else the spec, and the output cap from a spend budget or `modelSettings.maxOutputTokens`: `packages/core/src/runtime.ts:5220-5251`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-320`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1015-1023`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4291-4301`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from `modelSettings.temperature`, else the spec, and the output cap from a spend budget or `modelSettings.maxOutputTokens`: `packages/core/src/runtime.ts:5242-5273`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-320`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1015-1023`.
 
 </details>
 
@@ -376,7 +378,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`. The retry: `packages/core/src/models.ts:6977`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-320`. The decline: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8856-8865`. The budget: `packages/core/src/spend-budget.ts:1015-1023`. The modality check: `packages/core/src/runtime.ts:9634-9637`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`. The `500` error, the content filter decline, the missing price, the modality refusal, the wire fields and the `timeoutMs` `TimeoutError` are asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; neither file asserts the retry, the out-of-credits `402` or the stream `error` chunk, which only the package's OpenRouter error tests cover, and no test asserts the PDF `402` in the last row.
+The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`. The retry: `packages/core/src/models.ts:6977`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-320`. The decline: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8856-8865`. The budget: `packages/core/src/spend-budget.ts:1015-1023`. The modality check: `packages/core/src/runtime.ts:9656-9659`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`. The `500` error, the content filter decline, the missing price, the modality refusal, the wire fields and the `timeoutMs` `TimeoutError` are asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; neither file asserts the retry, the out-of-credits `402` or the stream `error` chunk, which only the package's OpenRouter error tests cover, and no test asserts the PDF `402` in the last row.
 
 </details>
 

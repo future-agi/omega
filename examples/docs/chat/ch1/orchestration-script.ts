@@ -5,7 +5,7 @@ import { gatewayEnv, startScriptedModel } from "./scripted-model.ts";
 
 const PROMPT = "Run the orchestration script";
 const SCRIPT = "return 1;";
-const LAUNCHER_DIAGNOSTIC = "orchestration scripts need an OS sandbox";
+const LAUNCHER_DIAGNOSTIC = /^orchestration scripts need (?:an OS|a runtime-proven macOS) sandbox/u;
 
 export interface OrchestrationCheckpoint {
   readonly status: string;
@@ -56,7 +56,7 @@ export async function main(): Promise<{ readonly checkpoint: OrchestrationCheckp
       console.log(line);
       return { checkpoint: { status, result: result.result, line }, records: records(run.stdout), requests: model.requests };
     }
-    if (status !== "failed" || result.reason !== "sandbox_unavailable" || typeof result.error !== "string" || !result.error.startsWith(LAUNCHER_DIAGNOSTIC)) {
+    if (status !== "failed" || result.reason !== "sandbox_unavailable" || typeof result.error !== "string" || !LAUNCHER_DIAGNOSTIC.test(result.error)) {
       throw new Error(`unexpected sandbox result: ${JSON.stringify(result)}`);
     }
     const line = `checkpoint: run_orchestration_script status=failed reason=sandbox_unavailable error=${result.error}`;

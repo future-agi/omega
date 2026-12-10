@@ -1441,7 +1441,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/options-rem/ot1/browser/run.ts native-evidence -->
 ```text
-console: log "dashboard loaded"; warning "session token=[REDACTED] expires soon"; log "2 requests done"
+console: log "dashboard loaded"; warning "session [REDACTED]"; log "2 requests done"
 network: 6 records for document /dashboard, fetch /api/orders, fetch /api/stock
 query strings kept: false
 maxConsoleRecords 1: 1 kept, 2 dropped
@@ -1676,7 +1676,7 @@ Each browser tool takes one input object and passes it to the provider method na
 
 <details><summary>Source</summary>
 
-The tool schemas, each with `additionalProperties: false` (`packages/browser-tools-provider/src/index.ts:6646-7307`); what the runtime's schema check covers (`packages/core/src/tool-contract.ts:50-66`, `packages/core/src/tool-contract.ts:201-226`); the lock during a take-over (`packages/browser-tools-provider/src/index.ts:4648-4655`).
+The tool schemas, each with `additionalProperties: false` (`packages/browser-tools-provider/src/index.ts:6646-7307`); what the runtime's schema check covers (`packages/core/src/tool-contract.ts:50-66`, `packages/core/src/tool-contract.ts:215-240`); the lock during a take-over (`packages/browser-tools-provider/src/index.ts:4648-4655`).
 
 </details>
 
@@ -2677,7 +2677,7 @@ export async function main(site = "http://127.0.0.1:8080/") {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/options-rem/ot1/browser/run.ts page-logs -->
 ```text
 console 1 log: diagnose loaded
-console 2 warning: session token=[REDACTED] expires soon
+console 2 warning: session [REDACTED]
 console 3 error: stock is unavailable
 returned 3, truncated true, dropped 0
 level error: 3 stock is unavailable

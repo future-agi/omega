@@ -5,19 +5,20 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LocalSandbox, type SandboxPolicy } from "@omega/core";
+import { LocalSandbox, type LocalSandboxPolicy } from "@omega/core";
 
 export async function main() {
   const server = createServer((_request, response) => response.end("hello"));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const port = (server.address() as AddressInfo).port;
+  const url = `http://127.0.0.1:${port}/`;
   const root = await mkdtemp(join(tmpdir(), "omega-network-"));
   const get = { command: "curl", args: ["-s", "-o", "/dev/null", "-w", "%{http_code}", url] }; // (1)
-  const policies: [string, Partial<SandboxPolicy>][] = [
+  const policies: [string, Partial<LocalSandboxPolicy>][] = [
     ["full", { network: "full" }],
     ["none", { network: "none" }], // (2)
-    ["egress, allowed", { network: "egress", egressAllowlist: ["127.0.0.1"] }], // (3)
-    ["egress, not allowed", { network: "egress", egressAllowlist: ["api.example.com"] }]
+    ["egress, allowed", { network: "egress", egressAllowlist: ["127.0.0.1"], egressAllowedPorts: [80, 443, port] }], // (3)
+    ["egress, not allowed", { network: "egress", egressAllowlist: ["api.example.com"], egressAllowedPorts: [80, 443, port] }]
   ];
   const lines: string[] = [];
   try {

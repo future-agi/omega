@@ -23,6 +23,8 @@
       "--continue": "Decide the interrupt with `continue`.",
       "--answer": "Decide the interrupt with `answer`, sending this JSON value as the answer.",
       "--answer-file": "Decide the interrupt with `answer`, sending the JSON in this file (a regular file of at most 1 MiB) as the answer.",
+      "--edit": "Override one argument field as `<name>=<json>` when approving with `--approve`; repeat for multiple fields.",
+      "--edits-file": "Read a JSON object of edited argument fields from this file when approving with `--approve`.",
       "--reason": "Why, sent with the decision; at most 2000 characters, and required with --reject, whose reason the server keeps on the receipt."
     }
   }

@@ -92,8 +92,8 @@ The same store against a stand-in `fetch` that answers like Vertex AI, so the re
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/vertex.ts -->
 ```text
 vertex-embedder:text-embedding-004+task_type
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://us-central1-aiplatform.googleapis.com/v1/projects/placeholder-project/locations/us-central1/publishers/google/models/text-embedding-004:predict
   auth Bearer, 1 texts, fields {}
 POST https://us-central1-aiplatform.googleapis.com/v1/projects/placeholder-project/locations/us-central1/publishers/google/models/text-embedding-004:predict

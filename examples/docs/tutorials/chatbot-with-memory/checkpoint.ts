@@ -42,8 +42,12 @@ export async function main(step = process.argv[2] ?? "1"): Promise<{ result: unk
 }
 
 /** The memory block the runtime appended to a system prompt, or "" when it recalled nothing. */
-export const memoryBlock = (system: string) =>
-  system.includes("Memory context") ? system.slice(system.indexOf("Memory context")) : "";
+export const memoryBlock = (system: string) => {
+  const at = system.indexOf("Memory context");
+  if (at === -1) return "";
+  const block = system.slice(at);
+  return /\[(?:session|user|org|project|team|agent|global)\]/.test(block) ? block : "";
+};
 
 /** The block with its record ids, timestamps and current date, which change on every run, replaced by "…", "<time>" and "<date>". */
 export const maskIds = (block: string) =>

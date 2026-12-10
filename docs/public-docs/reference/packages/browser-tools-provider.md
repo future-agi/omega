@@ -11,7 +11,7 @@ The npm coordinate is `@future-agi/omega-browser-tools-provider`. This checkout 
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/browser-tools-provider` | No module comment. | `packages/browser-tools-provider/src/index.ts` | `packages/browser-tools-provider/dist/index.js` | 120 |
+| `@omega/browser-tools-provider` | No module comment. | `packages/browser-tools-provider/src/index.ts` | `packages/browser-tools-provider/dist/index.js` | 122 |
 
 ## `@omega/browser-tools-provider` value exports
 
@@ -130,6 +130,7 @@ The npm coordinate is `@future-agi/omega-browser-tools-provider`. This checkout 
 | `normalizeNavUrl` | function | Normalize an address-bar string into a navigable URL (mirrors what an address bar does): an already-valid URL is used verbatim; a bare host/path gets an `https://` scheme. | `packages/browser-tools-provider/src/browser-tab-manager.ts` |
 | `numberedTaskSteps` | function | The numbered steps ("1)", "2." ...) a task text asks for, in order. | `packages/browser-tools-provider/src/governed-agent.ts` |
 | `parseProxyUrl` | function | Split an HTTP(S) proxy URL into a credential-free server and decoded userinfo; errors never quote input. | `packages/browser-tools-provider/src/proxy-auth.ts` |
+| `recordBrowserActionCheckpoint` | function | Record a single lightweight browser action checkpoint into `TrajectDB` (fail-open, `< 0.2 ms`). | `packages/browser-tools-provider/src/traject-hook.ts` |
 | `registerOmegaBrowserTools` | function | Registers the tools from `createOmegaBrowserTools` in a tool registry (a new one by default) and returns it. | `packages/browser-tools-provider/src/index.ts` |
 | `repetitionOriginKey` | function | The repetition key for walls: the origin alone. | `packages/browser-tools-provider/src/navigation-repetition.ts` |
 | `repetitionUrlKey` | function | The repetition key for opens. The fragment is dropped (it selects a position, not content); the query string is KEPT — for search-result and API URLs the query is what selects the content, so `?q=a` and `?q=b` are different fetches while `?q=a` opened twice is the same one. | `packages/browser-tools-provider/src/navigation-repetition.ts` |
@@ -137,6 +138,7 @@ The npm coordinate is `@future-agi/omega-browser-tools-provider`. This checkout 
 | `sanitizeCredentialSafeHtml` | function | Runs in the page: returns the page HTML with hidden elements, scripts, styles and form values removed, and each URL attribute passed through `projectUrl` so credential-bearing parts are dropped. | `packages/browser-tools-provider/src/index.ts` |
 | `semanticFingerprint` | function | — | `packages/browser-tools-provider/src/semantic-progress.ts` |
 | `startCdpPipeBridge` | function | Relay one loopback WebSocket to sandbox CDP, capping each message at 64 MiB. | `packages/browser-tools-provider/src/cdp-pipe-bridge.ts` |
+| `wrapBrowserToolsWithTrajectDB` | function | Wrap a set of browser `ToolDefinition`s with non-blocking, fail-open `TrajectDB` Step-t checkpoint capture. | `packages/browser-tools-provider/src/traject-hook.ts` |
 
 ## Documented in
 

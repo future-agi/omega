@@ -73,8 +73,8 @@ if (process.argv[1] === import.meta.filename) await main(process.argv.includes("
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/jina.ts -->
 ```text
 jina-embedder:jina-embeddings-v3@1024
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://api.jina.ai/v1/embeddings
   auth Bearer, 1 texts, fields {"model":"jina-embeddings-v3","task":"retrieval.query","embedding_type":"float"}
 POST https://api.jina.ai/v1/embeddings

@@ -4,15 +4,15 @@ import { test } from "node:test";
 import { alphaParityProfile, fullProfile, leanProfile, resolveProfile, societyProfile } from "@omega/agent-harness";
 import { main } from "./profiles.ts";
 
-const FULL = ["contextManager", "curiosity", "toolSkill", "toolForge", "toolForgeEngine", "foraging", "pressure",
+const FULL = ["sideCalls", "contextManager", "curiosity", "toolSkill", "toolForge", "toolForgeEngine", "foraging", "pressure",
   "embodiment", "rotDetector", "adversarialVerify"];
 
 test("each profile wires the modules its organs switch on", () => {
   const rows = Object.fromEntries(main().map((row) => [row.id, row]));
   assert.deepEqual(rows.full!.modules, FULL);
-  assert.deepEqual(rows.lean!.modules, []);
+  assert.deepEqual(rows.lean!.modules, ["sideCalls"]);
   assert.deepEqual(rows.society!.modules, FULL);
-  assert.deepEqual(rows["alpha-parity-v1"]!.modules, FULL.filter((m) => m !== "toolForgeEngine" && m !== "foraging"));
+  assert.deepEqual(rows["alpha-parity-v1"]!.modules, FULL.filter((m) => m !== "toolForge" && m !== "toolForgeEngine" && m !== "foraging"));
   // An ablation id turns off exactly the modules it names, and keeps the base profile's other settings.
   assert.deepEqual(rows["full~no-foraging~no-pressure"]!.modules, FULL.filter((m) => m !== "foraging" && m !== "pressure"));
   assert.deepEqual(

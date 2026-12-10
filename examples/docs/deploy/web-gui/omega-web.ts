@@ -1,6 +1,7 @@
 // Test plumbing, not shown on the page: run `omega web` (the built CLI in this checkout) as a child
 // process with a small, fixed environment, wait for its "running at" line, and stop it with a signal.
 import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
@@ -42,12 +43,22 @@ export function runOmega(args: readonly string[], env: NodeJS.ProcessEnv, cwd: s
 
 /** Start `omega web <args>` and resolve once it prints the address it serves. */
 export function startOmegaWeb(args: readonly string[], env: NodeJS.ProcessEnv, cwd: string): Promise<OmegaWeb> {
+  const tokenDir = args.includes("--token-file") ? undefined : mkdtempSync(join(tmpdir(), "omega-web-token-"));
+  const tokenFile = tokenDir === undefined ? undefined : join(tokenDir, "launch.token");
+  const spawnArgs = [OMEGA_BIN, "web", ...(tokenFile === undefined ? [] : ["--token-file", tokenFile]), ...args];
+  const cleanupTokenDir = () => {
+    if (tokenDir !== undefined) rmSync(tokenDir, { recursive: true, force: true });
+  };
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [OMEGA_BIN, "web", ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, spawnArgs, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
-    const exited = new Promise<number | null>((resolveExit) => child.on("exit", (code) => resolveExit(code)));
+    const exited = new Promise<number | null>((resolveExit) => child.on("exit", (code) => {
+      cleanupTokenDir();
+      resolveExit(code);
+    }));
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
+      cleanupTokenDir();
       reject(new Error(`omega web did not start within 60 s:\n${output}`));
     }, 60_000);
     const onData = (chunk: Buffer) => {
@@ -59,7 +70,9 @@ export function startOmegaWeb(args: readonly string[], env: NodeJS.ProcessEnv, c
       child.stdout.on("data", (more: Buffer) => (output += more.toString()));
       const printed = new URL(match[1]!);
       const port = Number(printed.port);
-      void exchange(port, `${printed.pathname}${printed.search}`).then((cookie) => resolve({
+      const token = printed.searchParams.get("token") ?? (tokenFile === undefined ? "" : readFileSync(tokenFile, "utf8").trim());
+      const launchPath = token === "" ? `${printed.pathname}${printed.search}` : `/?token=${encodeURIComponent(token)}`;
+      void exchange(port, launchPath).then((cookie) => resolve({
         child,
         url: printed.origin,
         port,
@@ -69,7 +82,11 @@ export function startOmegaWeb(args: readonly string[], env: NodeJS.ProcessEnv, c
           if (child.exitCode === null && child.signalCode === null) child.kill(signal);
           return exited;
         }
-      }), reject);
+      }), (error) => {
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+        cleanupTokenDir();
+        reject(error);
+      });
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));

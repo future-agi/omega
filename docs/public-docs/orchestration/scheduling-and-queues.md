@@ -438,7 +438,7 @@ To decide yourself when a night counts as done, keep `lastRunAt` in the schedule
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/durable-task-command.ts:156-198`, `packages/cli/src/durable-task-command.ts:258-294`. Queued runs carry the due state: `packages/core/src/runs.ts:2172-2191`.
+The commands: `packages/cli/src/durable-task-command.ts:156-198`, `packages/cli/src/durable-task-command.ts:258-294`. Queued runs carry the due state: `packages/core/src/runs.ts:2180-2199`.
 
 </details>
 

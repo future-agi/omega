@@ -85,7 +85,7 @@ test("screencast options: heartbeat, its gate, frame fields, size and quality, r
 
 test("native evidence: redacted console text, query-free network records, each cap, and a bound session", async (t) => {
   assert.deepEqual(await printed("native-evidence", t), [
-    'console: log "dashboard loaded"; warning "session token=[REDACTED] expires soon"; log "2 requests done"',
+    'console: log "dashboard loaded"; warning "session [REDACTED]"; log "2 requests done"',
     "network: 6 records for document /dashboard, fetch /api/orders, fetch /api/stock",
     "query strings kept: false",
     "maxConsoleRecords 1: 1 kept, 2 dropped",

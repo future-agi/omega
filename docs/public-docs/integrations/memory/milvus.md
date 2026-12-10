@@ -435,7 +435,7 @@ The fetch client, its default URL, its header and the `code` check are `packages
 
 <details><summary>Source</summary>
 
-The limits are stated in the store's module notes, `packages/memory/src/backends/memory-milvus.ts:77-91`. The etcd failure is recorded in `docs/programs/memory-eval/INTEGRATIONS-TABLE-2026-08-07.md:40-42`. The `VarChar` checks are `packages/memory/src/backends/memory-milvus.ts:402-405` and `packages/memory/src/backends/memory-milvus.ts:503-506`, and `database` is documented as unread at `packages/memory/src/backends/memory-milvus.ts:110-111`.
+The limits are stated in the store's module notes, `packages/memory/src/backends/memory-milvus.ts:77-91`. The etcd failure (2026-08-07) is recorded outside this repository. The `VarChar` checks are `packages/memory/src/backends/memory-milvus.ts:402-405` and `packages/memory/src/backends/memory-milvus.ts:503-506`, and `database` is documented as unread at `packages/memory/src/backends/memory-milvus.ts:110-111`.
 
 </details>
 

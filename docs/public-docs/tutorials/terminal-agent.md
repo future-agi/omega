@@ -205,7 +205,7 @@ The agent reads the code, runs the test, and proposes a one-line edit. An edit a
 > test.mjs fails. Fix src/greet.mjs and run the test.
   file_read src/greet.mjs: read 1 line
   shell node test.mjs: exit 1, FAIL greet("Ada") = Hello Ada
-  edit_file src/greet.mjs: declined, the operator did not confirm the edit to src/greet.mjs
+  edit_file src/greet.mjs: declined, no_interactive_channel: no interactive channel was available to approve the edit to src/greet.mjs
   greet() drops the comma and the exclamation mark. The fix is one line, and it needs your approval.
 > /mode auto-edit
   mode: auto-edit (file edits auto-approved; delete & shell still ask)

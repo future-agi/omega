@@ -42,7 +42,14 @@ export async function main() {
     ]);
     const store = join(reduced.home, ".omega", "directory-trust", "decisions.json");
     const storeMode = existsSync(store) ? (statSync(store).mode & 0o777).toString(8) : "missing";
-    const said = `${spend.run.stdout}\n${spend.run.stderr}`.split("\n").find((line) => line.trim() !== "");
+    const rawSaid = `${spend.run.stdout}\n${spend.run.stderr}`.split("\n").find((line) => line.trim() !== "") ?? "";
+    let said = rawSaid;
+    if (rawSaid.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(rawSaid) as { error?: string };
+        if (typeof parsed.error === "string") said = parsed.error.split("\n")[0] ?? rawSaid;
+      } catch { /* keep raw line */ }
+    }
     // The refusal names the directory; the page shows it as <project>.
     const refused = later.run.stderr.split("\n").find((line) => line.includes("--trust-directory trusted: not recorded"))
       ?.replace(reduced.project, "<project>");

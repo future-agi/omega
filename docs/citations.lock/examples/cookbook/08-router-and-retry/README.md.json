@@ -29,13 +29,13 @@
       "packages/core/src/model-retry.ts:625-627": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:782-788": [{ "text": "function statusFrom(error: unknown): number | undefined {", "sha": "0ba9806a25f2" }],
       "packages/core/src/model-retry.ts:91": [{ "text": "const TRANSIENT_MESSAGE_PATTERN = /fetch failed|other side closed|econnreset|etimedout|eai_again|enotfound|socket hang ?up|network(?:[ _-]?error)?|timed? ?out|premature close|too many requests|rate.?limit|overloaded|server is busy|service unavailable|bad gateway|gateway time|\\b(?:408|409|429|5\\d\\d)\\b/i;", "sha": "a594c45f5ae8" }],
-      "packages/core/src/runtime.ts:11004-11048": [{ "text": "*/", "sha": "48c0fc684f55" }],
-      "packages/core/src/runtime.ts:5947-5957": [{ "text": "};", "sha": "55b1fc922571" }],
+      "packages/core/src/runtime.ts:11026-11070": [{ "text": "*/", "sha": "48c0fc684f55" }],
+      "packages/core/src/runtime.ts:5969-5979": [{ "text": "};", "sha": "55b1fc922571" }],
       "packages/core/src/spend-budget.ts:1072-1076": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "1ee384f04354" }],
       "packages/core/src/spend-budget.ts:1269-1273": [{ "text": "} catch (error) {", "sha": "ae9c0cca516b" }],
       "packages/core/src/spend-budget.ts:1335-1347": [{ "text": "/**", "sha": "c2f5e8dac7f6" }],
       "packages/core/src/spend-budget.ts:935-947": [{ "text": "const normalized = outcome === \"completed\"", "sha": "546f1ed9c12b" }],
-      "packages/core/src/testing/fake-openai-server.ts:69-166": [{ "text": "/**", "sha": "562d2a84d016" }]
+      "packages/core/src/testing/fake-openai-server.ts:69-166": [{ "text": "/**", "sha": "fce64d16adf4" }]
     }
   }
 }

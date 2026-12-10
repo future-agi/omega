@@ -47,7 +47,7 @@ test("another tenant's run recalls none of it", async (t) => {
     () => runAgent(handbookQa, "Do I need approval for a 700 EUR expense?", { memory: store, run: { orgId: "globex" } })
   );
   assert.equal(result.memoriesRecalled, undefined);
-  assert.equal(requests[0]!.view.system.includes("Memory context"), false);
+  assert.doesNotMatch(requests[0]!.view.system, /Relevant memory|Expenses over 500 EUR|handbook/);
 });
 
 test("a tag the run did not recall is left as written", () => {

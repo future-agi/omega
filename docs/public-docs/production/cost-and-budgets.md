@@ -297,7 +297,7 @@ warn, within the limit: answered; no caps; no cost
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/spend-budget.ts:149-175`). The block-mode reservation: a priced input bound, output caps from each limit and the reserve, and the refusals (`packages/core/src/spend-budget.ts:882-919`). The input bound counts the UTF-8 bytes of the provider's serialized request plus a framing allowance (`packages/core/src/spend-budget.ts:265-288`, `packages/core/src/provider-framing.ts:6-30`, `packages/core/src/models.ts:2341-2382`). Built-in and table prices (`packages/core/src/spend-budget.ts:124-138`, `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1003-1023`). The reserve's precedence and its derivation from a provider's declared limit (`packages/core/src/spend-budget.ts:1474-1498`, `packages/core/src/model-output-reserve.ts:53-78`). Policy validation (`packages/core/src/spend-budget.ts:1500-1521`). Warn mode's estimate and events (`packages/core/src/spend-budget.ts:215-242`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5199-5431`).
+The policy and its defaults (`packages/core/src/spend-budget.ts:149-175`). The block-mode reservation: a priced input bound, output caps from each limit and the reserve, and the refusals (`packages/core/src/spend-budget.ts:882-919`). The input bound counts the UTF-8 bytes of the provider's serialized request plus a framing allowance (`packages/core/src/spend-budget.ts:265-288`, `packages/core/src/provider-framing.ts:6-30`, `packages/core/src/models.ts:2341-2382`). Built-in and table prices (`packages/core/src/spend-budget.ts:124-138`, `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1003-1023`). The reserve's precedence and its derivation from a provider's declared limit (`packages/core/src/spend-budget.ts:1474-1498`, `packages/core/src/model-output-reserve.ts:53-78`). Policy validation (`packages/core/src/spend-budget.ts:1500-1521`). Warn mode's estimate and events (`packages/core/src/spend-budget.ts:215-242`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5221-5453`).
 
 </details>
 
@@ -435,7 +435,7 @@ The first two lines are one run; the third is the same run with the journal down
 
 <details><summary>Source</summary>
 
-The options and the ledger (`packages/core/src/spend-budget.ts:708-746`). Validation (`packages/core/src/spend-budget.ts:1500-1530`). The reservation id and the hook order, including the rollback of a reservation whose hook throws (`packages/core/src/spend-budget.ts:893-918`, `packages/core/src/spend-budget.ts:924-987`). Observers are called and their errors dropped (`packages/core/src/spend-budget.ts:1030-1038`). A run uses the ledger its provider is bound to (`packages/core/src/runtime.ts:3923-3936`). Binding, the task signal and a call that is not sent (`packages/core/src/spend-budget.ts:1060-1109`, `packages/core/src/spend-budget.ts:1245-1275`). A streamed call (`packages/core/src/spend-budget.ts:1349-1397`). What a call that is not sent, fails or completes is charged (`packages/core/src/spend-budget.ts:934-947`).
+The options and the ledger (`packages/core/src/spend-budget.ts:708-746`). Validation (`packages/core/src/spend-budget.ts:1500-1530`). The reservation id and the hook order, including the rollback of a reservation whose hook throws (`packages/core/src/spend-budget.ts:893-918`, `packages/core/src/spend-budget.ts:924-987`). Observers are called and their errors dropped (`packages/core/src/spend-budget.ts:1030-1038`). A run uses the ledger its provider is bound to (`packages/core/src/runtime.ts:3931-3944`). Binding, the task signal and a call that is not sent (`packages/core/src/spend-budget.ts:1060-1109`, `packages/core/src/spend-budget.ts:1245-1275`). A streamed call (`packages/core/src/spend-budget.ts:1349-1397`). What a call that is not sent, fails or completes is charged (`packages/core/src/spend-budget.ts:934-947`).
 
 </details>
 
@@ -743,7 +743,7 @@ all                                      billing-model, support-model
 
 <details><summary>Source</summary>
 
-The optimization options and the recommendation (`packages/core/src/optimization.ts:53-72`, `packages/core/src/optimization.ts:244-326`). The store inputs (`packages/core/src/model-route-policies.ts:23-64`, `packages/core/src/model-route-policies.ts:114-135`). Saving, duplicates and versions (`packages/core/src/model-route-policies.ts:517-571`); reviews (`packages/core/src/model-route-policies.ts:573-592`); supersession on promote (`packages/core/src/policy-promotion.ts:57-113`); filtering and order (`packages/core/src/model-route-policies.ts:1175-1206`). The runtime reads the newest promoted record for the router (`packages/core/src/runtime.ts:2470-2502`).
+The optimization options and the recommendation (`packages/core/src/optimization.ts:53-72`, `packages/core/src/optimization.ts:244-326`). The store inputs (`packages/core/src/model-route-policies.ts:23-64`, `packages/core/src/model-route-policies.ts:114-135`). Saving, duplicates and versions (`packages/core/src/model-route-policies.ts:517-571`); reviews (`packages/core/src/model-route-policies.ts:573-592`); supersession on promote (`packages/core/src/policy-promotion.ts:57-113`); filtering and order (`packages/core/src/model-route-policies.ts:1175-1206`). The runtime reads the newest promoted record for the router (`packages/core/src/runtime.ts:2476-2508`).
 
 </details>
 
@@ -768,7 +768,7 @@ The fields of a usage report are on [Model provider options](../components/model
 
 <details><summary>Source</summary>
 
-The run's usage (`packages/core/src/runtime.ts:4018-4040`, `packages/core/src/runtime.ts:9381`). The spend events, recorded only under a `block`-mode budget (`packages/core/src/runtime.ts:1973-1983`, `packages/core/src/runtime.ts:3979-4011`). A settled response carries its charge as `costUsd` (`packages/core/src/spend-budget.ts:1415-1429`). Settlement of partial or missing usage (`packages/core/src/spend-usage.ts:26-89`, `packages/core/src/spend-budget.ts:934-947`). `runJson`'s runs and their summed usage (`packages/core/src/framework.ts:7721-7756`, `packages/core/src/structured-output-repair.ts:124-133`). The `byModel` rows and their whole-picodollar sums (`packages/studio/src/summary/run-totals.ts:56-96`, `packages/studio/src/summary/run-totals.ts:146-152`, `packages/studio/src/summary/run-totals.ts:195`, `packages/studio-protocol/src/prices.ts:109-112`, `packages/studio-protocol/src/run-totals.ts:110-113`).
+The run's usage (`packages/core/src/runtime.ts:4026-4048`, `packages/core/src/runtime.ts:9403`). The spend events, recorded only under a `block`-mode budget (`packages/core/src/runtime.ts:1979-1989`, `packages/core/src/runtime.ts:3987-4019`). A settled response carries its charge as `costUsd` (`packages/core/src/spend-budget.ts:1415-1429`). Settlement of partial or missing usage (`packages/core/src/spend-usage.ts:26-89`, `packages/core/src/spend-budget.ts:934-947`). `runJson`'s runs and their summed usage (`packages/core/src/framework.ts:7721-7756`, `packages/core/src/structured-output-repair.ts:124-133`). The `byModel` rows and their whole-picodollar sums (`packages/studio/src/summary/run-totals.ts:56-96`, `packages/studio/src/summary/run-totals.ts:146-152`, `packages/studio/src/summary/run-totals.ts:195`, `packages/studio-protocol/src/prices.ts:109-112`, `packages/studio-protocol/src/run-totals.ts:110-113`).
 
 </details>
 
@@ -848,7 +848,7 @@ A provider you wrap keeps working under a budget only when the wrapper carries t
 
 <details><summary>Source</summary>
 
-The nested-model tool ledger check, the other-ledger refusal and the calls to `admitHardSpendProvider` (`packages/core/src/runtime.ts:3922-3965`).
+The nested-model tool ledger check, the other-ledger refusal and the calls to `admitHardSpendProvider` (`packages/core/src/runtime.ts:3930-3973`).
 
 </details>
 
@@ -994,7 +994,7 @@ The error class (`packages/core/src/spend-budget.ts:1599-1617`). Capability and 
 >
 <details><summary>Source</summary>
 
-The built-in prices, derived from the chat’s list prices (`packages/core/src/spend-budget.ts:107-138`), and the list prices, the one table (`packages/core/src/model-list-prices.ts:101-140`). The ledger keeps its spend in the object (`packages/core/src/spend-budget.ts:726-751`). A run uses its provider's ledger and, when its own `spendBudget` is stricter, adds a per-run ledger around the bound provider (`packages/core/src/runtime.ts:3923-3936`, `packages/core/src/runtime-spend-run-cap.ts:16-35`, `packages/core/src/spend-budget.ts:1111-1156`). Failures are counted under the longest route id they start with (`packages/core/src/optimization.ts:463-468`). The runtime reads the newest promoted record for the router, so a newer candidate does not hide it and a retired one stops applying (`packages/core/src/runtime.ts:2470-2502`, `packages/core/src/model-route-policies.ts:1159-1165`). The OpenAI provider's image bound (`packages/core/src/models.ts:2342-2381`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-105`).
+The built-in prices, derived from the chat’s list prices (`packages/core/src/spend-budget.ts:107-138`), and the list prices, the one table (`packages/core/src/model-list-prices.ts:101-140`). The ledger keeps its spend in the object (`packages/core/src/spend-budget.ts:726-751`). A run uses its provider's ledger and, when its own `spendBudget` is stricter, adds a per-run ledger around the bound provider (`packages/core/src/runtime.ts:3931-3944`, `packages/core/src/runtime-spend-run-cap.ts:16-35`, `packages/core/src/spend-budget.ts:1111-1156`). Failures are counted under the longest route id they start with (`packages/core/src/optimization.ts:463-468`). The runtime reads the newest promoted record for the router, so a newer candidate does not hide it and a retired one stops applying (`packages/core/src/runtime.ts:2476-2508`, `packages/core/src/model-route-policies.ts:1159-1165`). The OpenAI provider's image bound (`packages/core/src/models.ts:2342-2381`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:46-105`).
 
 </details>
 

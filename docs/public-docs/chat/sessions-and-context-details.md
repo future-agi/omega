@@ -100,7 +100,7 @@ second process (--continue):
   reply: On Fridays, after the smoke test.
 what the model received on the second process's first request:
   system prompt, from AGENTS.md: Use pnpm, never npm.
-  system prompt, recalled memory: - [mem:<id>] [workspace] t=<date> recorded-at=<time> Releases ship on Fridays after the smoke test.
+  system prompt, recalled memory: - [mem:<id>] [workspace] recorded-at=<time> Releases ship on Fridays after the smoke test.
   user: Releases ship on Fridays after the smoke test. Remember that.
   assistant: Noted: releases ship on Fridays.
   user: When do we ship?

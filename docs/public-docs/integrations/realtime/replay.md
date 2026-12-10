@@ -793,7 +793,7 @@ These read their source when the case runs, not when it is built:
 
 <details><summary>Source</summary>
 
-A case builder copies the binding you pass onto the case (`packages/core/src/portable-trace-replay.ts:385-393`). The driver's session is created in process at `packages/realtime-adapter/src/index.ts:964-990`. `recordingMode` is read only where input is appended (`packages/core/src/realtime.ts:1431-1439`). The completed output is a summary (`packages/core/src/realtime.ts:1550-1557`), model stream events carry summaries (`packages/core/src/streaming.ts:393-401`), and each delta keeps its text (`packages/core/src/realtime.ts:1613-1620`). A turn signal is recorded whole (`packages/core/src/realtime.ts:1648-1654`), and the replay reads the delta text back at `packages/core/src/realtime-replay.ts:210-224`.
+A case builder copies the binding you pass onto the case (`packages/core/src/portable-trace-replay.ts:385-393`). The driver's session is created in process at `packages/realtime-adapter/src/index.ts:964-990`. `recordingMode` is read only where input is appended (`packages/core/src/realtime.ts:1431-1439`). The completed output is a summary (`packages/core/src/realtime.ts:1550-1557`), model stream events carry summaries (`packages/core/src/streaming.ts:394-402`), and each delta keeps its text (`packages/core/src/realtime.ts:1613-1620`). A turn signal is recorded whole (`packages/core/src/realtime.ts:1648-1654`), and the replay reads the delta text back at `packages/core/src/realtime-replay.ts:210-224`.
 
 </details>
 

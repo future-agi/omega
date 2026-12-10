@@ -42,9 +42,14 @@ export function main(): string[] {
         encoding: "utf8",
         env: { ...process.env, NODE_NO_WARNINGS: "1" }
       });
-      const printed = `${run.stdout}${run.stderr}`.trimEnd()
+      let printed = `${run.stdout}${run.stderr}`.trimEnd()
         .replace(/durable_run_[0-9a-f-]{36}/g, placeholder)
-        .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, "<time>");
+        .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, "<time>")
+        .replace(/(?:just now|\d+[smhd] ago) +/g, "<age>    ");
+      for (let i = 0; i < ids.length; i += 1) {
+        const shortId = ids[i]!.replace(/^durable_run_/, "").slice(0, 8);
+        if (shortId.length === 8) printed = printed.replaceAll(shortId, `<run-${i + 1}>`);
+      }
       const shown = args.map((arg) => (ids.includes(arg) ? `<run-${ids.indexOf(arg) + 1}>` : arg));
       lines.push(`$ omega ${shown.map(quote).join(" ")}`, printed, `(exit ${run.status})`, "");
     }

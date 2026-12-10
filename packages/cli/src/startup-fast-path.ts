@@ -10,6 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { redactPreview } from "./connect/redacted-secret.js";
 
 export interface FastPathIo {
   readonly stdout: { write(chunk: string): boolean };
@@ -22,6 +23,7 @@ export interface FastAuthVendorStatus {
   readonly vendor: string;
   readonly configured: boolean;
   readonly source: "store" | "env" | "none";
+  readonly credentialSource?: string;
   readonly authMode?: string;
   readonly preview?: string;
   readonly envVar?: string;
@@ -267,16 +269,25 @@ export function inspectFastAuthStatus(
   const vendors: FastAuthVendorStatus[] = FAST_VENDORS.map(([vendor, envVar]) => {
     const stored = Object.hasOwn(creds, vendor) ? creds[vendor] : undefined;
     if (stored && typeof stored === "object") {
+      const secretVal = typeof stored["secret"] === "string" ? stored["secret"].trim() : "";
       const rawKey =
-        typeof stored["apiKey"] === "string"
-          ? stored["apiKey"].trim()
-          : typeof stored["accessToken"] === "string"
-            ? stored["accessToken"].trim()
-            : typeof stored["token"] === "string"
-              ? stored["token"].trim()
-              : "";
+        secretVal.length > 0
+          ? secretVal
+          : typeof stored["apiKey"] === "string"
+            ? stored["apiKey"].trim()
+            : typeof stored["accessToken"] === "string"
+              ? stored["accessToken"].trim()
+              : typeof stored["token"] === "string"
+                ? stored["token"].trim()
+                : "";
       if (rawKey.length > 0) {
         const authMode = typeof stored["authMode"] === "string" ? stored["authMode"] : "apiKey";
+        const storedSource =
+          typeof stored["source"] === "string" && stored["source"].trim().length > 0
+            ? stored["source"].trim()
+            : secretVal.length > 0
+              ? "manual"
+              : undefined;
         let expiresAt: string | undefined;
         if (typeof stored["expiresAt"] === "number" && Number.isFinite(stored["expiresAt"])) {
           const d = new Date(stored["expiresAt"]);
@@ -288,8 +299,9 @@ export function inspectFastAuthStatus(
           vendor,
           configured: true,
           source: "store",
+          ...(storedSource !== undefined ? { credentialSource: storedSource } : {}),
           authMode,
-          preview: maskSecretPreview(rawKey),
+          preview: secretVal.length > 0 ? redactPreview(rawKey, `${vendor}-${authMode}`) : maskSecretPreview(rawKey),
           ...(expiresAt !== undefined ? { expiresAt } : {})
         };
       }
@@ -345,7 +357,8 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
   for (const entry of report.vendors) {
     if (entry.source === "store") {
       const exp = entry.expiresAt !== undefined ? ` · expires ${entry.expiresAt}` : "";
-      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (stored) ${entry.preview ?? "****"}${exp}`);
+      const sourceLabel = entry.credentialSource ?? "stored";
+      lines.push(`  ${entry.vendor}: ${entry.authMode ?? "apiKey"} (${sourceLabel}) ${entry.preview ?? "****"}${exp}`);
     } else if (entry.source === "env") {
       lines.push(`  ${entry.vendor}: apiKey (env ${entry.envVar}) — not stored; available as a fallback`);
     } else {

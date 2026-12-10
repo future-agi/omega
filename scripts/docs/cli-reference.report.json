@@ -3,8 +3,8 @@
   "cli": "packages/cli/dist/index.js",
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
-    "families": 83,
-    "publicFamilies": 83,
+    "families": 91,
+    "publicFamilies": 91,
     "internalFamilies": 0,
     "familiesWithAliases": 29,
     "eeLabelledFamilies": 9,
@@ -608,7 +608,79 @@
       "collapsedUsage": []
     },
     {
+      "family": "migrate",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "theme",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "subscribe",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "login",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "logout",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "whoami",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "credits",
       "executed": false,
       "status": 0,
       "signal": null,
@@ -853,6 +925,29 @@
       "collapsedUsage": []
     },
     {
+      "family": "fleet",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega fleet invoke <agent> [--input <text> | <prompt>] [--stream | --async] [--title <text>] [--idempotency-key <key>] [--workspace] [--url <url>] [--api-key <key>] [--json]",
+        "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
+        "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
+        "omega fleet schedule create --prompt <text> --cadence <cron|interval> [--title <text>] [--agent <id>] [--disabled] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--json]",
+        "omega fleet budget set [--agent <id>] [--run <id>] [--daily-usd <n>] [--monthly-usd <n>] [--per-run-usd <n>] [--cap-id <id> --limit-micros <n|null>] [--expected-revision <rev>] [--url <url>] [--api-key <key>] [--json]"
+      ],
+      "collapsedUsage": [
+        {
+          "line": "omega fleet create (--markdown <file> | --name <name> --role <role> --purpose <text> [--responsibility <text>...] [--model <id>]) [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
+    },
+    {
       "family": "personal",
       "executed": false,
       "status": 0,
@@ -898,8 +993,21 @@
         "omega memory snapshot restore --bundle .omega/memory/baseline.json [--replace-operations] [--allow-fingerprint-mismatch] [--allow-org-rehome --actor-user-id <id>] [--json]",
         "omega memory consolidation receipt apply --receipt <receiptId|receipt.json> --bundle .omega/memory/baseline.json [--rehearsal rehearsal.json] [--mode dry_run|apply] [--json]",
         "omega memory consolidation rollback apply --receipt <receiptId|receipt.json> --rollback-bundle .omega/memory/baseline.json [--undo-rehearsal undo.json] [--apply-result apply.json] [--mode dry_run|apply] [--approval-ref approval:id] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--json]",
+        "omega memory dream schedule [--store .omega/memory.json] [--cron \"0 3 * * *\"] [--idle-after <duration>] [--max-cost <usd>] [--max-tokens <n>] [--enable|--disable] [--json]",
         "omega memory put --content \"...\" --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note \"...\"] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]"
       ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "evolve",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
       "collapsedUsage": []
     },
     {

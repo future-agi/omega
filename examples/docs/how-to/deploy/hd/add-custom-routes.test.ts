@@ -26,7 +26,17 @@ test("project middleware wraps exact routes, Fetch mounts and admitted Studio re
   // A routes-only project has no runnable entry, so health reports it unavailable; it is never wrapped.
   // `stopped` is null while the deployment runs ({ at, reason? } only after POST /deployment/stop).
   assert.deepEqual(result.health, {
-    status: 503, body: { status: "unavailable", worker: "ready", deployment: null, stopped: null }
+    status: 503,
+    body: {
+      status: "unavailable",
+      worker: "ready",
+      deployment: null,
+      ok: false,
+      reason: "no_agents",
+      agents: 0,
+      hint: "Run omega init <dir> to add an agent",
+      stopped: null
+    }
   });
   assert.deepEqual(result.events, [
     { path: "/custom/status", phase: "before" },

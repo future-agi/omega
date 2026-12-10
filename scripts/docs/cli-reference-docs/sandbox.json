@@ -1,14 +1,96 @@
 {
+  "subcommands": {
+    "auth-proxy": "Configure or list credential-injecting HTTP auth proxies for a hosted sandbox.",
+    "auth-proxy list": "List auth-proxy rules configured on a sandbox.",
+    "auth-proxy set": "Add or update an auth-proxy rule on a sandbox.",
+    "code": "Execute a code snippet inside a hosted sandbox interpreter context.",
+    "create": "Create a new Omega-owned hosted sandbox.",
+    "exec": "Run a shell command inside a hosted sandbox.",
+    "files": "Inspect, read, write, upload, download, or remove files inside a hosted sandbox.",
+    "files download": "Download a file from a hosted sandbox to a local path.",
+    "files ls": "List directory entries inside a hosted sandbox.",
+    "files read": "Read a file's contents from a hosted sandbox.",
+    "files rm": "Remove a file or directory inside a hosted sandbox.",
+    "files upload": "Upload a local file into a hosted sandbox.",
+    "files write": "Write inline text content to a file inside a hosted sandbox.",
+    "fork": "Clone a running or snapshotted hosted sandbox into one or more copies.",
+    "hibernate": "Hibernate a hosted sandbox to persistent storage.",
+    "image": "Build, list, push, tag, warm, or delete hosted sandbox images.",
+    "image build": "Build a hosted sandbox image from a Dockerfile or base image.",
+    "image delete": "Delete a hosted sandbox image.",
+    "image list": "List available hosted sandbox images.",
+    "image push": "Push a hosted sandbox image to the registry.",
+    "image tag": "Tag a hosted sandbox image.",
+    "image warm": "Pre-warm instances of a hosted sandbox image.",
+    "info": "Show metadata and status for a hosted sandbox.",
+    "logs": "Read stdout and stderr logs from a hosted sandbox.",
+    "metrics": "Read CPU, memory, and runtime metrics for a hosted sandbox.",
+    "pause": "Pause a running hosted sandbox.",
+    "ports": "Inspect exposed ports and forwarding URLs for a hosted sandbox.",
+    "processes": "Manage background processes running inside a hosted sandbox.",
+    "processes list": "List background processes inside a hosted sandbox.",
+    "processes logs": "Read logs for a background process inside a hosted sandbox.",
+    "processes start": "Start a background process inside a hosted sandbox.",
+    "processes stop": "Stop a background process inside a hosted sandbox.",
+    "resize": "Resize CPU, memory, or GPU resources of a hosted sandbox.",
+    "resume": "Resume a paused or hibernated hosted sandbox.",
+    "snapshot": "Create, list, restore, or delete filesystem snapshots of a hosted sandbox.",
+    "snapshot create": "Create a named snapshot of a hosted sandbox.",
+    "snapshot delete": "Delete a hosted sandbox snapshot.",
+    "snapshot list": "List snapshots of a hosted sandbox.",
+    "snapshot restore": "Restore a hosted sandbox to a saved snapshot.",
+    "templates": "List available hosted sandbox templates.",
+    "warm-pool": "Show warm-pool readiness and capacity for hosted sandboxes."
+  },
+  "flags": {
+    "--base": "Base image reference for `image build`.",
+    "--cmd": "Shell command line to start inside the sandbox.",
+    "--code": "Inline code snippet to execute inside the sandbox.",
+    "--content": "Inline text content to write with `files write`.",
+    "--context": "Persistent interpreter context ID reused across `sandbox code` calls.",
+    "--count": "Number of forked sandboxes to create (1 to 10).",
+    "--cpu": "Target vCPU count when resizing a sandbox.",
+    "--cursor": "Pagination cursor returned by a previous `logs` or `metrics` call.",
+    "--cwd": "Working directory inside the sandbox for `exec`.",
+    "--dockerfile": "Path to the Dockerfile used to build a sandbox image.",
+    "--gpu": "GPU tier (`T4`, `L4`, `A10G`, `L40S`, `A100`, `H100`, or `none`) or GPU build flag.",
+    "--host": "Target host pattern matched by the auth proxy.",
+    "--idle-ttl": "Idle timeout in seconds before the sandbox pauses or expires.",
+    "--image": "Custom sandbox image ID to launch.",
+    "--lang": "Interpreter language for `sandbox code` (`python`, `js`, or `bash`).",
+    "--memory": "Target memory allocation in MiB when resizing a sandbox.",
+    "--name": "Human-readable name for the sandbox, snapshot, or image.",
+    "--network": "Sandbox network policy (`none`, `egress`, or `open`).",
+    "--port": "Sandbox port as decimal digits from 1 to 65535.",
+    "--provider": "Hosted sandbox provider (`omega`, `modal`, `e2b`, or `daytona`); defaults to the configured provider when unambiguous.",
+    "--recursive": "Recurse into subdirectories for file operations.",
+    "--scheme": "Authorization header injection scheme (`bearer`, `header`, or `aws_sigv4`).",
+    "--secret-ref": "Vault or environment secret reference injected by the auth proxy.",
+    "--size": "Sandbox machine size preset (`small`, `medium`, `large`, or `xl`).",
+    "--snapshot": "Snapshot ID to fork from.",
+    "--tag": "Tag name applied to a sandbox image.",
+    "--template": "Predefined sandbox template name.",
+    "--timeout": "Command execution timeout in seconds.",
+    "--warm": "Target number of pre-warmed image instances."
+  },
+  "arguments": {
+    "cmd...": "Command and arguments to execute inside the sandbox.",
+    "destPath": "Destination path for file upload or download.",
+    "imageId": "ID of the hosted sandbox image.",
+    "processId": "ID of the background process inside the sandbox.",
+    "sandboxId": "ID of the Omega-owned hosted sandbox.",
+    "snapshotId": "ID of the sandbox snapshot."
+  },
   "subcommandFlags": {
     "list": {
-      "--provider": "List Omega-owned sandboxes from `e2b` or `daytona`, which must have its API key set; when omitted, list from every provider with a configured key, and fail if neither key is set."
+      "--provider": "List Omega-owned sandboxes from `omega`, `modal`, `e2b`, or `daytona`; when omitted, list from every configured provider."
     },
     "tunnel": {
       "--port": "Sandbox port as decimal digits from 1 to 65535; prints a validated provider HTTPS URL for it, which is not a reachability check (E2B builds the URL without probing the port).",
-      "--provider": "Select `e2b` or `daytona`, which must have its API key set; when omitted, use the only provider with a configured key, failing if neither or both are set."
+      "--provider": "Select `omega`, `modal`, `e2b`, or `daytona`; when omitted, use the only configured provider, failing if multiple are set."
     },
     "stop": {
-      "--provider": "Select `e2b` or `daytona`, which must have its API key set; when omitted, use the only provider with a configured key, failing if neither or both are set."
+      "--provider": "Select `omega`, `modal`, `e2b`, or `daytona`; when omitted, use the only configured provider, failing if multiple are set."
     }
   },
   "subcommandArguments": {

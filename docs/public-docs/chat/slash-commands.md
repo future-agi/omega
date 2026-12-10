@@ -90,7 +90,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 144 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 152`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 145 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 152`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -196,7 +196,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/commit` |  | ask agent to prepare a governed git commit — `/commit [message]` | asks the AI |
 | `/diff` |  | show recent agent edits from this session | instant |
 | `/branch` |  | ask the agent to create/switch a governed git branch — `/branch <name>` | asks the AI |
-| `/workflows` |  | saved workflows and their last runs; `/workflows help` to save or fix one | instant |
+| `/workflows` |  | list saved workflows and their last runs; `/workflows help` to save or fix one | instant |
 | `/simplify` |  | simplify code with a governed cleanup workflow — `/simplify [target]` | asks the AI |
 | `/verify` |  | build a command-only verification plan - `/verify [target]` | instant |
 | `/copy` |  | copy the latest assistant reply — `/copy <n>` picks an earlier one (TUI: pager entry n) | instant |
@@ -217,7 +217,7 @@ Run `/workflows` to see `Saved workflows:` or `/workflows help` for how to save,
 
 ### Agents and Background
 
-Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Background tasks and task trees](background-tasks.md#run-work-in-the-background) for tool denials, delivered follow-up counts, and workflow results without an artifact. If `/continue-task <id> <message>` reports `worktree_released`, see [coder worktree release](background-tasks.md#coder-lanes-get-their-own-git-worktree) for how to start a fresh lane.
+Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Background tasks and task trees](background-tasks.md#run-work-in-the-background) for tool denials, delivered follow-up counts, and workflow results without an artifact, and [Decide a saved workflow approval](background-tasks.md#decide-a-saved-workflow-approval-from-tasks) for `/workflow-approve <task-id> [--reject --reason <why>]`. If `/continue-task <id> <message>` reports `worktree_released`, see [coder worktree release](background-tasks.md#coder-lanes-get-their-own-git-worktree) for how to start a fresh lane; for a script lane (`script_lane`), [resume its run](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) instead. For a completed saved-workflow lane, `/tasks` shows `artifact: none` (nothing to merge); `/scripts inspect last` opens the newest run ([Progress and `/scripts`](orchestration-script-runs.md#progress-and-scripts)).
 
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
@@ -225,12 +225,14 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/society` |  | inspect or propose a team of agents — form does not launch; live toggle is `/society-mode` | instant |
 | `/tasks` | `/bashes` | list background tasks and their latest results | instant |
 | `/task-tree` | `/tree` | run or inspect a long task as a plan a team of agents works through | runs an AI workflow |
-| `/resume-task` |  | resume a stalled background task — `/resume-task <id>`; a script lane is refused with `script_lane`; [resume its run](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) instead | runs an AI workflow |
-| `/continue-task` |  | send a follow-up to a background task — `/continue-task <id> <message>`; a script lane is refused with `script_lane`; [resume its run](orchestration-script-run-checks.md#resume-a-failed-or-paused-orchestration-script) instead | runs an AI workflow |
-| `/workflow-approve` |  | approve with `/workflow-approve <task-id>`; add `--reject --reason <why>` to reject. See [Decide a saved workflow approval](background-tasks.md#decide-a-saved-workflow-approval-from-tasks) | runs an AI workflow || `/cancel-task` | `/stop-task` | cancel a background task — `/cancel-task <id>` | instant |
+| `/resume-task` |  | resume a stalled background task — `/resume-task <id>` | runs an AI workflow |
+| `/continue-task` |  | send a follow-up to a background task — `/continue-task <id> <message>` | runs an AI workflow |
+| `/workflow-approve` |  | approve or reject a saved workflow waiting in the background — `/workflow-approve <task-id>` | runs an AI workflow |
+| `/cancel-task` | `/stop-task` | cancel a background task — `/cancel-task <id>` | instant |
 | `/task` |  | show one background task's result — `/task <id>` | instant |
-| `/merge-task` |  | bring a lane's artifact into this chat — `/merge-task <id>`. For a completed saved-workflow lane, `/tasks` shows `artifact: none`; there is nothing to merge. | runs an AI workflow |
-| `/scripts` |  | code scripts: on, list, inspect or cancel runs — `/scripts [on\|list\|inspect <runId\|row number\|last>\|cancel <runId>] [--json]`; `/scripts inspect last` opens the newest run; see [Progress and `/scripts`](orchestration-script-runs.md#progress-and-scripts) | instant || `/ps` |  | process view of active chat/background work | instant |
+| `/merge-task` |  | bring a background task's result into this chat — `/merge-task <id>` | runs an AI workflow |
+| `/scripts` |  | code scripts: on, list, inspect or cancel runs — `/scripts [on\|list\|inspect <runId\|row number\|last>\|cancel <runId>]` | instant |
+| `/ps` |  | process view of active chat/background work | instant |
 | `/background` | `/bg` | start an agent working in the background — `/background [researcher\|coder] <task>` | runs an AI workflow |
 | `/agent` |  | choose which agent handles your prompts — `/agent [main\|researcher\|coder]` | instant |
 | `/delegate` |  | hand a task to a focused sub-agent — `/delegate <researcher\|coder> <task>` | runs an AI workflow |
@@ -284,6 +286,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/sandbox-add-read-dir` | `/add-dir` | record an extra read directory request — `/sandbox-add-read-dir <path>` | instant |
 | `/approve` |  | approve a shell command prefix for this session — `/approve <command>` | instant |
 | `/logout` | `/signout` | how to log out of connected providers | instant |
+| `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | instant |
 
 ### Operator Controls
 
@@ -328,7 +331,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/continue` |  | resume cancelled work, or pick a past conversation | alias |
 | `/sessions` |  | browse and resume past conversations | same name |
 | `/stop` | `/cancel` | stop the current response | same name |
-| `/theme` |  | switch theme — `color · dark · auto · light · plain · forge · nebula · matrix · ice` | same name |
+| `/theme` |  | switch theme — `future-agi · midnight-obsidian · tokyo-night · catppuccin-mocha · nord-frost · solarized-light · paper-light · color · dark · auto · light · plain · forge · nebula · matrix · ice` | same name |
 | `/skin` |  | branding skin — `/skin default\|mono\|neon\|paper` | TUI only |
 | `/indicator` | `/spinner` | busy-spinner style — `/indicator braille\|line\|arc\|circle\|bounce\|dots\|pulse` | TUI only |
 | `/motion` | `/animation` | animation motion — `full · reduced · off` (calmer / still) | TUI only |
@@ -344,6 +347,8 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/recall` |  | list project memory, or `/recall <query>` to search | alias |
 | `/remember` |  | save a fact about you — `/remember <fact>` (confirmed by read-back) | alias |
 | `/forget` |  | erase a remembered fact — `/forget <what>` (with deletion proof) | alias |
+| `/dream` |  | run or preview a 4-phase memory sleep consolidation cycle (`/dream [--dry-run\|status\|history\|rollback <id>]`) | TUI only |
+| `/evolve` |  | run or preview a governed self-improvement & living reconciliation cycle (`/evolve [--dry-run\|--apply\|status]`) | TUI only |
 | `/skills` | `/forged` | inspect stored custom tools and loaded skill entries | same name |
 | `/society-config` | `/societyconfig`, `/society-settings` | set how many agents the team can use and how deeply it splits work | TUI only |
 | `/overview` | `/glance` | session at a glance — model · memory · skills · tasks (also `/glance`) | TUI only |
@@ -354,8 +359,13 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/redo` |  | re-apply the last undone file changes | same name |
 | `/mode` | `/permission-mode` | what Omega can do without asking — `default \| auto-edit \| plan \| full-access` | same name |
 | `/browser` |  | browser autonomy — `auto` (default) \| `approve` (ask per action) \| `status` | same name |
-| `/login` | `/signin` | connect an AI provider — sign in or paste a key (also `/signin`) | same name |
-| `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | TUI only |
+| `/login` | `/signin` | connect Future AGI Gateway or an AI provider — sign in or paste a key (also `/signin`) | same name |
+| `/logout` |  | sign out of Future AGI AI Gateway and remove local `~/.omega/auth.json` | same name |
+| `/credits` | `/billing` | show live Future AGI Gateway credit balance, session spend, and top-up URL (also `/billing`) | TUI only |
+| `/subscribe` |  | view Future AGI Direct Subscription plans (Free · Pro · Team · Enterprise · BYOC), live balance, and top-up URL | TUI only |
+| `/migrate` |  | 1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback) | TUI only |
+| `/tools` |  | search across Gateway's 2,000+ tools and active MCP/local tools — `/tools [query]` | same name |
+| `/trust` |  | trust this folder so Omega reads its AGENTS.md — `/trust reset` forgets a saved trust | same name |
 | `/exit` | `/quit`, `/q`, `:q` | leave the chat (also `/quit`) | same name |
 
 ## Pick a model

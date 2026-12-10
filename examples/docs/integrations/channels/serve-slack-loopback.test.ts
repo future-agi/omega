@@ -49,10 +49,14 @@ test("served Slack composes one in-thread reply, uploads a file, cancels a run, 
     'POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":true}}',
     'Studio held run: running -> cancelled',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
+      '"text":"Stopped by Deployment token; the running reply was cancelled."}',
+    'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
       '"text":"This request was stopped before it finished. Send your message again the same way to run it."}',
-    'POST /channels/slack/desk [New post while stopped] -> 503 {"error":"Deployment stopped"}',
+    'POST /channels/slack/desk [New post while stopped] -> 200 {"ok":true}',
+    'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001",' +
+      '"text":"This agent is stopped by Deployment token. It will answer after it is resumed."}',
     'POST /deployment/resume -> 200 {"stopped":null}',
-    'POST /channels/slack/desk [New post after resume] -> 200 {"ok":true}',
+    'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by Deployment token."}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"The desk is open."}',
     'POST /channels/slack/desk [Break the report] -> 200 {"ok":true}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"I could not finish this request because one of my ' +
@@ -70,14 +74,13 @@ test("served Slack composes one in-thread reply, uploads a file, cancels a run, 
     'POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true}',
     'POST /channels/slack/desk [Queue the second request] -> 200 {"ok":true} (duplicate delivery)',
     'POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":false}}',
+    'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Stopped by Deployment token."}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The first held request finished."}',
     'POST /deployment/resume -> 200 {"stopped":null}',
+    'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Resumed by Deployment token."}',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The queued request ran once after the resume."}',
     'Studio held run: ran after resume (channelHeldByStop recorded)',
     'Studio held run delivery: {"duplicatesDropped":1}',
-    'POST /deployment/stop -> 200 {"stopped":{"at":"<timestamp>","by":"token","cancelInFlight":false}}',
-    'POST /channels/slack/desk [Redeliver this request] -> 503 {"error":"Deployment stopped"}',
-    'POST /deployment/resume -> 200 {"stopped":null}',
     'POST /channels/slack/desk [Redeliver this request] -> 200 {"ok":true} (Slack retry 1)',
     'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The redelivered request ran once."}',
     'Studio retried delivery: {"slackRetry":1}'
@@ -312,24 +315,25 @@ test("live serve flags, post mode CLI and the held-request release command work 
       await step(["--n", "3", "--text", "Hold this run"]);
       await waitFor("call 3 model-started marker", () => access(modelStarted).then(() => true, () => undefined));
       await api("/deployment/stop", { cancelInFlight: true });
-      await waitFor("cancelled Slack reply", () => { slack.check(); return slack.calls.length >= 5 ? true : undefined; });
-      await step(["--n", "4", "--text", "New post while stopped"], 503);
+      await waitFor("cancelled Slack replies", () => { slack.check(); return slack.calls.length >= 6 ? true : undefined; });
+      await step(["--n", "4", "--text", "New post while stopped"], 200);
+      await waitFor("held-while-stopped Slack reply", () => { slack.check(); return slack.calls.length >= 7 ? true : undefined; });
       await api("/deployment/resume", {});
+      await waitFor("resumed + held call 4 replies", () => { slack.check(); return slack.calls.length >= 9 ? true : undefined; });
 
-      await step(["--n", "5", "--text", "New post after resume"]);
-      await waitFor("call 4 reply", () => { slack.check(); return slack.calls.length >= 6 ? true : undefined; });
       await step(["--n", "6", "--text", "Break the report"]);
-      await waitFor("call 5 failure reply", () => { slack.check(); return slack.calls.length >= 7 ? true : undefined; });
+      await waitFor("call 5 failure reply", () => { slack.check(); return slack.calls.length >= 10 ? true : undefined; });
       await step(["--n", "7", "--text", "Break the report"]);
-      await waitFor("call 6 retry reply", () => { slack.check(); return slack.calls.length >= 8 ? true : undefined; });
+      await waitFor("call 6 retry reply", () => { slack.check(); return slack.calls.length >= 11 ? true : undefined; });
       await step(["--n", "8", "--text", "Send all the parts"]);
-      await waitFor("call 7 uploads", () => { slack.check(); return slack.calls.length >= 39 ? true : undefined; });
+      await waitFor("call 7 uploads", () => { slack.check(); return slack.calls.length >= 42 ? true : undefined; });
 
       await step(["--n", "9", "--text", "Hold the first request"]);
       await waitFor("call 8 held-started marker", () => access(heldStarted).then(() => true, () => undefined));
       await step(["--n", "10", "--text", "Queue the second request"]);
       await step(["--n", "10", "--text", "Queue the second request"]);
       await api("/deployment/stop", { cancelInFlight: false });
+      await waitFor("stopped notice", () => { slack.check(); return slack.calls.length >= 43 ? true : undefined; });
 
       const released = await runChild("sh", [
         "-c", 'printf \'release\\n\' > "${SERVE_SLACK_LOOPBACK_HELD_RELEASE:-.omega/serve-slack-loopback/held-release}"'
@@ -338,9 +342,9 @@ test("live serve flags, post mode CLI and the held-request release command work 
         env: { PATH: process.env.PATH ?? "", SERVE_SLACK_LOOPBACK_HELD_RELEASE: heldRelease }
       });
       assert.equal(released.code, 0, released.stderr);
-      await waitFor("call 8 released reply", () => { slack.check(); return slack.calls.length >= 40 ? true : undefined; });
+      await waitFor("call 8 released reply", () => { slack.check(); return slack.calls.length >= 44 ? true : undefined; });
       assert.equal(
-        slack.calls[39],
+        slack.calls[43],
         'Slack chat.postMessage {"channel":"CLOOPBACK","thread_ts":"1700000000.001","text":"Planner: The first held request finished."}'
       );
     } catch (error) {

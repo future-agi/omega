@@ -24,7 +24,7 @@ function table(page: string, header: string): [string, string][] {
 
 test("the names, and what /keymap set does with a free, a reserved and a held chord", async () => {
   assert.deepEqual(describe(await main()), [
-    "/theme      color, dark, auto, light, plain, forge, nebula, matrix, ice",
+    "/theme      future-agi, midnight-obsidian, tokyo-night, catppuccin-mocha, nord-frost, solarized-light, paper-light, color, dark, auto, light, plain, forge, nebula, matrix, ice",
     "/skin       default, mono, neon, paper",
     "/indicator  braille, line, arc, circle, bounce, dots, pulse",
     "/motion     full, reduced, off",

@@ -15,6 +15,7 @@ test("flat asks a planner first; verified completes only when verifyCommand pass
         content: JSON.stringify({
           mode: "society",
           rationale: "Choose accommodation, then plan the first day's itinerary.",
+          chainReason: "Day one's itinerary depends on the hotel's location.",
           subtasks: [
             {
               id: "subtask-1", objective: "Book a hotel", role: "explore", owner: "harness:researcher",

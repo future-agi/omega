@@ -18,6 +18,7 @@
  *     node examples/cookbook/72-local-web-gui/index.mjs
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,13 +99,16 @@ export async function startOmegaWeb({ signedIn = true, ...options } = {}) {
 }
 
 function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-cookbook-72-ws-") } = {}) {
+  const tokenFile = args.includes("--token-file") ? undefined : join(tempDir("omega-cookbook-72-token-"), "launch.token");
+  const spawnArgs = [OMEGA_BIN, "web", "--port", "0", "--workspace", workspace, ...(tokenFile ? ["--token-file", tokenFile] : []), ...args];
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [OMEGA_BIN, "web", "--port", "0", "--workspace", workspace, ...args], {
+    const child = spawn(process.execPath, spawnArgs, {
       cwd: workspace,
       env,
       stdio: ["ignore", "pipe", "pipe"]
     });
     let output = "";
+    let settled = false;
     const exited = new Promise((resolveExit) => child.on("exit", (code, signal) => resolveExit({ code, signal })));
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -112,16 +116,19 @@ function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-
     }, 60_000);
     const onData = (chunk) => {
       output += chunk;
-      const match = output.match(/running at (http:\/\/[^\s]+)/);
+      const match = !settled ? output.match(/running at (http:\/\/[^\s]+)/) : null;
       if (match) {
+        settled = true;
         clearTimeout(timer);
-        const launch = new URL(match[1]); // the address omega web printed: it carries this start's one-time token
+        const launch = new URL(match[1]);
         const url = launch.origin;
+        const token = launch.searchParams.get("token") ?? (tokenFile !== undefined ? readFileSync(tokenFile, "utf8").trim() : "");
+        const launchPath = token ? `/?token=${encodeURIComponent(token)}` : `${launch.pathname}${launch.search}`;
         const stop = async () => {
           if (child.exitCode === null && child.signalCode === null) child.kill("SIGINT");
           return exited;
         };
-        resolve({ child, url, launchPath: `${launch.pathname}${launch.search}`, port: Number(launch.port), workspace, output: () => output, stop });
+        resolve({ child, url, launchPath, port: Number(launch.port), workspace, output: () => output, stop });
       }
     };
     child.stdout.on("data", onData);

@@ -13,7 +13,7 @@ A2A returns 403 if its thread, run or preset policy probes detect a `filter`.
 
 <details><summary>Source</summary>
 
-Run operations, policy inputs and filters: `packages/agent-server/src/serve/auth/actions.ts:115-160`; `packages/agent-server/src/serve/auth/actions.ts:297-321`; `packages/agent-server/src/serve/auth/actions.ts:458-477`; `packages/agent-server/src/serve/auth/actions.ts:401-411`. A2A scope gate: `packages/agent-server/src/serve/mounts/a2a.ts:1455-1473`. Integration test source: `packages/agent-server/src/serve/custom-auth.test.ts:269-294`.
+Run operations, policy inputs and filters: `packages/agent-server/src/serve/auth/actions.ts:115-160`; `packages/agent-server/src/serve/auth/actions.ts:297-321`; `packages/agent-server/src/serve/auth/actions.ts:458-477`; `packages/agent-server/src/serve/auth/actions.ts:401-411`. A2A scope gate: `packages/agent-server/src/serve/mounts/a2a.ts:1482-1500`. Integration test source: `packages/agent-server/src/serve/custom-auth.test.ts:269-294`.
 
 </details>
 

@@ -118,6 +118,34 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     expect(parsed.tosAcknowledged).toBe(true);
   });
 
+  it("reads OmegaConnectStore secret/source credentials without leaking raw secrets", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-secret-"));
+    dirs.push(dir);
+    const rawSecret = "placeholder-anthropic-key";
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({
+        version: 1,
+        tosAcknowledged: false,
+        credentials: {
+          anthropic: { vendor: "anthropic", authMode: "apiKey", secret: rawSecret, source: "manual" }
+        }
+      }),
+      "utf8"
+    );
+
+    const report = inspectFastAuthStatus({ OMEGA_HOME: dir });
+    const anthropic = report.vendors.find((v) => v.vendor === "anthropic");
+    expect(anthropic?.configured).toBe(true);
+    expect(anthropic?.source).toBe("store");
+    expect(anthropic?.credentialSource).toBe("manual");
+    expect(anthropic?.preview).toBe("secret(anthropic-apiKey:…-key)");
+
+    const text = formatFastAuthStatus(report);
+    expect(text).toContain("anthropic: apiKey (manual) secret(anthropic-apiKey:…-key)");
+    expect(text).not.toContain(rawSecret);
+  });
+
   it("redacts credential-shaped spans from text", () => {
     const sample = ["sk", "abc12345678901234567890"].join("-");
     expect(redactFastPathText(`failed with ${sample}`)).toBe("failed with [redacted]");

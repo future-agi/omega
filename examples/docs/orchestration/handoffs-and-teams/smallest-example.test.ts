@@ -43,5 +43,5 @@ test("a handoff payload reaches the target run as metadata.handoffPayload", asyn
 
   assert.deepEqual(result.metadata?.handoffChain, ["triage", "billing"]);
   // The hop also stamps handoffFrom, the agents the conversation passed through (d085097c3).
-  assert.deepEqual(seen, [{ ticket: "T-9" }, { ticket: "T-9", handoffPayload: { orderId: "A-1" }, handoffFrom: ["triage"] }]);
+  assert.deepEqual(seen, [{ ticket: "T-9" }, { ticket: "T-9", handoffPayload: { orderId: "A-1" }, handoffFrom: ["triage"], omegaInputContinuation: "handoff" }]);
 });

@@ -244,7 +244,7 @@ object: `SqliteVectorMemoryStore.open("./memory.db")` (Node 22.13 or later), and
 
 One conformance kit checks every backend; [16-backends.md](16-backends.md) labels what each ran it against.
 On 2026-10-13 it passed against a real server or the real engine or package for 20 of the 30 stores, and
-against Pinecone Local for Pinecone ([record](../programs/memory-eval/BACKENDS-2026-10-13.md)). The nine
+against Pinecone Local for Pinecone (BACKENDS-2026-10-13.md). The nine
 other hosted stores have passed it only against in-process fakes of their APIs; their key-gated live tests
 have not run. CI runs the kit for SQLite + vector and the ten hosted fakes, and starts no server for it.
 Switching backends changes the transport; the ranking law, the recall behavior, and the governance

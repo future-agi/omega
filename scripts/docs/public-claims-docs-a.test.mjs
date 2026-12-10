@@ -161,11 +161,14 @@ test("H614-DOTH-06: when-to-use is an error in ordinary checks", () => {
 
 test("Omega Agents page: Studio runs an omegaAgentEntry", () => {
   const text = page("components/omega-agents");
+  const ops = page("components/omega-agents-operations");
   assert.doesNotMatch(text, /Studio has no Omega Agents adapter|no Omega Agents Studio adapter|Has no Omega Agents adapter/);
+  assert.doesNotMatch(ops, /Studio has no Omega Agents adapter|no Omega Agents Studio adapter|Has no Omega Agents adapter/);
   assert.match(text, /omegaAgentEntry/);
-  const start = text.indexOf("\n## Studio and observation\n");
-  assert.ok(start >= 0, "the page must keep its Studio and observation section");
-  const studio = text.slice(start, text.indexOf("\n## ", start + 1));
+  const start = ops.indexOf("\n## Studio and observation\n");
+  assert.ok(start >= 0, "the operations page must keep its Studio and observation section");
+  const nextHeading = ops.indexOf("\n## ", start + 1);
+  const studio = nextHeading >= 0 ? ops.slice(start, nextHeading) : ops.slice(start);
   // The manifest shown is a whole omega.studio.json, not one bare entry.
   const manifests = [...studio.matchAll(/`(\{[^`]*"kind": "omega-agent"[^`]*\})`/g)].map((match) => JSON.parse(match[1]));
   assert.ok(manifests.length > 0, "the section must show its omega.studio.json");

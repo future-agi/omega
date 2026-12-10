@@ -225,7 +225,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/tui-settings.ts timeout=60 -->
 ```text
-/theme      color, dark, auto, light, plain, forge, nebula, matrix, ice
+/theme      future-agi, midnight-obsidian, tokyo-night, catppuccin-mocha, nord-frost, solarized-light, paper-light, color, dark, auto, light, plain, forge, nebula, matrix, ice
 /skin       default, mono, neon, paper
 /indicator  braille, line, arc, circle, bounce, dots, pulse
 /motion     full, reduced, off
@@ -265,7 +265,7 @@ The keys, as `/keys` lists them:
 | Keys | In the composer |
 | --- | --- |
 | `⏎` | send (queues while a turn is running) |
-| `⌃S` | `steer now while a turn is running` |
+| `⌃S` | steer now while a turn is running |
 | `⌃J · ⌥⏎ · \⏎` | newline (⇧⏎ too, on terminals that report it) |
 | `⇥` | complete / apply slash item |
 | `↑ ↓` | history (or move in the slash menu) |

@@ -23,7 +23,7 @@ export async function main() {
   const graph = await runOmegaGraphWorkflowRuntimeProviderKit({
     workflow: releaseNotes,
     input: "Sync is twice as fast.",
-    resumeInput: "Sync is twice as fast. Fixed the login loop.", // (4)
+    resumeInput: "Sync is twice as fast.", // (4)
     resumeApprovals: [{ approvalId: "publish", approved: true, approver: "release-bot" }],
     runtimeSessionCommunicationProof: true, // (5)
     runtimeSessionPassThreshold: 0.5

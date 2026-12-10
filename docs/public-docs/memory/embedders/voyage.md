@@ -74,8 +74,8 @@ if (process.argv[1] === import.meta.filename) await main(process.argv.includes("
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/voyage.ts -->
 ```text
 voyage-embedder:voyage-3.5@256
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://api.voyageai.com/v1/embeddings
   auth Bearer, 1 texts, fields {"model":"voyage-3.5","input_type":"query","output_dimension":256}
 POST https://api.voyageai.com/v1/embeddings

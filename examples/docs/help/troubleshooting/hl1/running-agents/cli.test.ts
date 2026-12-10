@@ -8,7 +8,7 @@ test("an undeclared tool: validate warns and exits 0, run is blocked, a declarat
   assert.deepEqual(runs.map((run) => run.status), [0, 1, 0]);
   assert.match(transcript, /Warning: the spec is valid but 1 capability declaration\(s\) resolve to nothing/);
   assert.match(transcript, /Agent contract blocked:\n\$\.tools\[0\]: No tool is registered for 'search_docs'\.\n\(exit status 1\)/);
-  assert.match(transcript, /Echo: How do I install Omega\?$/);
+  assert.match(transcript, /Echo: How do I install Omega\?$/m);
 });
 
 test("with no --spec, omega run reads omega.agent.json from the working directory", async () => {

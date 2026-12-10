@@ -32,15 +32,17 @@ export const COMMANDS: readonly (readonly string[])[] = [
 
 const quote = (arg: string) => (/^[\w@%+=:,./<>-]+$/.test(arg) ? arg : `"${arg}"`);
 
-/** The store header and run list print whole; a run's report keeps its `Status:` and `Output:` lines. */
-function shown(command: readonly string[], printed: string): string {
+/** The store header and run list print whole; a run's report keeps its `Status:` and `Output:` lines, or the error when it fails. */
+function shown(command: readonly string[], printed: string, status: number | null): string {
   if (command[1] === "list") return printed;
-  return printed
+  const report = printed
     .split("\n")
     .filter((line) => /^(Status|Output): /.test(line))
     .join("\n")
     .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>") // the deadline moves with the clock
     .replace(/"approvedBy":"[^"]*"/, '"approvedBy":"<you>"'); // the OS user that ran the command
+  if (report.length > 0) return report;
+  return status !== 0 ? printed : report;
 }
 
 export async function main(): Promise<string[]> {
@@ -61,7 +63,7 @@ export async function main(): Promise<string[]> {
     for (const command of COMMANDS) {
       const run = omega(dir, command.map((arg) => ids[arg] ?? arg));
       const printed = redact(`${run.stdout}${run.stderr}`.trimEnd(), labels);
-      lines.push(`$ omega ${command.map(quote).join(" ")}`, shown(command, printed), `exit ${run.status}`, "");
+      lines.push(`$ omega ${command.map(quote).join(" ")}`, shown(command, printed, run.status), `exit ${run.status}`, "");
     }
     lines.pop();
     return lines;

@@ -107,7 +107,7 @@ The model read the hint in the message, called `get_order` again with `A-1001`, 
 
 <details><summary>Source</summary>
 
-`ToolRegistry.execute` turns a thrown error into a result with `ok: false`, `content: null` and the error's message (`packages/core/src/tools.ts:941-971`). The runtime sends a failed call to the model as `{ ok: false, error }` and a successful one as its content (`packages/core/src/runtime.ts:8226-8233`).
+`ToolRegistry.execute` turns a thrown error into a result with `ok: false`, `content: null` and the error's message (`packages/core/src/tools.ts:941-971`). The runtime sends a failed call to the model as `{ ok: false, error }` and a successful one as its content (`packages/core/src/runtime.ts:8248-8255`).
 
 </details>
 
@@ -146,7 +146,7 @@ Arguments that break the tool's schema fail before the body runs, with `Invalid 
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata, and for a failed call its error, redacted and bounded (`packages/core/src/runtime.ts:8215-8225`). The registry races the tool body against a timer only when a limit is set (`packages/core/src/tools.ts:785`, `packages/core/src/tools.ts:828-839`), and the timer aborts the call's signal (`packages/core/src/tool-guards.ts:78-107`). A failed call's message is sent as it is, inside `{ ok: false, error }` (`packages/core/src/runtime-tool-result-screen.ts:374-377`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata, and for a failed call its error, redacted and bounded (`packages/core/src/runtime.ts:8237-8247`). The registry races the tool body against a timer only when a limit is set (`packages/core/src/tools.ts:785`, `packages/core/src/tools.ts:828-839`), and the timer aborts the call's signal (`packages/core/src/tool-guards.ts:78-107`). A failed call's message is sent as it is, inside `{ ok: false, error }` (`packages/core/src/runtime-tool-result-screen.ts:374-377`).
 
 </details>
 
@@ -158,7 +158,7 @@ The `tool.finished` trace event carries the call's name, id, `ok` and metadata, 
 
 <details><summary>Source</summary>
 
-`maxTurns` bounds the turns that may call tools, 8 by default (`packages/core/src/runtime.ts:1686-1694`, `packages/core/src/runtime.ts:2374`); the allowlist check refuses a call before any body runs (`packages/core/src/runtime.ts:7004-7034`).
+`maxTurns` bounds the turns that may call tools, 8 by default (`packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:2380`); the allowlist check refuses a call before any body runs (`packages/core/src/runtime.ts:7026-7056`).
 
 </details>
 

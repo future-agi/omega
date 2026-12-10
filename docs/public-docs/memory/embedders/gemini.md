@@ -81,8 +81,8 @@ The same store against a stand-in `fetch` that answers like the Gemini API, so t
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/gemini.ts -->
 ```text
 gemini-embedder:gemini-embedding-001@3072
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://generativelanguage.googleapis.com/v1beta/openai/embeddings
   auth Bearer, 1 texts, fields {"model":"gemini-embedding-001"}
 POST https://generativelanguage.googleapis.com/v1beta/openai/embeddings

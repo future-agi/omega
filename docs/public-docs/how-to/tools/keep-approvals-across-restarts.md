@@ -212,7 +212,7 @@ The CLI prints argument keys only (`packages/core/src/permissions.ts:852-883`), 
 
 <details><summary>Source</summary>
 
-A tool with no permissions gets the `per-call` duration (`packages/core/src/permissions.ts:1136-1141`). Deciding a resolved request throws (`packages/core/src/permissions.ts:585-589`). With no handler the runtime refuses the call (`packages/core/src/runtime.ts:10101-10117`).
+A tool with no permissions gets the `per-call` duration (`packages/core/src/permissions.ts:1136-1141`). Deciding a resolved request throws (`packages/core/src/permissions.ts:585-589`). With no handler the runtime refuses the call (`packages/core/src/runtime.ts:10123-10139`).
 
 </details>
 

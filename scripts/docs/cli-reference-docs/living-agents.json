@@ -3,7 +3,15 @@
     "deploy": "Deploy a long-lived agent for a tenant.",
     "record": "Record the outcome of one of the agent's runs.",
     "history": "Show an agent's recorded runs and their grades.",
-    "list": "List deployed agents."
+    "list": "List deployed agents.",
+    "rollback": "Roll back an applied living-agent spec modification to an earlier revision."
+  },
+  "subcommandFlags": {
+    "rollback": {
+      "--applied": "Path to the applied modification receipt JSON to roll back.",
+      "--out": "Write the restored `AgentSpec` JSON to this file.",
+      "--to": "Target revision or snapshot ID to restore."
+    }
   },
   "flags": {
     "--agent": "The agent's id.",

@@ -151,7 +151,7 @@ async function assertReview(result: Result) {
     assert.equal(item.status, "pending");
     assert.equal(item.reason, "Refunds move money.");
     assert.equal(item.resolution, null);
-    assert.deepEqual(item.decisions, ["approve", "reject"]);
+    assert.deepEqual(item.decisions, ["approve", "reject", "respond"]);
   }
   assert.deepEqual([result.refused.status, result.refused.code], [409, "invalid_interrupt_batch"]);
   assert.deepEqual(result.refused.after, result.refused.before);

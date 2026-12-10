@@ -117,8 +117,8 @@ test("deploys a folder and a bundle, lists, rolls back fenced, and chooses a reg
       assert.equal((body?.bundle as { contentSha256?: string } | undefined)?.contentSha256, content);
       assert.equal(body !== undefined && "region" in body, false, "no region is sent without one");
     }
-    assert.deepEqual([folderCreate?.env, folderCreate?.secretRefs], [{}, []]);
-    assert.deepEqual([bundleCreate?.env, bundleCreate?.secretRefs], [{ LOG_LEVEL: "info" }, ["OPENAI_API_KEY"]]);
+    assert.deepEqual([folderCreate?.env, folderCreate?.secretRefs], [{ OMEGA_SERVE_NO_STUDIO: "1" }, []]);
+    assert.deepEqual([bundleCreate?.env, bundleCreate?.secretRefs], [{ LOG_LEVEL: "info", OMEGA_SERVE_NO_STUDIO: "1" }, ["OPENAI_API_KEY"]]);
     assert.deepEqual(rollback, { expectedRevision: 2, reason: REASON });
     assert.match(posts[0]?.idempotencyKey ?? "", /^omega-deploy-[0-9a-f]{40}$/);
     assert.notEqual(posts[0]?.idempotencyKey, posts[1]?.idempotencyKey, "other settings make another key");

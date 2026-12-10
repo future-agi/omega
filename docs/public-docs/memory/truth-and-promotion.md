@@ -1158,7 +1158,7 @@ allowMissingEndpoints: review_required (critical) passed passed pending pending
 
 <details><summary>Source</summary>
 
-The options and their defaults: `packages/memory/src/stores/memory.ts:1623-1669`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13535-13633`, `packages/memory/src/stores/memory.ts:13974-13995`. Cluster ids: `packages/memory/src/stores/memory.ts:13854-13883`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:791-810`, `packages/core/src/runtime.ts:11107-11123`.
+The options and their defaults: `packages/memory/src/stores/memory.ts:1623-1669`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13535-13633`, `packages/memory/src/stores/memory.ts:13974-13995`. Cluster ids: `packages/memory/src/stores/memory.ts:13854-13883`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:791-810`, `packages/core/src/runtime.ts:11129-11145`.
 
 </details>
 

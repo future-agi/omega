@@ -47,7 +47,9 @@ test("the run API answers the statuses, headers and bodies the page shows", { ti
   assert.equal(r.again.status, 200);
   assert.equal(r.again.body.status, "cancelled");
   assert.deepEqual(code(r.ended), [409, "run_not_cancellable"]);
-  assert.deepEqual(r.ended.body.error.details, { status: "succeeded" });
+  assert.equal(r.ended.body.error.details.status, "succeeded");
+  assert.equal(r.ended.body.error.details.refusal.kind, "state");
+  assert.equal(r.ended.body.error.details.refusal.code, "RUNCTL_ALREADY_SETTLED");
   assert.deepEqual(code(r.missing), [404, "not_found"]);
   assert.deepEqual(code(r.badAction), [400, "invalid_request"]);
   assert.equal(r.waitFalse.status, 202);

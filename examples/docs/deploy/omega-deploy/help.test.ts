@@ -36,8 +36,8 @@ export const LOCAL_LIST_LINE = "omega deploy list --local-docker [--project <dir
 
 /** The local Docker lifecycle lines: `omega deploy --help` prints them and the page shows them after the local rollback line. */
 export const LOCAL_LIFECYCLE_LINES: readonly string[] = [
-  "omega deploy stop --local-docker [--project <dir>] [--name <name>] [--env-name <env>] --yes [--json]",
-  "omega deploy start --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--yes] [--json]",
+  "omega deploy stop --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--emergency] [--reason <text>] --yes [--json]",
+  "omega deploy start --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--reason <text>] [--yes] [--json]",
   "omega deploy restart --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] [--timeout <seconds>] --yes [--json]"
 ];
 
@@ -72,7 +72,7 @@ export const LOCAL_ROTATE_LINES: readonly string[] = [
   "omega deploy rotate-token --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] [--timeout <seconds>] --yes [--json]",
   ...LOCAL_ENV_LINES,
   "omega deploy scale --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] [--memory <size>] [--cpus <n>] --yes [--env NAME=value] [--env-file <file>] [--secret <NAME>] [--timeout <seconds>] [--json]",
-  "omega deploy sizes --local-docker [--project <dir>] [--name <name>] [--json]"
+  "omega deploy sizes --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--json]"
 ];
 
 /** The full logs line: `omega deploy --help` prints it, and the page's synopsis shows it where `help --all` shows its synopsis. */

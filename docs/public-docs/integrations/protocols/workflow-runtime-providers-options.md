@@ -1444,7 +1444,7 @@ export async function main() {
   const graph = await runOmegaGraphWorkflowRuntimeProviderKit({
     workflow: releaseNotes,
     input: "Sync is twice as fast.",
-    resumeInput: "Sync is twice as fast. Fixed the login loop.", // (4)
+    resumeInput: "Sync is twice as fast.", // (4)
     resumeApprovals: [{ approvalId: "publish", approved: true, approver: "release-bot" }],
     runtimeSessionCommunicationProof: true, // (5)
     runtimeSessionPassThreshold: 0.5
@@ -1461,7 +1461,7 @@ export async function main() {
 1. The time on every record, so the evidence fingerprint is stable.
 2. The evidence the kit requires and expects.
 3. The job's own input: found in the report, so the kit fails.
-4. The resume gets different input from the first job.
+4. The resume matches the approved run's original input.
 5. The runtime-session proof, with a lower pass score.
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/ix2/workflow-providers/options/kit-options/package-kits.ts -->

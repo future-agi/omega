@@ -459,7 +459,7 @@ A root span for the run, one span per model call and per tool call, and point sp
 
 <details><summary>Source</summary>
 
-The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1029-1110`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:498`, `packages/core/src/otel-egress.ts:507-516`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2367-2369`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:160-193`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:36-37`, `packages/core/src/eval-judge-checks.ts:43-68`.
+The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1029-1110`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:498`, `packages/core/src/otel-egress.ts:507-516`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2373-2375`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:160-193`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:36-37`, `packages/core/src/eval-judge-checks.ts:43-68`.
 
 </details>
 

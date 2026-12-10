@@ -31,15 +31,15 @@ function scratch() {
   return { root, canonicalRoot, tmpRoot: join(root, "workspaces") };
 }
 
-test("limit: the local environment runs the check in a bash login shell", async () => {
+test("limit: the local environment runs the check in a non-login bash shell with a minimal env", async () => {
   const { canonicalRoot, tmpRoot } = scratch();
   const result = await mergeBackForgedCode(
     { id: "shell", sourceTeamId: "t", goalId: "g", files: [{ path: "a.txt", content: "a" }],
-      verifyCommand: "shopt -q login_shell && echo login-shell" },
+      verifyCommand: "shopt -q login_shell && echo login-shell || echo non-login-shell" },
     createLocalMergeBackEnvironment({ canonicalRoot, tmpRoot })
   );
   assert.equal(result.merged, true);
-  assert.match(result.verifyOutput ?? "", /login-shell/);
+  assert.match(result.verifyOutput ?? "", /non-login-shell/);
 });
 
 test("fixed: a file path with .. or an absolute path is refused before anything is written", async () => {

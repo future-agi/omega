@@ -50,7 +50,7 @@ test("step 1: with --backend gateway the operator's message reaches the endpoint
       updates: [{ from: 42, text: "hello" }, { from: 99, text: "let me in" }]
     });
     assert.equal(run.code, 0);
-    assert.match(run.output, /✓ live on telegram as gateway · allowlist: 42/);
+    assert.match(run.output, /✓ live on telegram as my-model · allowlist: 42/);
     assert.deepEqual(run.sent, [{ chat: 42, text: "seen: hello" }]);
     assert.equal(f.endpoint.requests.length, 1);
     assert.equal(f.endpoint.requests[0]?.model, "my-model");
@@ -129,7 +129,7 @@ test("several users: each sender in a group, and each DM, is its own conversatio
       ]
     });
     assert.equal(first.code, 0);
-    assert.match(first.output, /✓ live on telegram as gateway · allowlist: 42, 43/);
+    assert.match(first.output, /✓ live on telegram as my-model · allowlist: 42, 43/);
     assert.deepEqual(first.sent, [
       { chat: -1001, text: "seen: My name is Ana." },
       { chat: -1001, text: "seen: My name is Bo." },

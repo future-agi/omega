@@ -63,7 +63,7 @@ The live run gives the model one tool turn (`maxTurns: 1`) and stops at three mo
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6076-6135`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`).
 
 </details>
 
@@ -148,7 +148,7 @@ export function workspaceApprover(ctx, workspace) {
 
 <details><summary>Source</summary>
 
-The approval rule: `packages/core/src/runtime.ts:10886-10890`. The boundary message after a refusal: `packages/core/src/runtime.ts:8457-8459`, with its text in `packages/core/src/tool-approval-rejection.ts:10-15`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
+The approval rule: `packages/core/src/runtime.ts:10908-10912`. The boundary message after a refusal: `packages/core/src/runtime.ts:8479-8481`, with its text in `packages/core/src/tool-approval-rejection.ts:10-15`. `ctx.memory.append`: `packages/core/src/harness-os/sdk/define-agent-process.ts:294`.
 
 </details>
 

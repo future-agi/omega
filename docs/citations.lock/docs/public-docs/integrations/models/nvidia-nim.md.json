@@ -6,16 +6,16 @@
       "packages/core/src/model-registry/models-dev-providers.ts:152": [{ "text": "{\"id\":\"nvidia\",\"name\":\"Nvidia\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"https://integrate.api.nvidia.com/v1\",\"env\":[\"NVIDIA_API_KEY\"],\"doc\":\"https://docs.api.nvidia.com/nim/\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"https://integrate.api.nvidia.com/v1\",\"urlEnv\":[],\"keyEnv\":[\"NVIDIA_API_KEY\"]},", "sha": "0ef2108d1cbf" }],
       "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
       "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
-      "packages/core/src/models.ts:6780-6801": [{ "text": "): Promise<ModelProviderConformanceKitResult> {", "sha": "7b1f67c1dcab" }],
-      "packages/core/src/models.ts:6846-6863": [{ "text": "package: options.packageId,", "sha": "ce3b48344f60" }],
-      "packages/core/src/models.ts:6891-6911": [{ "text": "groq: { baseUrl: \"https://api.groq.com/openai/v1\", apiKeyEnv: \"GROQ_API_KEY\", kind: \"openai-compatible\" },", "sha": "f66868dea109" }],
-      "packages/core/src/models.ts:6925-6927": [{ "text": "readonly providerDefaults?: ProviderDefaultsOptOut | false;", "sha": "f38fdb89e3e4" }],
-      "packages/core/src/models.ts:6980-6982": [{ "text": "* `vertex:` sends the agent's schema as `responseJsonSchema` whatever this option says, so there is", "sha": "955ace7dace6" }],
-      "packages/core/src/models.ts:6983-7031": [{ "text": "*/", "sha": "1ff62b3a63c8" }],
-      "packages/core/src/models.ts:7053-7055": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],
-      "packages/core/src/models.ts:7084-7096": [{ "text": "function openRouterProviderOption(", "sha": "3c3570c87c1b" }],
-      "packages/core/src/models.ts:9782-9786": [{ "text": "for (const [name, value] of Object.entries(headers)) {", "sha": "b3fa4a01239d" }],
-      "packages/core/src/models.ts:9906-9928": [{ "text": "`Unknown model vendor '${vendor}' in '${modelSpec}'. Known: ${[\"openai, anthropic, azure, google/gemini, groq, openrouter, xai/grok, deepseek, mistral, bedrock\", ...nativeProtocolVendors()].join(\", \")} — or pass an explicit provider.`", "sha": "c77aa9221733" }]
+      "packages/core/src/models.ts:6775-6796": [{ "text": "* with one gate per check.", "sha": "3ef12df895aa" }],
+      "packages/core/src/models.ts:6833-6850": [{ "text": ") as AgentReleaseEvidence;", "sha": "9a913b3976cf" }],
+      "packages/core/src/models.ts:6886-6906": [{ "text": "*/", "sha": "49f7401a3cd3" }],
+      "packages/core/src/models.ts:6920-6922": [{ "text": "* promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`. Each field is the provider option of", "sha": "e14cc0199e75" }],
+      "packages/core/src/models.ts:6975-6977": [{ "text": "* model in its instructions only); `true` forces it. Set either way, a vendor's 400 or 422 is returned", "sha": "a27aa9502231" }],
+      "packages/core/src/models.ts:6978-7026": [{ "text": "* `false`, and `true` turns it on there; a schema whose root is not an object is not sent on them and", "sha": "c6743b7ea26d" }],
+      "packages/core/src/models.ts:7040-7042": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
+      "packages/core/src/models.ts:7071-7083": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
+      "packages/core/src/models.ts:9757-9761": [{ "text": "function functionCallKey(value: JsonObject): string {", "sha": "aed7c6ae7f11" }],
+      "packages/core/src/models.ts:9881-9903": [{ "text": "let entry = findModelsDevProvider(vendor);", "sha": "659f7065b2ff" }]
     }
   }
 }

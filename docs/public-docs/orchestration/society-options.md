@@ -1338,7 +1338,7 @@ export async function main() {
     "memory": "no receipt",
     "seen": [
       "research recalled []",
-      "review recalled [society specialization flag cy: focus on review notes: research]"
+      "review recalled [artifact: notes: research; society specialization flag cy: focus on review]"
     ]
   },
   "off": {
@@ -1356,16 +1356,7 @@ export async function main() {
     "memory": "active, required=true",
     "seen": [
       "research recalled []",
-      "review recalled [society specialization flag cy: focus on review monday: research]"
-    ]
-  },
-  "secondRun": {
-    "status": "completed",
-    "terminatedBy": "-",
-    "memory": "active, required=true",
-    "seen": [
-      "research recalled [monday: research society specialization flag ana: focus on explore monday: review]",
-      "review recalled [monday: review society specialization flag cy: focus on review society specialization flag cy: focus on review]"
+      "review recalled [artifact: monday: research; society specialization flag cy: focus on review]"
     ]
   },
   "readOnlyRequired": {
@@ -1373,8 +1364,8 @@ export async function main() {
     "terminatedBy": "shared-memory-degraded:shared_memory_failed",
     "memory": "degraded, required=true",
     "seen": [
-      "research recalled [tuesday: research monday: research society specialization flag ana: focus on explore]",
-      "review recalled [tuesday: review monday: review society specialization flag cy: focus on review]"
+      "research recalled [artifact: monday: research; artifact: monday: review]",
+      "review recalled [artifact: monday: research; artifact: monday: review]"
     ]
   },
   "readOnlyOptional": {
@@ -1382,8 +1373,17 @@ export async function main() {
     "terminatedBy": "-",
     "memory": "degraded, required=false",
     "seen": [
-      "research recalled [tuesday: research monday: research society specialization flag ana: focus on explore]",
-      "review recalled [tuesday: review monday: review society specialization flag cy: focus on review]"
+      "research recalled [artifact: monday: research; artifact: monday: review]",
+      "review recalled [artifact: monday: research; artifact: monday: review]"
+    ]
+  },
+  "secondRun": {
+    "status": "completed",
+    "terminatedBy": "-",
+    "memory": "active, required=true",
+    "seen": [
+      "research recalled [artifact: monday: research; artifact: monday: review]",
+      "review recalled [artifact: monday: research; artifact: monday: review; artifact: tuesday: research]"
     ]
   },
   "mismatch": "Society managed shared memory tenant does not match the host-bound tree tenant."
@@ -3717,7 +3717,7 @@ The defaults (`packages/core/src/society-tree.ts:2015-2082`, `:2097-2098`) and t
 | `maxConcurrent` | `number` | No | — | Concurrency cap (≤ maxMembers). Default = maxMembers. It is the real in-flight bound: a round runs `ceil(memberRuns / maxConcurrent)` waves deep (`memberRuns` is the round's units, or `minMembers` attempts when that is more), the `waves` its `society_scale` progress event reports. |
 | `minMembers` | `number` | No | `1` | The fewest members a round runs. Default 1. When the decomposer returns fewer units than this (an empty decomposition counts as one whole-task unit), the round repeats the units in order (unit 1, unit 2, ..., unit 1 again) until `minMembers` members run, each an independent attempt of its unit: `solveMember` gets the attempt number in `ctx.attempt`, and `collaborate` receives every attempt's result, with its `attempt`, to keep the best or merge them. A round with at least `minMembers` units runs one member per unit, as without it. Members past `maxMembers` (or `maxConcurrent`) wait for a free member. A value that is not a whole number of at least 1 makes `runElasticSociety` throw a `RangeError` before any round. |
 | `deadlineMs` | `number` | No | — | Absolute deadline, as epoch milliseconds compared with `now()`, not a duration. Checked before each round, after the fork and after verification. When absent, only the round cap (1000) and the circuit breaker stop an unaccepted run. |
-| `signal` | `AbortSignal` | No | — | Outer cancellation (TUI Esc/Ctrl-C). Checked at the top of every round so an aborted run stops BEFORE spending another decompose/fork — member executions receive the same signal through the caller's `solveMember` port, so cooperative members fail fast and the loop exits on the next round. |
+| `signal` | `AbortSignal` | No | — | Outer cancellation (TUI Esc/Ctrl-C). Checked before each round and each queued member, and after each stage, so a cancelled run starts no further work and is not accepted. A member that is already running stops only cooperatively: the caller's `solveMember` port must pass the signal to its own work. |
 | `circuitBreakerRounds` | `number` | No | — | Circuit breaker: stop re-forking after this many CONSECUTIVE rounds in which EVERY member failed (default 3). Without it, a systemic failure — a provider outage, an expired token, a broken tool — makes members fail instantly, so the loop churns rounds at machine speed and burns the entire agent budget to the 1000-round cap in seconds (observed: 1000 agents in 26s on an expired OAuth token). Once K rounds in a row are all-failure, re-forking cannot help: stop and surface the error. |
 | `now` | `() => number` | No | `Date.now` | Clock in epoch milliseconds, compared with `deadlineMs`. |
 | `onProgress` | `(stage: string, meta: Record<string, unknown>) => void` | No | — | Called with a stage name and details at each step (`society_scale`, `society_forked`, `society_verify`, and the stop reasons). |

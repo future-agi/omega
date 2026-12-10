@@ -94,7 +94,7 @@ test("usage fields a provider leaves out stay out; the run derives the total fro
 
 test("raw.finishReason names the provider's ending in the error", async () => {
   const blank = { content: "", raw: { finishReason: "MAX_TOKENS" } };
-  await assert.rejects(main([blank, blank]), (error: unknown) => {
+  await assert.rejects(main([blank, blank, blank, blank]), (error: unknown) => {
     assert.ok(error instanceof OmegaFinalResponseRequiredError);
     assert.equal(error.providerFinishReason, "MAX_TOKENS");
     assert.match(error.message, /The provider ended it with "MAX_TOKENS"\./);

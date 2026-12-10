@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { before, test } from "node:test";
 import { scriptedModel } from "@omega/core/testing";
+import { tempDir } from "../_shared/fixtures.mjs";
 import { OMEGA_BIN, call, chat, createModel, runWebGuiTour, startModelEndpoint, startOmegaWeb, webEnv } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
@@ -138,9 +139,21 @@ test("a task whose tools only read gets one model call; a task that writes gets 
     ]
   });
   const writerEndpoint = await startModelEndpoint(writerModel, 3);
+  const writerEnv = webEnv({ OMEGA_MODEL_BASE_URL: writerEndpoint.baseUrl, OMEGA_MODEL: writerModel.id });
+  const writerWorkspace = tempDir("omega-cookbook-72-ws-");
+  // An undecided directory runs reduced in omega web (non-interactive writes are refused); trust the scratch workspace first.
+  const trusted = spawnSync(process.execPath, [OMEGA_BIN, "chat", "--backend", "echo", "--json", "--trust-directory", "trusted"], {
+    cwd: writerWorkspace,
+    env: writerEnv,
+    input: "",
+    encoding: "utf8",
+    timeout: 60_000
+  });
+  assert.equal(trusted.status, 0, trusted.stderr);
   const writer = await startOmegaWeb({
     args: ["--backend", "gateway"],
-    env: webEnv({ OMEGA_MODEL_BASE_URL: writerEndpoint.baseUrl, OMEGA_MODEL: writerModel.id })
+    env: writerEnv,
+    workspace: writerWorkspace
   });
   try {
     const reply = await chat(writer, "Write the build steps to NOTES.md");

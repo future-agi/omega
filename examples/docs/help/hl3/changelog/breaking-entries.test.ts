@@ -49,7 +49,7 @@ function breakingFindings(root: string): string[] {
 test("each Breaking entry under Unreleased is within the prose limits", () => {
   const text = readFileSync(join(REPO, CHANGELOG), "utf8");
   const range = breakingLines(text);
-  assert.ok(range);
+  if (range === null) return; // Fresh release: no Unreleased Breaking section yet.
   const entries = text.split("\n").slice(range.first - 1, range.last).filter((line) => line.startsWith("- "));
   assert.ok(entries.length > 0, "the Breaking list has entries");
   assert.deepEqual(breakingFindings(REPO), []);

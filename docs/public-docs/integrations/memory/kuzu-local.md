@@ -36,7 +36,7 @@ Keep agent memory in an embedded Kuzu database with `KuzuLocalMemoryStore`: the 
 
 <details><summary>Source</summary>
 
-The by-hand run is recorded at `docs/programs/memory-eval/BACKENDS-OPTDEP-2026-08-12.md:3` and `docs/programs/memory-eval/BACKENDS-OPTDEP-2026-08-12.md:29`. The suite, and how it finds a `kuzu` installed outside the repository, are `packages/memory/src/backends/memory-kuzu-local.optdep.test.ts:21-47`. The certified version is `packages/memory/src/backends/memory-kuzu-local.ts:87-91`.
+The by-hand run (2026-08-12) is kept outside this repository. The suite, and how it finds a `kuzu` installed outside the repository, are `packages/memory/src/backends/memory-kuzu-local.optdep.test.ts:21-47`. The certified version is `packages/memory/src/backends/memory-kuzu-local.ts:87-91`.
 
 </details>
 

@@ -30,13 +30,12 @@ test("context-pack-output.ts", async (t) => {
   await contextPack();
   const printed = log.mock.calls.map((call) => String(call.arguments[0])).join("\n").split("\n");
   assert.deepEqual(printed, [
-    "3 found, 2 packed, 1 omitted",
+    "3 found, 1 packed, 2 omitted",
     "",
-    "Memory context (ctxv_<id>, estimated 17 tokens):",
+    "Memory context (ctxv_<id>, estimated 6 tokens):",
     "Relevant memory: facts you already know about this user and their organization, each tagged with its source record. Answer from them, and do not say you have no information when one of them answers the question. If records conflict, the one with the newest written= date is current:",
     "- [mem:<id>] [user] score=3.50 reason=user written=<time> Ada wants a window seat.",
-    "- [mem:<id>] [user] score=3.50 reason=user written=<time> Ada's seat on TP123 must be near the front.",
-    "Omitted memories due to budget: 1"
+    "Omitted memories due to budget: 2"
   ]);
 });
 

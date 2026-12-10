@@ -17,7 +17,7 @@ function devOutput(cwd: string, home: string): Promise<string> {
   const env: Record<string, string> = {};
   // NODE_OPTIONS is dropped too: the test runner's --import preloads (tsx) would reach Studio's worker, which refuses them (STARTUP_PRELOAD_FORBIDDEN).
   // The CLI is built JavaScript and needs no preload; a new user's shell has none.
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && !/^OMEGA_|_API_KEY$|^NODE_OPTIONS$/.test(key)) env[key] = value;
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && !/^OMEGA_(?!STORE_KEY$)|_API_KEY$|^NODE_OPTIONS$/.test(key)) env[key] = value;
   Object.assign(env, { HOME: home, OMEGA_NO_UPDATE_CHECK: "1", OMEGA_FI_TRACING: "off", BROWSER: "none", NO_COLOR: "1" });
   const port = String(43_000 + (process.pid % 2_000));
   const child = spawn(process.execPath, [CLI, "dev", "--no-open", "--port", port], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });

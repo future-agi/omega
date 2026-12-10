@@ -53,7 +53,13 @@
     "audit-global": "List, read-only, the `global` records a store that organizations share holds, with each one's writer, to review those written before a multi-tenant `put` stopped writing them.",
     "repair-tenant-ids": "Review, and with `--apply --actor` repair, the records a store holds with a scope or tenant id that is not a string (written before such ids were refused). A dry run by default: it lists each such record and writes nothing.",
     "event-log verify": "Recompute a memory event log's hash chain, read-only, and exit 1 when the chain breaks or a line was quarantined.",
-    "key": "Export the data key that seals a file memory store at rest. `key export` prints it as one base64 line."
+    "key": "Export the data key that seals a file memory store at rest. `key export` prints it as one base64 line.",
+    "dream": "Run, schedule, inspect, or roll back background memory-dreaming consolidation cycles.",
+    "dream history": "List recent memory-dreaming runs and their outcomes.",
+    "dream rollback": "Roll back a completed memory-dreaming run by ID.",
+    "dream run": "Execute a memory-dreaming consolidation pass now.",
+    "dream schedule": "Configure or toggle the automatic memory-dreaming schedule.",
+    "dream status": "Show the current memory-dreaming state and next scheduled run."
   },
   "subcommandFlags": {
     "export": {
@@ -123,7 +129,9 @@
     "search": {
       "--limit": "The most results to return.",
       "--kind": "Search only memories of this kind.",
-      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, the query must name one tenant with its `--org-id`."
+      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, the query must name one tenant with its `--org-id`.",
+      "--project": "Restrict search results to this project ID.",
+      "--user": "Restrict search results to this user owner ID."
     },
     "put": {
       "--kind": "The kind of memory."
@@ -168,7 +176,9 @@
       "--tenancy": "Must be `multi-tenant`: the store is one that organizations share. With `single-org`, or without it, the command refuses."
     },
     "list": {
-      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, the list must name one tenant with its `--org-id`."
+      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, the list must name one tenant with its `--org-id`.",
+      "--project": "Filter listed memories to this project ID.",
+      "--user": "Filter listed memories to this user owner ID."
     },
     "repair-tenant-ids": {
       "--set": "`<memoryId>.<field>=<value>`: the string a held field becomes. Repeat it, once per field; alone it checks each and prints the plan.",
@@ -181,7 +191,25 @@
       "--reason": "Why the records are erased, recorded on every receipt. Default: `erasure request`.",
       "--receipt-dir": "The folder each receipt is written to, as `<recordId>.json`. It is created and checked before anything is erased. Default: `.omega/erase-receipts`.",
       "--verbose": "Print every receipt line (with `--dry-run`, every matched id) in place of the first three.",
-      "--blocks": "Also erase memory blocks owned by `--user` or held by `--workspace-id` (`--sessions` selects no block and `--org-id` narrows none). Prints a receipt line per block and writes `<blockId>.json` in `--receipt-dir` (`--dry-run` counts and lists the first three matched block ids, every one with `--verbose`, without erasing; `--json` adds `blockReceipts` and block counts)."
+      "--blocks": "Also erase memory blocks owned by `--user` or held by `--workspace-id` (`--sessions` selects no block and `--org-id` narrows none). Prints a receipt line per block and writes `<blockId>.json` in `--receipt-dir` (`--dry-run` counts and lists the first three matched block ids, every one with `--verbose`, without erasing; `--json` adds `blockReceipts` and block counts).",
+      "--session-store": "Path to the chat session store file whose matching transcripts should also be erased.",
+      "--transcripts": "Also erase matching chat session transcripts alongside memory records.",
+      "--verify-receipts": "Re-verify every generated erasure receipt against the store after erasing."
+    },
+    "dream history": {
+      "--limit": "Maximum number of dream runs to display."
+    },
+    "dream run": {
+      "--max-cost": "Maximum spend budget in USD for this dream pass.",
+      "--max-tokens": "Maximum token budget for this dream pass."
+    },
+    "dream schedule": {
+      "--cron": "Cron expression specifying when automatic dream passes run.",
+      "--disable": "Disable scheduled memory-dreaming passes.",
+      "--enable": "Enable scheduled memory-dreaming passes.",
+      "--idle-after": "Minimum idle duration before triggering an automatic dream pass.",
+      "--max-cost": "Maximum spend budget in USD per scheduled dream pass.",
+      "--max-tokens": "Maximum token budget per scheduled dream pass."
     },
     "block delete": {
       "--label": "Select the one block with this label to erase in place of `<blockId>`, narrowed by `--workspace-id` or `--scope` when given, and print its erasure receipt. Zero matches (`MEMORY_BLOCK_NOT_FOUND`) or multiple matches (`MEMORY_BLOCK_LABEL_AMBIGUOUS`) erase nothing and exit 1 with a refusal."
@@ -262,6 +290,7 @@
     "memoryId": "The memory record's id.",
     "events.jsonl": "The memory event log file.",
     "path": "The shared memory folder.",
-    "principal": "The user or agent the rights are for."
+    "principal": "The user or agent the rights are for.",
+    "dreamId": "The ID of the memory-dreaming run to roll back."
   }
 }

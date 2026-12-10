@@ -369,7 +369,7 @@ Everything runs in your own Node.js process, against your vendor keys and your d
 
 ## Model providers
 
-Omega speaks OpenAI Responses, Anthropic Messages, OpenAI-compatible Chat Completions, Vertex AI Gemini, Amazon Bedrock Converse, Cohere, IBM watsonx.ai, and SAP AI Core. CI verifies every prefix below against recorded wire formats ([test](examples/docs/get-started/hello.test.ts)):
+Pass any `vendor:model` string—Omega speaks OpenAI Responses, Anthropic Messages, OpenAI-compatible Chat Completions, Vertex AI Gemini, Amazon Bedrock Converse, Cohere, IBM watsonx.ai, and SAP AI Core. CI verifies every prefix below against recorded wire formats ([test](examples/docs/get-started/hello.test.ts)):
 
 | Vendor | Prefix Example | Environment Variable |
 | --- | --- | --- |
@@ -429,7 +429,7 @@ Stop stitching together an orchestration wrapper, a separate memory SaaS, a work
 <summary>Technical architecture & runtime notes</summary>
 
 - **Runtime & SDKs**: Core runtime is TypeScript on Node.js (`>=22.18.0`); Python applications connect via the zero-dependency `sdks/python/omega_client` against `omega serve` (`docker compose up`). `omega dev` serves local visual Studio on loopback; hosted multi-tenant Console lives on the Future AGI platform.
-- **Approvals & guardrails**: Approval handlers approve, edit arguments, or refuse (`strictGuardrails` blocks unenforced guardrail declarations by default; see [known behaviors](docs/public-docs/help/known-issues.md#guardrails-without-a-check-are-not-enforced)).
+- **Approvals & guardrails**: Approval handlers approve, edit arguments, or refuse when a tool's approval policy and risk threshold require it (`strictGuardrails` blocks unenforced guardrail declarations by default; see [known behaviors](docs/public-docs/help/known-issues.md#guardrails-without-a-check-are-not-enforced)).
 - **Memory store matrix**: 21 of <!-- n: memory-backends -->30<!-- /n --> memory stores run conformance tests against real servers/engines/emulators and 9 hosted SaaS stores run against API test harnesses ([store matrix](docs/public-docs/integrations/memory/index.md#compare-the-stores)).
 - **Tool Forge**: Opt-in by default; bind forged tools to an isolated sandbox container for production execution.
 

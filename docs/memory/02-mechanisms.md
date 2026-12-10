@@ -369,7 +369,7 @@ scored zero, so a record is credited **at most once** however many legs re-admit
 ### A result can be more than one record
 
 `joinCompletion` (`packages/memory/src/memory-join-completion.ts`, **OFF by default in the store since 2026-07-29**, and the runtime default recall profile (`RUNTIME_DEFAULT_RECALL`) sets `joinCompletion: false` —
-see [JOIN-DEFAULT](../programs/memory-eval/JOIN-DEFAULT-2026-07-29.md)) lets a leading
+see JOIN-DEFAULT) lets a leading
 result carry the memory that **completes** it — the candidate adding the most query
 mass the anchor does not itself carry — spliced in immediately behind it. It exists
 because a question whose answer is the union of two memories cannot be served by a

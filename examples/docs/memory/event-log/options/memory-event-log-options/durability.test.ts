@@ -17,8 +17,8 @@ test("fsync flushes each append; fsync: false does not", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "omega-docs-"));
   await main(dir);
   // durable.jsonl: 1 append; damaged.jsonl: 2 appends; fast.jsonl (fsync: false): none. Each flushed
-  // append is three fsyncs: the log file, the anchor's temporary file and the anchor's directory.
-  assert.equal(fsync.mock.callCount(), 3 * 3);
+  // append is four fsyncs: the log file, the anchor's temporary file, the pinned directory fd and the directory path.
+  assert.equal(fsync.mock.callCount(), 3 * 4);
 });
 
 test("a damaged line is skipped and reported, or refused under strictLoad", async () => {

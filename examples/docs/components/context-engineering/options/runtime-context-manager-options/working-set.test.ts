@@ -14,7 +14,7 @@ test("admitTokenFraction and keepRecent evict older messages; below engageMinTok
 
   // Defaults (0.6 of the window, keep 4): all ten earlier turns fit, and the goal anchor is added.
   assert.equal(said[0]!.length, 11);
-  assert.ok(requests[0]!.view.system.endsWith("[ANCHOR:GOAL] Which turn came last?"));
+  assert.ok(requests[0]!.view.system.endsWith(`[ANCHOR:GOAL] ${HISTORY[0]!.content}`));
   // 0.3 of the window: the oldest are dropped until the rest fits in half of it, which leaves the last three. A digest
   // leads them: it counts the eight dropped turns and gives the first line of each of the user's four.
   assert.deepEqual(said[1], ["[EARLIER IN THI", "Earlier turn 8:", "Earlier turn 9:", "Which turn came"]);

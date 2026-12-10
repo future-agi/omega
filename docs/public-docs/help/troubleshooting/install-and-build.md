@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:20-21`, `packages/cli/src/doctor/checks.ts:74-90`. The README asks for 22.18 or later: `README.md:177`.
+`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:20-21`, `packages/cli/src/doctor/checks.ts:74-90`. The README asks for 22.18 or later: `README.md:180`.
 
 </details>
 
@@ -36,7 +36,7 @@ nvm install 22
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/install-and-build/what-you-see.ts no-pnpm -->
 ```text
 $ ./install.sh
-✗ pnpm not found. Run: npm install -g pnpm@10.12.1
+✗ pnpm not found. Run: npm install -g pnpm@10.12.1 (or pass --tarball <url> --sha256 <hex>)
 ```
 
 **Why.** The build needs pnpm, the version the root `package.json` pins. `install.sh` runs `corepack enable` first, and stops when `pnpm` is still not on your `PATH`.

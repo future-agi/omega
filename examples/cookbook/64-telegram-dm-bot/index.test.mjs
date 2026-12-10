@@ -43,7 +43,7 @@ test("the operator is answered, the stranger is ignored, and SIGTERM stops the b
 test("on a model endpoint the bot runs the chat agent and keeps one conversation", async () => {
   const bot = await runOnModelEndpoint();
   assert.equal(bot.exit, 0, bot.stdout + bot.stderr);
-  assert.match(bot.stdout, /✓ live on telegram as gateway · allowlist: 42\n/);
+  assert.match(bot.stdout, /✓ live on telegram as local-model · allowlist: 42\n/);
 
   assert.deepEqual(sends(bot.botApi).map((message) => message.text), [
     "I was shown 1 message(s) from you. Latest: my name is Ana",
@@ -66,7 +66,7 @@ test("two members of one group get separate conversations, kept across a restart
   const { first, restarted, modelRequests, restartedRequests } = await runGroupWithTwoUsers();
   for (const bot of [first, restarted]) {
     assert.equal(bot.exit, 0, bot.stdout + bot.stderr);
-    assert.match(bot.stdout, /✓ live on telegram as gateway · allowlist: 42, 43\n/);
+    assert.match(bot.stdout, /✓ live on telegram as local-model · allowlist: 42, 43\n/);
   }
   assert.deepEqual(sends(first.botApi).map((message) => [message.chat_id, message.text]), [
     ["-1001", "I was shown 1 message(s) from you. Latest: my name is Ana"],

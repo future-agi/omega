@@ -22,8 +22,8 @@ test("capture, list, diff and repair-compare", async () => {
     ""
   ];
   assert.deepEqual(lines, [
-    ...record(1, 1, 345),
-    ...record(2, 2, 405),
+    ...record(1, 1, 439),
+    ...record(2, 2, 499),
     "$ omega context list --store contexts.json",
     "<record 1> <version> seats refs=1",
     "<record 2> <version> seats refs=2",
@@ -37,7 +37,7 @@ test("capture, list, diff and repair-compare", async () => {
     "After: <record 2>",
     "Status: ready (mixed, score 0.88)",
     "Refs: 1 -> 2 (+1 -0 ~0)",
-    "Tokens: 345 -> 405",
+    "Tokens: 439 -> 499",
     "Omitted: 0 -> 0",
     "- passed: Agent identity - Agent identity is stable across the repair candidate.",
     "- passed: Workspace identity - Workspace identity is stable across the repair candidate.",

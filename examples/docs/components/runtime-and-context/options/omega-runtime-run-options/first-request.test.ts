@@ -32,5 +32,5 @@ test("initialReasoningEffort sets the reasoning effort of the first request only
     replyExchange(MODELS.openai, { id: "05", text: "It shipped." })
   ];
   const { requests } = await withReplay({ exchanges }, main);
-  assert.deepEqual(requests.map((r) => r.body.reasoning ?? null), [null, null, null, { effort: "high" }, null]);
+  assert.deepEqual(requests.map((r) => r.body.reasoning ?? null), [null, null, null, { effort: "high", summary: "auto" }, null]);
 });

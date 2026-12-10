@@ -59,7 +59,7 @@ early baseline as their starting point. The current numbers are in three places:
   the head-to-head on LoCoMo (n=1,527), axis by axis. At equal inputs Omega retrieves better
   than cognee at every cutoff and better than Mem0 at three of five; Mem0 and cognee score higher on the LLM-judged answer score (0.7889 and
   0.7725 against Omega's 0.7243), and the whole gap is questions Omega declines to answer.
-- [VERDICT.md](../programs/memory-eval/VERDICT.md): the standing on every axis with its
+- VERDICT.md: the standing on every axis with its
   sample size and p-value, each earlier reading, and what replaced it.
 
 ## The one-paragraph version
@@ -146,9 +146,9 @@ argued in full on the page named.
 
 - [`docs/public-docs/memory/in-agents.md`](../public-docs/memory/in-agents.md) — the published
   user-facing page for the event log, truth tiers and the `omega memory` CLI.
-- [`docs/programs/memory-eval/BASELINE-2026-07-28.md`](../programs/memory-eval/BASELINE-2026-07-28.md)
+- `BASELINE-2026-07-28.md`
   — the full measured baseline, every table.
-- [`docs/programs/memory-eval/README.md`](../programs/memory-eval/README.md) —
+- `README.md` —
   harness internals and provenance verification checks.
 - [`docs/programs/memory-representation/README.md`](../programs/memory-representation/README.md)
   — ontology, cascade, ingestion and BM25 design notes.
@@ -158,20 +158,20 @@ argued in full on the page named.
 
 **The three-way settle of 2026-08-02** — read in this order:
 
-- [`FIELD-2026-08-02.md`](../programs/memory-eval/FIELD-2026-08-02.md) — **the field survey.**
+- `FIELD-2026-08-02.md` — **the field survey.**
   Which benchmarks exist, who reports what on which, at what n, with each published number's exact
   configuration. Establishes that **cognee does not compete on LoCoMo or LongMemEval at all** (its
   published set is HotPotQA / 2WikiMultiHop / MuSiQue), and that the field's own equal-inputs
   disaster is public: Zep on LoCoMo reads **58.44** run by Mem0 and **75.14** run by Zep.
-- [`MEM0-STANDUP-2026-08-02.md`](../programs/memory-eval/MEM0-STANDUP-2026-08-02.md) — how Mem0 OSS
+- `MEM0-STANDUP-2026-08-02.md` — how Mem0 OSS
   2.0.15 was stood up, what its source actually does, and the defects found by running it.
-- [`THREEWAY-2026-08-02.md`](../programs/memory-eval/THREEWAY-2026-08-02.md) — omega vs cognee vs
+- `THREEWAY-2026-08-02.md` — omega vs cognee vs
   Mem0 on retrieval and on the field's answer metric, at the full denominator.
-- [`JSCORE-ARM-2026-08-02.md`](../programs/memory-eval/JSCORE-ARM-2026-08-02.md) — the field's metric
+- `JSCORE-ARM-2026-08-02.md` — the field's metric
   at the field's n on our side, with the judge validated before it scored anything.
-- [`BEAT-RETRIEVAL-2026-08-02.md`](../programs/memory-eval/BEAT-RETRIEVAL-2026-08-02.md) — why Mem0
+- `BEAT-RETRIEVAL-2026-08-02.md` — why Mem0
   wins retrieval, and the falsification of the leg-scale hypothesis.
-- [`FIELD-SETTLE-2026-08-02.md`](../programs/memory-eval/FIELD-SETTLE-2026-08-02.md) — **the
+- `FIELD-SETTLE-2026-08-02.md` — **the
   standing**: every axis, every competitor, BETTER / COMPARABLE / WORSE / UNSCORED, and what would
   still fail on an outside re-run.
 - [`docs/memory/scripts/check-citations.mjs`](scripts/check-citations.mjs) — the

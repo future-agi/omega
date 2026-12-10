@@ -302,7 +302,7 @@ A model that asks for a tool the agent was not given, such as `navigate_to_pose`
 
 <details><summary>Source</summary>
 
-The runtime refuses a tool outside the agent's list (`packages/core/src/runtime.ts:7004-7034`, `packages/core/src/runtime.ts:4852-4865`). Cookbook 68's test has a model ask for `navigate_to_pose` and checks that the robot received nothing.
+The runtime refuses a tool outside the agent's list (`packages/core/src/runtime.ts:7026-7056`, `packages/core/src/runtime.ts:4869-4882`). Cookbook 68's test has a model ask for `navigate_to_pose` and checks that the robot received nothing.
 
 </details>
 

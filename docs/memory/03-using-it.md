@@ -95,7 +95,7 @@ score ties by term specificity rather than insertion order. `joinCompletion`, wh
 lets a result carry the memory that completes it, is the same kind of policy but
 ships **OFF** as of 2026-07-29 — it was defaulted on for one day and reverted on a
 held-out measurement
-([JOIN-DEFAULT](../programs/memory-eval/JOIN-DEFAULT-2026-07-29.md)); pass
+(JOIN-DEFAULT); pass
 `joinCompletion: true` to use it. Both are described in
 [Mechanisms §2.3](02-mechanisms.md) and both ignore `mode: "exact"`.
 

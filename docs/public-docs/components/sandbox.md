@@ -163,7 +163,7 @@ The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide 
 
 <details><summary>Source</summary>
 
-`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2382-2386`, `packages/core/src/runtime.ts:1733-1737`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2114-2118`).
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2388-2392`, `packages/core/src/runtime.ts:1739-1743`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2114-2118`).
 
 </details>
 
@@ -243,7 +243,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2413-2490`). Which members each class implements (`packages/core/src/sandbox.ts:495-523`, `packages/core/src/sandbox.ts:821`, `packages/core/src/sandbox.ts:1248-1552`, `packages/core/src/sandbox.ts:2353-2435`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9444-9470`).
+The interface (`packages/core/src/types.ts:2413-2490`). Which members each class implements (`packages/core/src/sandbox.ts:495-523`, `packages/core/src/sandbox.ts:821`, `packages/core/src/sandbox.ts:1248-1552`, `packages/core/src/sandbox.ts:2353-2435`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9466-9492`).
 
 </details>
 
@@ -331,7 +331,7 @@ file tools:               enforced
 shell writes:             unenforced
 shell reads:              unenforced
 protected paths, denylist: text-guard-only
-warnings:                 3
+warnings:                 4
 ```
 
 The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`.

@@ -458,5 +458,5 @@ than left to be discovered:
    symbols in [§13's `tags` warning](13-api-reference.md). Ids, run keys and
    correlation handles put there are *ranked*. **This project's own benchmark
    harness made exactly that mistake** and measured itself for the life of the
-   program: [`DELEAK-2026-07-29`](../programs/memory-eval/DELEAK-2026-07-29.md).
+   program: `DELEAK-2026-07-29`.
 

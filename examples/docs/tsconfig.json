@@ -114,6 +114,9 @@
       "@omega/studio-protocol/testing": [
         "../../packages/studio-protocol/dist/testing/index.d.ts"
       ],
+      "@omega/studio-protocol/zone": [
+        "../../packages/studio-protocol/dist/run-analytics-zone.d.ts"
+      ],
       "@omega/studio-ui": [
         "../../packages/studio-ui/dist/index.d.ts"
       ],

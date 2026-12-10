@@ -18,12 +18,14 @@ test("the in-process store and the SQLite store return byte-identical results", 
   const signals = inSqlite[0]?.signals ?? {};
   assert.equal(signals.embedderId, "topics-v1", "the embedding leg ran in the SQLite store too");
   // The leg is ADDED to the base: no query word matches, so the base is importance (0.5 x 1) plus
-  // recency (1 x 0.5), and each score is that base plus the weighted cosine (signals round it to
-  // six decimals).
+  // recency (1 x 0.5) plus fresh usage decay (0.1) = 1.1 (embeddingReadmissionDecay), and each
+  // score is that base plus the weighted cosine (signals round it to six decimals).
   for (const result of inSqlite) {
     const embedding = Number(result.signals?.embeddingScore);
+    const readmission = Number(result.signals?.embeddingReadmissionDecay);
     assert.ok(embedding > 0);
+    assert.ok(Math.abs(readmission - 1.1) < 1e-5);
     const base = result.score - embedding;
-    assert.ok(Math.abs(base - 1) < 1e-5, `base + leg for ${result.record.content}`);
+    assert.ok(Math.abs(base - readmission) < 1e-5, `base + leg for ${result.record.content}`);
   }
 });

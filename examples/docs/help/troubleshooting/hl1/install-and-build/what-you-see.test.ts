@@ -10,7 +10,7 @@ test("install.sh stops, exit 1, on an old Node.js and on a missing pnpm", async 
   assert.equal(oldNode.text, "$ ./install.sh\nOmega requires Node.js 22.18.0 or later (found 20.18.0). The runtime uses node:sqlite and runs TypeScript with Node's type stripping.");
   const noPnpm = await main("no-pnpm");
   assert.equal(noPnpm.status, 1);
-  assert.equal(noPnpm.text, "$ ./install.sh\n✗ pnpm not found. Run: npm install -g pnpm@10.12.1");
+  assert.equal(noPnpm.text, "$ ./install.sh\n✗ pnpm not found. Run: npm install -g pnpm@10.12.1 (or pass --tarball <url> --sha256 <hex>)");
 });
 
 test("an export the package does not have is a SyntaxError when the module loads", async () => {

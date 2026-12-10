@@ -125,6 +125,7 @@ export const TRACE = [
   "curiosity.observed                hint for the next request",
   "pressure.observed                 freeze-break",
   "tool_skill.recalled               nothing yet",
+  "runtime.tool_guidance",
   "model.requested                   turn 2, 2 tools offered",
   "tool.finished                     fetch_latency ok",
   "context.reviewed                  continue, confidence 0.500 from proxy",
@@ -183,11 +184,14 @@ const roleOf = (request: RecordedRequest) =>
 
 test("show.ts prints every output block of the page", async (t) => {
   t.mock.method(console, "log", () => {});
-  const { result } = await keyless();
+  const { derived } = await keyless((result) => ({
+    parts: Object.fromEntries(Object.keys(PINNED).map((part) => [part, PARTS[part]!(result)])),
+    trace: traceLines(result)
+  }));
   for (const [part, lines] of Object.entries(PINNED)) {
-    assert.deepEqual(PARTS[part]!(result), lines, `part ${part}`);
+    assert.deepEqual(derived.parts[part], lines, `part ${part}`);
   }
-  assert.deepEqual(traceLines(result), TRACE);
+  assert.deepEqual(derived.trace, TRACE);
 });
 
 test("week 1: what the analyst, the judge and the tool writer were each shown", async (t) => {
@@ -208,7 +212,7 @@ test("week 1: what the analyst, the judge and the tool writer were each shown", 
   // The runbook is recalled into the first request; forge_tool is offered from the start (no selfHeal, so no improve_tool).
   const first = week1[0]!.view;
   assert.deepEqual(first.tools, ["fetch_latency", "forge_tool"]);
-  assert.ok(first.system.includes(`[RECALLED]\n1. ${RUNBOOK[0]}`));
+  assert.ok(first.system.includes("[RECALLED]") && first.system.includes(RUNBOOK[0]!));
   // The judge reads the failed outcome; the next request restarts from a brief, without the failures.
   assert.ok(said(week1[2]!.view).includes("Last outcome: fetch_latency: failed"));
   const restarted = week1[3]!.view;

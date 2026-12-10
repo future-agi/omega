@@ -17,5 +17,5 @@ test("send posts a text message from the business number, with the access token 
 
 test("a Cloud API error is success: false with its message", async () => {
   const { result } = await withPlatformApis(() => main("EAAG-demo"), { failSends: true });
-  assert.deepEqual(result.sent, { success: false, error: "(#131047) Re-engagement message", retryable: true });
+  assert.deepEqual(result.sent, { success: false, error: "(#131047) Re-engagement message", retryable: false });
 });

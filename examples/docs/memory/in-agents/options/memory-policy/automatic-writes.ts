@@ -12,11 +12,11 @@ export async function main() {
       memory: { enabled: true, scopes: ["session"], ...writes }
     });
   const run = { sessionId: "trip-1", userId: "ada", orgId: "acme", workspaceId: "travel" };
-  const tell = (writes: Omit<MemoryPolicy, "enabled" | "scopes">) =>
-    runAgent(notes(writes), "My hotel is the Alfama Inn.", { memory, run });
+  const tell = (writes: Omit<MemoryPolicy, "enabled" | "scopes">, text = "My hotel is the Alfama Inn.") =>
+    runAgent(notes(writes), text, { memory, run });
 
   const userOnly = await tell({ writeUserMessages: true, tags: ["trip"] }); // (1)
-  const both = await tell({ writeUserMessages: true, writeAssistantMessages: true }); // (2)
+  const both = await tell({ writeUserMessages: true, writeAssistantMessages: true }, "My flight lands at 14:20."); // (2)
   const neither = await tell({}); // (3)
   return { userOnly, both, neither };
 }

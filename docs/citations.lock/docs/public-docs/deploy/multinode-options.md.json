@@ -68,8 +68,8 @@
       "packages/memory/src/event-log/postgres-store.ts:105-108": [{ "text": "load(strict: boolean): MemoryEventStoreLoadResult {", "sha": "bab74e9414c9" }],
       "packages/memory/src/event-log/postgres-store.ts:155-210": [{ "text": "append(event: MemoryEvent): void {", "sha": "72bb75f40ff7" }],
       "packages/memory/src/event-log/postgres-store.ts:250-254": [{ "text": "private setup(): void {", "sha": "f79c3515fba5" }],
-      "packages/memory/src/event-log/postgres-store.ts:322-358": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "e68b8460986d" }],
-      "packages/memory/src/event-log/postgres-store.ts:471-485": [{ "text": "value += conninfo[i];", "sha": "ef2e16bcff3f" }],
+      "packages/memory/src/event-log/postgres-store.ts:322-358": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "eb3de8bd2290" }],
+      "packages/memory/src/event-log/postgres-store.ts:475-489": [{ "text": "value += conninfo[i];", "sha": "ef2e16bcff3f" }],
       "packages/memory/src/event-log/postgres-store.ts:86-103": [{ "text": "static open(options: MemoryPostgresEventStoreOptions): MemoryPostgresEventStore {", "sha": "948e44d2077f" }]
     }
   }

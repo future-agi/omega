@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:376`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5622-5635`).
+Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:376`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5644-5657`).
 
 </details>
 
@@ -253,7 +253,7 @@ The order matters. The approver is asked first, with the model's arguments, so i
 
 <details><summary>Source</summary>
 
-The default factory: `packages/core/src/runtime.ts:2382-2386`. `SandboxPolicy`: `packages/core/src/types.ts:1340`.
+The default factory: `packages/core/src/runtime.ts:2388-2392`. `SandboxPolicy`: `packages/core/src/types.ts:1340`.
 
 </details>
 

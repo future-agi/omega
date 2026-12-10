@@ -21,7 +21,7 @@ test("the keyless Studio project records fixed, allowed-list, inherited, and fai
   const fixtures = new URL("./studio-project/", import.meta.url);
   await mkdir(join(directory, "node_modules/@omega"), { recursive: true });
   await symlink(join(root, "packages/core"), join(directory, "node_modules/@omega/core"), "junction");
-  for (const file of ["agents.mjs", "omega.studio.json"]) {
+  for (const file of ["agents.ts", "omega.studio.json"]) {
     await copyFile(new URL(file, fixtures), join(directory, file));
   }
   const { project } = await loadStudioProject(discoverStudioProject(directory));
@@ -83,7 +83,7 @@ test("the keyless Studio project records fixed, allowed-list, inherited, and fai
     const missing = await post({ ...fixed, entry: "lead-missing", onCompletion: "keep" });
     assert.equal(missing.status, 200);
     const missingRun = await missing.json() as StudioRunView;
-    assert.equal(missingRun.status, "failed");
+    assert.equal(missingRun.status, "refused");
     const failed = missingRun.steps.find((step) => step.status === "failed");
     assert.equal(failed?.error, `Unknown model "${childModel}". The agent tool's child run has no provider for this subagent model: ` +
       `the app passed to createAgentTool({ app, agentId }) does not register "${childModel}"; registering it only on the parent app is not enough.`);

@@ -11,8 +11,8 @@ test("instructions, recalled memory, history and tools all reach the request", a
 
   assert.equal(result.content, ANSWER);
   const system = requests[0]!.view.system;
-  assert.ok(system.startsWith("Pick one free seat for the traveller.\n\nMemory context (ctxv_"), system);
-  assert.match(system, /\[user\] score=4\.50 reason=Hybrid retrieval matched 2 keyword tokens with importance and recency reranking\. written=\S+ Ada wants a window seat, never a middle seat\.$/);
+  assert.ok(system.startsWith("Pick one free seat for the traveller.\n\nMemory context:\n"), system);
+  assert.match(system, /\[user\] recorded-at=\S+ Ada wants a window seat, never a middle seat\.$/);
   assert.deepEqual(requests[0]!.view.messages.map((m) => m.role), ["user", "assistant", "user"]);
   assert.deepEqual(requests[0]!.view.tools, ["find_seats"]);
   // The memory context is built once per run: the second request's system prompt is the same.

@@ -41,7 +41,11 @@ export async function main() {
     } catch (error) {
       const messageLines = (error as Error).message.split("\n");
       const failures = messageLines.filter((line) => line.startsWith("  - "));
-      lines.push(...failures.map((line) => `  refused: ${line.slice(4).split(/ \(| — /)[0]}`));
+      if (failures.length > 0) {
+        lines.push(...failures.map((line) => `  refused: ${line.slice(4).split(/ \(| — /)[0]}`));
+      } else {
+        lines.push(`  refused: ${messageLines[0]!.replace(/^Judge \S+ /, "").split(/ \(| — /)[0]}`);
+      }
     }
   }
   for (const line of lines) console.log(line);

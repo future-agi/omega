@@ -272,7 +272,7 @@ host gate only
   answer: The Price match link took me to another site, and I was refused when I tried to apply it there.
 host gate and origin boundary
   browser_open: ran, now on "Lamp shop"
-  browser_click: failed (browser_click did not succeed: Browser request denied by the allowed-origin policy: http://localhost:<port>)
+  browser_click: failed (Browser request denied by the allowed-origin policy: http://localhost:<port>)
   answer: The Price match link leads to another site, which this browser may not contact, so I could not apply it.
 the other site received: GET /price-match
 ```
@@ -367,7 +367,7 @@ The person's lines print as the run goes; the tool lines print after it ends, so
 
 <details><summary>Source</summary>
 
-Every browser tool's risk and approval policy (`packages/browser-tools-provider/src/index.ts:7417-7453`, `packages/core/src/personal-tools.ts:209-215`). `approvalRiskThreshold` defaults to `high` (`packages/core/src/runtime.ts:2393`), and an `on-risk` tool below the threshold is not sent to the handler (`packages/core/src/runtime.ts:10860-10893`). The runtime asks the approval handler first and refuses on a no (`packages/core/src/runtime.ts:7540-7595`), then asks the pre-action authorizer (`packages/core/src/runtime.ts:7637-7678`); a refused call's result (`packages/core/src/runtime.ts:10976-10997`). `run` combines its host approval handler with a caller's handler, requiring both to approve (`packages/browser-tools-provider/src/governed-agent.ts:314-327`), and the governed agent exposes its agent, tools and gates (`packages/browser-tools-provider/src/governed-agent.ts:173-187`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:132-205`).
+Every browser tool's risk and approval policy (`packages/browser-tools-provider/src/index.ts:7417-7453`, `packages/core/src/personal-tools.ts:209-215`). `approvalRiskThreshold` defaults to `high` (`packages/core/src/runtime.ts:2399`), and an `on-risk` tool below the threshold is not sent to the handler (`packages/core/src/runtime.ts:10882-10915`). The runtime asks the approval handler first and refuses on a no (`packages/core/src/runtime.ts:7562-7617`), then asks the pre-action authorizer (`packages/core/src/runtime.ts:7659-7700`); a refused call's result (`packages/core/src/runtime.ts:10998-11019`). `run` combines its host approval handler with a caller's handler, requiring both to approve (`packages/browser-tools-provider/src/governed-agent.ts:314-327`), and the governed agent exposes its agent, tools and gates (`packages/browser-tools-provider/src/governed-agent.ts:173-187`). This tutorial's tests (`examples/docs/tutorials/browse-the-web/checkpoints.test.ts:132-205`).
 
 </details>
 
@@ -512,7 +512,7 @@ The tests for both solutions are in `examples/docs/tutorials/browse-the-web/chal
 
 <details><summary>Source</summary>
 
-The boundary routes each request in Chromium and Firefox (`packages/browser-tools-provider/src/index.ts:1740-1754`), sends a launched browser's requests, each redirect hop and its own requests included, through its egress proxies (`packages/browser-tools-provider/src/index.ts:5818-5851`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and accepts an http, https or socks5 proxy of yours behind it (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:207-222`). `allowedDomains` entries drop `www.` and match their subdomains (`packages/browser-tools-provider/src/governed-agent.ts:151`, `packages/browser-tools-provider/src/governed-agent.ts:386-408`). An approval decision can carry edited `arguments` (`packages/core/src/types.ts:2786-2794`), and the authorizer is asked about the call as edited (`packages/core/src/runtime.ts:7609-7648`). A browser tool's `on-risk` policy at risk `high` (`packages/core/src/personal-tools.ts:214-215`) is sent to the handler only at a threshold of `high` or below (`packages/core/src/runtime.ts:2393`, `packages/core/src/runtime.ts:10860-10893`).
+The boundary routes each request in Chromium and Firefox (`packages/browser-tools-provider/src/index.ts:1740-1754`), sends a launched browser's requests, each redirect hop and its own requests included, through its egress proxies (`packages/browser-tools-provider/src/index.ts:5818-5851`, `packages/browser-tools-provider/src/origin-policy-proxy.ts:362-365`), and accepts an http, https or socks5 proxy of yours behind it (`packages/browser-tools-provider/src/egress-proxy-upstream.ts:207-222`). `allowedDomains` entries drop `www.` and match their subdomains (`packages/browser-tools-provider/src/governed-agent.ts:151`, `packages/browser-tools-provider/src/governed-agent.ts:386-408`). An approval decision can carry edited `arguments` (`packages/core/src/types.ts:2786-2794`), and the authorizer is asked about the call as edited (`packages/core/src/runtime.ts:7631-7670`). A browser tool's `on-risk` policy at risk `high` (`packages/core/src/personal-tools.ts:214-215`) is sent to the handler only at a threshold of `high` or below (`packages/core/src/runtime.ts:2399`, `packages/core/src/runtime.ts:10882-10915`).
 
 </details>
 

@@ -11,7 +11,7 @@ test("labels, the forbidden input, and the session proof", async (t) => {
   assert.equal(local.releaseEvidence.uri, "s3://evidence/invoice-batch.json");
   assert.ok(JSON.stringify(local.report).includes("batch 2026-09-25"), "the workflow kit does not redact");
   assert.equal(local.report.invocation?.record.invocation.conversationId, "billing-2026-09-25");
-  assert.equal(graph.report.resume?.record.invocation.input, "Sync is twice as fast. Fixed the login loop.");
+  assert.equal(graph.report.resume?.record.invocation.input, "Sync is twice as fast.");
   assert.ok(graph.nativeRuntimeSession, "the proof is attached to the result");
   assert.deepEqual(log.mock.calls.map((call) => String(call.arguments[0])), [
     "local: failed; invoice-batch-kit (fingerprint: a sha256 of the report)",

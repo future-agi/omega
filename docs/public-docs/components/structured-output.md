@@ -248,7 +248,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:7613-7617`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:5368-5375`, `packages/core/src/framework.ts:7725-7756`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2730-2731`.
+`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:7613-7617`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:5368-5375`, `packages/core/src/framework.ts:7725-7756`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2736-2737`.
 
 </details>
 
@@ -256,7 +256,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:618-619`, `packages/core/src/runtime.ts:1442-1447`, `packages/core/src/framework.ts:1841-1858`, `packages/core/src/framework.ts:2194-2195`, `packages/core/src/framework.ts:2287-2296`, `packages/core/src/runtime.ts:5239`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:3154-3156`, `packages/core/src/models.ts:5262-5274`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:618-619`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:1841-1858`, `packages/core/src/framework.ts:2194-2195`, `packages/core/src/framework.ts:2287-2296`, `packages/core/src/runtime.ts:5249`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:3154-3156`, `packages/core/src/models.ts:5262-5274`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -272,7 +272,7 @@ The declaration is inherited at `packages/core/src/framework.ts:670-672`; only t
 
 <details><summary>Source</summary>
 
-Contract and wiring: `packages/core/src/framework.ts:686-695`, `packages/core/src/framework.ts:2242-2255`; snapshot boundaries and publication filtering: `packages/core/src/structured-output-partial.ts:7-63`, `packages/core/src/structured-output-partial.ts:65-136`; held and provisional tool-strategy turns: `packages/core/src/runtime.ts:5551-5567`; runtime errors bypass the raw envelope: `packages/core/src/framework.ts:7725-7756`.
+Contract and wiring: `packages/core/src/framework.ts:686-695`, `packages/core/src/framework.ts:2242-2255`; snapshot boundaries and publication filtering: `packages/core/src/structured-output-partial.ts:7-63`, `packages/core/src/structured-output-partial.ts:65-136`; held and provisional tool-strategy turns: `packages/core/src/runtime.ts:5573-5589`; runtime errors bypass the raw envelope: `packages/core/src/framework.ts:7725-7756`.
 
 </details>
 
@@ -288,7 +288,7 @@ Declaration and branch selection: `packages/core/src/framework.ts:8716-8719`, `p
 
 <details><summary>Source</summary>
 
-Inherited contract and forwarding: `packages/core/src/framework.ts:595-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:618-627`, `packages/core/src/framework.ts:1869-1891`, `packages/core/src/runtime.ts:1367-1368`. Provider-marker detection before response handling: `packages/core/src/runtime.ts:5588-5593`, `packages/core/src/runtime.ts:5626-5627`, `packages/core/src/runtime.ts:5901-5902`; only completed runs reach the JSON repair/envelope path: `packages/core/src/framework.ts:7725-7756`.
+Inherited contract and forwarding: `packages/core/src/framework.ts:595-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:618-627`, `packages/core/src/framework.ts:1869-1891`, `packages/core/src/runtime.ts:1369-1370`. Provider-marker detection before response handling: `packages/core/src/runtime.ts:5610-5615`, `packages/core/src/runtime.ts:5648-5649`, `packages/core/src/runtime.ts:5923-5924`; only completed runs reach the JSON repair/envelope path: `packages/core/src/framework.ts:7725-7756`.
 
 </details>
 
@@ -296,7 +296,7 @@ Inherited contract and forwarding: `packages/core/src/framework.ts:595-616`, `pa
 
 <details><summary>Source</summary>
 
-Inherited option and reuse across attempts: `packages/core/src/framework.ts:595-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:618-627`, `packages/core/src/framework.ts:2178-2206`, `packages/core/src/framework.ts:2207-2244`, `packages/core/src/framework.ts:2273-2302`, `packages/core/src/framework.ts:7725-7756`. Policy contract and registry default: `packages/core/src/runtime.ts:1359-1364`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7418-7430`.
+Inherited option and reuse across attempts: `packages/core/src/framework.ts:595-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:618-627`, `packages/core/src/framework.ts:2178-2206`, `packages/core/src/framework.ts:2207-2244`, `packages/core/src/framework.ts:2273-2302`, `packages/core/src/framework.ts:7725-7756`. Policy contract and registry default: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7440-7452`.
 
 </details>
 
@@ -304,7 +304,7 @@ Inherited option and reuse across attempts: `packages/core/src/framework.ts:595-
 
 <details><summary>Source</summary>
 
-Forwarding into structured attempts: `packages/core/src/framework.ts:595-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:618-627`, `packages/core/src/framework.ts:2178-2206`, `packages/core/src/framework.ts:2207-2244`, `packages/core/src/framework.ts:2273-2302`, `packages/core/src/framework.ts:7725-7756`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7418-7430`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
+Forwarding into structured attempts: `packages/core/src/framework.ts:595-616`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`, `packages/core/src/framework.ts:618-627`, `packages/core/src/framework.ts:2178-2206`, `packages/core/src/framework.ts:2207-2244`, `packages/core/src/framework.ts:2273-2302`, `packages/core/src/framework.ts:7725-7756`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7440-7452`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
 
 </details>
 
@@ -319,7 +319,7 @@ A bad choice rejects `runJson` before any model call with `OmegaSubagentModelErr
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2013-2016`, `packages/core/src/framework.ts:5358-5361`, `packages/core/src/framework.ts:7709-7740`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2480-2484`, `packages/core/src/contexts.ts:4930-4958`. `runContext`: `packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2190-2248`, `packages/core/src/framework.ts:5101-5108`, `packages/core/src/framework.ts:7709-7740`, `packages/core/src/runtime.ts:2483-2484`, `packages/core/src/runtime.ts:3033-3035`, `packages/core/src/runtime.ts:7620-7622`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11804-11811`.
+`currentDate`: `packages/core/src/framework.ts:2013-2016`, `packages/core/src/framework.ts:5358-5361`, `packages/core/src/framework.ts:7709-7740`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4930-4958`. `runContext`: `packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2190-2248`, `packages/core/src/framework.ts:5101-5108`, `packages/core/src/framework.ts:7709-7740`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7642-7644`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11826-11833`.
 
 </details>
 
@@ -360,7 +360,7 @@ The fields `output` and `maxRepairs` are the ones `runJson` adds; [Repair turns]
 
 <details><summary>Source</summary>
 
-The structured options inherit the app run options (`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2194-2195`); both validate the resumed chain (`packages/core/src/framework.ts:1866-1872`, `packages/core/src/framework.ts:2178-2192`, `packages/core/src/framework.ts:8547-8598`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6028-6030`, `packages/core/src/runtime.ts:11755-11764`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1334-1340`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:1999-2001`, `packages/core/src/framework.ts:2078-2079`) and the structured error or raw result (`packages/core/src/framework.ts:2262-2270`).
+The structured options inherit the app run options (`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:683-685`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2194-2195`); both validate the resumed chain (`packages/core/src/framework.ts:1866-1872`, `packages/core/src/framework.ts:2178-2192`, `packages/core/src/framework.ts:8547-8598`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6050-6052`, `packages/core/src/runtime.ts:11777-11786`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1336-1342`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:1999-2001`, `packages/core/src/framework.ts:2078-2079`) and the structured error or raw result (`packages/core/src/framework.ts:2262-2270`).
 
 </details>
 
@@ -530,7 +530,7 @@ Whatever the copy leaves out, the model still reads it in the contract, and `run
 
 <details><summary>Source</summary>
 
-The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5242`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1588`, `packages/core/src/models.ts:3166`, `packages/core/src/models.ts:5306`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:12-54`), the fetch both providers send with (`packages/core/src/models.ts:2339`, `packages/core/src/models.ts:4488`).
+The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5252`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1588`, `packages/core/src/models.ts:3166`, `packages/core/src/models.ts:5306`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:12-54`), the fetch both providers send with (`packages/core/src/models.ts:2339`, `packages/core/src/models.ts:4488`).
 
 </details>
 
@@ -711,7 +711,7 @@ empty, twice:
 
 <details><summary>Source</summary>
 
-`parseRunOutputJson` hands the reply to `extractJsonFromReply` (`packages/core/src/json-reply.ts`), which tries the whole reply, then each fenced block, then each balanced span, keeping the first the schema accepts (`packages/core/src/framework.ts:5186-5197`). A blocked run throws before parsing (`packages/core/src/framework.ts:5167-5170`). Only a parse or schema failure is repaired (`packages/core/src/structured-output-repair.ts:86-89`). A reply with no visible content sends the run to one more call for the answer (`packages/core/src/runtime.ts:6275-6285`), and a second empty reply throws `OmegaFinalResponseRequiredError` with the reason `empty_response` (`packages/core/src/runtime.ts:6319`, `packages/core/src/runtime.ts:902-939`).
+`parseRunOutputJson` hands the reply to `extractJsonFromReply` (`packages/core/src/json-reply.ts`), which tries the whole reply, then each fenced block, then each balanced span, keeping the first the schema accepts (`packages/core/src/framework.ts:5186-5197`). A blocked run throws before parsing (`packages/core/src/framework.ts:5167-5170`). Only a parse or schema failure is repaired (`packages/core/src/structured-output-repair.ts:86-89`). A reply with no visible content sends the run to one more call for the answer (`packages/core/src/runtime.ts:6297-6307`), and a second empty reply throws `OmegaFinalResponseRequiredError` with the reason `empty_response` (`packages/core/src/runtime.ts:6341`, `packages/core/src/runtime.ts:904-941`).
 
 </details>
 
@@ -1011,7 +1011,7 @@ A `requireApproval` route that `approveHandoff` does not approve fails with `kin
 
 <details><summary>Source</summary>
 
-`parseRunOutputJson` returns the parse and empty-content errors (`packages/core/src/framework.ts:5186-5197`). A rot detector or `fail_fast` policy ends the run on the tool-calling turn (`packages/core/src/runtime.ts:8679-8685`). `runJson` shares the routing loop of `app.run`, holds the agent that answers last to the contract and sends repair turns to it (`OmegaApp.runJson` and `OmegaApp.routeHandoffs` in `packages/core/src/framework.ts`).
+`parseRunOutputJson` returns the parse and empty-content errors (`packages/core/src/framework.ts:5186-5197`). A rot detector or `fail_fast` policy ends the run on the tool-calling turn (`packages/core/src/runtime.ts:8701-8707`). `runJson` shares the routing loop of `app.run`, holds the agent that answers last to the contract and sends repair turns to it (`OmegaApp.runJson` and `OmegaApp.routeHandoffs` in `packages/core/src/framework.ts`).
 
 </details>
 

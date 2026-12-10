@@ -74,8 +74,8 @@ if (process.argv[1] === import.meta.filename) await main(process.argv.includes("
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/watsonx.ts -->
 ```text
 watsonx-embedder:ibm/granite-embedding-278m-multilingual@768
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://iam.cloud.ibm.com/identity/token
   auth none, 0 texts, fields {"form":"grant_type=urn%3Aibm%3Aparams%3Aoauth%3Agrant-type%3Aapikey&apikey=<redacted>"}
 POST https://us-south.ml.cloud.ibm.com/ml/v1/text/embeddings?version=2024-05-02

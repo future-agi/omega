@@ -24,7 +24,7 @@ test("a failed tool call becomes a lesson the agent recalls on its next run", as
   assert.equal(typeof lesson!.metadata?.expiresAt, "string");
   assert.equal(result.first.memoriesRecalled, undefined);
   assert.deepEqual(result.second.memoriesRecalled?.map((r) => r.content), [lesson!.content]);
-  assert.match(requests[2]!.view.system, /\[agent\] t=\S+ recorded-at=\S+ AVOID: deploy failed: /);
+  assert.match(requests[2]!.view.system, /\[agent\] recorded-at=\S+ AVOID: deploy failed: /);
   assert.deepEqual(log.mock.calls.map((c) => c.arguments[0]), [`stored: ${lesson!.content} (importance 0.45)`]);
 
   const again = await recordOperationalLesson(result.memory, {

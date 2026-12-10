@@ -132,7 +132,8 @@ test("a model that fails, or answers with prose, costs the enrichment and never 
   for (const turns of [[new Error("503 from provider"), new Error("503 from provider")], ["I cannot help with that.", "Sure! Here are some entities."]]) {
     const { receipts, byDocument } = await ingested(scriptedModel({ id: "scripted-broken", turns }));
     assert.equal(receipts.length, 2);
-    assert.deepEqual(receipts[0].stages, ["ontology", "resolution", "surface"]);
+    assert.deepEqual(receipts[0].stages, ["model", "ontology", "resolution", "surface"]);
+    assert.deepEqual(receipts[0].contributingStages, ["ontology", "resolution", "surface"]);
     const incident = byDocument["inc-2291"];
     assert.equal(incident.content, NOTES[0].text);
     assert.equal(incident.metadata.extraction.relations.some((relation) => relation.stage === "model"), false);

@@ -28,11 +28,11 @@ test("approval, preActionDeny, syscallAudit and spendBudget, arm by arm", async 
   const noPrices = rows["budget, no prices"]!.result;
   assert.equal(noPrices.status, "budget_exhausted");
   assert.match(noPrices.error ?? "", /^Paid model provider local-model has no valid positive price-table entry/);
-  // With modelPriceTable the same budget runs, and the attempt's cost is known.
+  // With modelPriceTable the same budget runs, and the attempt's cost is known (including the one-shot pre-finish verify call).
   const priced = rows["budget, prices"]!.result;
   assert.equal(priced.status, "completed");
-  assert.equal(priced.usage?.totalTokens, 30);
-  assert.equal(priced.usage?.costUsd?.toFixed(5), "0.00012");
+  assert.equal(priced.usage?.totalTokens, 45);
+  assert.equal(priced.usage?.costUsd?.toFixed(5), "0.00018");
   // A 20-token budget allows the first call (15 tokens) and refuses the second.
   const tight = rows["budget, 20 tokens"]!;
   assert.deepEqual([tight.result.status, tight.wrote, tight.result.usage?.totalTokens], ["budget_exhausted", true, 15]);

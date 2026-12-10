@@ -15,7 +15,7 @@ test("exit codes, the regression file, and the provider the spec's model must ma
   assert.deepEqual(regressions.cases.map((c) => c.id), ["order-desk-gives-status"]);
 
   const chat = at("eval --spec chat.agent.json --suite omega.eval.json --provider chat-completions --provider-id local-llama --model openai/gpt-oss-120b");
-  assert.match(lines[chat + 1]!, /Provider: local-llama/);
+  assert.match(lines[chat + 1]!, /Provider: chat-completions \(model openai\/gpt-oss-120b, provider id local-llama\)/);
   assert.match(lines[chat + 1]!, /Result: passed \(2\/2 cases, score 1\.000\)/);
   assert.equal(lines[chat + 2], "(exit 0)");
   assert.deepEqual(models, ["openai/gpt-oss-120b", "openai/gpt-oss-120b"], "--model is the name sent to the endpoint");

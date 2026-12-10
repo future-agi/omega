@@ -567,7 +567,7 @@ Use this keyless project from the built checkout, or substitute your own entry a
 <!-- verified-by: examples/docs/components/subagent-model/subagent-studio-project.test.ts -->
 ```sh
 mkdir -p .omega/subagent-model-studio/node_modules/@omega
-cp examples/docs/components/subagent-model/studio-project/agents.mjs \
+cp examples/docs/components/subagent-model/studio-project/agents.ts \
    examples/docs/components/subagent-model/studio-project/omega.studio.json .omega/subagent-model-studio/
 ln -sfn "$(cd packages/core && pwd -P)" .omega/subagent-model-studio/node_modules/@omega/core
 cd .omega/subagent-model-studio

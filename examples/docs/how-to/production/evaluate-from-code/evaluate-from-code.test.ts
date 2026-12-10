@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { scoreADataset, scoreLocalExamples, startAndWait } from "./evaluate-from-code.ts";
 
 const DRIVER = fileURLToPath(new URL("./drive.py", import.meta.url));
-const TS_DRIVER = "examples/docs/how-to/production/evaluate-from-code/drive.ts";
+const TS_DRIVER = fileURLToPath(new URL("./drive.ts", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("./evaluate_from_code.py", import.meta.url));
 const TOKEN = randomBytes(24).toString("base64url");

@@ -11,5 +11,5 @@ defineVendorSmoke({
   needs: ["DEEPSEEK_API_KEY"],
   standIn: {"DEEPSEEK_API_KEY": "stand-in"},
   firstUrl: "https://api.deepseek.com/v1/chat/completions",
-  structuredOutput: "none (the schema travels in the system prompt)"
+  structuredOutput: "response_format"
 });

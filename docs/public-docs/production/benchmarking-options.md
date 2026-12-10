@@ -222,10 +222,13 @@ The options: `packages/agent-harness/src/bench/types.ts:82-90`. The built-in ada
 | `executedVerificationIsolationPolicy` | `"abstain"` \| `"block"` | No | — | A restatement of `organs.adversarialVerify.isolationUnavailable`, for a caller that asserts the policy it expects. A value that contradicts it throws instead of overriding it, so no caller can turn a verifier that refuses to run without isolation into one that runs anyway. |
 | `agentIds` | `{ metacognition, forgeCodegen, forageRelevance, skeptic }` | No | `"harness-*"` | The ids of the agents the modules run as, shown on their model requests and in traces. Default `"harness-*"`. Pass your own to keep the ids that an existing deployment's dashboards and logs already use: each module that runs a model call uses the id named for it here, and the default id otherwise. |
 | `skipUnreadMetacognition` | `boolean` | No | — | When true, skip metacognition model calls whose FOK score is unread (`lowConfidence === undefined`). |
+| `toolSkillCautionsOnly` | `boolean` | No | — | When true, emit only caution hints from `RuntimeToolSkill` (suppressing per-turn reliability churn). |
 
 <!-- /fields -->
 
 `skipUnreadMetacognition` (default unset (`undefined`)): When true, skip metacognition model calls whose FOK score is unread (`lowConfidence === undefined`). Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+
+`toolSkillCautionsOnly` (default unset (`undefined`)): When `true`, `RuntimeToolSkill` emits only caution hints and suppresses per-turn reliability churn; omit or set `false` for the full reliability summary.
 
 <!-- include: examples/docs/options-rem/ot4/build-organs-options/modules.ts#L3-L53 -->
 ```ts

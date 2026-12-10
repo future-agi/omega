@@ -42,7 +42,10 @@ function tokenDigest(file: string): string {
 }
 
 function pageFence(marker: string, language: string): string {
-  const page = readFileSync(join(REPO, "docs/public-docs/deploy/run-the-image.md"), "utf8");
+  const page =
+    readFileSync(join(REPO, "docs/public-docs/deploy/run-the-image.md"), "utf8") +
+    "\n" +
+    readFileSync(join(REPO, "docs/public-docs/deploy/run-the-image-runtimes.md"), "utf8");
   const fences = [...page.matchAll(new RegExp("```" + language + "[^\\n]*\\n([\\s\\S]*?)```", "g"))];
   const body = fences.find((match) => match[1]!.includes(marker))?.[1];
   assert.ok(body !== undefined, `the page has a ${language} fence containing ${marker}`);

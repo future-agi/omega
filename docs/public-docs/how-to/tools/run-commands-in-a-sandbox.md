@@ -194,7 +194,7 @@ Each `run` creates a container from `image`, with the root mounted and the netwo
 
 <details><summary>Source</summary>
 
-The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:205-224`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2382-2386`, `packages/core/src/sandbox.ts:500-502`).
+The risk check comes before the `allow` rules (`packages/core/src/worker-command-approval.ts:205-224`). A run with no `sandboxFactory` and no `sandbox` policy gets a `NoopSandbox`, whose `run` throws that message (`packages/core/src/runtime.ts:2388-2392`, `packages/core/src/sandbox.ts:500-502`).
 
 </details>
 

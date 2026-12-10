@@ -1,0 +1,6 @@
+{
+  "description": "Lists or switches Omega's Designer TUI TrueColor theme, persisted in `~/.omega/config.json`.",
+  "arguments": {
+    "name": "The Designer TUI theme ID to activate, such as `future-agi`, `midnight-obsidian`, or `tokyo-night`."
+  }
+}

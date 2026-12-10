@@ -375,7 +375,7 @@ and sets a TTL the recall admission path already enforces. See
 - Every table in [Evaluation](05-evaluation.md), from
   `packages/bench/src/memory-eval-cli.ts` on 2026-07-28; the full tables and the
   reproduction commands are in
-  [`BASELINE-2026-07-28.md`](../programs/memory-eval/BASELINE-2026-07-28.md).
+  `BASELINE-2026-07-28.md`.
 - The before/after blocks in §5, from the defect-fix session's reproductions.
 - The cognee findings in [Memory compared: cognee](../public-docs/help/background/memory-comparison.md#cognee),
   read from a 1.4.0 clone at commit `325acf3`, each with a path.

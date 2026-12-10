@@ -11,5 +11,5 @@ defineVendorSmoke({
   needs: ["GROQ_API_KEY"],
   standIn: {"GROQ_API_KEY": "stand-in"},
   firstUrl: "https://api.groq.com/openai/v1/chat/completions",
-  structuredOutput: "none (the schema travels in the system prompt)"
+  structuredOutput: "response_format"
 });

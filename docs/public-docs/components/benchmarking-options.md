@@ -414,10 +414,14 @@ The runner aborts the agent's signal after 50 ms, and the attempt ends `canceled
 | `modelPriceTable` | `Readonly<Record<string, OmegaModelPrice>>` | No | — | Positive authoritative prices for paid providers used by a hard spend profile. |
 | `browserOriginPolicy` | `SurfaceParityValue<SurfaceBrowserOriginPolicy>` | No | — | The navigation policy the host configured on any browser tools it injected through `extraTools`/`extraToolsFor`, for the run record's surface attestation. |
 | `actionFollowThrough` | `import("@omega/core").ActionFollowThroughPolicy` \| `false` | No | — | Core's `actionFollowThrough` run option, passed to every run of a task (the repair run too). Absent keeps core's default, on as `{ maxContinuations: 1 }`; `false` turns it off. When on, a text-only answer to the user's reply to an agent question that proposed an offered mutating tool is sent back once with a follow-through note, one extra model call. A task-check repair is a runtime continuation, not a user reply. A profile spend budget (`governance.spendBudget`) skips the send-back, as core skips it under any hard spend budget; core's room, tool-slot and decline rules apply. Read once at creation: a value that is not an object or `false` throws `TypeError`, and a `maxContinuations` that is not a nonnegative safe integer throws `RangeError`. |
+| `trajectDb` | `TrajectDB` | No | — | Optional `TrajectDB` store to capture immutable Step-t checkpoints for every task turn (fail-open). |
+| `trajectSurface` | `"cli"` \| `"tui"` \| `"browser"` \| `"computer_use"` \| `"society"` \| `"managed"` \| `"harness"` | No | `"harness"` | Surface tag stamped on captured `TrajectDB` trajectories (default: `"harness"`). |
 
 <!-- /fields -->
 
 - `actionFollowThrough`: enables plain-ASCII action follow-through guards so unfinished tool work is not closed prematurely (default off; respects call/room budgets).
+- `trajectDb` (default unset): optional `TrajectDB` store that captures immutable Step-t checkpoints for every task turn; fails open without aborting the task if checkpoint capture fails.
+- `trajectSurface` (default `"harness"`): surface tag (`"cli"` | `"tui"` | `"browser"` | `"computer_use"` | `"society"` | `"managed"` | `"harness"`) stamped on captured `TrajectDB` trajectories; change it when running the harness under another surface.
 
 `traceSinks` adds your in-process trace consumers to every task without replacing the file sink selected by `metadata.traceFile`. Omit it, or pass an empty list, when you need no additional consumers; pass sinks when you want to collect events in your own process. The harness supplies no per-sink validation or recovery here: an ordinary error that escapes the composed run becomes a `failed` result with its message, unless the task was canceled.
 
@@ -671,10 +675,20 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 | `society` | `false` \| [`SocietyConfig`](#societyconfig) | Yes | — | Multi-agent mode: decompose + run members through the SAME composed runner. |
 | `verifyGateMaxNudges` | `number` | No | — | How many times the strict verify gate sends a finish back before it allows an unverified one: core's `VerifyGatePolicy.maxNudges`, an integer from 1 to 5. Absent means 1. Read only when the gate is on for the run. |
 | `carryGoalStack` | `boolean` | No | — | Carry open subgoals across turns through `AgentTaskInput.goalStack` and `AgentTaskResult.goalStack`. Absent or `false` keeps the goal stack off. When `true`, each run wires a `GoalStack` into its context manager, restores a matching-session input snapshot (ignoring and tracing a snapshot from another session), exposes `omega_subgoal` to the model, and returns the updated snapshot stamped with the run's session identifier. |
+| `dedupeIdenticalMutations` | `boolean` | No | — | Opt-in duplicate-mutation suppression (`OmegaRuntimeRunOptions.dedupeIdenticalMutations`). Absent or `false` keeps exact repeats enabled; `true` suppresses an exact repeat of a mutating tool call that already succeeded in the same run. |
+| `rawStringToolResults` | `boolean` | No | — | Opt-in raw string tool-result serialization (`OmegaRuntimeRunOptions.rawStringToolResults`). Absent or `false` keeps `JSON.stringify` on all tool messages; `true` passes successful unedited string tool outputs verbatim without double-JSON-encoding. |
+| `strictAllowedTools` | `boolean` | No | — | Opt-in strict tool allowlist enforcement when `AgentTaskInput.allowedTools` is set: passes `strictToolAllowlist: true` to the runtime (blocking silent `forge_tool` injection) while keeping explicitly opted-in protocol tools (`omega_subgoal`, `omega_plan_action`) callable. |
+| `preWriteVerify` | `boolean` \| `{ maxBlocksPerCallSignature, maxBlocksPerRun, … }` | No | — | Opt-in context-aware pre-write policy/confirmation/grounding check before mutating tool calls (`createModelPreWriteAuthorizer`). Absent or `false` keeps pre-write verification off. |
+| `policyCompleteness` | `boolean` \| `{ maxRetries?: number; maxOutputTokens?: number; }` | No | — | Opt-in policy-respecting completeness check before final replies (`createPolicyCompletenessVerifier`). Retains full system instructions, never refutes valid policy refusals or confirmation prompts, and catches partial multi-action execution or phantom state-change claims. |
 
 <!-- /fields -->
 
 - `writeGuard`: opts a harness profile into the write-guard tool execution hook (default `false`; leave off for unchanged default profile behavior).
+- `dedupeIdenticalMutations` (default `false`): enables `OmegaRuntimeRunOptions.dedupeIdenticalMutations` to suppress exact repeats of a mutating tool call that already succeeded in the same run; leave off when identical repeats are intentional.
+- `rawStringToolResults` (default `false`): enables `OmegaRuntimeRunOptions.rawStringToolResults` so successful unedited string tool outputs are passed verbatim without double-JSON-encoding.
+- `strictAllowedTools` (default `false`): passes `strictToolAllowlist: true` whenever `AgentTaskInput.allowedTools` is set, blocking silent `forge_tool` injection while keeping explicitly opted-in protocol tools (`omega_subgoal`, `omega_plan_action`) callable.
+- `preWriteVerify` (default `false`): opts into the context-aware pre-write policy, confirmation, and grounding authorizer (`createModelPreWriteAuthorizer`) before mutating tool calls; leave off to skip extra verifier calls.
+- `policyCompleteness` (default `false`): opts into the policy-respecting completeness check (`createPolicyCompletenessVerifier`) before final replies to catch partial multi-action execution or phantom state-change claims while honoring valid refusals and confirmation prompts.
 
 `carryGoalStack` (default unset (`undefined`)): Carry open subgoals across turns through `AgentTaskInput.goalStack` and `AgentTaskResult.goalStack`. Absent or `false` keeps the goal stack off. When `true`, each run wires a `GoalStack` into its context manager, restores a matching-session input snapshot (ignoring and tracing a snapshot from another session), exposes `omega_subgoal` to the model, and returns the updated snapshot stamped with the run's session identifier. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
@@ -684,7 +698,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:591-606`, `packages/agent-harness/src/agent/create-harness-agent.ts:606`, `packages/agent-harness/src/agent/create-harness-agent.ts:668-671`, `packages/agent-harness/src/agent/create-harness-agent.ts:908-925`, `packages/core/src/runtime.ts:674-693`, `packages/core/src/runtime.ts:2638-2642`, `packages/core/src/runtime.ts:4348-4437`, `packages/core/src/runtime.ts:5453-5469`, `packages/core/src/runtime.ts:6405-6457`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:591-606`, `packages/agent-harness/src/agent/create-harness-agent.ts:606`, `packages/agent-harness/src/agent/create-harness-agent.ts:668-671`, `packages/agent-harness/src/agent/create-harness-agent.ts:908-925`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4356-4445`, `packages/core/src/runtime.ts:5475-5491`, `packages/core/src/runtime.ts:6427-6479`.
 
 </details>
 
@@ -692,7 +706,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:607`, `packages/agent-harness/src/agent/create-harness-agent.ts:688-690`, `packages/agent-harness/src/agent/create-harness-agent.ts:673`, `packages/agent-harness/src/agent/create-harness-agent.ts:690-691`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4658-4663`, `packages/core/src/runtime.ts:9185-9187`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:607`, `packages/agent-harness/src/agent/create-harness-agent.ts:688-690`, `packages/agent-harness/src/agent/create-harness-agent.ts:673`, `packages/agent-harness/src/agent/create-harness-agent.ts:690-691`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4675-4680`, `packages/core/src/runtime.ts:9207-9209`.
 
 </details>
 
@@ -784,13 +798,13 @@ export function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/benchmarking/options/harness-profile/profiles.ts -->
 ```text
 full: 10000 turns, verifier model_skeptic, society off
-  modules: contextManager curiosity toolSkill toolForge toolForgeEngine foraging pressure embodiment rotDetector adversarialVerify
+  modules: sideCalls contextManager curiosity toolSkill toolForge toolForgeEngine foraging pressure embodiment rotDetector adversarialVerify
 lean: 1000 turns, verifier none, society off
-  modules: none
+  modules: as full, without contextManager, curiosity, toolSkill, toolForge, toolForgeEngine, foraging, pressure, embodiment, rotDetector, adversarialVerify
 society: 10000 turns, verifier model_skeptic, society flat
   modules: as full
 alpha-parity-v1: no turn cap, verifier executed_spec, society off
-  modules: as full, without toolForgeEngine, foraging
+  modules: as full, without toolForge, toolForgeEngine, foraging
 full~no-foraging~no-pressure: 10000 turns, verifier model_skeptic, society off
   modules: as full, without foraging, pressure
 ```
@@ -875,7 +889,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:257-273`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:402`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-936`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1889-1900`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:215-216`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
+`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:257-273`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:402`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-936`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1895-1906`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:215-216`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
 
 </details>
 
@@ -1054,7 +1068,7 @@ preActionDeny: completed; out.txt not written; tool failures 1
 syscallAudit: completed; out.txt written; tool failures 0; syscall-audit.json
 budget, no prices: budget_exhausted; out.txt not written; tool failures 0; $0.00000
     Paid model provider local-model has no valid positive price-table entry
-budget, prices: completed; out.txt written; tool failures 0; $0.00012
+budget, prices: completed; out.txt written; tool failures 0; $0.00018
 budget, 20 tokens: budget_exhausted; out.txt written; tool failures 0; $0.00006
     No output token fits the remaining token budget 20 before physical attempt on local-model.
 ```
@@ -1239,7 +1253,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3624-3632`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3632-3640`.
 
 </details>
 

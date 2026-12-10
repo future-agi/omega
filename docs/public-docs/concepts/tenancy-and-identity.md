@@ -103,7 +103,7 @@ no userId: recalled 0
 
 <details><summary>Source</summary>
 
-The fields on a run: `packages/core/src/types.ts:1468-1521`. The recall query: `packages/core/src/contexts.ts:241-253`. The automatic writes: `packages/core/src/runtime.ts:9264-9317`. The query fields and their fail-closed rule: `packages/memory/src/types.ts:1071-1096`. The tenant gate: `packages/memory/src/stores/memory.ts:12706-12716`, `packages/memory/src/stores/memory.ts:12938-12990`.
+The fields on a run: `packages/core/src/types.ts:1468-1521`. The recall query: `packages/core/src/contexts.ts:241-253`. The automatic writes: `packages/core/src/runtime.ts:9286-9339`. The query fields and their fail-closed rule: `packages/memory/src/types.ts:1071-1096`. The tenant gate: `packages/memory/src/stores/memory.ts:12706-12716`, `packages/memory/src/stores/memory.ts:12938-12990`.
 
 </details>
 
@@ -120,7 +120,7 @@ The fields on a run: `packages/core/src/types.ts:1468-1521`. The recall query: `
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/queue.ts:4-12`, `packages/core/src/harness-os/process-queue/scheduler.ts:6-14`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-39`, `packages/core/src/operation-authorization.ts:54-67`, `packages/core/src/harness-os/syscall/table.ts:244-254`, `packages/core/src/runtime.ts:7686-7693`, `packages/gateway/src/pairing.ts:1-11`, `packages/gateway/src/identity-store.ts:1-6`, `packages/gateway/src/session-key.ts:1-25`, `packages/gateway/src/runner.ts:82-85`, `packages/core/src/harness-os/tenant-lease/types.ts:1-24`. The work-queue case is pinned by `examples/docs/concepts/b/tenancy-and-identity.test.ts`. The durable journal's default keys: `packages/core/src/durable-task.ts:2964-2996`. Its epoch-level replay, recovery planning and compensation list the task and epoch and check the entries' tenancy first: `packages/core/src/durable-task.ts:1072-1078`, `packages/core/src/durable-task.ts:1355-1360`, `packages/core/src/durable-task.ts:2115-2123`, `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The journal cases are pinned by `examples/docs/help/known-issues/durable-runs.test.ts`.
+`packages/core/src/harness-os/process-queue/queue.ts:4-12`, `packages/core/src/harness-os/process-queue/scheduler.ts:6-14`, `packages/core/src/harness-os/process-queue/scheduler.ts:38-39`, `packages/core/src/operation-authorization.ts:54-67`, `packages/core/src/harness-os/syscall/table.ts:244-254`, `packages/core/src/runtime.ts:7708-7715`, `packages/gateway/src/pairing.ts:1-11`, `packages/gateway/src/identity-store.ts:1-6`, `packages/gateway/src/session-key.ts:1-25`, `packages/gateway/src/runner.ts:82-85`, `packages/core/src/harness-os/tenant-lease/types.ts:1-24`. The work-queue case is pinned by `examples/docs/concepts/b/tenancy-and-identity.test.ts`. The durable journal's default keys: `packages/core/src/durable-task.ts:2964-2996`. Its epoch-level replay, recovery planning and compensation list the task and epoch and check the entries' tenancy first: `packages/core/src/durable-task.ts:1072-1078`, `packages/core/src/durable-task.ts:1355-1360`, `packages/core/src/durable-task.ts:2115-2123`, `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The journal cases are pinned by `examples/docs/help/known-issues/durable-runs.test.ts`.
 
 </details>
 
@@ -135,7 +135,7 @@ The fields on a run: `packages/core/src/types.ts:1468-1521`. The recall query: `
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1487-1505`, `packages/gateway/src/runner.ts:84-85`, `packages/core/src/runtime.ts:9266-9317`, `packages/memory/src/stores/memory.ts:267-271`, `packages/memory/src/stores/memory.ts:12915-12921`, `packages/core/src/learning.ts:1540-1547`, `packages/core/src/learning.ts:7234-7235`.
+`packages/core/src/types.ts:1487-1505`, `packages/gateway/src/runner.ts:84-85`, `packages/core/src/runtime.ts:9288-9339`, `packages/memory/src/stores/memory.ts:267-271`, `packages/memory/src/stores/memory.ts:12915-12921`, `packages/core/src/learning.ts:1540-1547`, `packages/core/src/learning.ts:7234-7235`.
 
 </details>
 

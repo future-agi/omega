@@ -6,13 +6,14 @@ import { withReplay } from "@omega/core/testing";
 import { main } from "./tool-output.ts";
 import { main as noKey, recorded } from "./tool-output-no-key.ts";
 
-test("the model reads the token only when there is no projection", async (t) => {
+test("default masking redacts the secret field; projectResultForModel drops the field entirely", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const seen = await noKey();
-  assert.match(seen.without!, /"resetToken":"reset-4471"/);
-  assert.equal(seen.with!.includes("reset-4471"), false);
+  assert.match(seen.without!, /"resetToken":"\[Omega masked 1 secret-named field/);
+  assert.equal(seen.without!.includes("reset-4471"), false);
+  assert.equal(seen.with!.includes("resetToken"), false);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [
-    'without: {"customerId":"C-7","name":"Ana Silva","plan":"pro","resetToken":"reset-4471"}',
+    'without: {"customerId":"C-7","name":"Ana Silva","plan":"pro","resetToken":"[Omega masked 1 secret-named field in this result before you saw it; its value was not available to you.]\\n[redacted]"}',
     'with projectResultForModel: {"customerId":"C-7","name":"Ana Silva","plan":"pro"}'
   ]);
 });

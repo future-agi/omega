@@ -15,7 +15,7 @@ test("summary, rendered and off", async () => {
   assert.equal(result.rendered.length, 1);
   // The rendered text is the memory context block the system prompt carried.
   const rendered = result.rendered[0]!.rendered!;
-  assert.ok(rendered.startsWith("Memory context (ctxv_"));
+  assert.ok(rendered.startsWith("Memory context:\n"));
   assert.equal(requests[1]!.view.system, `Pick a free seat.\n\n${rendered}`);
   assert.deepEqual(result.off, []);
 });

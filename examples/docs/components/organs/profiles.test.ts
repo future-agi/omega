@@ -16,13 +16,13 @@ test("each profile builds its organs, and the full set checks the answer", async
   const log = t.mock.method(console, "log", () => {});
   const { requests } = await output();
   assert.deepEqual(log.mock.calls.map((c) => c.arguments[0]), [
-    "lean: none",
+    "lean: sideCalls",
     "alpha-parity-v1: adversarialVerify, contextManager, curiosity, embodiment, pressure, " +
-      "rotDetector, toolForge, toolSkill",
+      "rotDetector, sideCalls, toolSkill",
     "full: adversarialVerify, contextManager, curiosity, embodiment, foraging, pressure, " +
-      "rotDetector, toolForge, toolForgeEngine, toolSkill",
+      "rotDetector, sideCalls, toolForge, toolForgeEngine, toolSkill",
     "full~no-foraging~no-toolForgeEngine: adversarialVerify, contextManager, curiosity, " +
-      "embodiment, pressure, rotDetector, toolForge, toolSkill",
+      "embodiment, pressure, rotDetector, sideCalls, toolSkill",
     `answer: ${ANSWER} (check: verified)`,
     "posture: lean, decided by flag"
   ]);

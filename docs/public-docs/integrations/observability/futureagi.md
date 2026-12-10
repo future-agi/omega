@@ -47,7 +47,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 
 <details><summary>Source</summary>
 
-The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2370`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:302-332`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:67-93`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:145`, `packages/core/src/futureagi-tracing.ts:182-215`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
+The runtime attaches the Future AGI sink beside its own sink (`packages/core/src/runtime.ts:2376`); the decision to attach and the process-wide sink (`packages/core/src/futureagi-tracing.ts:302-332`); the configuration read from the environment (`packages/core/src/futureagi-tracing.ts:67-93`); the URL, headers, retry and deadline (`packages/core/src/futureagi-tracing.ts:145`, `packages/core/src/futureagi-tracing.ts:182-215`); the resource attributes (`packages/core/src/futureagi-spans.ts:116-149`).
 
 </details>
 
@@ -170,7 +170,7 @@ Each span keeps Omega's ids, counts and labels permitted by the [OTLP allowlist]
 
 <details><summary>Source</summary>
 
-The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3061-3071`, `packages/core/src/runtime.ts:5354-5378`, `packages/core/src/runtime.ts:5947-5964`, `packages/core/src/runtime.ts:7818-7831`, `packages/core/src/runtime.ts:8217-8224`, `packages/core/src/runtime.ts:9493-9508`).
+The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deployment and session stamped on every span (`packages/core/src/trace-context/span-identity.ts:43-55`, `packages/core/src/trace-context/deployment-identity.ts:63-79`); the tool annotations on the tool span (`packages/core/src/otel-genai-spans.ts:251-253`); messages flattened as traceAI does (`packages/core/src/futureagi-content.ts:123-139`); span events without data (`packages/core/src/futureagi-spans.ts:211`). The run content comes from the runtime, attached beside each event only while a Future AGI sink or exporter exists (`packages/core/src/trace-detail.ts:61-96`, `packages/core/src/runtime.ts:3069-3079`, `packages/core/src/runtime.ts:5376-5400`, `packages/core/src/runtime.ts:5969-5986`, `packages/core/src/runtime.ts:7840-7853`, `packages/core/src/runtime.ts:8239-8246`, `packages/core/src/runtime.ts:9515-9530`).
 
 </details>
 
@@ -218,7 +218,7 @@ A value longer than 16,000 characters is cut and ends with `…[truncated N char
 
 <details><summary>Source</summary>
 
-The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-115`); the text rules (`packages/core/src/secret-redaction.ts:311-467`); the credential variables (`packages/core/src/futureagi-content.ts:166-170`).
+The content switch, redaction and truncation (`packages/core/src/futureagi-content.ts:40-115`); the text rules (`packages/core/src/secret-redaction.ts:314-470`); the credential variables (`packages/core/src/futureagi-content.ts:166-170`).
 
 </details>
 

@@ -7,9 +7,9 @@ for the same reason, every competitor's claim about theirs — unfalsifiable.
 
 This page is the harness, how to run it, and our own numbers, losses included.
 The complete tables live in
-[`docs/programs/memory-eval/BASELINE-2026-07-28.md`](../programs/memory-eval/BASELINE-2026-07-28.md);
+`BASELINE-2026-07-28.md`;
 harness internals live in
-[`docs/programs/memory-eval/README.md`](../programs/memory-eval/README.md).
+`README.md`.
 
 > **Scope note — July–August 2026 default-store measurements vs. opt-in BAR-Mem (`reconstructive: true`, December 2026):**
 > This page records the July–August 2026 baseline and representation-program measurements of Omega's **default memory store mode** (`reconstructive: false`, which remains the default in `packages/core/src/contexts.ts`), including the withdrawn July 2026 LongMemEval answering row and head-to-head cognee/Mem0 default-store comparisons. Opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true`, `packages/memory/src/barmem/*`) was added later in December 2026; the archived December 2026 BAR-Mem benchmark figures in [`README.md`](../../README.md#verified-frontier-benchmarks) evaluate that opt-in mode and do not alter these July–August 2026 default-store baseline records.
@@ -88,7 +88,7 @@ it and both halves are load-bearing: one asserts the ingested records carry no
 tags; the other writes the tag by hand and shows a query made **only** of the
 bookkeeping string still retrieves the record — so the first test cannot quietly
 become a tautology if tags ever go inert. Every published arm was re-run clean:
-[`DELEAK-2026-07-29`](../programs/memory-eval/DELEAK-2026-07-29.md).
+`DELEAK-2026-07-29`.
 
 **Synthetic scorer regression tests.** Invented inputs cover LoCoMo
 normalization, exact match, token and multi-answer F1, category scoring, and

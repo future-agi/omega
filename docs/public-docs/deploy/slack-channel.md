@@ -78,7 +78,7 @@ The `next:` line: `packages/cli/src/channels-check.ts` (`formatChannelChecks`, `
 
 </details>
 
-For a local deployment rehearsal without Slack, run the [canonical loopback recipe](../integrations/channels/end-to-end.md#test-a-deployed-slack-entry-without-slack). It covers signed admission, a threaded reply, files, cancellation, the stopped-event `503`, and delivery after resume. Run the command shown there; you should see `POST /channels/slack/desk [New post while stopped] -> 503 {"error":"Deployment stopped"}`. If the command exits nonzero or the line differs, run `node scripts/docs/run-snippets.mjs --only integrations/channels/serve-slack-loopback --verbose` and inspect the fixture assertions before changing the deployed channel configuration.
+For a local deployment rehearsal without Slack, run the [canonical loopback recipe](../integrations/channels/end-to-end.md#test-a-deployed-slack-entry-without-slack). It covers signed admission, a threaded reply, files, cancellation, holding events while stopped, and delivery after resume. Run the command shown there; you should see `POST /channels/slack/desk [New post while stopped] -> 200 {"ok":true}` followed by the held notice and automatic delivery on resume. If the command exits nonzero or the line differs, run `node scripts/docs/run-snippets.mjs --only integrations/channels/serve-slack-loopback --verbose` and inspect the fixture assertions before changing the deployed channel configuration.
 
 ## Sending files
 

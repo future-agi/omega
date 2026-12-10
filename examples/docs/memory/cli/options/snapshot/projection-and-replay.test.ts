@@ -27,7 +27,7 @@ test("projection and replay flags", async (t) => {
   assert.match(shown[3]!.stdout, /review_required \(high\); 1 pending gates/);
   assert.doesNotMatch(shown[4]!.stdout, /Shared core memory/);
   assert.match(shown[5]!.stdout, /Shared core memory:\n- \[block:memblock_[0-9a-f-]+\] \[workspace\/tone\]/);
-  assert.match(shown[6]!.stdout, /\[user\] t=\S+ recorded-at=\S+ Prefers metric units\./);
+  assert.match(shown[6]!.stdout, /\[user\] recorded-at=\S+ Prefers metric units\./);
   assert.match(shown[7]!.stdout, /^No replay context assembled\./, "--kind semantic excludes the preference");
   assert.match(shown[8]!.stdout, /created \(2 records, 1 blocks\)/, "--namespace narrows blocks only");
 });

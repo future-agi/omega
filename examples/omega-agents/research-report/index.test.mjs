@@ -54,7 +54,7 @@ for (const relative of [false, true]) test(`node index.mjs, with a ${relative ? 
   for (const name of readdirSync(join(FIXTURE, "sources"))) assert.equal(sha(join(root, "sources", name)), sha(join(FIXTURE, "sources", name)));
   assert.deepEqual(readdirSync(root).sort(), [".omega", "reports", "sources"]);
   assert.match(child.stdout, /^check: accepted, 3 findings match their sources$/m);
-  assert.match(child.stdout, /^run: completed, 12 model calls, 15 tool calls$/m);
+  assert.match(child.stdout, /^run: completed, 13 model calls, 15 tool calls$/m);
   // Both sessions persisted, and the memory scope holds the convention, written by the first session.
   assert.equal(readdirSync(join(root, ".omega/agents/sessions")).length, 2);
   const memory = readdirSync(join(root, ".omega/agents/memory"));

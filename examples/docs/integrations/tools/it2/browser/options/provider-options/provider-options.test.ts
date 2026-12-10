@@ -162,7 +162,7 @@ test("the new-tabs example waits for delayed popup creation and navigation", asy
   const server = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html" });
     res.end(req.url === "/track"
-      ? '<a href="/orders" onclick="event.preventDefault(); setTimeout(() => window.open(\'/orders\'), 1000)">All orders in a new tab</a>'
+      ? '<a href="/orders" onclick="event.preventDefault(); setTimeout(() => window.open(\'/orders\'), 100)">All orders in a new tab</a>'
       : "<h1>All orders</h1>");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -319,6 +319,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 $ OMEGA_TRACE_FILE=run-trace.json omega run --spec agent.json \
     --input "What is the capital of Portugal?"
 Echo: What is the capital of Portugal?
+ran helper (agent.json, model echo) · to run it in Studio and see each step: omega dev
 
 run-trace.json: 6 events
   run.started
@@ -335,7 +336,7 @@ The last lines list the kinds of the events in the file. The variable works the 
 
 <details><summary>Source</summary>
 
-`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1442-1445`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:169-179`, `packages/core/src/default-trace-sink.ts:246-256`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2367-2369`).
+`omega run` tees its trace into the default sinks (`packages/cli/src/cli-main.ts:1442-1445`), which add a file sink when `OMEGA_TRACE_FILE` is set (`packages/core/src/default-trace-sink.ts:169-179`, `packages/core/src/default-trace-sink.ts:246-256`). The runtime uses the default sink when no `trace` is given (`packages/core/src/runtime.ts:2373-2375`).
 
 </details>
 
@@ -397,7 +398,7 @@ With both FI credentials nonblank and no off switch (`OMEGA_FI_TRACING` off, `OM
 
 <details><summary>Source</summary>
 
-Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2367-2370`, `packages/core/src/futureagi-tracing.ts:325-332`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
+Current attachment, including for an explicit `trace`: `packages/core/src/runtime.ts:2373-2376`, `packages/core/src/futureagi-tracing.ts:325-332`; agents harness gate: `packages/agent-harness/src/agents/create.ts:169,196-199`.
 
 </details>
 

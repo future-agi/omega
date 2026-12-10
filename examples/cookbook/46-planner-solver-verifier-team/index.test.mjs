@@ -129,7 +129,7 @@ test("a planner with no tools key is offered no tools in this team; with tools: 
 
   const open = await runWithPlanner("all");
   assert.equal(open.planner.spec.toolAccess, "all");
-  assert.deepEqual(open.offered, ["apply_tax", "check_quote", "price_lines"]);
+  assert.deepEqual(open.offered, ["apply_tax", "ask_agent", "ask_agent_result", "check_quote", "price_lines"]);
 });
 
 test("a wrong quote is rejected by the verifier, but the team still reports succeeded", async () => {

@@ -76,7 +76,7 @@ Run it: the [Parallel research fan-out](../../../examples/cookbook/37-parallel-r
 
 <details><summary>Source</summary>
 
-Fan-out and joins: `packages/core/src/workflow.ts:1485-1489`, `packages/core/src/workflow-scheduling.ts:42-88`. Read-only calls fan out up to `toolConcurrency` (`packages/core/src/runtime.ts:8319-8385`).
+Fan-out and joins: `packages/core/src/workflow.ts:1485-1489`, `packages/core/src/workflow-scheduling.ts:42-88`. Read-only calls fan out up to `toolConcurrency` (`packages/core/src/runtime.ts:8341-8407`).
 
 </details>
 
@@ -166,7 +166,7 @@ Run it: the [Support-ticket router](../../../examples/cookbook/36-support-ticket
 
 <details><summary>Source</summary>
 
-Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4782-4791`, `packages/core/src/runtime.ts:10324-10365`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1919-1937`, `packages/core/src/framework.ts:1964-1984`).
+Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4799-4808`, `packages/core/src/runtime.ts:10346-10387`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1919-1937`, `packages/core/src/framework.ts:1964-1984`).
 
 </details>
 
@@ -200,7 +200,7 @@ Run it: the [Verified task tree with a reviewer](../../../examples/cookbook/50-v
 
 <details><summary>Source</summary>
 
-Verified decomposition: `packages/core/src/verified-task-tree.ts:1-20`, `packages/core/src/verified-task-tree.ts:284-305`, `packages/core/src/verified-task-tree.ts:350-362`. A refuted final answer goes back for a repair turn at most `maxRetries` times, which defaults to 2; continuations after the repairs are counted apart, by `maxContinuations` (`packages/core/src/runtime.ts:3262-3265`, `packages/core/src/runtime.ts:3370-3386`). The skeptic's prompt, reply parser and factory: `packages/core/src/adversarial-verify.ts:414-574`. The Planner, solver, verifier team recipe's test shows that a team's rejected quote does not fail the run (`examples/cookbook/46-planner-solver-verifier-team/index.test.mjs:135-144`). `omega optimize` runs `AgentOptimizer` over the plan's candidates, eval suites, simulations and constraints (`packages/cli/src/cli-main.ts:6036-6055`).
+Verified decomposition: `packages/core/src/verified-task-tree.ts:1-20`, `packages/core/src/verified-task-tree.ts:284-305`, `packages/core/src/verified-task-tree.ts:350-362`. A refuted final answer goes back for a repair turn at most `maxRetries` times, which defaults to 2; continuations after the repairs are counted apart, by `maxContinuations` (`packages/core/src/runtime.ts:3270-3273`, `packages/core/src/runtime.ts:3378-3394`). The skeptic's prompt, reply parser and factory: `packages/core/src/adversarial-verify.ts:414-574`. The Planner, solver, verifier team recipe's test shows that a team's rejected quote does not fail the run (`examples/cookbook/46-planner-solver-verifier-team/index.test.mjs:135-144`). `omega optimize` runs `AgentOptimizer` over the plan's candidates, eval suites, simulations and constraints (`packages/cli/src/cli-main.ts:6036-6055`).
 
 </details>
 

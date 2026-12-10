@@ -90,7 +90,7 @@ test("checkpoint 2: three emails, three decisions from the enum, one draft", asy
     `draft d-1 to ana@acme.example: ${DRAFT_BODY}`,
     `triage: ${TRIAGE_SUMMARY}`
   ]);
-  assert.equal(requests.length, 5);
+  assert.equal(requests.length, 6);
   assert.equal(requests[0]!.view.system, TRIAGE);
   const offered = requests[0]!.body.tools as { name: string; parameters: { properties: Record<string, { enum?: string[] }> } }[];
   assert.deepEqual(offered.map((tool) => tool.name), TRIAGE_TOOLS);

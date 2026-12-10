@@ -32,7 +32,7 @@ test("the page's output, and the plan, lanes and receipts behind it", async (t) 
       "  integrate  role=integrator  lane=society  waiting on dependencies",
       "tasks     bg-1  from=dispatch_task_tree  node=inspect",
       "turn 1    route=organism (explicit full-organism workflow request)",
-      "  run_task_tree  Declined: the operator did not approve this task-tree step"
+      "  run_task_tree  no_interactive_channel: no interactive channel was available to approve this task-tree step"
     ]
   );
   assert.deepEqual(digest(records), log.mock.calls.map((call) => call.arguments[0]));

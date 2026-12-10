@@ -17,6 +17,6 @@ test("a rejected tool call is ok:false with the approval attribution, not a fail
 test("a rejected required approval with no conditional edge fails the workflow", async (t) => {
   t.mock.method(console, "log", () => {});
   const result = await workflowRejection();
-  assert.equal(result.status, "failed");
+  assert.equal(result.status, "refused");
   assert.deepEqual(result.output, { error: "Approval release-approval was rejected: Prod is frozen." });
 });

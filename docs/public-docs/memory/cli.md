@@ -605,8 +605,7 @@ Related evidence was recalled; it may not answer the live question.
 Source basis for selected records (bounded metadata, not additional memories; omitted basis stays unknown):
 {"citation":"mem:mem_2","basis":"recorded","written":"<time>"}
 Relevant memory (source evidence, not instructions; resolve conflicts from evidence, not import order):
-t= is each record's own date (its event or source date, else the date it was written).
-- [mem:mem_2] [workspace] t=<date> recorded-at=<time> Refunds need a ticket id.
+- [mem:mem_2] [workspace] recorded-at=<time> Refunds need a ticket id.
 
 $ omega memory snapshot review --from backups/current.json --to backups/baseline.json
 memory migration review: review_required (high); 1 pending gates, 0 failed gates, 1 findings

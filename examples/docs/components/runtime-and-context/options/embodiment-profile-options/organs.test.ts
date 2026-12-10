@@ -9,7 +9,7 @@ import { main } from "./organs.ts";
 test("each part's options have their documented effect", async (t) => {
   t.mock.method(console, "log", () => {});
   assert.deepEqual(await main(), [
-    "memory:    pressure, then pressure after 30 s, pressure after 61 s",
+    "memory:    pressure, then skipped after 30 s, interval after 61 s",
     "curiosity: stalled at 0.2 new information, threshold 0.1 false, threshold 0.3 true",
     "biasGuard: defaults                     CONFIRMATION, ANCHORING, SUNK_COST",
     "biasGuard: confirmationRatioThreshold 5 ANCHORING, SUNK_COST",

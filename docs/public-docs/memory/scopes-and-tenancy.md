@@ -994,7 +994,7 @@ export async function main() {
 4.473786 bm25-corpus=6 via=- Production resets every night.
 4.336489 bm25-corpus=6 via=- Production and staging share one database.
 4.281403 bm25-corpus=6 via=- Production alerts page the on-call engineer.
-2.700000 bm25-corpus=- via=ent:proper:project falcon Project Falcon launches in March.
+2.800000 bm25-corpus=- via=ent:proper:project falcon Project Falcon launches in March.
 identical to an acme-only store: true
 ```
 

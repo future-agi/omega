@@ -38,7 +38,7 @@ The other lanes need more:
 
 The first baseline was recorded on 2026-07-28 and corrected later the same day. Its retrieval and held-out numbers are reproduced at commit `16d435cd`, the baseline rows of [What the shipped layer scores](#what-the-shipped-layer-scores). System under test: `InMemoryMemoryStore`, hybrid retrieval, graph on, corpora written through `MemoryStore.put`. Retrieval lanes made no model call.
 
-The answering and judge lanes used one model, the runner's default on 2026-07-28, as both answerer and judge, through a Codex OAuth sign-in; [BASELINE-2026-07-28.md](../../programs/memory-eval/BASELINE-2026-07-28.md) names it. They made 576 calls across three invocations, with 0 failures, and used 210,591 input and 8,570 output tokens. The sign-in is a subscription with no per-call price, so no dollar cost was recorded.
+The answering and judge lanes used one model, the runner's default on 2026-07-28, as both answerer and judge, through a Codex OAuth sign-in; BASELINE-2026-07-28.md names it. They made 576 calls across three invocations, with 0 failures, and used 210,591 input and 8,570 output tokens. The sign-in is a subscription with no per-call price, so no dollar cost was recorded.
 
 | Benchmark | Metric | Value | n | Grader |
 | --- | --- | ---: | ---: | --- |
@@ -101,7 +101,7 @@ The baseline listed five things to fix. Two are done: the graph's default was se
 
 <details><summary>Source</summary>
 
-The baseline, its corrections and its recipe are in [BASELINE-2026-07-28.md](../../programs/memory-eval/BASELINE-2026-07-28.md). The LongMemEval retrieval grader's label is set in `packages/bench/src/memory-eval-run.ts:670-692`.
+The baseline, its corrections and its recipe are in BASELINE-2026-07-28.md. The LongMemEval retrieval grader's label is set in `packages/bench/src/memory-eval-run.ts:670-692`.
 
 </details>
 
@@ -121,7 +121,7 @@ The judge discrimination probe scored the same judge at temperature 0, 3 runs pe
 
 <details><summary>Source</summary>
 
-The tag measurement is recorded in [DELEAK-2026-07-29.md](../../programs/memory-eval/DELEAK-2026-07-29.md).
+The tag measurement is recorded in DELEAK-2026-07-29.md.
 
 </details>
 
@@ -174,7 +174,7 @@ node packages/bench/dist/memory-eval-cli.js --dataset-root <dir> --lme-split s \
 
 <details><summary>Source</summary>
 
-Recorded in [DEFAULT-LAW-2026-07-28.md](../../programs/memory-eval/DEFAULT-LAW-2026-07-28.md), which also records the trees and their checks. The recency measurement is recorded in [05-evaluation.md](../../memory/05-evaluation.md), section 5.10.
+Recorded in DEFAULT-LAW-2026-07-28.md, which also records the trees and their checks. The recency measurement is recorded in [05-evaluation.md](../../memory/05-evaluation.md), section 5.10.
 
 </details>
 
@@ -241,7 +241,7 @@ Each probe checks its premises first and exits non-zero when its canary world, o
 
 <details><summary>Source</summary>
 
-The sweep scripts are under [docs/programs/memory-eval/probes](../../programs/memory-eval/probes/). The settled results of this section are also recorded in [REGRESSIONS-2026-07-28.md](../../programs/memory-eval/REGRESSIONS-2026-07-28.md), and the head-to-head in [COGNEE-HEAD-TO-HEAD.md](../../programs/memory-eval/COGNEE-HEAD-TO-HEAD.md).
+The sweep scripts are under probes. The settled results of this section are also recorded in REGRESSIONS-2026-07-28.md, and the head-to-head in COGNEE-HEAD-TO-HEAD.md.
 
 </details>
 
@@ -295,7 +295,7 @@ On the database, `survives` did not move; the gain is provenance and index cost.
 
 <details><summary>Source</summary>
 
-Recorded in [LIVE-SOURCES-2026-07-28.md](../../programs/memory-eval/LIVE-SOURCES-2026-07-28.md).
+Recorded in LIVE-SOURCES-2026-07-28.md.
 
 </details>
 

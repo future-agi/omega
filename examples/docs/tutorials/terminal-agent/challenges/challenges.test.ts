@@ -1,7 +1,7 @@
 // Solutions to the challenges of "Work with the terminal agent", each run in a new greet project with
 // the scripted model playing the LLM and the checkout's built `omega chat` doing the rest.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -22,7 +22,12 @@ async function setup(t: TestContext): Promise<{ project: string; home: string; m
     await model.close();
     for (const dir of [parent, home]) rmSync(dir, { recursive: true, force: true });
   });
-  return { project: createProject(parent, home), home, model };
+  const project = createProject(parent, home);
+  const trust = spawnSync(process.execPath, [CLI, "chat", "--backend", "echo", "--json", "--trust-directory", "trusted"], {
+    cwd: project, env: cleanEnv(home), input: "", encoding: "utf8"
+  });
+  assert.equal(trust.status, 0, trust.stderr);
+  return { project, home, model };
 }
 
 // Run a script without blocking this process: the scripted model answers from this process, so a

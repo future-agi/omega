@@ -9,7 +9,7 @@ const agent = { id: "desk", name: "Desk", instructions: "Be brief.", model: "ope
 type Media = { media: { participant: Record<string, string>; metadata: Record<string, unknown> } };
 
 test("the room and the counts are recorded; each track takes its participant's peer, call and metadata", async () => {
-  const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["caller"], agent });
+  const adapter = createRealtimeRoomDataChannelAdapter({ room: new FakeRoom(), allowedParticipantIdentities: ["caller-ana", "interpreter"], agent });
   const anaMic = new FakeSdkTrack("ana-mic", "audio");
   const anaCam = new FakeSdkTrack("ana-cam");
   const interpreterMic = new FakeSdkTrack("interpreter-mic", "audio");

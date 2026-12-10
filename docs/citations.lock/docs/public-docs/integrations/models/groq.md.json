@@ -5,6 +5,7 @@
     "docs/public-docs/integrations/models/groq.md": {
       "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "eaebea7bdb24" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "eaebea7bdb24" }],
       "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "686fd4ca1268" }],
+      "packages/cli/src/connect/backend.ts:1282-1289": [{ "text": "return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({", "sha": "7cb514f881d2" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "37e0e0dff756" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
       "packages/cli/src/providers/resolve-selection.ts:356-363": [{ "text": "return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({", "sha": "e7230eb68f0a" }],
@@ -45,8 +46,8 @@
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/one-key-gateway.ts:902-918": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "390cb1d79aed" }],
-      "packages/core/src/runtime.ts:5220-5251": [{ "text": "}", "sha": "fffee151696f" }],
-      "packages/core/src/runtime.ts:9634-9637": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
+      "packages/core/src/runtime.ts:5242-5273": [{ "text": "}", "sha": "fffee151696f" }],
+      "packages/core/src/runtime.ts:9656-9659": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
       "packages/core/src/spend-budget.ts:1015-1022": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "8b63adab7a3c" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "8b63adab7a3c" }],
       "packages/core/src/tool-choice-none-recovery.ts:1-15": [{ "text": "/**", "sha": "38a1475cb253" }],
       "packages/core/src/tool-choice-none-recovery.ts:88-96": [{ "text": "/** The recovery for a refusal of `request`, or `undefined` when the error is not one this wrapper answers. */", "sha": "44b232a63747" }]

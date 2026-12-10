@@ -265,7 +265,7 @@ function docFor({ parsed, family, ee, experimental, summaryFallback, completionS
   }
   // No title line: the completion spec's one-line summary says what the command is better than the
   // first paragraph of its help, which is often a stray heading ("Options:") or a detail about one flag.
-  const rawSummary = title ? summaryFor({ title, paragraphs, fallback: summaryFallback }) : completionSummary ? asSentence(completionSummary) : summaryFor({ title, paragraphs, fallback: summaryFallback });
+  const rawSummary = title ? summaryFor({ title, paragraphs, fallback: summaryFallback }) : completionSummary ? asSentence(completionSummary) : summaryFor({ title, paragraphs, fallback: summaryFallback || (description ? String(description).trim() : "") });
   const summary = rawSummary.charAt(0).toUpperCase() + rawSummary.slice(1);
   const markdown = blocks.join("\n\n");
   return markdown || summary ? { ...(summary ? { summary } : {}), ...(markdown ? { markdown } : {}), ...(links.length ? { links } : {}) } : undefined;

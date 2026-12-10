@@ -489,7 +489,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and their defaults are at `packages/memory/src/event-log/postgres-store.ts:22-102`. The default bridge and its `PGPASSWORD` handling are `PsqlMemoryClient` (`packages/memory/src/event-log/postgres-store.ts:322-360`), and identifiers are checked at `packages/memory/src/event-log/postgres-store.ts:479-485`.
+The options and their defaults are at `packages/memory/src/event-log/postgres-store.ts:22-102`. The default bridge and its `PGPASSWORD` handling are `PsqlMemoryClient` (`packages/memory/src/event-log/postgres-store.ts:322-360`), and identifiers are checked at `packages/memory/src/event-log/postgres-store.ts:483-489`.
 
 </details>
 

@@ -11,5 +11,5 @@ defineVendorSmoke({
   needs: ["MISTRAL_API_KEY"],
   standIn: {"MISTRAL_API_KEY": "stand-in"},
   firstUrl: "https://api.mistral.ai/v1/chat/completions",
-  structuredOutput: "none (the schema travels in the system prompt)"
+  structuredOutput: "response_format"
 });

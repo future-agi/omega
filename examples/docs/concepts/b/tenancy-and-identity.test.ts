@@ -12,9 +12,10 @@ test("recall follows the run's userId and fails closed without one", async (t) =
   const { result, requests } = await withReplay({ exchanges: TENANCY_EXCHANGES }, main);
 
   // What each model call was shown: only Alice's run carries her record in the system prompt.
+  const emptyRecall = "Answer in one sentence.\n\nMemory context:\nIf the question requires a remembered fact missing from the conversation, reply exactly: not in memory";
   assert.ok(requests[0]!.view.system.includes(PLAN_FACT));
-  assert.equal(requests[1]!.view.system, "Answer in one sentence.");
-  assert.equal(requests[2]!.view.system, "Answer in one sentence.");
+  assert.equal(requests[1]!.view.system, emptyRecall);
+  assert.equal(requests[2]!.view.system, emptyRecall);
 
   assert.deepEqual(result.map((run) => run.memoriesRecalled?.length ?? 0), [1, 0, 0]);
   assert.equal(result[0]!.memoriesRecalled?.[0]?.ownerId, "alice");

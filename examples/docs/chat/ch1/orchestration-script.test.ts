@@ -28,7 +28,7 @@ test("run_orchestration_script returns an exact sandbox checkpoint", { timeout: 
     assert.equal(run.checkpoint.status, "failed");
     assert.equal(result.reason, "sandbox_unavailable");
     assert.equal(typeof result.error, "string");
-    assert.match(result.error as string, /^orchestration scripts need an OS sandbox/u);
+    assert.match(result.error as string, /^orchestration scripts need (?:an OS|a runtime-proven macOS) sandbox/u);
     assert.equal(run.checkpoint.line, `checkpoint: run_orchestration_script status=failed reason=sandbox_unavailable error=${result.error}`);
   }
 });

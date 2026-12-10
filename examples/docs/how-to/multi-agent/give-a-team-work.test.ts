@@ -217,9 +217,12 @@ test("truncated writing and declined integration keep their text as failed attem
   const truncated = "Release note: uploads now";
   const declined = "I cannot provide that summary.";
   const planner = scriptedModel({ turns: [JSON.stringify(plan)] });
+  const truncatedTurn = { content: truncated, raw: { finishReason: "length" } };
   const members = scriptedModel({ turns: [
     research,
-    { content: truncated, raw: { finishReason: "length" } },
+    truncatedTurn,
+    truncatedTurn,
+    truncatedTurn,
     { content: declined, decline: { kind: "classifier_refusal", providerReason: "refusal" } },
   ] });
   const { options } = createExample({ planner, members });

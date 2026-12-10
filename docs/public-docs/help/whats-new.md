@@ -15,8 +15,8 @@ Source:
 
 - `packages/agent-server/src/serve/front-server.ts:243-245`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
-- `packages/agent-server/src/serve/mounts/a2a.ts:816-817`
-- `packages/agent-server/src/serve/mounts/a2a.ts:899-909`
+- `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
+- `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
 - `packages/agent-server/src/serve/mounts/a2a-rest.ts:93-93`
 - `packages/agent-server/src/serve/origin-policy.ts:24-25`
 
@@ -33,9 +33,9 @@ Source:
 - `packages/core/src/a2a-client.ts:16-23`
 - `packages/core/src/a2a-client.ts:526-527`
 - `packages/core/src/a2a-client.ts:541-542`
-- `packages/core/src/a2a-client.ts:1553-1554`
-- `packages/core/src/a2a-client.ts:1571-1574`
-- `packages/core/src/a2a-client.ts:1940-1945`
+- `packages/core/src/a2a-client.ts:1555-1556`
+- `packages/core/src/a2a-client.ts:1573-1576`
+- `packages/core/src/a2a-client.ts:1944-1949`
 
 </details>
 
@@ -47,12 +47,12 @@ A `signaturePolicy` that gives a key or key set enforces by default, and the cli
 
 Source:
 
-- `packages/core/src/a2a-client.ts:1525-1533`
-- `packages/core/src/a2a-client.ts:1565-1570`
-- `packages/core/src/a2a-client.ts:3769-3797`
+- `packages/core/src/a2a-client.ts:1527-1535`
+- `packages/core/src/a2a-client.ts:1567-1572`
+- `packages/core/src/a2a-client.ts:3773-3801`
 - `packages/core/src/a2a-signature-keys.ts:4-13`
 - `packages/core/src/a2a-signature-keys.ts:84-89`
-- `packages/core/src/a2a-client.ts:4422-4440`
+- `packages/core/src/a2a-client.ts:4426-4444`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2255-2255`
-- `packages/core/src/mcp.ts:2306-2312`
+- `packages/core/src/mcp.ts:2262`
+- `packages/core/src/mcp.ts:2313-2319`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3161-3165`
-- `packages/core/src/mcp.ts:3925-3941`
+- `packages/core/src/mcp.ts:3168-3172`
+- `packages/core/src/mcp.ts:3932-3948`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

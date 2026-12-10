@@ -8,9 +8,9 @@ import { main } from "./lifecycle.ts";
 test("reinforcement changes the later ranking, and only backend.now stamps writes", async (t) => {
   t.mock.method(console, "log", () => {});
   assert.deepEqual(await main(), [
-    'defaults                   "deploy" recalls first: deploy failed: disk full',
-    'reinforceOnActivate false  "deploy" recalls first: deploy passed after cleanup',
-    'reinforceTopK 2            "deploy" recalls first: deploy passed after cleanup',
+    'defaults                   "deploy" recalls first: "deploy failed: disk full"',
+    'reinforceOnActivate false  "deploy" recalls first: "deploy passed after cleanup"',
+    'reinforceTopK 2            "deploy" recalls first: "deploy passed after cleanup"',
     "write stamped by: memory.now wall clock, lifecycle.now wall clock, lifecycle.backend.now 5000"
   ]);
 });

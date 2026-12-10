@@ -228,7 +228,7 @@ The keywords the check enforces are listed on the option's TSDoc (`OmegaAppStruc
 
 <details><summary>Source</summary>
 
-The two structured-output errors: `packages/core/src/framework.ts:7814-7827`. The empty-reply error: `packages/core/src/runtime.ts:904-939`.
+The two structured-output errors: `packages/core/src/framework.ts:7814-7827`. The empty-reply error: `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

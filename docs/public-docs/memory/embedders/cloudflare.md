@@ -73,8 +73,8 @@ if (process.argv[1] === import.meta.filename) await main(process.argv.includes("
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/cloudflare.ts -->
 ```text
 cloudflare-embedder:@cf/baai/bge-base-en-v1.5@768
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://api.cloudflare.com/client/v4/accounts/placeholder-account/ai/run/@cf/baai/bge-base-en-v1.5
   auth Bearer, 1 texts, fields {}
 POST https://api.cloudflare.com/client/v4/accounts/placeholder-account/ai/run/@cf/baai/bge-base-en-v1.5

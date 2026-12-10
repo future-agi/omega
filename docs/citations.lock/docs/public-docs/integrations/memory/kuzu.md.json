@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/kuzu.md": {
       "docs/memory/16-backends.md:620-622": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
-      "docs/memory/16-backends.md:64": [{ "text": "| 19 | **Kuzu** | `kuzu` | Graph (remote) | DAEMON-PROVEN | `kuzudb/api-server:0.11.2` in Docker, [2026-10-13](../programs/memory-eval/BACKENDS-2026-10-13.md) | `packages/memory/src/backends/memory-kuzu.ts` | Yes: per-search selector, live re-read |", "sha": "533643600db7" }],
+      "docs/memory/16-backends.md:64": [{ "text": "| 19 | **Kuzu** | `kuzu` | Graph (remote) | DAEMON-PROVEN | `kuzudb/api-server:0.11.2` in Docker, 2026-10-13 | `packages/memory/src/backends/memory-kuzu.ts` | Yes: per-search selector, live re-read |", "sha": "fcd5406bab3d" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:167": [{ "text": "it.skip(`skipped honestly: nothing kuzu-shaped answered ${KUZU_URL} — start one with: docker run -d -p 58100:8000 kuzudb/api-server:0.11.2`, () => {", "sha": "c03cb441e3a8" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:21": [{ "text": "*   docker run -d --name omega-mk-kuzu -p 58100:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2", "sha": "da8ad90b89c4" }],
       "packages/memory/src/backends/memory-kuzu.docker.test.ts:28-58": [{ "text": "const KUZU_URL = process.env.OMEGA_TEST_KUZU_URL ?? \"http://127.0.0.1:58100\";", "sha": "a1227ec1610f" }],

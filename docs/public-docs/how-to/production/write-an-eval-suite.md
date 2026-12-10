@@ -153,7 +153,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-
 ```text
 $ bash ci-eval.sh
 Eval suite: returns-desk
-Provider: openai:gpt-4o-mini
+Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)
 Spec: omega.agent.json
 Suite: omega.eval.json
 Result: failed (2/3 cases, score 0.889)
@@ -167,7 +167,7 @@ answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days
 why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s).
 $ bash ci-eval.sh   # after adding the photo rule to the instructions
 Eval suite: returns-desk
-Provider: openai:gpt-4o-mini
+Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)
 Spec: omega.agent.json
 Suite: omega.eval.json
 Result: passed (3/3 cases, score 1.000)

@@ -308,7 +308,7 @@ export async function main(storePath = ".omega/runs.json") {
 
 <details><summary>Source</summary>
 
-`requireKnownRun` (`packages/core/src/runs.ts:2240-2245`).
+`requireKnownRun` (`packages/core/src/runs.ts:2248-2253`).
 
 </details>
 
@@ -361,7 +361,7 @@ export function worker(controller: DurableRunController, workerId: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1323-1377` and `isStaleRunning` (`packages/core/src/runs.ts:2110-2117`); the live-lease check (`packages/core/src/runs.ts:1379-1389`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
+`packages/core/src/runs.ts:1323-1377` and `isStaleRunning` (`packages/core/src/runs.ts:2118-2125`); the live-lease check (`packages/core/src/runs.ts:1379-1389`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
 
 </details>
 

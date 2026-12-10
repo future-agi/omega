@@ -32,7 +32,8 @@ test("step 1: omega web --workspace scratch serves the page and answers with the
   const root = await project();
   const web = await startOmegaWeb(["--workspace", "scratch"], cleanEnv(root), root);
   try {
-    assert.match(web.output(), /^Omega Chat web GUI running at http:\/\/127\.0\.0\.1:\d+\/\?token=[A-Za-z0-9_-]{43} {2}\(Ctrl-C to stop\)$/m);
+    assert.match(web.output(), /^Omega Chat web GUI running at http:\/\/127\.0\.0\.1:\d+ {2}\(Ctrl-C to stop\)$/m);
+    assert.match(web.output(), /The launch token is left out because this output is not a terminal; it was written to /);
     assert.notEqual(web.port, 0, "port 0, the default, lets the OS pick a free port");
     assert.equal((await call(web)).status, 200);
     const turn = await chat(web, { message: "Can I return a gift?", sessionId: "demo" });

@@ -128,7 +128,7 @@ test("fixed: Anthropic receives a PDF file part as a document block", async () =
   const blocks = (requests[0]!.body.messages as Json[])[0]!.content as Json[];
   assert.deepEqual(blocks, [
     { type: "text", text: "Summarise this." },
-    { type: "document", source: { type: "base64", media_type: "application/pdf", data: PDF } }
+    { type: "document", citations: { enabled: true }, source: { type: "base64", media_type: "application/pdf", data: PDF } }
   ]);
 });
 
@@ -245,7 +245,7 @@ test("fixed: a guardrail block stops a workflow before the next step runs", asyn
 
   const run = await app.runWorkflow(defineWorkflow({ name: "reply", steps: [agentStep("intake", guarded), agentStep("write", writer)] }), `My key is ${key}`);
 
-  assert.equal(run.status, "failed", "a guardrail block stops the workflow");
+  assert.equal(run.status, "refused", "a guardrail block stops the workflow");
   const [intake, write] = run.steps.filter((step) => step.kind === "agent");
   assert.equal(intake?.status, "failed");
   assert.match(String(intake?.error), /Guardrail "no-secrets" blocked the request/);

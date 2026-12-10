@@ -126,7 +126,9 @@ test("the LangChain skill maps middleware and the call-limit middleware to the r
     assert.match(options, new RegExp(`readonly ${name}\\?:`), `RuntimeMiddlewareOptions declares ${name}`);
   }
   const page = read("docs/public-docs/components/middleware-and-wrappers.md");
-  for (const heading of ["Run middleware", "Limit model and tool calls"]) assert.match(page, new RegExp(`^## ${heading}$`, "m"));
+  assert.match(page, /^## Run middleware$/m);
+  const limitsPage = read("docs/public-docs/components/middleware-and-wrappers-limits.md");
+  assert.match(limitsPage, /^## Limit model and tool calls$/m);
 
   const skill = read("skills/omega-migrate-from-langchain/SKILL.md");
   assert.doesNotMatch(skill, /no middleware API|has no middleware/i, "the skill must not say Omega has no middleware");

@@ -39,6 +39,8 @@ Warning: the spec is valid but 1 capability declaration(s) resolve to nothing th
 Declare them in omega.capabilities.json, register them through the SDK, or remove them from the spec. `omega contract --spec agent.json` is the full registry verdict.
 
 $ omega run --spec agent.json --input "How do I install Omega?"
+mcp: no user-scope server in ~/.omega/config.json provides the tool the spec names (see `omega mcp list`)
+mcp: no user-scope servers in ~/.omega/config.json (add one with `omega mcp add`)
 Agent contract blocked:
 $.tools[0]: No tool is registered for 'search_docs'.
 (exit status 1)
@@ -56,6 +58,7 @@ $ cat omega.capabilities.json
 
 $ omega run --spec agent.json --input "How do I install Omega?"
 Echo: How do I install Omega?
+ran docs-helper (agent.json, model echo) · to run it in Studio and see each step: omega dev
 ```
 
 **Why.** In a spec, `tools` is a list of names, and the CLI can run only the tools it has. The contract check stops the run before the first model call. `runAgent` fails the same way for a tool name no one registered.
@@ -143,7 +146,7 @@ export async function main(maxTurns = 8) {
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/runtime.ts:910-939`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5232-5233`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6275-6285`), and a second empty turn throws (`packages/core/src/runtime.ts:6319`).
+The error: `packages/core/src/runtime.ts:912-941`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5254-5255`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6297-6307`), and a second empty turn throws (`packages/core/src/runtime.ts:6341`).
 
 </details>
 
@@ -166,7 +169,7 @@ model calls: 4
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1686-1694`, `packages/core/src/runtime.ts:2374`). The skipped call and the second one: `packages/core/src/runtime.ts:6076-6094`.
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:2380`). The skipped call and the second one: `packages/core/src/runtime.ts:6098-6116`.
 
 </details>
 
@@ -372,7 +375,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-The daily interval: `packages/cli/src/update/start-notice.ts:23`. The opt-outs: `packages/cli/src/update/update-command.ts:651-653`, `packages/cli/src/connect/models-dev.ts:176`.
+The daily interval: `packages/cli/src/update/start-notice.ts:25`. The opt-outs: `packages/cli/src/update/update-command.ts:657-659`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 

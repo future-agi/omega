@@ -169,7 +169,7 @@ export async function main() {
         };
 
         const stopDeployment = async (cancelInFlight: boolean) => {
-          assert.deepEqual(await get<Stop>("/deployment/stop"), { stopped: null });
+          assert.equal((await get<Stop>("/deployment/stop")).stopped, null);
           const stop = await fetchLocal("/deployment/stop", {
             method: "POST", headers: operator, body: JSON.stringify({ cancelInFlight })
           });
@@ -182,9 +182,10 @@ export async function main() {
         };
         const resumeDeployment = async () => {
           const resume = await fetchLocal("/deployment/resume", { method: "POST", headers: operator, body: "{}" });
-          const resumed = await resume.text();
-          assert.equal(resume.status, 200, `POST /deployment/resume: ${resumed}`);
-          lines.push(`POST /deployment/resume -> ${resume.status} ${resumed}`);
+          const body = await resume.json() as Stop;
+          assert.equal(resume.status, 200, `POST /deployment/resume: ${JSON.stringify(body)}`);
+          assert.equal(body.stopped, null);
+          lines.push(`POST /deployment/resume -> ${resume.status} ${JSON.stringify({ stopped: body.stopped })}`);
         };
         await sendEvent(1, "Is the report ready?", 200);
         await recordCalls(0, 1);
@@ -212,23 +213,23 @@ export async function main() {
           return run.status === "cancelled" ? run : undefined;
         });
         lines.push(`Studio held run: ${pending.status} -> ${cancelled.status}`);
-        await recordCalls(4, 5);
-        await sendEvent(4, "New post while stopped", 503);
-        assert.equal((await listRuns()).length, 3, "the refused post must not start a run");
+        await recordCalls(4, 6);
+        await sendEvent(4, "New post while stopped", 200);
+        await recordCalls(6, 7);
+        assert.equal((await listRuns()).length, 3, "the held post must not start a run while stopped");
         await resumeDeployment();
-        await sendEvent(5, "New post after resume", 200);
-        await recordCalls(5, 6);
+        await recordCalls(7, 9);
         assert.deepEqual(await listThreadIds(), threadIds, "follow-ups must reuse the Studio thread");
 
         // A failing step: Slack gets the failure sentence and the run id, Studio shows the failed run, a resend answers.
         const known = new Set((await listRuns()).map(run => run.id));
         const newRuns = async () => (await listRuns()).filter(run => !known.has(run.id));
         await sendEvent(6, "Break the report", 200);
-        await recordCalls(6, 7);
+        await recordCalls(9, 10);
         const failed = (await newRuns())[0];
         assert.ok(failed, "expected a Studio run for the failing request");
-        assert.equal(slack.calls[6]!.includes(`in run ${failed.id}.`), true, "the Slack reply names the failed run");
-        assert.match(slack.calls[6]!, /Send your message again the same way to retry\./);
+        assert.equal(slack.calls[9]!.includes(`in run ${failed.id}.`), true, "the Slack reply names the failed run");
+        assert.match(slack.calls[9]!, /Send your message again the same way to retry\./);
         const failedView = await waitFor("the failed Studio run", async () => {
           const run = await getRun(failed.id);
           return run.status === "failed" ? run : undefined;
@@ -236,7 +237,7 @@ export async function main() {
         lines.push(`Studio run status: ${failedView.status}`);
         known.add(failed.id);
         await sendEvent(7, "Break the report", 200);
-        await recordCalls(7, 8);
+        await recordCalls(10, 11);
         const retried = await waitFor("the retried Studio run", async () => {
           const run = (await newRuns())[0];
           return run?.status === "succeeded" ? run : undefined;
@@ -246,10 +247,10 @@ export async function main() {
 
         // A reply with more files than one reply sends: the Slack thread gets a notice and Studio shows the file as not sent.
         await sendEvent(8, "Send all the parts", 200);
-        await recordCalls(8, 9);
+        await recordCalls(11, 12);
         // Ten files go out, three Slack calls each; the notice names the eleventh.
-        await waitFor("the ten file uploads", () => { slack.check(); return slack.calls.length >= 39 ? true : undefined; });
-        const sentNames = slack.calls.slice(9, 39).filter(call => call.startsWith("Slack files.getUploadURLExternal "))
+        await waitFor("the ten file uploads", () => { slack.check(); return slack.calls.length >= 42 ? true : undefined; });
+        const sentNames = slack.calls.slice(12, 42).filter(call => call.startsWith("Slack files.getUploadURLExternal "))
           .map(call => (JSON.parse(call.slice("Slack files.getUploadURLExternal ".length)) as { filename: string }).filename);
         assert.equal(sentNames.length, 10);
         lines.push(`Slack uploads: ${sentNames.length} files (${sentNames[0]} to ${sentNames.at(-1)}), not f10.txt`);
@@ -267,8 +268,9 @@ export async function main() {
         await sendEvent(10, "Queue the second request", 200);
         await sendEvent(10, "Queue the second request", 200, {}, " (duplicate delivery)");
         await stopDeployment(false);
+        await recordCalls(42, 43);
         await writeFile(heldRelease, "release\n");
-        await recordCalls(39, 40);
+        await recordCalls(43, 44);
         const queued = await waitFor("the first request's Studio run", async () => {
           const run = (await newRuns())[0];
           return run?.status === "succeeded" ? run : undefined;
@@ -276,7 +278,7 @@ export async function main() {
         known.add(queued.id);
         assert.deepEqual(await newRuns(), [], "the held request must not start a run while the deployment is stopped");
         await resumeDeployment();
-        await recordCalls(40, 41);
+        await recordCalls(44, 46);
         const held = await waitFor("the held request's Studio run", async () => {
           const run = (await newRuns())[0];
           return run?.status === "succeeded" ? await getRun(run.id) : undefined;
@@ -287,12 +289,9 @@ export async function main() {
         lines.push("Studio held run: ran after resume (channelHeldByStop recorded)");
         lines.push(`Studio held run delivery: ${JSON.stringify(held.metadata?.channelDelivery)}`);
 
-        // A post refused while the deployment is stopped is not admitted; Slack's retry after the resume runs once.
-        await stopDeployment(false);
-        await sendEvent(11, "Redeliver this request", 503);
-        await resumeDeployment();
+        // A Slack retry of an event that was not previously admitted runs once and records its retry number.
         await sendEvent(11, "Redeliver this request", 200, { "x-slack-retry-num": "1", "x-slack-retry-reason": "http_timeout" }, " (Slack retry 1)");
-        await recordCalls(41, 42);
+        await recordCalls(46, 47);
         const retry = await waitFor("the redelivered request's Studio run", async () => {
           const run = (await newRuns())[0];
           return run?.status === "succeeded" ? await getRun(run.id) : undefined;

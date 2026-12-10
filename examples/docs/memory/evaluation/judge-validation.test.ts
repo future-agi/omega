@@ -13,12 +13,8 @@ test("judge validation refuses a constant judge and a silent one", async () => {
     "  refused: specificity 0.0000 < 0.83",
     "  refused: kappa 0.0000 < 0.8",
     "  refused: accuracy 0.5000 does not beat the fitted token-overlap floor 0.8333",
-    "silent: 24 cases, accuracy 0.5000, sensitivity 0.0000, specificity 1.0000",
-    "  refused: INCONCLUSIVE: the judge returned nothing on 24 of 24 cases",
-    "  refused: accuracy 0.5000 < 0.9",
-    "  refused: sensitivity 0.0000 < 0.83",
-    "  refused: kappa 0.0000 < 0.8",
-    "  refused: accuracy 0.5000 does not beat the fitted token-overlap floor 0.8333"
+    "silent: 24 cases, accuracy NaN, sensitivity NaN, specificity NaN",
+    "  refused: INCONCLUSIVE: the judge returned nothing on 24 of 24 cases"
   ]);
   assert.ok(!lines.includes("  validated"));
 });

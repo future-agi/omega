@@ -73,8 +73,8 @@ if (process.argv[1] === import.meta.filename) await main(process.argv.includes("
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/memory/embedders/nomic.ts -->
 ```text
 nomic-embedder:nomic-embed-text-v1.5@256
-121.00  Quarterly revenue was 2.3M USD, up 15%.
-121.00  Customer churn dropped to 4.2% in Q3.
+121.10  Quarterly revenue was 2.3M USD, up 15%.
+121.10  Customer churn dropped to 4.2% in Q3.
 POST https://api-atlas.nomic.ai/v1/embedding/text
   auth Bearer, 1 texts, fields {"model":"nomic-embed-text-v1.5","task_type":"search_query","dimensionality":256}
 POST https://api-atlas.nomic.ai/v1/embedding/text

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/memory/falkordb.md": {
-      "docs/memory/16-backends.md:584-585": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-falkordb.docker.test.ts` — conformance PASS against", "sha": "95ea832e3d89" }],
+      "docs/memory/16-backends.md:584-585": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-falkordb.docker.test.ts` — conformance PASS against", "sha": "2b371183b9c7" }],
       "packages/memory/src/backends/memory-falkordb.docker.test.ts:26-63": [{ "text": "const HOST = process.env.OMEGA_TEST_FALKORDB_HOST ?? \"127.0.0.1\";", "sha": "e023f697d812" }],
       "packages/memory/src/backends/memory-falkordb.ts:127-147": [{ "text": "export function falkorQuery(query: string, params: Readonly<Record<string, CypherParam>> = {}): string {", "sha": "9160a9d62b3c" }],
       "packages/memory/src/backends/memory-falkordb.ts:177-199": [{ "text": "private constructor(client: RedisCommandClient, private readonly options: FalkorDbStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "1a2c2313a7a8" }],

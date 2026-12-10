@@ -42,22 +42,22 @@ test("apiKey beats the environment, env replaces process.env, and fetch sends th
 });
 
 test("an env map without the variable sends no key, and a key set after the build is not read", async (t) => {
-  const replay = installReplayFetch({ exchanges: [replyExchange(MODELS.openai, { text: "Hello." }), replyExchange(MODELS.openai, { id: "2", text: "Hello." })] });
-  const replayFetch = globalThis.fetch;
   const seen: string[] = [];
-  const recording = (async (input: string | URL | Request, init?: RequestInit) => {
+  const recording = (async (_input: string | URL | Request, init?: RequestInit) => {
     seen.push(header(init));
-    return replayFetch(input, init);
+    return new Response("unexpected", { status: 500 });
   }) as typeof fetch;
   delete process.env.OPENAI_API_KEY;
-  t.after(() => { delete process.env.OPENAI_API_KEY; replay.restore(); });
+  t.after(() => { delete process.env.OPENAI_API_KEY; });
 
   const emptyMap = createProviderFromModel("openai:gpt-4o-mini", { env: {}, fetch: recording });
   const builtEarly = createProviderFromModel("openai:gpt-4o-mini", { fetch: recording });
   process.env.OPENAI_API_KEY = "set-after-the-build";
   for (const provider of [emptyMap, builtEarly]) {
-    await runAgent({ name: "Greeter", instructions: "Say hello.", model: provider.id }, "hi", { providers: [provider] });
+    await assert.rejects(
+      runAgent({ name: "Greeter", instructions: "Say hello.", model: provider.id }, "hi", { providers: [provider] }),
+      /No API key for openai/
+    );
   }
-  replay.assertDone();
-  assert.deepEqual(seen, ["(none)", "(none)"]);
+  assert.deepEqual(seen, []);
 });

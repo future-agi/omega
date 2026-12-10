@@ -59,7 +59,7 @@ test("every setup line writes the entry the catalog states, and loadOmegaMcpServ
     const stored = servers.find((server) => server.name === entry.name);
     assert.deepEqual(stored, entry.config, entry.setup);
   }
-  for (const line of printed) assert.match(line, /^Added (?:remote )?MCP server '[a-z0-9-]+' .*\(user scope, gated\)/);
+  for (const line of printed) assert.match(line, /^Added (?:remote )?MCP server '[a-z0-9-]+' .*\((?:(?:http|sse), )?user scope, gated\)/);
 });
 
 test("a setup line runs as typed through the omega binary", () => {

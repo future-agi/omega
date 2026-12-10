@@ -24,9 +24,12 @@ test("the CLI prints the provider's HTTP failure and exits 1", async () => {
   );
 });
 
-test("with nothing listening, the CLI prints only `fetch failed` and exits 1", async () => {
+test("with nothing listening, the CLI prints the connection-refused hint and exits 1", async () => {
   const { transcript, runs } = await main("no-connection");
   assert.equal(runs[0]?.status, 1);
-  assert.equal(runs[0]?.stdout.trim() + runs[0]?.stderr.trim(), "fetch failed");
-  assert.match(transcript, /\nfetch failed\n\(exit status 1\)$/);
+  assert.match(
+    runs[0]?.stdout.trim() + runs[0]?.stderr.trim(),
+    /^Could not reach 127\.0\.0\.1:\d+: the connection was refused \(ECONNREFUSED\), so nothing listens there or a firewall refuses it\./
+  );
+  assert.match(transcript, /the connection was refused \(ECONNREFUSED\)[\s\S]*\n\(exit status 1\)$/);
 });

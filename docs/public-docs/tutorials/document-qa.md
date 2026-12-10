@@ -223,7 +223,7 @@ The test checks the run's two model calls: the extra one its recall makes, then 
 
 <details><summary>Source</summary>
 
-The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:213-253`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:10228-10230`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6009-6027`, `packages/memory/src/stores/memory.ts:5699-5706`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:9377-9379`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:9266-9268`, `packages/core/src/runtime.ts:9302`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:12955-12960`, `packages/memory/src/stores/memory.ts:15739-15742`).
+The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:213-253`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:10250-10252`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6009-6027`, `packages/memory/src/stores/memory.ts:5699-5706`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:9399-9401`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:9288-9290`, `packages/core/src/runtime.ts:9324`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:12955-12960`, `packages/memory/src/stores/memory.ts:15739-15742`).
 
 </details>
 
@@ -297,10 +297,10 @@ The program asks, explains the same question, prints the explanation and compare
 ```text
 #1 0.03 = fusion.bm25 0.01639344 x 1 + fusion.lexical 0.01639344 x 1
    handbook.md, Expenses
-#2 0.03 = fusion.bm25 0.01587302 x 1 + fusion.lexical 0.01574803 x 1
-   handbook.md, Remote work
-#3 0.03 = fusion.bm25 0.01612903 x 1 + fusion.lexical 0.01612903 x 1
+#2 0.03 = fusion.bm25 0.01612903 x 1 + fusion.lexical 0.01612903 x 1
    handbook.md, Travel
+#3 0.03 = fusion.bm25 0.01587302 x 1 + fusion.lexical 0.01574803 x 1
+   handbook.md, Remote work
 reconciled: true; same chunks as the run: true
 admitted 6 of 6 chunks
 ```

@@ -390,19 +390,24 @@ Run store: runs.json
 
 $ omega runs pause <run-1> --reason "Waiting on refund approval." --run-store runs.json
 paused: <run-1>  paused             ticket-triage  updated <time>
+Paused by you: Waiting on refund approval.
 (exit 0)
 
 $ omega runs list --run-store runs.json
-<run-2>  queued             ticket-triage  updated <time>
-<run-1>  paused             ticket-triage  updated <time>  reason PAUSED
+ID        STATUS  AGENT          STARTED  STEPS    COST
+<run-2>  queued  ticket-triage  <age>    unknown  unknown
+<run-1>  paused  ticket-triage  <age>    unknown  unknown
+  reason PAUSED
 (exit 0)
 
 $ omega runs resume <run-1> --run-store runs.json
 re-queued: <run-1>  queued             ticket-triage  updated <time>
+Resumed by you.
 (exit 0)
 
 $ omega runs cancel <run-2> --run-store runs.json
 cancelled: <run-2>  cancelled          ticket-triage  updated <time>
+Stopped by you.
 (exit 0)
 
 $ omega runs resume <run-2> --run-store runs.json
@@ -410,7 +415,8 @@ error: Durable run <run-2> is cancelled and cannot be resumed.
 (exit 1)
 
 $ omega runs list --status queued --run-store runs.json
-<run-1>  queued             ticket-triage  updated <time>
+ID        STATUS  AGENT          STARTED  STEPS    COST
+<run-1>  queued  ticket-triage  <age>    unknown  unknown
 (exit 0)
 ```
 
@@ -533,7 +539,7 @@ A threshold shorter than the gap between record updates can take over live runs,
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:2110-2117`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
+`packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:2118-2125`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
 
 </details>
 
@@ -674,7 +680,7 @@ A `memory_write` step comes with its own compensator, `createOmegaDurableTaskMem
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:847-1063`. Replay: `packages/core/src/durable-task.ts:1072-1126`. The key: `packages/core/src/durable-task.ts:2193-2204`. Planning: `packages/core/src/durable-task.ts:1355-1547`. Applying: `packages/core/src/durable-task.ts:1556-1599`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2195-2197`, `packages/core/src/durable-task.ts:2234-2242`. Compensation: `packages/core/src/durable-task.ts:2115-2191`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:327-409`.
+The epoch runner: `packages/core/src/durable-task.ts:847-1063`. Replay: `packages/core/src/durable-task.ts:1072-1126`. The key: `packages/core/src/durable-task.ts:2193-2204`. Planning: `packages/core/src/durable-task.ts:1355-1547`. Applying: `packages/core/src/durable-task.ts:1556-1599`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2234-2242`. Compensation: `packages/core/src/durable-task.ts:2115-2191`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:327-409`.
 
 </details>
 
@@ -701,7 +707,7 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2235-2245`. The epoch's rejections: `packages/core/src/durable-task.ts:1028-1049`, `packages/core/src/durable-task-journal-store.ts:327-369`.
+`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1028-1049`, `packages/core/src/durable-task-journal-store.ts:327-369`.
 
 </details>
 

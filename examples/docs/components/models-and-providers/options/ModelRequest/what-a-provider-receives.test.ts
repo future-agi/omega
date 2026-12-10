@@ -39,19 +39,22 @@ test("what the runtime sends on each call", async () => {
     assert.equal(first[field], undefined, `${field} is not set on an ordinary call`);
   }
 
-  assert.deepEqual(second.messages.slice(2), [
-    {
-      role: "assistant",
-      content: "",
-      toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "A-1042" } }]
-    },
-    {
-      role: "tool",
-      name: "lookup_order",
-      toolCallId: "call_1",
-      content: JSON.stringify({ orderId: "A-1042", status: "shipped" })
-    }
-  ]);
+  assert.deepEqual(
+    second.messages.slice(2).map(({ metadata: _metadata, ...rest }) => rest),
+    [
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "A-1042" } }]
+      },
+      {
+        role: "tool",
+        name: "lookup_order",
+        toolCallId: "call_1",
+        content: JSON.stringify({ orderId: "A-1042", status: "shipped" })
+      }
+    ]
+  );
 });
 
 test("request.messages is this call's own copy: the runtime does not add to it after the call", async () => {

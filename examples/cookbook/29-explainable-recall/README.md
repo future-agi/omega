@@ -44,8 +44,8 @@ why these 3 memories (arithmetic reconciled: true):
     keyword 1 x 2 + importance 0.6 x 1 + recency 1 x 1 + graph 0.6 x 4 + bm25 0.230696 x 4
     reached 0 hop(s) via "ent:proper:etl"
     written by runbook-importer (import); logged actor sre-lead
-#3 1.92  Dana Reyes prefers incident updates in the #data-oncall channel.
-    graph 0.255 x 4 + readmissionDecay 0.9 x 1
+#3 2.02  Dana Reyes prefers incident updates in the #data-oncall channel.
+    graph 0.255 x 4 + readmissionDecay 1 x 1
     reached 1 hop(s) via "ent:proper:dana reyes"
     written by runbook-importer (import); logged actor sre-lead
 held back: expired=1; itemized expired; other tenants' records: not counted
@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10291-10297`, rendered by `packages/memory/src/stores/memory.ts:6071-6077`. `memoriesRecalled`: `packages/core/src/runtime.ts:9377-9379`.
+The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10313-10319`, rendered by `packages/memory/src/stores/memory.ts:6071-6077`. `memoriesRecalled`: `packages/core/src/runtime.ts:9399-9401`.
 
 </details>
 

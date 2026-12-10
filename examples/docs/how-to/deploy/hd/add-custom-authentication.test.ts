@@ -29,6 +29,7 @@ test("custom authentication establishes identity before operation authorization"
   const principal = { kind: "user", id: "reader", attributes: { role: "run-reader" } };
   assert.deepEqual(result.decisions, [
     { operationId: "listRuns", principal },
+    { operationId: "listProjects", principal },
     { operationId: "getInfo", principal }
   ], "only authenticated requests reach policy, with the verified identity");
   assert.equal(requests.length, 0, "this example never calls a model");

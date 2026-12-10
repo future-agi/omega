@@ -18,7 +18,8 @@ function lineWith(text: string, needle: string): string {
 
 export function describeRequest(request: SeenRequest): string[] {
   const system = request.messages.filter((m) => m.role === "system").map((m) => textOf(m.content)).join("\n");
-  const memory = lineWith(system, FACT).replace(/\[mem:mem_[\w-]+\]/, "[mem:<id>]").replace(/recorded-at=\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "recorded-at=<time>").replace(/ t=\d{4}-\d{2}-\d{2}\b/g, " t=<date>");
+  const memoryLine = system.split("\n").find((line) => line.includes("[mem:") && line.includes(FACT))?.trim() ?? lineWith(system, FACT);
+  const memory = memoryLine.replace(/\[mem:mem_[\w-]+\]/, "[mem:<id>]").replace(/recorded-at=\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "recorded-at=<time>").replace(/ t=\d{4}-\d{2}-\d{2}\b/g, " t=<date>");
   return [
     `  system prompt, from AGENTS.md: ${lineWith(system, "Use pnpm")}`,
     `  system prompt, recalled memory: ${memory}`,
@@ -38,7 +39,7 @@ export async function main() {
     const env = cleanEnv(box.home, gatewayEnv(model));
     const run = (args: string[], input: string) =>
       omega(["chat", "--backend", "gateway", "--json", ...args], { cwd: box.project, env, input });
-    const first = await run([], `${FACT} Remember that.\n`);
+    const first = await run(["--trust-directory", "trusted"], `${FACT} Remember that.\n`);
     const firstTurn = records(first.stdout).find((r) => r.turn === 1)!;
     const before = model.requests.length;
     const second = await run(["--continue"], "When do we ship?\n");

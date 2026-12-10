@@ -1044,7 +1044,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-The nine surfaces a tag reaches and `assertNoHarnessTags` are in `packages/memory/src/eval/ingest.ts:1-110`; the tag measurement is recorded in [DELEAK-2026-07-29.md](../../programs/memory-eval/DELEAK-2026-07-29.md). The golden vectors are pinned by `packages/memory/src/eval/locomo-scorer.test.ts`. The shuffle and oracle rankers are `packages/memory/src/eval/retrieval.ts:116-163`, and the probe is `packages/memory/src/eval/judge.ts:111-184`. The runner's no-memory control is `--answer-controls`, `packages/bench/src/memory-eval-cli.ts:291-298`.
+The nine surfaces a tag reaches and `assertNoHarnessTags` are in `packages/memory/src/eval/ingest.ts:1-110`; the tag measurement is recorded in DELEAK-2026-07-29.md. The golden vectors are pinned by `packages/memory/src/eval/locomo-scorer.test.ts`. The shuffle and oracle rankers are `packages/memory/src/eval/retrieval.ts:116-163`, and the probe is `packages/memory/src/eval/judge.ts:111-184`. The runner's no-memory control is `--answer-controls`, `packages/bench/src/memory-eval-cli.ts:291-298`.
 
 </details>
 
@@ -1087,7 +1087,7 @@ nearMiss: token-F1 0.8571, exact match 0
 
 An LLM judge is measured before it grades. `runJudgeValidation` runs it over 24 undisputed labelled cases, 12 correct and 12 wrong. Then `assertJudgeValidated` refuses a judge that misses too many, is right in one direction only, flips between runs, or does no better than word overlap. Two scripted judges fail here:
 
-<!-- include: examples/docs/memory/evaluation/judge-validation.ts#L5-L49 -->
+<!-- include: examples/docs/memory/evaluation/judge-validation.ts#L5-L53 -->
 ```ts
 import {
   JUDGE_VALIDATION_CASES,
@@ -1128,7 +1128,11 @@ export async function main() {
     } catch (error) {
       const messageLines = (error as Error).message.split("\n");
       const failures = messageLines.filter((line) => line.startsWith("  - "));
-      lines.push(...failures.map((line) => `  refused: ${line.slice(4).split(/ \(| — /)[0]}`));
+      if (failures.length > 0) {
+        lines.push(...failures.map((line) => `  refused: ${line.slice(4).split(/ \(| — /)[0]}`));
+      } else {
+        lines.push(`  refused: ${messageLines[0]!.replace(/^Judge \S+ /, "").split(/ \(| — /)[0]}`);
+      }
     }
   }
   for (const line of lines) console.log(line);
@@ -1148,12 +1152,8 @@ always-correct: 24 cases, accuracy 0.5000, sensitivity 1.0000, specificity 0.000
   refused: specificity 0.0000 < 0.83
   refused: kappa 0.0000 < 0.8
   refused: accuracy 0.5000 does not beat the fitted token-overlap floor 0.8333
-silent: 24 cases, accuracy 0.5000, sensitivity 0.0000, specificity 1.0000
+silent: 24 cases, accuracy NaN, sensitivity NaN, specificity NaN
   refused: INCONCLUSIVE: the judge returned nothing on 24 of 24 cases
-  refused: accuracy 0.5000 < 0.9
-  refused: sensitivity 0.0000 < 0.83
-  refused: kappa 0.0000 < 0.8
-  refused: accuracy 0.5000 does not beat the fitted token-overlap floor 0.8333
 ```
 
 An inconclusive result does not count as a pass. The runner validates its judge before any answering call; `--judge-validation-only` runs only that.
@@ -1339,18 +1339,29 @@ The arm flags change one retrieval knob each. Every one is tri-state: omitted, i
 ```text
 omega-memory-eval — arm flags
 
+  --answer-from-recalled-evidence <on|off> wider answers, evidence-first prompting and query-relative dates; omitted = off
+  --episodic-context <on|off>    past-episode cue refinement under auto strategy; omitted = off
+  --preference-intent <on|off>   recommendation questions also serve the user's own stated preferences; omitted = off
+  --context-keys <on|off>        discovery from validated context-sidecar gist terms; omitted = off (ignored in exact mode)
+  --query-centered-window <on|off> query-centred long-candidate views for answer-time selection; omitted = off
+  --recency-from-valid-time <on|off> use eligible timed envelopes' validFrom for recency; omitted = off
   --lexical <on|off>            BM25 leg.                 omitted = product default (off)
   --embedder <id>               vertex | offline-hashing | off. omitted = process default
   --embedding-weight <n>        cosine weight.            omitted = 120
   --strategy <s>                auto | focused | entity | relational | temporal | aggregate | off
   --join <on|off>               join completion.          omitted = off
   --reply-promotion <on|off>    adjacent-reply promotion. omitted = off
+  --reply-promotion-radius <1|2> source-qualified support radius; omitted = 1
   --gist-rescue <on|off>        gist-trace rescue.        omitted = off
   --gist-anchors <n>            omitted = 1 (inert unless the rescue is on)
   --gist-cutoff <n>             omitted = 10 (inert unless the rescue is on)
   --gist-margin <on|off>        head-floor gate.          omitted = off (inert unless the rescue is on)
   --answer-time-selection <on|off> ONE priced model call picks the context from a deeper pool.  omitted = off (needs an installed selector)
-  --selection-pool <n>          omitted = 50 (inert unless selection is on)
+  --selection-pool <n>          omitted = 100 (inert unless selection is on)
+  --selection-rerank <off|deterministic-v1|learned-v1>  synchronous rerank; omitted = off; incompatible with answer-time selection on
+  --selection-rerank-pool <n>   integer 1..100; omitted = 50 (inert unless deterministic-v1 or learned-v1 is on)
+  --bounded-query-variants <off|fast|quality>  bounded raw/fact/variant candidate union; omitted = off
+  --conversation-fact-validity <auto|current|history|off>  current/previous report order within a conversation; omitted = auto
   --rank-resolution <on|off>    tie resolution.           omitted = on
   --lexical-association <on|off> association channel.     omitted = off
   --association-anchors <n>     omitted = 10 (inert unless the channel is on)

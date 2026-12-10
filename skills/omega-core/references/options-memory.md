@@ -1414,6 +1414,12 @@ Import from `@omega/memory`; declared in `packages/memory/src/temporal/decision-
 
 Fields: `scopeKey`, `status`.
 
+## TemporalEnvelopeApplyOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new InMemoryMemoryStore().applyTemporalEnvelope(opts)`.
+
+Fields: `onStale`, `expectedCurrentEnvelope`.
+
 ## TemporalRetentionInput
 
 Import from `@omega/memory`; declared in `packages/memory/src/temporal/usage-decay.ts`; reached from `decideTemporalRetention(input) (@omega/memory API used on a docs page)`.
@@ -1460,7 +1466,7 @@ Fields: `reason`, `requestedBy`, `now`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/memory-deletion.ts`; reached from `seed type`.
 
-Fields: `cascadeLinks`, `redactAuditContent`, `reason`, `requestedBy`, `now`, `verifyAttempts`, `verifyRetryDelayMs`.
+Fields: `cascadeLinks`, `redactAuditContent`, `reason`, `requestedBy`, `now`, `verifyAttempts`, `verifyRetryDelayMs`, `remoteMirrors`.
 
 ## VerifyPortableMemoryOptions
 

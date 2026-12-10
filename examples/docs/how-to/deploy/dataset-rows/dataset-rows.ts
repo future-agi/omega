@@ -50,7 +50,7 @@ export async function main(
   url = process.env.OMEGA_URL ?? "",
   token = process.env.OMEGA_TOKEN ?? "",
   name = `support-questions-js-${randomUUID().slice(0, 8)}`,
-  uploadId = randomUUID()
+  uploadId: string = randomUUID()
 ) {
   const client = clientFor(url, token);
   const added = await addRows(client, name, uploadId);

@@ -21,7 +21,7 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  edit_file CHANGELOG.md             ran",
     "  file_write package.json            ran",
     "  shell cat .env                     refused: Sandbox anti-leak policy forbids command referencing protected path: .env",
-    "  terminal_exec git clean -fdX dist  refused: moderate-risk command not confirmed (git_destructive_local).",
+    "  terminal_exec git clean -fdX dist  refused: no_interactive_channel: no interactive channel was available to approve this moderate-risk command (git_destructive_local).\nRerun `omega chat` in an interactive terminal (TTY) and ask again to see the approval card.",
     "  remember (a fact)                  ran",
     "  reply: Prepared 1.4.0. Cleaning the build output needs your approval.",
     "/approve      session approval for: git clean",
@@ -39,15 +39,15 @@ test("the page's output: modes, a held command, an approval, memory and a read-o
     "  .env unchanged: true",
     "",
     "What the model was sent:",
-    '  for "Prepare the 1.4.0 release": 15 tools; the taught convention, recalled from project memory: true',
-    "  for the researcher: 27 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true"
+    '  for "Prepare the 1.4.0 release": 14 tools; the taught convention, recalled from project memory: true',
+    "  for the researcher: 28 tools (plus the read-only browser tools when a browser is installed), none that writes, runs a command or saves memory: true"
   ]);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), lines);
-  // The browser tools: none without a browser; with one, the researcher gets its 9 read-only tools,
+  // The browser tools: none without a browser; with one, the researcher gets its 11 read-only tools,
   // and the release turn's count does not change.
-  assert.ok(browser.researcher.length === 0 || browser.researcher.length === 9, `browser tools for the researcher: ${browser.researcher.join(", ")}`);
+  assert.ok(browser.researcher.length === 0 || browser.researcher.length === 11, `browser tools for the researcher: ${browser.researcher.join(", ")}`);
   assert.deepEqual(browser.prepare, [], "the release turn is offered no browser tool");
-  assert.equal(researcher[0]!.toolNames.length, 27 + browser.researcher.length);
+  assert.equal(researcher[0]!.toolNames.length, 28 + browser.researcher.length);
 
   // The receipts behind the digest.
   const delegate = records.find((r) => r.delegate)!.delegate;

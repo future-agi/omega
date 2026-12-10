@@ -2,7 +2,7 @@
 // builtin call (new Array(n).fill) is not stopped until it returns. The docs must say so, and the known-issues
 // page keeps an entry for what remains.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 
@@ -22,8 +22,10 @@ test("known issues keeps an entry for the evaluator heap cap under a process hea
   assert.match(page, /<a id="a-process-heap-flag-overrides-the-evaluators-heap-limit"><\/a>/);
 });
 
-test("the option doc, the changeset and the options page say the cap under a heap flag does not bound a single large allocation", () => {
+test("the option doc, the changeset (when unreleased) and the options page say the cap under a heap flag does not bound a single large allocation", () => {
   assert.match(file("packages/core/src/quality-gated-evaluator-worker.ts"), LIMIT);
-  assert.match(file(".changeset/evaluator-heap-cap-under-heap-flag.md"), LIMIT);
+  if (existsSync(resolve(REPO, ".changeset/evaluator-heap-cap-under-heap-flag.md"))) {
+    assert.match(file(".changeset/evaluator-heap-cap-under-heap-flag.md"), LIMIT);
+  }
   assert.match(file("docs/public-docs/production/evolution-and-rsi-options.md"), LIMIT);
 });

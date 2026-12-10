@@ -31,11 +31,6 @@
     "when-to-use"
   ],
   "files": {
-    "ARCHITECTURE.md": {
-      "no-internal-ids/internal-phrase": {
-        "RSI": 1
-      }
-    },
     "CONTRIBUTING.md": {
       "untested-code/untested-command": {
         "bash: node scripts/check-public-docs.mjs --paths <your pages>   # includes, citations, links; --fix syncs include blocks": 1,
@@ -47,67 +42,25 @@
         "bash: git clone https://github.com/future-agi/omega.git": 1
       }
     },
-    "docs/OPEN-CORE-BOUNDARY.md": {
-      "no-internal-ids/internal-phrase": {
-        "RSI": 1
-      }
-    },
     "docs/developer-guide/01-quickstart.md": {
-      "no-internal-ids/internal-phrase": {
-        "house model": 1
-      },
       "page-meta/meta-missing": {
         "meta-missing": 1
       },
       "untested-code/untested-command": {
         "bash: npm install -g pnpm@10.12.1": 1
-      },
-      "visible-citations/visible-citation": {
-        "packages/core/src/framework.ts:1422": 1,
-        "packages/core/src/framework.ts:1427-1433": 1,
-        "packages/core/src/framework.ts:1434-1436": 1
       }
     },
     "docs/developer-guide/02-memory.md": {
       "page-meta/meta-missing": {
         "meta-missing": 1
-      },
-      "visible-citations/visible-citation": {
-        "packages/core/src/runtime-tool-forge.ts:296-312": 1,
-        "packages/core/src/sqlite.ts:203-237": 1,
-        "packages/core/src/sqlite.ts:255-269": 1,
-        "packages/memory/src/backends/memory-sqlite-vector.ts:183": 1,
-        "packages/memory/src/backends/memory-sqlite-vector.ts:68": 1,
-        "packages/memory/src/backends/memory-sqlite-vector.ts:68-72": 1,
-        "packages/memory/src/stores/memory.ts:10793-10801": 2,
-        "packages/memory/src/stores/memory.ts:10807-10859": 1,
-        "packages/memory/src/stores/memory.ts:10820-10821": 1,
-        "packages/memory/src/stores/memory.ts:206-227": 1,
-        "packages/memory/src/stores/memory.ts:218-221": 1,
-        "packages/memory/src/types.ts:78-149": 1
       }
     },
     "docs/developer-guide/03-tools.md": {
-      "no-internal-ids/tracker-id": {
-        "F-072": 1
-      },
       "page-meta/meta-missing": {
         "meta-missing": 1
-      },
-      "visible-citations/visible-citation": {
-        "packages/core/src/tools.ts:523-536": 1,
-        "packages/core/src/tools.ts:528-542": 1,
-        "packages/core/src/tools.ts:780-794": 1
       }
     },
     "docs/developer-guide/04-organs.md": {
-      "no-internal-ids/internal-phrase": {
-        "Since F-": 1
-      },
-      "no-internal-ids/tracker-id": {
-        "F-069": 1,
-        "F-121": 1
-      },
       "page-meta/meta-missing": {
         "meta-missing": 1
       },
@@ -130,8 +83,6 @@
       },
       "visible-citations/visible-citation": {
         "packages/agent-harness/src/agent/contract.ts:1-7": 1,
-        "packages/agent-harness/src/agent/contract.ts:186": 1,
-        "packages/agent-harness/src/agent/contract.ts:91-118": 1,
         "packages/agent-harness/src/bench/adapters/smoke/adapter.ts:77-87": 1,
         "packages/agent-harness/src/bench/adapters/tb2/adapter.ts:91-98": 1,
         "packages/agent-harness/src/bench/normalize.ts:106-107": 1,
@@ -142,14 +93,10 @@
         "packages/agent-harness/src/bench/runner.ts:65-68": 1,
         "packages/agent-harness/src/bench/runner.ts:71-80": 1,
         "packages/agent-harness/src/bench/types.ts:58-80": 1,
-        "packages/agent-harness/src/bench/types.ts:96-110": 1,
-        "packages/agent-harness/src/cli.ts:175": 1
+        "packages/agent-harness/src/bench/types.ts:96-110": 1
       }
     },
     "docs/developer-guide/README.md": {
-      "no-internal-ids/tracker-id": {
-        "F-121": 1
-      },
       "page-meta/meta-missing": {
         "meta-missing": 1
       }
@@ -188,16 +135,13 @@
         "ts: export type MemoryScope = \"global\" | \"org\" | \"workspace\" | \"agent\" | \"user\" | \"session\";": 1
       },
       "visible-citations/visible-citation": {
-        "graphiti_core/edges.py:54": 1,
         "packages/memory/src/graph/extract.ts:141-144": 1,
         "packages/memory/src/graph/graph.ts:451-489": 1,
         "packages/memory/src/graph/graph.ts:5-15": 1,
-        "packages/memory/src/graph/index.ts:11-28": 1,
         "packages/memory/src/graph/types.ts:65-71": 1,
         "packages/memory/src/guards/contradiction.ts:23-27": 1,
         "packages/memory/src/guards/contradiction.ts:4-8": 1,
-        "packages/memory/src/ingest/pipeline.ts:103-104": 1,
-        "packages/memory/src/ingest/pipeline.ts:126-153": 1,
+        "packages/memory/src/memory-explain.ts:88": 1,
         "packages/memory/src/memory-graph-recall.ts:18-24": 1,
         "packages/memory/src/memory-operational-lessons.ts:45-61": 1,
         "packages/memory/src/memory-operational-lessons.ts:56": 1,
@@ -209,24 +153,7 @@
         "packages/memory/src/temporal/decision.ts:20-26": 1,
         "packages/memory/src/temporal/usage-decay.ts:36-44": 1,
         "packages/memory/src/temporal/usage-decay.ts:6-13": 1,
-        "packages/memory/src/temporal/visibility.ts:1-16": 1,
-        "packages/memory/src/temporal/visibility.ts:18-35": 1,
-        "packages/memory/src/temporal/visibility.ts:53-57": 1,
-        "packages/memory/src/types.ts:151": 1,
-        "packages/memory/src/types.ts:158-193": 2,
-        "packages/memory/src/types.ts:201": 1,
-        "packages/memory/src/types.ts:427": 1,
-        "packages/memory/src/types.ts:631-637": 1,
-        "search_filters.py:62-65": 1,
-        "packages/memory/src/memory-explain.ts:88": 1,
-        "packages/memory/src/stores/memory.ts:10133-10161": 1,
-        "packages/memory/src/stores/memory.ts:10605-10610": 1,
-        "packages/memory/src/stores/memory.ts:10714-10746": 1,
-        "packages/memory/src/stores/memory.ts:10714-10765": 1,
-        "packages/memory/src/stores/memory.ts:10976-11028": 1,
-        "packages/memory/src/stores/memory.ts:10999-11007": 1,
-        "packages/memory/src/stores/memory.ts:12666-12668": 1,
-        "packages/memory/src/stores/memory.ts:9347-9364": 1
+        "packages/memory/src/temporal/visibility.ts:1-16": 1
       }
     },
     "docs/memory/02-mechanisms.md": {
@@ -234,37 +161,19 @@
         "meta-missing": 1
       },
       "visible-citations/visible-citation": {
-        "packages/memory/src/embedding.ts:240": 1,
         "packages/memory/src/graph/extract.ts:13-26": 1,
         "packages/memory/src/graph/extract.ts:42-50": 1,
         "packages/memory/src/graph/graph.ts:55-58": 1,
         "packages/memory/src/graph/types.ts:40-65": 1,
         "packages/memory/src/graph/types.ts:65": 1,
         "packages/memory/src/graph/types.ts:73-79": 1,
-        "packages/memory/src/ingest/pipeline.ts:166-175": 1,
-        "packages/memory/src/ingest/pipeline.ts:200-201": 1,
         "packages/memory/src/memory-explain-arithmetic.ts:37-44": 1,
         "packages/memory/src/memory-file-lock.ts:1-20": 1,
         "packages/memory/src/memory-file-lock.ts:23-45": 1,
-        "packages/memory/src/memory-graph-recall.ts:211-219": 1,
-        "packages/memory/src/memory-graph-recall.ts:229-237": 1,
-        "packages/memory/src/memory-graph-recall.ts:257-268": 1,
         "packages/memory/src/rank/fusion.ts:54": 1,
         "packages/memory/src/read/packer.ts:101-105": 1,
         "packages/memory/src/read/packer.ts:152-182": 1,
-        "packages/memory/src/read/recall.ts:40-94": 1,
-        "packages/memory/src/types.ts:364": 1,
-        "packages/memory/src/memory-explain.ts:56": 1,
-        "packages/memory/src/stores/memory.ts:10133-10161": 1,
-        "packages/memory/src/stores/memory.ts:10714-10765": 1,
-        "packages/memory/src/stores/memory.ts:11119": 1,
-        "packages/memory/src/stores/memory.ts:12525-12559": 1,
-        "packages/memory/src/stores/memory.ts:12561-12592": 1,
-        "packages/memory/src/stores/memory.ts:12594-12654": 1,
-        "packages/memory/src/stores/memory.ts:12666-12668": 1,
-        "packages/memory/src/stores/memory.ts:12670-12703": 1,
-        "packages/memory/src/stores/memory.ts:12689-12703": 1,
-        "packages/memory/src/stores/memory.ts:12695-12703": 1
+        "packages/memory/src/read/recall.ts:40-94": 1
       }
     },
     "docs/memory/03-using-it.md": {
@@ -293,11 +202,6 @@
       },
       "untested-code/untested-command": {
         "sh: omega memory put --content \"Deploys need the staging smoke test first.\" --importance 0.8 \\": 1
-      },
-      "visible-citations/visible-citation": {
-        "packages/memory/src/types.ts:548-555": 1,
-        "packages/memory/src/stores/memory.ts:179-193": 1,
-        "packages/memory/src/stores/memory.ts:214-237": 1
       }
     },
     "docs/memory/04-governance.md": {
@@ -305,17 +209,8 @@
         "meta-missing": 1
       },
       "visible-citations/visible-citation": {
-        "packages/memory/src/graph/graph.ts:451-489": 1,
-        "packages/memory/src/graph/graph.ts:578-610": 1,
         "packages/memory/src/service/acl.ts:4-7": 1,
-        "packages/memory/src/service/acl.ts:9-13": 1,
-        "packages/memory/src/service/gate.ts:339-352": 1,
-        "packages/memory/src/service/types.ts:69": 1,
-        "packages/memory/src/temporal/decision.ts:20-26": 1,
-        "packages/memory/src/types.ts:34": 1,
-        "packages/memory/src/stores/memory.ts:10605-10610": 1,
-        "packages/memory/src/stores/memory.ts:10611-10619": 1,
-        "packages/memory/src/stores/memory.ts:9570": 1
+        "packages/memory/src/service/acl.ts:9-13": 1
       }
     },
     "docs/memory/05-evaluation.md": {
@@ -328,14 +223,10 @@
       "untested-code/untested-command": {
         "(no language): node_modules/.bin/tsx packages/bench/src/memory-eval-cli.ts \\": 1,
         "sh: node_modules/.bin/tsx packages/bench/src/memory-eval-cli.ts \\": 1
-      },
-      "visible-citations/visible-citation": {
-        "memory-eval-cli.ts:161": 1
       }
     },
     "docs/memory/06-comparison.md": {
       "model-ids/model-id-unlisted": {
-        "gpt-5": 1,
         "gpt-5.6-terra": 1
       },
       "page-meta/meta-missing": {
@@ -356,17 +247,11 @@
         "edges.py:271-277": 1,
         "get_all_user_permission_datasets.py:41": 1,
         "graph_completion_retriever.py:49-83": 1,
-        "graphiti_core/search/search_filters.py:62-65": 1,
-        "graphiti_core/utils/maintenance/edge_operations.py:570": 1,
         "main.py:519-525": 2,
         "main.py:919": 1,
         "memory-eval-cli.ts:161": 1,
         "modules/search/methods/search.py:181": 2,
-        "packages/memory/src/backends/memory-pgvector.ts:159": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:200": 1,
         "packages/memory/src/backends/memory-pgvector.ts:377-401": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:68": 1,
-        "packages/memory/src/eval/answering.ts:71-77": 1,
         "packages/memory/src/graph/extract.ts:142-144": 1,
         "packages/memory/src/graph/extract.ts:259-365": 1,
         "packages/memory/src/graph/extract.ts:368-375": 1,
@@ -377,9 +262,7 @@
         "packages/memory/src/guards/contradiction.ts:23-27": 1,
         "packages/memory/src/mgmt/retention.ts:51-125": 1,
         "packages/memory/src/service/acl.ts:4-7": 1,
-        "packages/memory/src/temporal/types.ts:126-134": 1,
         "packages/memory/src/temporal/usage-decay.ts:6-13": 2,
-        "packages/memory/src/temporal/visibility.ts:5-15": 1,
         "search.py:181": 1,
         "search.py:213-320": 1,
         "search.py:392-405": 1,
@@ -392,17 +275,11 @@
         "meta-missing": 1
       },
       "visible-citations/visible-citation": {
-        "06-comparison.md:218": 1,
         "README.md:50": 1,
         "drive.ts:2347": 1,
-        "edge_operations.py:570": 1,
-        "edges.py:54": 1,
         "packages/bench/src/memory-eval-cli.ts:1046-1048": 1,
         "packages/bench/src/memory-eval-cli.ts:537-549": 1,
-        "packages/bench/src/memory-eval-cli.ts:701-709": 1,
-        "packages/memory/src/stores/memory.ts:11453-11459": 1,
-        "packages/memory/src/stores/memory.ts:12671": 1,
-        "packages/memory/src/stores/memory.ts:12677-12682": 1
+        "packages/bench/src/memory-eval-cli.ts:701-709": 1
       }
     },
     "docs/memory/08-ingestion-connectors.md": {
@@ -437,9 +314,6 @@
       }
     },
     "docs/memory/11-extending.md": {
-      "no-internal-ids/internal-phrase": {
-        "for this page": 1
-      },
       "page-meta/meta-missing": {
         "meta-missing": 1
       },
@@ -471,11 +345,9 @@
         "ts: export interface GuardDetector {            // :71": 1,
         "ts: export interface MemoryExtractionModelStage {    // packages/memory/src/extract/types.ts:191-195 — the original, single-shot": 1,
         "ts: export interface MemoryGraphExtractor {   // packages/memory/src/graph/types.ts:286-290": 1,
-        "ts: export interface MemorySourceConnector {          // :160": 1,
         "ts: export interface MemorySourcePuller {   // :84": 1,
         "ts: export interface MemoryVectorStore {         // packages/memory/src/event-log/vector-store.ts:55": 1,
         "ts: export type MemoryEmbeddingKind = \"document\" | \"query\";                     // :68": 1,
-        "ts: interface MemoryConnectorParse {   // :132": 1,
         "ts: readonly extraDetectors?: readonly GuardDetector[];   // packages/memory/src/guards/gate.ts:93": 1
       },
       "untested-code/untested-command": {
@@ -486,69 +358,41 @@
       "visible-citations/visible-citation": {
         "docs/memory/03-using-it.md:29-37": 3,
         "docs/memory/03-using-it.md:43-51": 1,
-        "packages/memory/src/backends/memory-chroma.ts:156": 1,
         "packages/memory/src/backends/memory-pgvector-client.ts:112-118": 1,
         "packages/memory/src/backends/memory-pgvector-client.ts:136-177": 1,
         "packages/memory/src/backends/memory-pgvector-client.ts:179-232": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:104": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:159": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:283": 1,
-        "packages/memory/src/backends/memory-qdrant.ts:177": 1,
-        "packages/memory/src/embedding.ts:160-240": 1,
-        "packages/memory/src/embedding.ts:240": 1,
-        "packages/memory/src/embedding.ts:247-269": 1,
         "packages/memory/src/embedding.ts:29-32": 1,
-        "packages/memory/src/embedding.ts:324": 1,
-        "packages/memory/src/embedding.ts:362-387": 3,
-        "packages/memory/src/embedding.ts:397-408": 2,
-        "packages/memory/src/embedding.ts:410-435": 1,
         "packages/memory/src/embedding.ts:71": 1,
         "packages/memory/src/embedding.ts:71-110": 1,
         "packages/memory/src/embedding.ts:82-99": 1,
-        "packages/memory/src/event-log/event-log.ts:125": 1,
-        "packages/memory/src/event-log/event-log.ts:168": 1,
-        "packages/memory/src/event-log/event-log.ts:30": 1,
-        "packages/memory/src/event-log/event-log.ts:71": 1,
-        "packages/memory/src/event-log/postgres-store.ts:55": 1,
-        "packages/memory/src/event-log/sqlite-store.ts:35": 1,
         "packages/memory/src/event-log/vector-store.ts:56": 1,
         "packages/memory/src/event-log/vector-store.ts:76-77": 1,
-        "packages/memory/src/event-log/vector-store.ts:78": 1,
         "packages/memory/src/extract/admit.ts:136": 1,
-        "packages/memory/src/extract/admit.ts:136-166": 3,
+        "packages/memory/src/extract/admit.ts:136-166": 2,
         "packages/memory/src/extract/admit.ts:73-127": 1,
         "packages/memory/src/extract/admit.ts:92-95": 1,
         "packages/memory/src/extract/cascade.ts:142-156": 1,
-        "packages/memory/src/extract/cascade.ts:151-156": 3,
-        "packages/memory/src/extract/cascade.ts:203-250": 5,
+        "packages/memory/src/extract/cascade.ts:151-156": 2,
+        "packages/memory/src/extract/cascade.ts:203-250": 4,
         "packages/memory/src/extract/cascade.ts:277-287": 1,
         "packages/memory/src/extract/cascade.ts:299": 2,
         "packages/memory/src/extract/cascade.ts:67": 2,
         "packages/memory/src/extract/passes.ts:100": 1,
         "packages/memory/src/extract/passes.ts:127-158": 2,
-        "packages/memory/src/extract/relations.ts:44-54": 3,
+        "packages/memory/src/extract/relations.ts:44-54": 2,
         "packages/memory/src/extract/types.ts:172-176": 1,
         "packages/memory/src/extract/types.ts:186-195": 1,
-        "packages/memory/src/extract/types.ts:214-231": 1,
-        "packages/memory/src/extract/types.ts:214-246": 2,
-        "packages/memory/src/extract/types.ts:237-246": 1,
-        "packages/memory/src/extract/types.ts:249": 1,
         "packages/memory/src/extract/types.ts:266-271": 1,
-        "packages/memory/src/graph/types.ts:205-212": 3,
+        "packages/memory/src/graph/types.ts:205-212": 2,
         "packages/memory/src/graph/types.ts:286-290": 1,
         "packages/memory/src/graph/types.ts:293-298": 1,
         "packages/memory/src/guards/gate.ts:120-139": 1,
         "packages/memory/src/guards/gate.ts:14-19": 1,
         "packages/memory/src/guards/gate.ts:209-219": 1,
-        "packages/memory/src/guards/gate.ts:239": 1,
-        "packages/memory/src/guards/gate.ts:242": 1,
-        "packages/memory/src/guards/gate.ts:252-260": 1,
-        "packages/memory/src/guards/gate.ts:277-283": 1,
         "packages/memory/src/guards/gate.ts:295-300": 1,
         "packages/memory/src/guards/gate.ts:345-347": 1,
         "packages/memory/src/guards/gate.ts:41-69": 1,
         "packages/memory/src/guards/gate.ts:81-86": 1,
-        "packages/memory/src/guards/secret-scan.ts:217-245": 1,
         "packages/memory/src/guards/types.ts:47-68": 1,
         "packages/memory/src/guards/types.ts:71": 2,
         "packages/memory/src/ingest/chunk-dispatch.ts:102-131": 2,
@@ -556,30 +400,19 @@
         "packages/memory/src/ingest/connector-crawl.ts:57": 1,
         "packages/memory/src/ingest/connector-database.ts:98": 1,
         "packages/memory/src/ingest/connector-registry.ts:146-153": 1,
-        "packages/memory/src/ingest/connector-registry.ts:40": 1,
         "packages/memory/src/ingest/connector-registry.ts:6-11": 1,
         "packages/memory/src/ingest/connector-text.ts:19": 1,
-        "packages/memory/src/ingest/connector-types.ts:163-172": 2,
         "packages/memory/src/ingest/connector-types.ts:186-230": 1,
         "packages/memory/src/ingest/connector-types.ts:233-254": 1,
-        "packages/memory/src/ingest/pipeline.ts:103": 1,
-        "packages/memory/src/ingest/pipeline.ts:274-283": 1,
-        "packages/memory/src/ingest/pipeline.ts:275-282": 1,
-        "packages/memory/src/ingest/pipeline.ts:275-283": 2,
-        "packages/memory/src/ingest/pipeline.ts:65-69": 1,
-        "packages/memory/src/ingest/pipeline.ts:72-117": 2,
         "packages/memory/src/ingest/pipeline.ts:83": 1,
-        "packages/memory/src/ingest/pipeline.ts:97-102": 1,
         "packages/memory/src/ingest/puller-database.ts:47": 1,
         "packages/memory/src/ingest/source-pull.ts:128": 1,
         "packages/memory/src/ingest/source-pull.ts:141-157": 1,
-        "packages/memory/src/ingest/source-pull.ts:175": 1,
         "packages/memory/src/ingest/source-pull.ts:185-302": 1,
         "packages/memory/src/ingest/source-pull.ts:225-230": 1,
         "packages/memory/src/ingest/source-pull.ts:261-271": 1,
         "packages/memory/src/ingest/source-pull.ts:287-301": 2,
         "packages/memory/src/ingest/source-pull.ts:86-91": 2,
-        "packages/memory/src/ingest/types.ts:212": 1,
         "packages/memory/src/memory-backend.ts:119": 1,
         "packages/memory/src/memory-backend.ts:119-146": 1,
         "packages/memory/src/memory-embedding-default.ts:110-113": 1,
@@ -588,12 +421,9 @@
         "packages/memory/src/memory-embedding-default.ts:73": 1,
         "packages/memory/src/memory-graph-recall.ts:119-144": 1,
         "packages/memory/src/memory-graph-recall.ts:160-167": 1,
-        "packages/memory/src/memory-graph-recall.ts:187": 1,
-        "packages/memory/src/memory-graph-recall.ts:187-249": 1,
         "packages/memory/src/memory-lexical-default.ts:136": 1,
+        "packages/memory/src/memory-lexical-recall.ts:239": 1,
         "packages/memory/src/memory-store-conformance.ts:383-630": 1,
-        "packages/memory/src/memory-vector-capability.ts:107": 1,
-        "packages/memory/src/memory-vector-capability.ts:211": 2,
         "packages/memory/src/ontology/default-ontology.ts:252": 1,
         "packages/memory/src/ontology/ontology.ts:195-203": 1,
         "packages/memory/src/ontology/ontology.ts:294-304": 1,
@@ -609,12 +439,7 @@
         "packages/memory/src/strategy/default-law.ts:103": 1,
         "packages/memory/src/strategy/default-law.ts:71-75": 1,
         "packages/memory/src/strategy/default-law.ts:87": 1,
-        "packages/memory/src/strategy/plan.ts:10-15": 1,
-        "packages/memory/src/strategy/plan.ts:65-73": 1,
-        "types.ts:534": 1,
-        "vector_stores/configs.py:9": 1,
-        "packages/memory/src/memory-lexical-recall.ts:239": 1,
-        "packages/memory/src/stores/memory.ts:244": 1
+        "packages/memory/src/strategy/plan.ts:10-15": 1
       }
     },
     "docs/memory/12-operations.md": {
@@ -629,94 +454,23 @@
         "sh: shasum -a 256 backup.json     # record this next to the backup, not inside it": 1
       },
       "visible-citations/visible-citation": {
-        "chat/agent-runtime.ts:326": 1,
-        "memory-command.ts:1146": 1,
-        "memory-command.ts:118": 1,
-        "memory-command.ts:119": 1,
-        "memory-command.ts:120": 1,
-        "memory-lexical-default.ts:136": 1,
-        "packages/cli/src/chat-command.ts:638": 2,
-        "packages/cli/src/chat/memory-tools.ts:185": 1,
-        "packages/cli/src/memory-command.ts:914-946": 1,
-        "packages/cli/src/memory-command.ts:956-966": 2,
         "packages/core/src/vertex-embedder.ts:362-392": 1,
         "packages/memory/src/backends/memory-pgvector-client.ts:139": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:152": 1,
-        "packages/memory/src/backends/memory-pgvector.ts:335": 1,
-        "packages/memory/src/embedding.ts:247-269": 1,
-        "packages/memory/src/embedding.ts:295-309": 2,
-        "packages/memory/src/embedding.ts:312-314": 1,
-        "packages/memory/src/event-log/event-log.ts:151": 1,
-        "packages/memory/src/event-log/event-log.ts:206": 1,
-        "packages/memory/src/event-log/event-log.ts:241": 1,
-        "packages/memory/src/event-log/event-log.ts:387": 1,
-        "packages/memory/src/event-log/event-log.ts:41": 1,
-        "packages/memory/src/event-log/event-log.ts:48": 3,
-        "packages/memory/src/event-log/hash-chain.ts:29": 2,
-        "packages/memory/src/event-log/hash-chain.ts:30": 1,
-        "packages/memory/src/event-log/hash-chain.ts:52": 1,
-        "packages/memory/src/event-log/hash-chain.ts:81": 1,
-        "packages/memory/src/event-log/persistence.ts:118": 2,
-        "packages/memory/src/event-log/persistence.ts:135": 1,
-        "packages/memory/src/event-log/persistence.ts:42": 1,
-        "packages/memory/src/event-log/persistence.ts:63": 1,
         "packages/memory/src/event-log/vector-store.ts:269-291": 1,
         "packages/memory/src/memory-file-lock.ts:12": 1,
         "packages/memory/src/memory-file-lock.ts:14-21": 1,
-        "packages/memory/src/memory-file-lock.ts:202": 1,
         "packages/memory/src/memory-file-lock.ts:23-34": 1,
-        "packages/memory/src/memory-file-lock.ts:234": 1,
-        "packages/memory/src/memory-file-lock.ts:256": 1,
-        "packages/memory/src/memory-file-lock.ts:53": 1,
-        "packages/memory/src/memory-graph-recall.ts:187-249": 1,
         "packages/memory/src/memory-lexical-default.ts:136": 1,
-        "packages/memory/src/memory-portability-transfer.ts:100": 1,
-        "packages/memory/src/memory-portability-transfer.ts:96": 1,
-        "packages/memory/src/memory-portability.ts:207": 2,
-        "packages/memory/src/memory-vector-capability.ts:172": 2,
         "packages/memory/src/mgmt/compaction.ts:101-184": 1,
         "packages/memory/src/mgmt/compaction.ts:41-61": 1,
         "packages/memory/src/mgmt/export.ts:120": 2,
         "packages/memory/src/mgmt/export.ts:59": 1,
         "packages/memory/src/mgmt/retention.ts:51": 1,
         "packages/memory/src/stores/memory-file-document.ts:56": 1,
-        "packages/memory/src/stores/memory-store-guards.ts:23": 2,
-        "sqlite.ts:227": 1,
-        "sqlite.ts:251": 1,
-        "sqlite.ts:254": 1,
-        "types.ts:26": 1,
-        "vertex-embedder.ts:125": 1,
-        "vertex-embedder.ts:198": 1,
-        "vertex-embedder.ts:72": 1,
-        "packages/memory/src/memory-lexical-recall.ts:239": 1,
-        "packages/memory/src/stores/memory.ts:10494-10520": 1,
-        "packages/memory/src/stores/memory.ts:10718-10720": 2,
-        "packages/memory/src/stores/memory.ts:10767": 1,
-        "packages/memory/src/stores/memory.ts:2910": 1,
-        "packages/memory/src/stores/memory.ts:327": 1,
-        "packages/memory/src/stores/memory.ts:3303-3314": 2,
-        "packages/memory/src/stores/memory.ts:343": 2,
-        "packages/memory/src/stores/memory.ts:3572-3589": 1,
-        "packages/memory/src/stores/memory.ts:371": 1,
-        "packages/memory/src/stores/memory.ts:3898-3900": 1,
-        "packages/memory/src/stores/memory.ts:3960-3989": 1,
-        "packages/memory/src/stores/memory.ts:4015-4024": 1,
-        "packages/memory/src/stores/memory.ts:4060": 1,
-        "packages/memory/src/stores/memory.ts:4117": 2,
-        "packages/memory/src/stores/memory.ts:4148-4155": 1,
-        "packages/memory/src/stores/memory.ts:4636": 1,
-        "packages/memory/src/stores/memory.ts:4997-5009": 1,
-        "packages/memory/src/stores/memory.ts:9347-9364": 1,
-        "packages/memory/src/stores/memory.ts:9382-9401": 1,
-        "packages/memory/src/stores/memory.ts:9406-9447": 1,
-        "packages/memory/src/stores/memory.ts:9570": 1
+        "packages/memory/src/stores/memory-store-guards.ts:23": 2
       }
     },
     "docs/memory/13-api-reference.md": {
-      "no-internal-ids/internal-phrase": {
-        "RSI": 1,
-        "anti-theater": 2
-      },
       "untested-code/untested-code": {
         "js: // surface.mjs — run with: node surface.mjs 'memory'": 1,
         "js: const dirty = \"Ship it. AWS key AKIAIOSFODNN7EXAMPLE and mail ops@acme.example. \"": 1,
@@ -747,21 +501,10 @@
       },
       "visible-citations/visible-citation": {
         "README.md:50": 2,
-        "acl.ts:4-7": 2,
-        "check-citations.mjs:101": 1,
-        "check-citations.mjs:111": 1,
-        "check-citations.mjs:88": 1,
-        "citation-anchors.mjs:121": 1,
-        "citation-anchors.mjs:140": 1,
-        "citation-anchors.mjs:147": 1,
-        "citation-anchors.mjs:155": 1,
-        "citation-anchors.mjs:161": 1,
-        "citation-anchors.mjs:163": 1,
+        "acl.ts:4-7": 1,
         "docs/memory/scripts/check-citations.mjs:278-288": 1,
         "drive.ts:2347": 1,
         "edges.py:54": 1,
-        "extract/cascade.ts:26": 1,
-        "graph/graph.ts:5-15": 1,
         "memory-embedding.ts:322-325": 1,
         "memory.ts:10537": 1,
         "memory.ts:11044": 1,
@@ -771,49 +514,17 @@
         "memory.ts:8099": 1,
         "memory.ts:8172": 1,
         "memory.ts:8275": 1,
-        "memory.ts:8575": 4,
+        "memory.ts:8575": 1,
         "memory.ts:8582-8586": 1,
-        "memory.ts:8724": 1,
-        "memory.ts:8747": 3,
+        "memory.ts:8747": 1,
         "memory.ts:9727": 1,
         "memory.ts:9846": 1,
-        "packages/core/src/types.ts:449": 1,
         "packages/memory/src/event-log/event-log.ts:110": 1,
-        "packages/memory/src/event-log/event-log.ts:71": 1,
-        "packages/memory/src/ingest/connector-types.ts:227-229": 1,
         "packages/memory/src/service/acl.ts:4-7": 1,
         "packages/memory/src/types.ts:61": 1,
-        "scripts/check-citations.mjs:183": 2,
-        "scripts/check-citations.mjs:208": 1,
-        "scripts/check-citations.mjs:219": 1,
-        "scripts/check-citations.mjs:272": 1,
-        "scripts/check-citations.mjs:314": 1,
-        "scripts/check-citations.mjs:50": 1,
-        "scripts/check-citations.mjs:59": 1,
-        "scripts/check-citations.mjs:74": 1,
-        "scripts/citation-anchors.mjs:64": 1,
-        "scripts/citation-scan.mjs:112": 1,
-        "scripts/citation-scan.mjs:171": 1,
-        "scripts/citation-scan.mjs:242": 1,
-        "scripts/citation-scan.mjs:248": 1,
-        "scripts/citation-scan.mjs:27": 1,
-        "scripts/citation-scan.mjs:306": 1,
-        "scripts/citation-scan.mjs:359": 1,
-        "scripts/citation-scan.mjs:44": 1,
         "types.ts:443": 2,
-        "types.ts:447": 1,
-        "types.ts:449": 2,
-        "types.ts:509-515": 1,
-        "visibility.ts:5-15": 1,
-        "packages/memory/src/stores/memory.ts:10976-11028": 2,
-        "packages/memory/src/stores/memory.ts:10999-11007": 2,
-        "packages/memory/src/stores/memory.ts:12671": 1,
-        "packages/memory/src/stores/memory.ts:12674-12692": 1,
-        "packages/memory/src/stores/memory.ts:12695-12703": 1,
-        "packages/memory/src/stores/memory.ts:13491-13494": 1,
-        "packages/memory/src/stores/memory.ts:3799": 1,
-        "packages/memory/src/stores/memory.ts:9609": 1,
-        "packages/memory/src/stores/memory.ts:9656": 1
+        "types.ts:449": 1,
+        "types.ts:509-515": 1
       }
     },
     "docs/memory/15-human-memory.md": {
@@ -821,11 +532,6 @@
         "meta-missing": 1
       },
       "visible-citations/visible-citation": {
-        "brain-memory.ts:21-30": 2,
-        "harness-os/managed/types.ts:1317": 1,
-        "memory-command.ts:1077-1081": 1,
-        "memory-rest-cycle-runner.ts:11-14": 1,
-        "packages/cli/src/memory-command.ts:137": 1,
         "packages/memory/src/embedding.ts:167": 1,
         "packages/memory/src/embedding.ts:45": 1,
         "packages/memory/src/eval/abstention-contract.ts:13-15": 1,
@@ -843,9 +549,7 @@
         "packages/memory/src/memory-gist.ts:201": 1,
         "packages/memory/src/memory-gist.ts:291-346": 1,
         "packages/memory/src/memory-gist.ts:81": 1,
-        "packages/memory/src/memory-reply-promotion.ts:165-206": 1,
         "packages/memory/src/mgmt/consolidation.ts:10-16": 1,
-        "packages/memory/src/mgmt/consolidation.ts:194-202": 2,
         "packages/memory/src/mgmt/consolidation.ts:71": 1,
         "packages/memory/src/ontology/default-ontology.ts:25-29": 1,
         "packages/memory/src/ontology/default-ontology.ts:8": 1,
@@ -860,9 +564,7 @@
         "packages/memory/src/read/decay.ts:88-119": 1,
         "packages/memory/src/service/gate.ts:319-320": 1,
         "packages/memory/src/service/usage-tally.ts:16": 1,
-        "packages/memory/src/service/usage-tally.ts:68": 1,
-        "sleep-daemon.ts:17-18": 1,
-        "sleep-daemon.ts:6-8": 1
+        "packages/memory/src/service/usage-tally.ts:68": 1
       }
     },
     "docs/memory/16-backends.md": {
@@ -965,15 +667,7 @@
         "ts: import { mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";": 1
       },
       "visible-citations/visible-citation": {
-        "packages/memory/src/memory-deletion.ts:194": 1,
-        "packages/memory/src/memory-portability-transfer.ts:134-139": 1,
-        "packages/memory/src/memory-portability.ts:467-475": 1,
-        "packages/memory/src/mgmt/consolidation.ts:122-215": 1,
-        "packages/memory/src/mgmt/consolidation.ts:123-126": 1,
-        "packages/memory/src/mgmt/consolidation.ts:189-203": 1,
-        "packages/memory/src/mgmt/consolidation.ts:222-245": 1,
         "packages/memory/src/mgmt/consolidation.ts:71": 1,
-        "packages/memory/src/mgmt/consolidation.ts:77-89": 1,
         "packages/memory/src/mgmt/retention.ts:103-106": 1,
         "packages/memory/src/mgmt/retention.ts:51": 1,
         "packages/memory/src/mgmt/types.ts:112-124": 1,
@@ -983,9 +677,6 @@
     "docs/memory/20-integrations.md": {
       "fence-lang/python-fence": {
         "python": 5
-      },
-      "model-ids/model-id-unlisted": {
-        "gpt-4o": 6
       },
       "page-meta/meta-missing": {
         "meta-missing": 1
@@ -1039,14 +730,10 @@
       }
     },
     "docs/memory/README.md": {
-      "no-internal-ids/internal-phrase": {
-        "anti-theater": 1
-      },
       "page-meta/meta-missing": {
         "meta-missing": 1
       },
       "visible-citations/visible-citation": {
-        "memory.ts:10314": 1,
         "packages/memory/src/graph/index.ts:12-16": 1
       }
     },
@@ -1565,13 +1252,6 @@
         "meta-missing": 1
       }
     },
-    "docs/public-docs/reference/index.md": {
-      "visible-citations/visible-citation": {
-        "packages/sdk/src/index.ts:33": 1,
-        "packages/sdk/src/index.ts:70": 1,
-        "packages/sdk/src/surface.ts:110": 1
-      }
-    },
     "docs/public-docs/reference/sdk-api.md": {
       "page-meta/meta-missing": {
         "meta-missing": 1
@@ -1616,9 +1296,6 @@
       }
     },
     "docs/public-docs/site/README.md": {
-      "no-internal-ids/tracker-id": {
-        "F-088": 1
-      },
       "untested-code/untested-command": {
         "sh: node --test docs/public-docs/site/build.test.mjs": 1,
         "sh: node docs/public-docs/site/build.mjs --out ./_site && npx --yes serve ./_site": 1,

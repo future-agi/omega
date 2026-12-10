@@ -300,6 +300,7 @@ Provider unavailable: No Vertex service-account credential found. Set one of OME
 ```text
 $ GOOGLE_APPLICATION_CREDENTIALS=~/keys/omega-sa.json omega chat --no-tui
 omega: no --backend given, so chat is using Vertex AI (gemini-3.5-flash) because GOOGLE_APPLICATION_CREDENTIALS is set; this bills Google Cloud project "my-project". Pass --backend echo to stay offline.
+omega chat: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so the run stops at the first one. To trust it, run `omega permissions trust-directory trusted` in ..
 ```
 
 **Why.** With no backend named, `omega chat` uses Vertex AI whenever `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS` names a readable service-account key, and other Google Cloud tools often set the last one. Memory recall embeds text on Vertex AI with the same key only when `OMEGA_SEMANTIC_RECALL=1` is also set, and says so once: `omega: memory recall is embedding text with Vertex …; this bills Google Cloud project "…"`.

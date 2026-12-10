@@ -36,7 +36,7 @@ Keep agent memory in MongoDB with `MongoDbMemoryStore`: each record is one docum
 
 <details><summary>Source</summary>
 
-The suite and its server are `packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17`, and the dated result `docs/programs/memory-eval/SETTLE-2026-08-08.md:76`. The client checks the server's wire version at `packages/memory/src/backends/memory-mongodb-client.ts:283-291`.
+The suite and its server are `packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17`; the dated result (2026-08-08) is kept outside this repository. The client checks the server's wire version at `packages/memory/src/backends/memory-mongodb-client.ts:283-291`.
 
 </details>
 
@@ -157,7 +157,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10291-10294`, `packages/memory/src/stores/memory.ts:5597-5623`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9206-9281`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:285-303`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10313-10316`, `packages/memory/src/stores/memory.ts:5597-5623`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9228-9303`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:285-303`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 

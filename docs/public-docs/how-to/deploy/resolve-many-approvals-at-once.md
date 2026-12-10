@@ -26,7 +26,7 @@ The web-UI example's tool approvals are in-process callbacks, not deployment int
 
 <details><summary>Source</summary>
 
-Python calls: `sdks/python/omega_client/src/omega_client/__init__.py:2189-2192`, `sdks/python/omega_client/src/omega_client/__init__.py:850`, `sdks/python/omega_client/src/omega_client/__init__.py:854-861`. Batch eligibility and the shared checkpoint requirement: `packages/studio/src/interrupts/decisions.ts:130-158`, `packages/studio/src/interrupts/decisions.ts:165-175`. Single-interrupt resolve in the JavaScript client: `packages/sdk/src/remote/client.ts:1490-1491`. The web-UI example's tool policy, in-process approval callback and custom HTTP server: `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:88-115`.
+Python calls: `sdks/python/omega_client/src/omega_client/__init__.py:2189-2192`, `sdks/python/omega_client/src/omega_client/__init__.py:850`, `sdks/python/omega_client/src/omega_client/__init__.py:854-861`. Batch eligibility and the shared checkpoint requirement: `packages/studio/src/interrupts/decisions.ts:131-159`, `packages/studio/src/interrupts/decisions.ts:166-176`. Single-interrupt resolve in the JavaScript client: `packages/sdk/src/remote/client.ts:1490-1491`. The web-UI example's tool policy, in-process approval callback and custom HTTP server: `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53`, `examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:88-115`.
 
 </details>
 
@@ -229,7 +229,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-Connecting: `packages/sdk/src/remote/client.ts:204-206`. Starting a run and waiting: `packages/sdk/src/remote/client.ts:1092-1102`, `packages/sdk/src/remote/client.ts:1103-1105`, `packages/sdk/src/remote/client.ts:1396-1399`. JavaScript list and batch calls: `packages/sdk/src/remote/client.ts:1575-1577`, `packages/sdk/src/remote/client.ts:1581-1592`. The request, receipt and options types: `packages/sdk/src/remote/types.ts:1481-1512`. List filtering and pending count: `packages/studio/src/interrupts/routes.ts:50-87`. Batch validation before the run resumes: `packages/studio/src/interrupts/decisions.ts:131-177`. Rejection reasons: `packages/studio/src/interrupts/decision.ts:30-35`, `packages/studio/src/interrupts/decision.ts:145-150`. Receipt fields: `packages/studio/src/interrupts/decisions.ts:228-253`. Receipt ordering: `packages/studio-protocol/src/interrupt.ts:181-182`.
+Connecting: `packages/sdk/src/remote/client.ts:204-206`. Starting a run and waiting: `packages/sdk/src/remote/client.ts:1092-1102`, `packages/sdk/src/remote/client.ts:1103-1105`, `packages/sdk/src/remote/client.ts:1396-1399`. JavaScript list and batch calls: `packages/sdk/src/remote/client.ts:1575-1577`, `packages/sdk/src/remote/client.ts:1581-1592`. The request, receipt and options types: `packages/sdk/src/remote/types.ts:1481-1512`. List filtering and pending count: `packages/studio/src/interrupts/routes.ts:50-87`. Batch validation before the run resumes: `packages/studio/src/interrupts/decisions.ts:132-178`. Rejection reasons: `packages/studio/src/interrupts/decision.ts:30-35`, `packages/studio/src/interrupts/decision.ts:145-150`. Receipt fields: `packages/studio/src/interrupts/decisions.ts:243-268`. Receipt ordering: `packages/studio-protocol/src/interrupt.ts:181-182`.
 
 </details>
 
@@ -256,7 +256,7 @@ It checks that a refusal preserves the waiting approvals. For a successful appro
 
 <details><summary>Source</summary>
 
-Batch validation, starting one execution, and releasing the claims if the batch is not taken: `packages/studio/src/interrupts/decisions.ts:131-215`. Response timing and receipts: `packages/studio/src/interrupts/routes.ts:155-175`. JavaScript background option: `packages/sdk/src/remote/types.ts:1533-1538`; it sends the header at `packages/sdk/src/remote/client.ts:1581-1592`. The server answers 202 when the request prefers async: `packages/studio/src/interrupts/routes.ts:157-166`. `connect()`'s `fetch` option: `packages/sdk/src/remote/types.ts:2491-2492`.
+Batch validation, starting one execution, and releasing the claims if the batch is not taken: `packages/studio/src/interrupts/decisions.ts:132-216`. Response timing and receipts: `packages/studio/src/interrupts/routes.ts:155-175`. JavaScript background option: `packages/sdk/src/remote/types.ts:1533-1538`; it sends the header at `packages/sdk/src/remote/client.ts:1581-1592`. The server answers 202 when the request prefers async: `packages/studio/src/interrupts/routes.ts:157-166`. `connect()`'s `fetch` option: `packages/sdk/src/remote/types.ts:2491-2492`.
 
 </details>
 
@@ -270,7 +270,7 @@ Batch validation, starting one execution, and releasing the claims if the batch 
 
 <details><summary>Source</summary>
 
-Batch refusals: `packages/studio/src/interrupts/decisions.ts:131-159`, `packages/studio/src/interrupts/decisions.ts:167-187`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:446-452`.
+Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:446-452`.
 
 </details>
 

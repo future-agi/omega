@@ -43,7 +43,7 @@ test("auth status, models, provider check, permissions and audit read without a 
   assert.match(models.transcript, /\$ omega models --provider google --grep 3\.5-flash\n[\s\S]*Google \(Gemini\) \(google\) — 1 model\n {2}gemini-3\.5-flash\n/u);
   const check = await main("provider-check");
   assert.deepEqual(check.runs.map((run) => run.status), [1, 0]);
-  assert.match(check.transcript, /credential=env$/u);
+  assert.match(check.transcript, /credential=env\b/u);
   const queue = await main("permissions-audit");
   assert.match(queue.transcript, /Requests: 0\n\n\$ omega audit logs list\n\(no audit entries\)$/u);
 });
