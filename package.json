@@ -82,17 +82,17 @@
     "test:rsi-g1": "node --test rsi/components/g1-learned-block.test.mjs rsi/components/g1-generation-loop.test.mjs rsi/runtime/g1-handle-channel.test.mjs rsi/runtime/g1-entry.test.mjs", "test:demo-rsi-a": "node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/demos/rsi-a/demo.test.ts", "test:demo-rsi-journey": "node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/demos/rsi-journey/demo.test.ts"
   },
   "devDependencies": {
-    "@livekit/rtc-node": "1.1.0",
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@livekit/rtc-node": "1.2.3",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@modelcontextprotocol/server-everything": "2026.8.31",
     "@modelcontextprotocol/server-filesystem": "2026.8.31",
     "@omega/computer-use-provider": "workspace:*",
     "@omega/sdk": "workspace:*",
-    "@types/node": "^22.15.21",
-    "@xterm/addon-unicode11": "0.8.0",
-    "@xterm/headless": "5.5.0",
+    "@types/node": "^26.6.11",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/headless": "6.0.0",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.7",
+    "vitest": "^5.1.2",
     "zod": "4.6.7"
   },
   "pnpm": {
