@@ -73,7 +73,15 @@ export interface DefaultTraceSinkResolution {
   readonly trajectdb?: boolean;
 }
 
-const trajectByConfig = new Map<string, { readonly db: TrajectDB; readonly sink: TraceSink }>();
+interface TrajectEgressEntry {
+  readonly db: TrajectDB;
+  readonly sink: TraceSink;
+  dirty: boolean;
+  flushing: boolean;
+  beforeExitHandler: (() => void) | undefined;
+}
+
+const trajectByConfig = new Map<string, TrajectEgressEntry>();
 
 function trajectCacheKey(env: Readonly<Record<string, string | undefined>>): string {
   return [
@@ -94,10 +102,40 @@ function resolveTrajectEgress(
   const remoteClient = createTrajectClientFromEnv(env as NodeJS.ProcessEnv);
   if (remoteClient === undefined) return undefined;
   const db = createTrajectDB({ remoteClient });
-  const sink = createTrajectDBTraceSink(db, { surface: "cli" });
-  const entry = { db, sink };
+  const rawSink = createTrajectDBTraceSink(db, { surface: "cli" });
+  const entry: TrajectEgressEntry = {
+    db,
+    sink: {
+      record(event) {
+        entry.dirty = true;
+        return rawSink.record(event);
+      }
+    },
+    dirty: false,
+    flushing: false,
+    beforeExitHandler: undefined
+  };
+  // Flush queued TrajectDB spans before a standalone Node process exits cleanly (mirrors OtelEgressSink).
+  // Guarded with `dirty` + `flushing` so idle `beforeExit` callbacks never re-schedule forever.
+  entry.beforeExitHandler = (): void => {
+    if (!entry.dirty || entry.flushing) return;
+    entry.dirty = false;
+    entry.flushing = true;
+    void entry.db.flushRemote(true).catch(() => undefined).finally(() => {
+      entry.flushing = false;
+    });
+  };
+  process.on("beforeExit", entry.beforeExitHandler);
   trajectByConfig.set(key, entry);
   return entry;
+}
+
+/** Flush all memoized remote TrajectDB trace egress sinks without tearing down their clients. */
+export async function flushDefaultTrajectDbEgress(flushServer = true): Promise<void> {
+  for (const entry of trajectByConfig.values()) {
+    entry.dirty = false;
+    await entry.db.flushRemote(flushServer).catch(() => undefined);
+  }
 }
 
 /**
@@ -245,6 +283,11 @@ export async function closeDefaultTraceEgress(): Promise<void> {
   const trajectEntries = [...trajectByConfig.values()];
   trajectByConfig.clear();
   for (const entry of trajectEntries) {
+    if (entry.beforeExitHandler !== undefined) {
+      process.off("beforeExit", entry.beforeExitHandler);
+      entry.beforeExitHandler = undefined;
+    }
+    entry.dirty = false;
     await entry.db.flushRemote(true).catch(() => undefined);
     entry.db.remoteClient?.close();
   }

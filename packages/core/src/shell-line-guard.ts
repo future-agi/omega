@@ -35,6 +35,7 @@
  * values (a literal `x=5` is bound from there on), loop values, functions.
  */
 import path from "node:path";
+import { ownField } from "./own-fields.js";
 import { parseShellEvents, type ShellEvent } from "./shell-line-commands.js";
 import { expandShellWord, arithmeticHasSideEffects, type ShellExpansionScope, type ShellParamValue } from "./shell-line-expand.js";
 import { lexShellLine, plainText, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
@@ -87,6 +88,8 @@ export interface ShellLineGuardPolicy {
    * `unresolved`: a sandbox that must know whether there was any (an allowlist) cannot rely on that capped list.
    */
   readonly onUnresolvableConstruct?: (detail: string) => void;
+  /** Optional standard input payload passed to the spawned process (`command.stdin`). */
+  readonly stdin?: string;
 }
 
 export interface ShellLineVerdict {
@@ -114,6 +117,7 @@ const MAX_LOOP_BINDINGS = 2048;
 export async function guardShellCommand(argv: readonly string[], policy: ShellLineGuardPolicy): Promise<ShellLineVerdict> {
   const walk = new ShellLineWalk(policy, argv.join(" "));
   await walk.start();
+  const processStdin = ownField(policy, "stdin");
   const program = argv[0];
   if (program !== undefined && SHELL_PROGRAMS.has(path.basename(program))) {
     const scan = scanShellInvocation(argv, 1);
@@ -122,7 +126,7 @@ export async function guardShellCommand(argv: readonly string[], policy: ShellLi
       return walk.verdict(true);
     }
   }
-  await walk.argvCommand(argv.map(literalShellField));
+  await walk.argvCommand(argv.map(literalShellField), processStdin);
   return walk.verdict(false);
 }
 
@@ -171,8 +175,8 @@ class ShellLineWalk implements ShellProgramHost {
    * (unchanged: it skips words holding `*` `?` `$`) judges its paths; the program is looked through
    * wrappers here, so `env rm f` and `find . -delete` are the `rm` they run.
    */
-  async argvCommand(fields: readonly ShellFieldInfo[]): Promise<void> {
-    await checkShellPrograms(this, fields, 0, undefined);
+  async argvCommand(fields: readonly ShellFieldInfo[], stdin?: string): Promise<void> {
+    await checkShellPrograms(this, fields, 0, stdin);
   }
 
   verdict(shellLine: boolean): ShellLineVerdict {
@@ -311,7 +315,8 @@ class ShellLineWalk implements ShellProgramHost {
     for (const field of pathFields) await this.checkPath(field);
     for (const field of fields) await this.checkPath(field, { excluded: excluded.has(field) });
     for (const field of opened) await this.checkPath(field, { opened: true });
-    await checkShellPrograms(this, fields, 0, stdin);
+    const effectiveStdin = stdin ?? ownField(this.policy, "stdin");
+    await checkShellPrograms(this, fields, 0, effectiveStdin);
     const home = this.param("HOME", { positional: undefined });
     await this.paths.trackCd(fields, home.kind === "text" ? home.text : undefined, /\bCDPATH\b/.test(this.rawAll));
     const out: Array<readonly [string, string | undefined]> = [];

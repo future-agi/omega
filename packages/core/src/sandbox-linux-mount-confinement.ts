@@ -24,8 +24,12 @@ import { accessSync, constants as fsConstants, lstatSync, readFileSync, readdirS
 import { homedir, userInfo } from "node:os";
 import path from "node:path";
 
-/** The home directory's credential stores, relative to it (the same list as the macOS read confinement). */
-export const LINUX_MOUNT_HOME_SECRET_PATHS: readonly string[] = Object.freeze([".ssh", ".aws", ".gnupg", ".config/gcloud"]);
+/** The home directory's credential stores, relative to it (including Omega's own `.omega` vault and peer credential stores). */
+export const LINUX_MOUNT_HOME_SECRET_PATHS: readonly string[] = Object.freeze([
+  ".ssh", ".aws", ".gnupg", ".config/gcloud",
+  ".omega", ".codex/auth.json", ".claude/.credentials.json",
+  ".config/anthropic", ".config/openai", ".vault-token", ".pgpass", ".config/configstore"
+]);
 
 /** What the plan binds read-only and hides, as real paths, and what it left out and why. */
 export interface LinuxMountPlan {
@@ -325,6 +329,15 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
         const absolute = path.join(home, store);
         if (realpathOrUndefined(absolute) === undefined) continue; // a store the user never made needs no hiding
         add(hidden, absolute, absolute, "the credential store");
+      }
+    }
+    if (input.homeDirectories === undefined && Object.hasOwn(process.env, "OMEGA_HOME")) {
+      const omegaHome = process.env.OMEGA_HOME?.trim();
+      if (omegaHome !== undefined && omegaHome.length > 0) {
+        const absolute = path.resolve(omegaHome);
+        if (realpathOrUndefined(absolute) !== undefined) {
+          add(hidden, absolute, absolute, "the credential store");
+        }
       }
     }
   }

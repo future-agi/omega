@@ -20,6 +20,7 @@ import type { GitRepositoryTarget } from "./shell-line-git-writes.js";
 import { fieldGlobSegments, matchGlobSegment } from "./shell-line-glob.js";
 import type { ShellFieldInfo } from "./shell-line-paths.js";
 import { COMMAND_WRAPPERS, GENERIC_LAUNCHERS, SHELL_PROGRAMS, scanShellInvocation, scanWrapper } from "./shell-line-wrappers.js";
+import { isCodeReadingInterpreterName } from "./sandbox-command-risk.js";
 import type { SandboxCommandUnresolved } from "./types.js";
 
 /**
@@ -131,6 +132,9 @@ export async function checkShellPrograms(
     const words = fields.map((entry) => entry.literal);
     host.program?.(words.slice(i), wrapped || fed || hop > 0);
     if (SHELL_PROGRAMS.has(name)) { await shell(host, fields, words, i, stdin, fed); return; }
+    if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name)) {
+      host.unresolve("unresolvable_shell_construct", `${name} executes code supplied via stdin`);
+    }
     if (name === "eval") { await host.nestedText(words.slice(i + 1), undefined, "eval runs its arguments as a command line"); return; }
     if (name === "source" || name === ".") {
       host.unresolve("unresolvable_shell_construct", `${name} runs the commands in a file`);

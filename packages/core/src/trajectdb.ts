@@ -1866,7 +1866,13 @@ export class TrajectDBTraceSink implements TraceSink {
         return;
       }
 
-      if (kind === "tool.finished" || kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
+      if (
+        kind === "tool.finished" ||
+        kind === "tool.completed" ||
+        kind === "tool.failed" ||
+        kind === "tool.error" ||
+        kind === "tool.result"
+      ) {
         const toolName =
           typeof data["tool"] === "string"
             ? data["tool"]
@@ -1884,7 +1890,27 @@ export class TrajectDBTraceSink implements TraceSink {
               : started !== undefined
                 ? Math.max(0, Date.now() - started)
                 : 0;
-        const ok = kind !== "tool.failed" && data["ok"] !== false && data["error"] === undefined;
+        const rawError = ownField(data, "error");
+        const errorText =
+          typeof rawError === "string" && rawError.length > 0
+            ? rawError
+            : rawError !== null && typeof rawError === "object" && typeof ownField(rawError, "message") === "string"
+              ? String(ownField(rawError, "message"))
+              : typeof data["errorMessage"] === "string" && data["errorMessage"].length > 0
+                ? data["errorMessage"]
+                : undefined;
+        const hasError =
+          errorText !== undefined ||
+          (rawError !== undefined && rawError !== null && rawError !== "" && rawError !== false);
+        const toolStatus = ownField(data, "status");
+        const ok =
+          kind !== "tool.failed" &&
+          kind !== "tool.error" &&
+          data["ok"] !== false &&
+          data["isError"] !== true &&
+          toolStatus !== "error" &&
+          toolStatus !== "failed" &&
+          !hasError;
         const actionKind: TrajectActionKind = toolName.startsWith("browser_")
           ? "browser"
           : toolName.startsWith("computer_") || toolName.startsWith("desktop_")
@@ -1949,7 +1975,8 @@ export class TrajectDBTraceSink implements TraceSink {
             ok,
             reward: typeof data["reward"] === "number" ? data["reward"] : ok ? 1 : 0,
             latencyMs,
-            ...(typeof data["error"] === "string" ? { error: data["error"] } : {}),
+            ...(typeof data["costUsd"] === "number" && Number.isFinite(data["costUsd"]) ? { costUsd: data["costUsd"] } : {}),
+            ...(errorText !== undefined ? { error: errorText } : {}),
             ...(data["output"] !== undefined ? { output: data["output"] } : {})
           }
         });
@@ -1957,12 +1984,25 @@ export class TrajectDBTraceSink implements TraceSink {
         return;
       }
 
-      if (kind === "run.finished" || kind === "run.completed" || kind === "run.failed") {
+      if (
+        kind === "run.finished" ||
+        kind === "run.completed" ||
+        kind === "run.failed" ||
+        kind === "run.error" ||
+        kind === "run.aborted" ||
+        kind === "run.cancelled"
+      ) {
         const runStatus = ownField(data, "status");
         const failed =
           kind === "run.failed" ||
+          kind === "run.error" ||
+          kind === "run.aborted" ||
+          kind === "run.cancelled" ||
           data["ok"] === false ||
           runStatus === "failed" ||
+          runStatus === "error" ||
+          runStatus === "aborted" ||
+          runStatus === "cancelled" ||
           (typeof data["error"] === "string" && data["error"].length > 0);
         this.db.finishTrajectory(cap.trajectoryId, failed ? "failed" : "succeeded");
       }

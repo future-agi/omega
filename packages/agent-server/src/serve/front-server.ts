@@ -38,6 +38,13 @@ import { LANGGRAPH_ADMISSIONS, langgraphAdmission, langgraphCredential, langgrap
 import { matchLangGraphRoute } from "./mounts/langgraph/translate.js";
 import { ensureLangGraphRequestId } from "./mounts/langgraph/request-id.js";
 import { parseA2aExtensions, type A2aExtension } from "./mounts/a2a-card.js";
+import {
+  createServeOverloadGate,
+  resolveServeMaxConcurrentRuns,
+  resolveServeOverloadRetryAfterSeconds,
+  type ServeOverloadGate,
+  type ServeOverloadSnapshot
+} from "./overload-gate.js";
 
 /** Responses of requests the LangGraph mount answers: an unexpected failure is its fixed {detail}. */
 const LANGGRAPH_RESPONSES = new WeakSet<ServerResponse>();
@@ -126,6 +133,14 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly stopping?: () => boolean;
   /** How long such a run start is held at most (ms, default 10 000, the server's stop window); past it the refusal says Retry-After: 5. */
   readonly closingHoldMs?: number;
+  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS or 32). */
+  readonly maxConcurrentRuns?: number | false | undefined;
+  /** Whole seconds sent in `Retry-After` on overload 503 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
+  readonly overloadRetryAfterSeconds?: number | undefined;
+  /** Optional live count of active/queued runs held by Studio/worker so async runs are also bounded. */
+  readonly activeRuns?: (() => number) | undefined;
+  /** Optional activity callback invoked when a run start or memory operation is admitted (resets idle-time dreaming). */
+  readonly onActivity?: (() => void) | undefined;
 }
 
 /** The longest a run start is held while a revision that lost admission waits to be stopped (the default stop window). */
@@ -142,6 +157,8 @@ export interface FrontServer {
   readonly publicOrigin: string | undefined;
   /** Where `publicOrigin` came from: the option, OMEGA_SERVE_PUBLIC_ORIGIN, OMEGA_DEPLOY_PUBLIC_ORIGIN, or the bound loopback socket. */
   readonly publicOriginSource: "option" | "env" | "deploy" | "loopback-bound" | undefined;
+  /** Snapshot of the bounded in-flight concurrency admission gate. */
+  readonly overloadSnapshot?: () => ServeOverloadSnapshot;
   close(timeoutMs: number): Promise<void>;
 }
 
@@ -234,6 +251,20 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   const digest = Buffer.from(tokenDigest.replace(/^sha256:/i, ""), "hex");
   const runtimeMetrics = createRuntimeMetrics(options);
   const env = options.env ?? process.env;
+  // Bounded in-flight concurrency admission control (C1272 / C1192): validated once before opening the listener.
+  const maxConcurrentRuns = resolveServeMaxConcurrentRuns(
+    Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined,
+    env
+  );
+  const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(
+    Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined,
+    env
+  );
+  const overloadGate = createServeOverloadGate({
+    maxConcurrentRuns,
+    retryAfterSeconds: overloadRetryAfterSeconds,
+    ...(Object.hasOwn(options, "activeRuns") && options.activeRuns !== undefined ? { activeRuns: options.activeRuns } : {})
+  });
   const mcpContinuation = createMcpContinuationStore({ capacity: 128,
     ...mcpContinuationTtls(Object.hasOwn(env, "OMEGA_MCP_CONTINUATION_TTL_SECONDS") ? env.OMEGA_MCP_CONTINUATION_TTL_SECONDS : undefined),
     key: createHash("sha256").update(`omega-mcp-continuation-v1:sha256:${digest.toString("hex")}`).digest(),
@@ -247,7 +278,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   const threadCreates = new Map<string, Set<() => void>>();
   const server: Server = createServer(threadStreamServerOptions(() => options, (): Server => server), (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
     runtimeMetrics.observe(req, res);
-    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates).catch((error: unknown) => {
+    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => {
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
@@ -273,6 +304,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   server.once("close", () => metricsExport?.stop());
   return {
     server, host: options.host, port: address.port, publicOrigin: advertised, publicOriginSource: source,
+    overloadSnapshot: () => overloadGate.snapshot(),
     close: async (timeoutMs) => {
       await Promise.all([metricsExport?.close(timeoutMs), new Promise<void>((resolve) => {
         mcpContinuation.close(); sockets.closeAll(1001, "The server is shutting down"); // upgraded sockets are not the HTTP server's to close
@@ -289,7 +321,8 @@ async function handle(
   req: IncomingMessage, res: ServerResponse, options: FrontServerOptions, tokenAccepted: (header: string | undefined) => boolean,
   platformAccepted: ((header: string) => boolean) | undefined,
   runtimeMetrics: ReturnType<typeof createRuntimeMetrics>, mcpContinuation: ReturnType<typeof createMcpContinuationStore>,
-  threadCreates: Map<string, Set<() => void>>
+  threadCreates: Map<string, Set<() => void>>,
+  overloadGate: ServeOverloadGate
 ): Promise<void> {
   // The platform credential is admission material only: read once here, then removed from the request on every path, so
   // no mount, Studio or project code receives it (the proxy and the custom mount forward other x-omega-* headers).
@@ -340,7 +373,7 @@ async function handle(
   };
   let threadStamp: Readonly<Record<string, string>> | undefined, threadScope: Readonly<Record<string, string>> | undefined, projectScope: Readonly<Record<string, string>> | undefined, batchBody: Buffer | undefined, commandRuns: readonly string[] | undefined;
   let checkpointRead: "allowed" | 403 | 404 | undefined;
-  let releaseCreate: (() => void) | undefined, releaseRunCreate: (() => void) | undefined, runCreated: Promise<void> | undefined, threadCreate = false;
+  let releaseCreate: (() => void) | undefined, releaseRunCreate: (() => void) | undefined, releaseOverload: (() => void) | undefined, runCreated: Promise<void> | undefined, threadCreate = false;
   let presetMove: string | undefined, presetTarget: boolean | undefined, presetDecision: string | undefined;
   const decidePreset = Object.hasOwn(options.upstream, "presetDecision") ? options.upstream.presetDecision : undefined;
   // This request's one stamp-check decision (the promise, so concurrent asks share it); the filter is applied per call, and nothing outlives the request.
@@ -569,6 +602,28 @@ async function handle(
     return true;
   };
   try {
+    // Bounded in-flight concurrency admission control (C1272 / C1192): shed excess run-starting
+    // requests promptly before body reads, locks, or upstream work when the replica is at capacity.
+    // `/health` (public) and read/cancel endpoints are never shed; draining still returns `server_closing`.
+    const runStartingRequest = startsRun(method, pathname);
+    if (runStartingRequest && !options.draining()) {
+      releaseOverload = overloadGate.tryAcquire();
+      if (releaseOverload === undefined) {
+        req.resume();
+        fail(
+          503,
+          "server_overloaded",
+          "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
+          { ...cors, "retry-after": String(overloadGate.retryAfterSeconds) }
+        );
+        return;
+      }
+      if (Object.hasOwn(options, "onActivity")) {
+        try { options.onActivity?.(); } catch { /* activity hooks never fail requests */ }
+      }
+    } else if (mount.name === "memories" && Object.hasOwn(options, "onActivity")) {
+      try { options.onActivity?.(); } catch { /* activity hooks never fail requests */ }
+    }
     // A caller-id create takes the id's lock whenever existence is known, policy or not: a creating run of the id takes it too.
     if (access === "token" && principal !== undefined && (options.auth !== undefined || options.threadExists !== undefined)
       && findOperation(method.toLowerCase(), pathname)?.operationId === "createThread") {
@@ -901,6 +956,22 @@ async function handle(
       await refuseClosing();
       return;
     }
+    if (seedingCreate && releaseOverload === undefined) {
+      releaseOverload = overloadGate.tryAcquire();
+      if (releaseOverload === undefined) {
+        req.resume();
+        fail(
+          503,
+          "server_overloaded",
+          "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
+          { ...cors, "retry-after": String(overloadGate.retryAfterSeconds) }
+        );
+        return;
+      }
+      if (Object.hasOwn(options, "onActivity")) {
+        try { options.onActivity?.(); } catch { /* activity hooks never fail requests */ }
+      }
+    }
     if (mount.name === "studio" && decidePreset !== undefined && operationId !== undefined && PRESET_DECISION_OPERATIONS.has(operationId)) {
       // A caller who may not read a preset's details cannot run with it: the run's own views would hand those details back. The
       // front decides read on the one preset each run uses and Studio checks it is that preset; a hidden one is answered as an
@@ -967,7 +1038,7 @@ async function handle(
       // on the mount's answer instead, so it does not stay pending as the /seed route's does not. No answer sent (the caller left first) leaves it pending.
       else if (ticket !== undefined && seedingCreate && res.headersSent) try { void Promise.resolve(admission!.settle(ticket, res.statusCode >= 200 && res.statusCode < 300)).catch(() => undefined); } catch { /* stays pending */ }
     }
-  } finally { releaseCreate?.(); releaseRunCreate?.(); }
+  } finally { releaseOverload?.(); releaseCreate?.(); releaseRunCreate?.(); }
 }
 
 /**

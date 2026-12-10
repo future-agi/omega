@@ -41,9 +41,14 @@ function secretDenyBlock(profile: string): string {
 const ORIGINAL_STORES = [".ssh", ".aws", ".gnupg", ".config/gcloud"] as const;
 const ADDED_STORES = [
   ".kube", ".docker/config.json", ".netrc", ".git-credentials", ".config/gh", ".npmrc", ".pypirc",
-  ".cargo/credentials", ".cargo/credentials.toml", ".azure", ".terraform.d", ".config/op", "Library/Keychains"
+  ".cargo/credentials", ".cargo/credentials.toml", ".azure", ".terraform.d", ".config/op", "Library/Keychains",
+  ".omega", ".codex/auth.json", ".claude/.credentials.json",
+  ".config/anthropic", ".config/openai", ".vault-token", ".pgpass", ".config/configstore"
 ] as const;
-const SINGLE_FILE_STORES = new Set([".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml"]);
+const SINGLE_FILE_STORES = new Set([
+  ".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml",
+  ".codex/auth.json", ".claude/.credentials.json", ".vault-token", ".pgpass"
+]);
 
 describe("C1: every home credential store classifies as a secret and is kernel read-denied", () => {
   for (const store of [...ORIGINAL_STORES, ...ADDED_STORES]) {

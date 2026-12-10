@@ -95,7 +95,6 @@ import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
 import {
-  createOmegaWorkerCommandApproval,
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
@@ -1080,7 +1079,7 @@ export class LocalSandbox implements Sandbox {
     const heldAll: { approval: OmegaWorkerCommandApproval; program: string }[] = [];
     for (const words of programs) {
       const line = words.map((word) => word ?? "<unknown>").join(" ");
-      const approval = createOmegaWorkerCommandApproval({ command: line, policy: this.commandApproval });
+      const approval = gradeSandboxCommandApproval({ command: line, policy: this.commandApproval });
       const kind = approval.matchedRule?.kind;
       if (kind === "deny") {
         held = approval; heldLine = line;
@@ -1091,7 +1090,8 @@ export class LocalSandbox implements Sandbox {
         held = approval; heldLine = line;
       }
     }
-    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval)); // inspectCommand grades the line without asking
+    const stdin = ownField(where.command, "stdin");
+    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin)); // inspectCommand grades the line without asking
     if (own === undefined && held?.matchedRule?.kind !== "deny" && commandApprovalOptsIn(this.policy) && (linePending !== undefined || heldAll.length > 0)) {
       // The opt-in alone picks this branch, not whether the gate is open now (it closes when the tool call ends): then `gate === undefined` refuses. Asks the gate once for the line and every held program.
       const items = [...(linePending !== undefined ? [{ approval: linePending }] : []), ...heldAll];
@@ -1101,14 +1101,15 @@ export class LocalSandbox implements Sandbox {
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${merged.riskLevel}): ${lineGrade.line} — ${merged.reasons.join("; ")}`);
       if (gate === undefined) throw refuse("requires_approval");
-      const binding = await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command) });
-      const context: SandboxCommandGateContext = { command: lineGrade.line, programs: heldAll.map((entry) => entry.program), cwd: where.cwd, envNames: binding.envNames };
+      const binding = await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command), ...(stdin !== undefined ? { stdin } : {}) });
+      const context: SandboxCommandGateContext = { command: lineGrade.line, programs: heldAll.map((entry) => entry.program), cwd: where.cwd, envNames: binding.envNames, ...(stdin !== undefined ? { stdin } : {}) };
       if ((await gate(merged, context)) !== true) throw refuse("requires_approval, not approved");
       // Between the yes and the spawn: the gate must still be open and the command must still be what was asked about.
       return { stillApproved: async () => {
         if (sandboxCommandApprovalGate() === undefined) throw refuse("requires_approval, not approved (the approval ended before the command ran)");
-        if ((await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command) })).fingerprint !== binding.fingerprint) {
-          throw refuse("requires_approval, not approved (the working directory or environment changed after approval)");
+        const currentStdin = ownField(where.command, "stdin");
+        if ((await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command), ...(currentStdin !== undefined ? { stdin: currentStdin } : {}) })).fingerprint !== binding.fingerprint) {
+          throw refuse("requires_approval, not approved (the working directory, environment, or stdin changed after approval)");
         }
       } };
     }
@@ -1149,6 +1150,7 @@ export class LocalSandbox implements Sandbox {
       protectedTargets.push({ path: absolute, matched });
       if (real !== absolute) protectedTargets.push({ path: real, matched });
     }
+    const stdin = ownField(command, "stdin");
     return guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
       root: this.root,
       cwd,
@@ -1163,6 +1165,7 @@ export class LocalSandbox implements Sandbox {
       onProgram,
       onUnresolvableConstruct,
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
+      ...(stdin !== undefined ? { stdin } : {}),
       ...(forbidden.length > 0
         ? {
             protectedPathOf: antiLeakPathMatcher(this.root, forbidden),
@@ -1629,10 +1632,11 @@ export class LocalSandbox implements Sandbox {
     if (this.commandApproval === undefined) {
       return undefined;
     }
-    // Grade the full command line (binary + args), quoted so `bash -lc '<line>'` is read back as one
-    // script whose simple commands are graded too.
+    // Grade the full command line (binary + args) plus any stdin payload, quoted so `bash -lc '<line>'`
+    // is read back as one script whose simple commands are graded too.
     const line = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
-    const approval = createOmegaWorkerCommandApproval({ command: line, policy: this.commandApproval });
+    const stdin = ownField(command, "stdin");
+    const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval });
     if (approval.decision === "allowed") {
       return { line, approved: false };
     }
@@ -1659,9 +1663,11 @@ export class LocalSandbox implements Sandbox {
     if (!this.antiLeak) {
       return;
     }
+    const stdin = ownField(command, "stdin");
     const haystack = [command.command, ...(command.args ?? [])].join(" ");
+    const tokenHaystack = stdin !== undefined && stdin.length > 0 ? `${haystack}\n${stdin}` : haystack;
     for (const token of tokens ?? []) {
-      if (containsForbiddenCommandToken(haystack, token)) {
+      if (containsForbiddenCommandToken(tokenHaystack, token)) {
         this.raiseAntiLeakViolation({
           operation: "exec",
           rule: "forbidden-command-token",
@@ -5894,9 +5900,11 @@ function assertSandboxForbiddenCommandTokens(
   command: SandboxRunCommand,
   report: boolean,
 ): void {
+  const stdin = ownField(command, "stdin");
   const haystack = [command.command, ...(command.args ?? [])].join(" ");
+  const tokenHaystack = stdin !== undefined && stdin.length > 0 ? `${haystack}\n${stdin}` : haystack;
   for (const token of ownFieldOf(antiLeak, "forbiddenCommandTokens") ?? []) {
-    if (!containsForbiddenCommandToken(haystack, token)) continue;
+    if (!containsForbiddenCommandToken(tokenHaystack, token)) continue;
     const violation: SandboxAntiLeakViolation = {
       operation: "exec",
       rule: "forbidden-command-token",
@@ -6333,6 +6341,7 @@ async function assertDockerCommandLineNotDenied(
   const programs: AllowlistProgram[] = [];
   const constructs: string[] = [];
   let requiresApproval: string | undefined;
+  const stdin = ownField(command, "stdin");
   const verdict = await guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
     root,
     cwd: path.resolve(root, command.cwd ?? "."),
@@ -6342,7 +6351,8 @@ async function assertDockerCommandLineNotDenied(
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
     ...(forbidden.length > 0 ? { protectedPathOf: antiLeakPathMatcher(root, forbidden) } : {}),
-    ...(command.signal !== undefined ? { signal: command.signal } : {})
+    ...(command.signal !== undefined ? { signal: command.signal } : {}),
+    ...(stdin !== undefined ? { stdin } : {})
   }));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
@@ -6370,7 +6380,11 @@ async function assertDockerCommandLineNotDenied(
     const own = ownField(policy, "commandApprover");
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [];
     for (const [line, context] of graded) {
-      const approval = createOmegaWorkerCommandApproval({ command: line, policy: approvalPolicy });
+      const approval = gradeSandboxCommandApproval({
+        command: line,
+        ...(context.program === undefined && stdin !== undefined ? { stdin } : {}),
+        policy: approvalPolicy
+      });
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
@@ -6390,11 +6404,12 @@ async function assertDockerCommandLineNotDenied(
         new Error(`Sandbox command-approval ${outcome} (risk ${merged.riskLevel}): ${wholeLine} — ${merged.reasons.join("; ")}`);
       const cwd = path.resolve(root, ownField(command, "cwd") ?? ".");
       const mounts = [`${root}:${ownField(policy, "containerWorkspaceRoot") ?? "/workspace"}`, ...forbidden.map((entry) => `${path.resolve(root, entry)}:ro`)];
-      const binding = await commandBinding({ cwd, envNames: commandEnvNames(command) });
-      const context: SandboxCommandGateContext = { command: wholeLine, programs: gated.flatMap((entry) => entry.program === undefined ? [] : [entry.program]), cwd, envNames: binding.envNames, mounts };
+      const binding = await commandBinding({ cwd, envNames: commandEnvNames(command), ...(stdin !== undefined ? { stdin } : {}) });
+      const context: SandboxCommandGateContext = { command: wholeLine, programs: gated.flatMap((entry) => entry.program === undefined ? [] : [entry.program]), cwd, envNames: binding.envNames, mounts, ...(stdin !== undefined ? { stdin } : {}) };
       if ((await gate(merged, context)) !== true) throw refuse("requires_approval, not approved");
       if (sandboxCommandApprovalGate() === undefined) throw refuse("requires_approval, not approved (the approval ended before the command ran)");
-      if ((await commandBinding({ cwd, envNames: commandEnvNames(command) })).fingerprint !== binding.fingerprint) throw refuse("requires_approval, not approved (the working directory or environment changed after approval)");
+      const currentStdin = ownField(command, "stdin");
+      if ((await commandBinding({ cwd, envNames: commandEnvNames(command), ...(currentStdin !== undefined ? { stdin: currentStdin } : {}) })).fingerprint !== binding.fingerprint) throw refuse("requires_approval, not approved (the working directory, environment, or stdin changed after approval)");
     }
   }
   if (verdict.protectedPath !== undefined) {
@@ -7225,13 +7240,15 @@ function commandEnvNames(command: SandboxRunCommand): string[] {
   return Object.keys(ownField(command, "env") ?? {});
 }
 
-/** What an approval is bound to: the real working directory and the environment names; changed before the spawn, it is void. */
-async function commandBinding(input: { readonly cwd: string; readonly envNames: readonly string[] }): Promise<{ readonly fingerprint: string; readonly envNames: readonly string[] }> {
+/** What an approval is bound to: the real working directory, environment names, and stdin digest; changed before the spawn, it is void. */
+async function commandBinding(input: { readonly cwd: string; readonly envNames: readonly string[]; readonly stdin?: string }): Promise<{ readonly fingerprint: string; readonly envNames: readonly string[] }> {
   const envNames = [...input.envNames].sort();
   const real = await realpathIfExists(input.cwd);
-  return { fingerprint: JSON.stringify([real ?? input.cwd, envNames]), envNames };
+  const stdinDigest = sandboxStdinDigest(ownField(input, "stdin"));
+  return { fingerprint: JSON.stringify([real ?? input.cwd, envNames, ...(stdinDigest !== undefined ? [stdinDigest] : [])]), envNames };
 }
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
+import { gradeSandboxCommandApproval, sandboxStdinDigest } from "./sandbox-command-risk.js";
 
 /** Whether the policy opted in to the run's approval gate (`commandApproval.ask: "approveTool"`), whether or not a gate is open right now. */
 function commandApprovalOptsIn(policy: object): boolean {
@@ -7239,8 +7256,8 @@ function commandApprovalOptsIn(policy: object): boolean {
 }
 
 /** The line's grade when `commandApproval` holds it for approval (what the line grade returns unasked, for `inspectCommand`), else undefined. */
-function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy): OmegaWorkerCommandApproval | undefined {
-  const approval = createOmegaWorkerCommandApproval({ command: line, policy });
+function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin?: string): OmegaWorkerCommandApproval | undefined {
+  const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy });
   return approval.decision === "requires_approval" ? approval : undefined;
 }
 

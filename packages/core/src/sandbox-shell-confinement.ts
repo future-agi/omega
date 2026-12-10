@@ -112,13 +112,63 @@ export const SANDBOX_DEFAULT_HOME_SECRET_PATHS: readonly string[] = Object.freez
   ".ssh", ".aws", ".gnupg", ".config/gcloud",
   ".kube", ".docker/config.json", ".netrc", ".git-credentials", ".config/gh",
   ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml",
-  ".azure", ".terraform.d", ".config/op", "Library/Keychains"
+  ".azure", ".terraform.d", ".config/op", "Library/Keychains",
+  ".omega", ".codex/auth.json", ".claude/.credentials.json",
+  ".config/anthropic", ".config/openai", ".vault-token", ".pgpass", ".config/configstore"
 ]);
 
 /** The stores of {@link SANDBOX_DEFAULT_HOME_SECRET_PATHS} that are single files, not directories. */
 const SANDBOX_HOME_SECRET_FILES: ReadonlySet<string> = new Set([
-  ".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml"
+  ".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml",
+  ".codex/auth.json", ".claude/.credentials.json", ".vault-token", ".pgpass"
 ]);
+
+/**
+ * Resolve Omega's own credential/state vault directories (`~/.omega` and `$OMEGA_HOME` when set),
+ * excluding any path that contains `workspaceRoot` so a workspace inside the vault is never locked out.
+ */
+export function resolveOmegaVaultSecretPaths(options: {
+  readonly workspaceRoot?: string;
+  readonly homeDirectory?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+} = {}): readonly string[] {
+  const env = ownField(options, "env") ?? process.env;
+  const workspaceRoot = ownField(options, "workspaceRoot");
+  const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
+  const result = new Set<string>();
+  const add = (candidate: string): void => {
+    const resolved = path.resolve(candidate);
+    if (
+      resolvedRoot !== undefined &&
+      (resolvedRoot === resolved || resolvedRoot.startsWith(`${resolved}${path.sep}`))
+    ) {
+      return;
+    }
+    result.add(resolved);
+  };
+  const explicitHome = ownField(options, "homeDirectory");
+  if (explicitHome !== undefined && explicitHome.trim() !== "") {
+    add(path.join(explicitHome, ".omega"));
+  } else {
+    try {
+      const h = homedir();
+      if (h.trim() !== "") add(path.join(h, ".omega"));
+    } catch {
+      // No home from the environment.
+    }
+    try {
+      const u = userInfo().homedir;
+      if (u.trim() !== "") add(path.join(u, ".omega"));
+    } catch {
+      // No passwd entry.
+    }
+  }
+  const omegaHome = ownField(env, "OMEGA_HOME")?.trim();
+  if (omegaHome !== undefined && omegaHome.length > 0) {
+    add(omegaHome);
+  }
+  return [...result];
+}
 
 /**
  * Stated whenever no kernel mechanism is active: nothing keeps a command from the home directory's
@@ -151,6 +201,12 @@ export function homeCredentialStoreHolding(candidate: string): string | undefine
   }
   const resolved = path.resolve(candidate);
   const targets = [resolved, canonicalizeForPolicy(resolved)];
+  const omegaHome = ownField(process.env, "OMEGA_HOME")?.trim();
+  if (omegaHome !== undefined && omegaHome.length > 0) {
+    const absOmegaHome = path.resolve(omegaHome);
+    const stores = [absOmegaHome, canonicalizeForPolicy(absOmegaHome)];
+    if (stores.some((store) => targets.some((target) => target === store || target.startsWith(`${store}${path.sep}`)))) return ".omega";
+  }
   for (const home of homes) {
     if (home.trim() === "" || !path.isAbsolute(home)) continue;
     for (const entry of SANDBOX_DEFAULT_HOME_SECRET_PATHS) {
@@ -229,6 +285,11 @@ export interface SandboxShellConfinementInput {
    * rather than turning confinement off.
    */
   readonly homeDirectory?: string;
+  /**
+   * Optional explicit `$OMEGA_HOME` vault directory to kernel-deny alongside `SANDBOX_DEFAULT_HOME_SECRET_PATHS`.
+   * When both `homeDirectory` and `omegaHome` are omitted, `process.env.OMEGA_HOME` is read automatically.
+   */
+  readonly omegaHome?: string;
   /** Test seam: host platform. Defaults to `process.platform`. Never set in production. */
   readonly platform?: NodeJS.Platform;
   /** Test seam: predicate for "this executable exists and is runnable". Never set in production. */
@@ -498,6 +559,18 @@ function homeSecretPaths(
   const stores = homes
     .filter((home) => home.trim() !== "" && path.isAbsolute(home))
     .flatMap((home) => SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => ({ entry, candidate: path.join(home, entry) })));
+  const explicitOmegaHome = input.omegaHome?.trim();
+  const envOmegaHome = input.homeDirectory === undefined && explicitOmegaHome === undefined
+    ? ownField(process.env, "OMEGA_HOME")?.trim()
+    : undefined;
+  const omegaHomeCandidate = explicitOmegaHome && explicitOmegaHome.length > 0
+    ? path.resolve(explicitOmegaHome)
+    : envOmegaHome && envOmegaHome.length > 0
+      ? path.resolve(envOmegaHome)
+      : undefined;
+  if (omegaHomeCandidate !== undefined && !stores.some((s) => path.resolve(s.candidate) === omegaHomeCandidate)) {
+    stores.push({ entry: ".omega", candidate: omegaHomeCandidate });
+  }
   const paths: string[] = [];
   const unconfined = new Map<string, SandboxUnconfinedHomeStore>();
   let holdsWorkspace = false;
@@ -811,7 +884,7 @@ export function describeSandboxConfinement(
  */
 const SANDBOX_SHELL_CONFINEMENT_INPUT_FIELDS = [
   "root", "mode", "extraWritablePaths", "tempDir", "scratchDirectories", "readOnlyPaths", "protectedPaths", "commandDenylist",
-  "kernelReadableProtectedPaths", "homeDirectory", "platform", "hasExecutable"
+  "kernelReadableProtectedPaths", "homeDirectory", "omegaHome", "platform", "hasExecutable"
 ] as const satisfies readonly (keyof SandboxShellConfinementInput)[];
 const shellConfinementInputFieldsComplete: EveryField<SandboxShellConfinementInput, typeof SANDBOX_SHELL_CONFINEMENT_INPUT_FIELDS> = true;
 void shellConfinementInputFieldsComplete;

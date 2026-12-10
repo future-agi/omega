@@ -6,6 +6,24 @@ export {
   DEFAULT_SERVE_GRACE_MS, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT, startAgentServer, withoutServerToken,
   type AgentServerHandle, type AgentServerOptions, type DrainReport
 } from "./serve/agent-server.js";
+export {
+  createServeMemoryDreaming,
+  type CreateServeMemoryDreamingInput,
+  type ServeMemoryDreaming,
+  type ServeMemoryDreamingOptions
+} from "./serve/memory-dreaming.js";
+export {
+  createServeOverloadGate,
+  DEFAULT_SERVE_MAX_CONCURRENT_RUNS,
+  DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS,
+  resolveServeMaxConcurrentRuns,
+  resolveServeOverloadRetryAfterSeconds,
+  SERVE_MAX_CONCURRENT_RUNS_ENV,
+  SERVE_OVERLOAD_RETRY_AFTER_ENV,
+  type ServeOverloadGate,
+  type ServeOverloadGateOptions,
+  type ServeOverloadSnapshot
+} from "./serve/overload-gate.js";
 export { prepareManagedRevisionServer, type ManagedRevisionOptions, type ManagedRevisionServer } from "./serve/managed-revision-server.js";
 export type { RevisionActivationRequest, RevisionActivationReceipt, RevisionControlRuntime, RevisionControlState } from "./serve/revision-control.js";
 export { startsRun } from "./serve/front-server.js";

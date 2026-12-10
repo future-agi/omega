@@ -18,6 +18,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { ownField } from "./own-fields.js";
 import type { OmegaCommandRiskLevel, OmegaWorkerCommandApproval } from "./worker-command-approval.js";
 import { redactSecretsInText } from "./secret-redaction.js";
 import type { JsonObject, ToolApprovalDecision, ToolDefinition, ToolRiskLevel } from "./types.js";
@@ -55,6 +56,8 @@ export interface SandboxCommandGateContext {
   readonly envNames: readonly string[];
   /** A Docker sandbox's mounts, as `source:target[:ro]`. */
   readonly mounts?: readonly string[];
+  /** Optional standard input payload passed to the command (redacted before presentation). */
+  readonly stdin?: string;
 }
 
 const RISK_ORDER: readonly OmegaCommandRiskLevel[] = ["low", "moderate", "high", "critical"];
@@ -100,11 +103,13 @@ export function withSandboxCommandApprovalGate<T>(
   const gate: OpenGate = {
     open: true,
     ask: async (approval, context) => {
-      if (!gate.open || [context.command, ...context.programs, ...(context.mounts ?? [])].some((text) => redactSecretsInText(text).length > REQUEST_TEXT_MAX_CHARS)) return false; // a yes covers the whole line, so a line the request would cut is refused, not asked
+      const rawStdin = ownField(context, "stdin");
+      if (!gate.open || [context.command, ...context.programs, ...(context.mounts ?? []), ...(rawStdin !== undefined ? [rawStdin] : [])].some((text) => redactSecretsInText(text).length > REQUEST_TEXT_MAX_CHARS)) return false; // a yes covers the whole line, so a line the request would cut is refused, not asked
       const sequence = (sequences.get(key) ?? 0) + 1;
       sequences.set(key, sequence);
       const programs = context.programs.map(shown);
       const command = shown(context.command);
+      const stdinShown = rawStdin !== undefined ? shown(rawStdin) : undefined;
       const decision = await ask({
         tool: commandApprovalTool(TOOL_RISK[approval.riskLevel] ?? "critical"),
         arguments: {
@@ -112,9 +117,10 @@ export function withSandboxCommandApprovalGate<T>(
           ...(programs.length > 0 ? { programs } : {}),
           ...(context.cwd !== undefined ? { cwd: context.cwd } : {}),
           envNames: [...context.envNames],
-          ...(context.mounts !== undefined ? { mounts: context.mounts.map(shown) } : {})
+          ...(context.mounts !== undefined ? { mounts: context.mounts.map(shown) } : {}),
+          ...(stdinShown !== undefined ? { stdin: stdinShown } : {})
         },
-        reason: shown(`Sandbox command requires approval (risk ${approval.riskLevel}): ${context.command}${context.programs.length > 0 ? ` (programs: ${context.programs.join(", ")})` : ""} — ${approval.reasons.join("; ")}`),
+        reason: shown(`Sandbox command requires approval (risk ${approval.riskLevel}): ${context.command}${context.programs.length > 0 ? ` (programs: ${context.programs.join(", ")})` : ""}${stdinShown !== undefined ? ` [stdin: ${stdinShown.length} chars]` : ""} — ${approval.reasons.join("; ")}`),
         sequence
       });
       // An approval with edited arguments cannot apply to a command, so only a plain yes runs it.
@@ -134,7 +140,7 @@ function commandApprovalTool(risk: ToolRiskLevel): ToolDefinition {
   return {
     name: SANDBOX_COMMAND_APPROVAL_TOOL_NAME,
     description: "A shell command a sandbox's commandApproval holds for approval. Never executed as a tool.",
-    inputSchema: { type: "object", properties: { command: { type: "string" }, programs: { type: "array", items: { type: "string" } }, cwd: { type: "string" }, envNames: { type: "array", items: { type: "string" } }, mounts: { type: "array", items: { type: "string" } } }, required: ["command", "envNames"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { command: { type: "string" }, programs: { type: "array", items: { type: "string" } }, cwd: { type: "string" }, envNames: { type: "array", items: { type: "string" } }, mounts: { type: "array", items: { type: "string" } }, stdin: { type: "string" } }, required: ["command", "envNames"], additionalProperties: false },
     annotations: { risk, approval: { mode: "always" } },
     execute: () => { throw new Error("omega_sandbox_command is an approval request, not a tool."); }
   };

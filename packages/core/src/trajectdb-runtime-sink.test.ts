@@ -5,6 +5,7 @@ import {
   closeDefaultTraceEgress,
   createTrajectDB,
   createTrajectDBTraceSink,
+  flushDefaultTrajectDbEgress,
   InMemoryTraceSink,
   OmegaRuntime,
   ProviderRegistry,
@@ -274,6 +275,104 @@ describe("OmegaRuntime -> TrajectDB trace sink integration", () => {
       expect(offDetail.trajectdb).toBeUndefined();
     } finally {
       client.close();
+      await trajectServer.close();
+    }
+  });
+
+  it("flushes multi-tool live HTTP runs via flushDefaultTrajectDbEgress and classifies error:null vs tool.error/run.aborted accurately", async () => {
+    const trajectServer = await startTrajectCaptureServer();
+    try {
+      const env = { OMEGA_TRAJECTDB_URL: trajectServer.baseUrl };
+      const detail = resolveDefaultTraceSinkDetail(env);
+      expect(detail.trajectdb).toBe(true);
+
+      let turn = 0;
+      const provider: ModelProvider = {
+        id: "openrouter/openai/gpt-4o-mini",
+        supports: ["text", "tools"],
+        async generate() {
+          turn += 1;
+          if (turn === 1) {
+            return {
+              content: "",
+              toolCalls: [
+                { id: "c-1", name: "lookup_item", arguments: { id: "a" } },
+                { id: "c-2", name: "save_item", arguments: { id: "a", value: "ok" } }
+              ]
+            };
+          }
+          return { content: "All two tools finished." };
+        }
+      };
+
+      const lookupTool: ToolDefinition = {
+        name: "lookup_item",
+        description: "Lookup",
+        inputSchema: { type: "object", properties: { id: { type: "string" } } },
+        async execute() {
+          return { found: true };
+        }
+      };
+      const saveTool: ToolDefinition = {
+        name: "save_item",
+        description: "Save",
+        inputSchema: { type: "object", properties: { id: { type: "string" }, value: { type: "string" } } },
+        async execute() {
+          return { saved: true };
+        }
+      };
+
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider),
+        tools: new ToolRegistry().register(lookupTool).register(saveTool),
+        trace: detail.sink
+      });
+      const spec: AgentSpec = {
+        id: "multi-tool-agent",
+        name: "Multi Tool Agent",
+        model: provider.id,
+        instructions: "Run tools and finish.",
+        tools: ["lookup_item", "save_item"],
+        skills: [],
+        handoffs: [],
+        memory: false
+      };
+
+      const result = await runtime.run(spec, { input: "Lookup and save" });
+      expect(result.content).toBe("All two tools finished.");
+
+      // Explicit mid-process flush keeps the memoized egress alive and persists all 3 spans (2 tools + 1 AGENT).
+      await flushDefaultTrajectDbEgress(true);
+      expect(trajectServer.captured.flushes).toBe(1);
+      expect(trajectServer.captured.spans.length).toBe(3);
+      expect(trajectServer.captured.spans.some((s) => s["tool_name"] === "lookup_item" && s["status"] === "OK")).toBe(true);
+      expect(trajectServer.captured.spans.some((s) => s["tool_name"] === "save_item" && s["status"] === "OK")).toBe(true);
+      expect(trajectServer.captured.spans.some((s) => s["kind"] === "AGENT" && s["status"] === "OK")).toBe(true);
+
+      // Direct sink lifecycle checks: error: null stays OK, isError/tool.error/run.aborted become ERROR.
+      const client = new TrajectClient({ baseUrl: trajectServer.baseUrl, maxRetries: 0 });
+      try {
+        const db = createTrajectDB({ remoteClient: client });
+        const sink = createTrajectDBTraceSink(db, { agentId: "lifecycle-agent" });
+        const ts = new Date().toISOString();
+        sink.record({ traceId: "tr-life", runId: "run-life", timestamp: ts, kind: "tool.finished", data: { name: "ok_null_err", ok: true, error: null } });
+        sink.record({ traceId: "tr-life", runId: "run-life", timestamp: ts, kind: "tool.finished", data: { name: "flag_is_err", isError: true } });
+        sink.record({ traceId: "tr-life", runId: "run-life", timestamp: ts, kind: "tool.error", data: { name: "explicit_tool_err", error: { message: "boom" } } });
+        sink.record({ traceId: "tr-life", runId: "run-life", timestamp: ts, kind: "run.aborted", data: { reason: "timeout" } });
+        await db.flushRemote(true);
+
+        const okNull = trajectServer.captured.spans.find((s) => s["tool_name"] === "ok_null_err");
+        const flagErr = trajectServer.captured.spans.find((s) => s["tool_name"] === "flag_is_err");
+        const explicitErr = trajectServer.captured.spans.find((s) => s["tool_name"] === "explicit_tool_err");
+        const abortedRun = trajectServer.captured.spans.find((s) => s["agent_name"] === "lifecycle-agent" && s["kind"] === "AGENT");
+        expect(okNull?.["status"]).toBe("OK");
+        expect(flagErr?.["status"]).toBe("ERROR");
+        expect(explicitErr?.["status"]).toBe("ERROR");
+        expect(abortedRun?.["status"]).toBe("ERROR");
+      } finally {
+        client.close();
+      }
+    } finally {
       await trajectServer.close();
     }
   });

@@ -34,11 +34,10 @@ import path from "node:path";
 export type ProtectedPathKernelClass = "secret" | "toolchain-config" | "history-state";
 
 /**
- * Protected paths whose CONTENTS toolchains must read — version-control history (`git status`,
- * `git log`, `git diff` read `.git` constantly) and Omega's own runtime state. The kernel denies
- * writes to them and nothing else. Every other protected path is a secret.
+ * Version-control history directories whose contents toolchains must read (`git status`, `git log`,
+ * `git diff` read `.git` constantly). The kernel denies writes to them and nothing else.
  */
-const HISTORY_STATE_NAMES: ReadonlySet<string> = new Set([".git", ".hg", ".svn", ".jj", ".omega"]);
+const VCS_HISTORY_NAMES: ReadonlySet<string> = new Set([".git", ".hg", ".svn", ".jj"]);
 
 /**
  * Protected paths that toolchains READ on their own, at the workspace root only: `.env` — exactly
@@ -53,15 +52,28 @@ const TOOLCHAIN_CONFIG_NAMES: ReadonlySet<string> = new Set([".env", "secrets"])
 
 /**
  * Classify one `antiLeak.forbiddenPaths` entry. The policy's own contract for a forbidden path is
- * "may not be read, written, executed against", so the fail-closed default is `secret` (`.ssh`, any
- * unknown or custom name). History/state is named by its last segment (`sub/.git` is history too).
- * Toolchain config is only the entry that IS `<root>/.env` or `<root>/secrets`: a nested or outside
- * entry (`apps/web/.env`, `/etc/secrets`) stays secret, and so does an absolute one when no root is
- * given to compare it with.
+ * "may not be read, written, executed against", so the fail-closed default is `secret` (`.ssh`,
+ * `~/.omega`, `$OMEGA_HOME`, any unknown or custom name).
+ * - VCS history directories (`.git`, `.hg`, `.svn`, `.jj`) are `history-state` by last segment.
+ * - Project-local relative `.omega` (e.g. `.omega`, `sub/.omega`, never escaping `..`) is
+ *   `history-state` (write-denied, readable), whereas an absolute `~/.omega` or `$OMEGA_HOME` vault
+ *   path is ALWAYS `secret` (read AND write denied by the kernel) so `auth.json`, `connect.json`,
+ *   and HMAC keys cannot be read by spawned processes.
+ * - Toolchain config is only the entry that IS `<root>/.env` or `<root>/secrets`: a nested or outside
+ *   entry (`apps/web/.env`, `/etc/secrets`) stays secret, and so does an absolute one when no root is
+ *   given to compare it with.
  */
 export function classifyProtectedPath(entry: string, root?: string): ProtectedPathKernelClass {
   const trimmed = entry.trim();
-  if (HISTORY_STATE_NAMES.has(path.basename(trimmed).toLowerCase())) return "history-state";
+  const base = path.basename(trimmed).toLowerCase();
+  if (VCS_HISTORY_NAMES.has(base)) return "history-state";
+  if (base === ".omega") {
+    if (!path.isAbsolute(trimmed)) {
+      const normalized = path.normalize(trimmed);
+      if (!normalized.startsWith("..")) return "history-state";
+    }
+    return "secret";
+  }
   const rel = !path.isAbsolute(trimmed)
     ? path.normalize(trimmed)
     : root !== undefined ? path.relative(canonicalizeForPolicy(root), canonicalizeForPolicy(trimmed)) : undefined;

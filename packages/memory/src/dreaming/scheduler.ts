@@ -4,7 +4,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { nowIso } from "../internal/id.js";
 import type { DreamingEngine } from "./engine.js";
@@ -189,6 +189,12 @@ export interface DreamSchedulerOptions {
   readonly now?: () => string;
   /** Optional default run options passed to the engine on scheduled ticks. */
   readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
+  /** Reload `configPath` from disk before each tick when its mtime changes (default `true`). */
+  readonly reloadConfigOnTick?: boolean;
+  /** Optional observer invoked when a scheduled/idle dream cycle completes. */
+  readonly onDreamCompleted?: (result: { readonly reason: "cron" | "idle"; readonly receipt: DreamReceipt }) => void;
+  /** Optional observer invoked when a background polling tick throws. */
+  readonly onError?: (error: unknown) => void;
 }
 
 export interface DreamSchedulePatch {
@@ -214,28 +220,40 @@ export class DreamScheduler {
   private readonly pollIntervalMs: number;
   private readonly clock: () => string;
   private readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
+  private readonly reloadConfigOnTick: boolean;
+  private readonly onDreamCompleted?: (result: { readonly reason: "cron" | "idle"; readonly receipt: DreamReceipt }) => void;
+  private readonly onError?: (error: unknown) => void;
 
   private config: DreamScheduleConfig;
   private lastActivityMs: number;
   private lastScheduledRunMs: number | undefined;
   private nextCronMs: number | undefined;
+  private lastConfigStatKey: string | undefined;
+  private activeTick: Promise<void> | undefined;
   private inflight: Promise<DreamReceipt> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: DreamSchedulerOptions) {
     this.engine = options.engine;
-    if (options.configPath !== undefined) {
-      this.configPath = path.resolve(options.configPath);
+    const configPath = Object.hasOwn(options, "configPath") ? options.configPath : undefined;
+    if (configPath !== undefined) {
+      this.configPath = path.resolve(configPath);
     } else if (options.engine.storeFilePath !== undefined) {
       this.configPath = `${options.engine.storeFilePath}.dream-schedule.json`;
     } else if (options.engine.stateDir !== undefined) {
       this.configPath = path.join(options.engine.stateDir, "memory-dream-schedule.json");
     }
-    this.pollIntervalMs = options.pollIntervalMs ?? 60_000;
-    this.clock = options.now ?? nowIso;
-    if (options.runOptions !== undefined) {
-      this.runOptions = options.runOptions;
+    this.pollIntervalMs = (Object.hasOwn(options, "pollIntervalMs") ? options.pollIntervalMs : undefined) ?? 60_000;
+    this.clock = (Object.hasOwn(options, "now") ? options.now : undefined) ?? nowIso;
+    const runOptions = Object.hasOwn(options, "runOptions") ? options.runOptions : undefined;
+    if (runOptions !== undefined) {
+      this.runOptions = runOptions;
     }
+    this.reloadConfigOnTick = (Object.hasOwn(options, "reloadConfigOnTick") ? options.reloadConfigOnTick : undefined) ?? true;
+    const onDreamCompleted = Object.hasOwn(options, "onDreamCompleted") ? options.onDreamCompleted : undefined;
+    if (onDreamCompleted !== undefined) this.onDreamCompleted = onDreamCompleted;
+    const onError = Object.hasOwn(options, "onError") ? options.onError : undefined;
+    if (onError !== undefined) this.onError = onError;
 
     const initial = options.initialConfig ?? {};
     const cron = initial.cron ?? DEFAULT_DREAM_CRON;
@@ -282,6 +300,12 @@ export class DreamScheduler {
         updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : this.clock()
       };
       this.recomputeNextCron(this.clock());
+      try {
+        const info = await stat(this.configPath);
+        this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
+      } catch {
+        // Best-effort stat snapshot for live-reload detection.
+      }
       return this.config;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code;
@@ -297,6 +321,12 @@ export class DreamScheduler {
     const tmpPath = `${this.configPath}.${process.pid}.${randomUUID()}.tmp`;
     await writeFile(tmpPath, JSON.stringify(this.config, null, 2), { encoding: "utf8", mode: 0o600 });
     await rename(tmpPath, this.configPath);
+    try {
+      const info = await stat(this.configPath);
+      this.lastConfigStatKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
+    } catch {
+      // Best-effort stat snapshot.
+    }
   }
 
   /** Update schedule fields, validate cron & caps, and persist atomically. */
@@ -365,47 +395,95 @@ export class DreamScheduler {
 
   /** Evaluate cron & idle triggers at `nowIsoValue` and run a single-flight dream cycle if due. */
   async checkAndRun(nowIsoValue?: string): Promise<DreamTickResult> {
-    if (!this.config.enabled) {
-      return { triggered: false, reason: "disabled" };
-    }
-    if (this.inflight !== undefined || this.engine.activeDreamId() !== undefined) {
+    if (this.activeTick !== undefined || this.inflight !== undefined || this.engine.activeDreamId() !== undefined) {
       return { triggered: false, reason: "locked" };
     }
-
-    const currentIso = nowIsoValue ?? this.clock();
-    const nowMs = Date.parse(currentIso);
-    if (!Number.isFinite(nowMs)) {
-      return { triggered: false, reason: "not_due" };
-    }
-
-    let triggerReason: "cron" | "idle" | undefined;
-    if (this.nextCronMs !== undefined && nowMs >= this.nextCronMs) {
-      triggerReason = "cron";
-    } else if (this.isIdleDue(currentIso)) {
-      triggerReason = "idle";
-    }
-    if (triggerReason === undefined) {
-      return { triggered: false, reason: "not_due" };
-    }
-
-    const promise = this.engine.runDreamCycle({
-      ...this.runOptions,
-      trigger: triggerReason,
-      maxCostUsd: this.config.maxCostUsd,
-      maxTokens: this.config.maxTokens,
-      ...(this.config.dryRun !== undefined ? { dryRun: this.config.dryRun } : {}),
-      now: () => currentIso
+    let finishTick!: () => void;
+    const tick = new Promise<void>((resolve) => {
+      finishTick = resolve;
     });
-    this.inflight = promise;
+    this.activeTick = tick;
     try {
-      const receipt = await promise;
-      this.lastScheduledRunMs = nowMs;
-      if (triggerReason === "cron") {
-        this.recomputeNextCron(currentIso);
+      if (this.reloadConfigOnTick && this.configPath !== undefined) {
+        await this.reloadConfigIfChanged();
       }
-      return { triggered: true, reason: triggerReason, receipt };
+      if (!this.config.enabled) {
+        return { triggered: false, reason: "disabled" };
+      }
+      if (this.inflight !== undefined || this.engine.activeDreamId() !== undefined) {
+        return { triggered: false, reason: "locked" };
+      }
+
+      const currentIso = nowIsoValue ?? this.clock();
+      const nowMs = Date.parse(currentIso);
+      if (!Number.isFinite(nowMs)) {
+        return { triggered: false, reason: "not_due" };
+      }
+
+      let triggerReason: "cron" | "idle" | undefined;
+      if (this.nextCronMs !== undefined && nowMs >= this.nextCronMs) {
+        triggerReason = "cron";
+      } else if (this.isIdleDue(currentIso)) {
+        triggerReason = "idle";
+      }
+      if (triggerReason === undefined) {
+        return { triggered: false, reason: "not_due" };
+      }
+
+      const promise = this.engine.runDreamCycle({
+        ...this.runOptions,
+        trigger: triggerReason,
+        maxCostUsd: this.config.maxCostUsd,
+        maxTokens: this.config.maxTokens,
+        ...(this.config.dryRun !== undefined ? { dryRun: this.config.dryRun } : {}),
+        now: () => currentIso
+      });
+      this.inflight = promise;
+      try {
+        const receipt = await promise;
+        this.lastScheduledRunMs = nowMs;
+        if (triggerReason === "cron") {
+          this.recomputeNextCron(currentIso);
+        }
+        try {
+          this.onDreamCompleted?.({ reason: triggerReason, receipt });
+        } catch {
+          // Observer callbacks never disrupt scheduled execution.
+        }
+        return { triggered: true, reason: triggerReason, receipt };
+      } finally {
+        this.inflight = undefined;
+      }
     } finally {
-      this.inflight = undefined;
+      if (this.activeTick === tick) {
+        this.activeTick = undefined;
+      }
+      finishTick();
+    }
+  }
+
+  /** Whether the background polling loop is currently active. */
+  isRunning(): boolean {
+    return this.timer !== undefined;
+  }
+
+  /** Wait for any currently in-flight scheduled tick or dream cycle to settle (never throws). */
+  async waitForInflight(): Promise<void> {
+    const tick = this.activeTick;
+    if (tick !== undefined) {
+      try {
+        await tick;
+      } catch {
+        // In-flight failures are already surfaced to the tick caller/observer.
+      }
+    }
+    const active = this.inflight;
+    if (active !== undefined) {
+      try {
+        await active;
+      } catch {
+        // Ignore.
+      }
     }
   }
 
@@ -413,8 +491,13 @@ export class DreamScheduler {
   start(): void {
     if (this.timer !== undefined) return;
     this.timer = setInterval(() => {
-      void this.checkAndRun().catch(() => {
+      void this.checkAndRun().catch((error: unknown) => {
         // Scheduled ticks never crash the host process.
+        try {
+          this.onError?.(error);
+        } catch {
+          // Ignore observer errors.
+        }
       });
     }, this.pollIntervalMs);
     if (typeof this.timer.unref === "function") {
@@ -427,6 +510,19 @@ export class DreamScheduler {
     if (this.timer !== undefined) {
       clearInterval(this.timer);
       this.timer = undefined;
+    }
+  }
+
+  private async reloadConfigIfChanged(): Promise<void> {
+    if (this.configPath === undefined) return;
+    try {
+      const info = await stat(this.configPath);
+      const statKey = `${info.mtimeMs}:${info.size}:${info.ino}`;
+      if (this.lastConfigStatKey === undefined || statKey !== this.lastConfigStatKey) {
+        await this.loadConfig();
+      }
+    } catch {
+      // Missing or temporarily unreadable schedule file leaves in-memory config intact.
     }
   }
 
