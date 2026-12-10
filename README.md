@@ -70,7 +70,7 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:v1.0.0   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.0.0   # ghcr.io/future-agi/omega-*
 
 # Or standalone GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; exits non-zero on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
