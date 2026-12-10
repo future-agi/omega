@@ -708,7 +708,7 @@ Commit the folder and open the pull request. CI runs the same `omega hub check`,
 
 ## Run it on a real model
 
-Every step file that takes a model runs on a real one when you run it yourself, and the code does not change: a `vendor:model` argument names the model, else `OMEGA_LIVE_MODEL`, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI. Anyone who clones your repository into a folder of a built Omega checkout runs the same command with their own key. The workspace import in this example needs the checkout's links. For a standalone project, build an Omega checkout and import its `packages/core/dist/index.js` by absolute path; document which setup your README uses ([Installation](../get-started/installation.md#your-own-agent-file-source-checkout)).
+Every step file that takes a model runs on a real one when you run it yourself, and the code does not change: a `vendor:model` argument names the model, else `OMEGA_LIVE_MODEL`, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI. Anyone who clones your repository into a folder of a built Omega checkout runs the same command with their own key. The workspace import in this example needs the checkout's links. For a standalone project, build an Omega checkout and import its `packages/core/dist/index.js` by absolute path; document which setup your README uses ([Installation](../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)).
 
 > [!CAUTION]
 > These commands call the vendor's API with your key, and the vendor bills your account. The team makes two to four model calls.
@@ -864,7 +864,7 @@ The tests for both solutions are in `examples/docs/tutorials/share-your-agent/ch
 
 > [!WARNING]
 > **Limits.**
-> - Anyone running your repository must install the Omega packages it uses: the CLI is `@future-agi/omega` and the libraries are under the `@future-agi` scope. The checkout-based examples here still need a built Omega checkout. [Installation](../get-started/installation.md#your-own-agent-file-source-checkout)
+> - Anyone running your repository must install the Omega packages it uses: the CLI is `@future-agi/omega` and the libraries are under the `@future-agi` scope. The checkout-based examples here still need a built Omega checkout. [Installation](../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)
 > - Plugins install from a local folder only, so a downloader clones yours first, and only `omega chat` starts a plugin's servers by itself. [Details](../integrations/plugins-and-packs.md#limits)
 > - The terminal agent lists skill files under `.omega/skills/` but does not load them; it loads only the skills and runbooks `omega learning review-apply` applied and verified signed skills. [Details](../chat/mcp-plugins-and-skills.md#limits)
 > - `omega run` reads the skills a spec names from `omega.capabilities.json`, not from `SKILL.md` folders, and a tool declared in that file is a stub whose every result says so. [Details](../concepts/agents-as-specs.md#running-a-spec)

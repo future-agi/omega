@@ -117,7 +117,7 @@ $ node my-agent.mjs
 runAgent: function
 ```
 
-**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-source-checkout)
+**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)
 
 <details><summary>Source</summary>
 
@@ -138,7 +138,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 **Fix.** To use the example's package import, keep your file inside the checkout or link the workspace package; otherwise, import `<checkout>/packages/core/dist/index.js` by absolute path.
 
-**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-source-checkout)
+**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)
 
 <details><summary>Source</summary>
 
