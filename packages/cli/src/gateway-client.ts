@@ -98,6 +98,201 @@ function authHeaders(accessToken?: string): Record<string, string> {
   return accessToken ? { authorization: `Bearer ${accessToken}` } : {};
 }
 
+const DEFAULT_TOP_UP_URL = "https://app.futureagi.com/billing/credits";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function ownProp(obj: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(obj, key) ? obj[key] : undefined;
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function asNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim().length > 0) {
+    const parsed = Number(value.trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+function unwrapEnvelope(body: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(body)) return undefined;
+  const data = ownProp(body, "data");
+  if (isRecord(data)) return data;
+  const result = ownProp(body, "result");
+  if (isRecord(result)) return result;
+  return body;
+}
+
+function balanceUsdFromCallerKey(data: Record<string, unknown>): number {
+  const credits = ownProp(data, "credits");
+  if (isRecord(credits)) {
+    const direct = asNumber(ownProp(credits, "balance_usd")) ?? asNumber(ownProp(credits, "balanceUsd"));
+    if (direct !== undefined) return direct;
+    const micros = asNumber(ownProp(credits, "balance_micros")) ?? asNumber(ownProp(credits, "balanceMicros"));
+    if (micros !== undefined) return micros / 1_000_000;
+  }
+  return asNumber(ownProp(data, "balance_usd")) ?? asNumber(ownProp(data, "balanceUsd")) ?? 0;
+}
+
+function mapCallerKeyToWhoami(body: unknown, base: string): GatewayWhoamiResponse | undefined {
+  const data = unwrapEnvelope(body);
+  if (!data) return undefined;
+  const id = asString(ownProp(data, "id"));
+  const keyPrefix = asString(ownProp(data, "key_prefix"));
+  const status = asString(ownProp(data, "status"));
+  // Recognize real agentcc-gateway GET /v1/key payload shape.
+  if (!id && !keyPrefix && !status) return undefined;
+  const owner = asString(ownProp(data, "owner"));
+  const keyName = asString(ownProp(data, "name"));
+  const orgId = asString(ownProp(data, "org_id")) ?? "org_default";
+  const orgName = asString(ownProp(data, "org_name")) ?? orgId;
+  const isManaged = ownProp(data, "is_managed") === true;
+  const keyType = asString(ownProp(data, "key_type")) ?? "api_key";
+  const plan = asString(ownProp(data, "plan")) ?? (isManaged ? "managed" : keyType);
+  const balanceUsd = balanceUsdFromCallerKey(data);
+  const monthlySpendUsd = asNumber(ownProp(data, "monthly_spend_usd")) ?? asNumber(ownProp(data, "monthlySpendUsd")) ?? 0;
+  const rawScopes = ownProp(data, "allowed_models");
+  const scopes = Array.isArray(rawScopes)
+    ? rawScopes.filter((item): item is string => typeof item === "string")
+    : undefined;
+  const expiresAt = asString(ownProp(data, "expires_at")) ?? asString(ownProp(data, "expiresAt"));
+  const email = owner && owner.includes("@") ? owner : (owner ?? keyName ?? `${keyPrefix ?? "gateway"}@futureagi.com`);
+  const displayName = keyName ?? owner ?? "Future AGI Gateway Key";
+  return {
+    authenticated: true,
+    kind: keyType,
+    user: { id: id ?? "key_gateway", email, name: displayName },
+    org: { id: orgId, name: orgName, plan },
+    plan,
+    balanceUsd,
+    monthlySpendUsd,
+    topUpUrl: DEFAULT_TOP_UP_URL,
+    ...(scopes !== undefined && scopes.length > 0 ? { scopes } : {}),
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    gatewayUrl: base
+  };
+}
+
+function mapCallerKeyToCredits(body: unknown): GatewayCreditsResponse | undefined {
+  const data = unwrapEnvelope(body);
+  if (!data) return undefined;
+  const id = asString(ownProp(data, "id"));
+  const keyPrefix = asString(ownProp(data, "key_prefix"));
+  const status = asString(ownProp(data, "status"));
+  if (!id && !keyPrefix && !status) return undefined;
+  const orgId = asString(ownProp(data, "org_id")) ?? "org_default";
+  const isManaged = ownProp(data, "is_managed") === true;
+  const keyType = asString(ownProp(data, "key_type")) ?? "api_key";
+  const plan = asString(ownProp(data, "plan")) ?? (isManaged ? "managed" : keyType);
+  const budget = ownProp(data, "budget");
+  const currency = (isRecord(budget) ? asString(ownProp(budget, "currency")) : undefined) ?? "USD";
+  const balanceUsd = balanceUsdFromCallerKey(data);
+  const monthlySpendUsd = asNumber(ownProp(data, "monthly_spend_usd")) ?? asNumber(ownProp(data, "monthlySpendUsd")) ?? 0;
+  return {
+    orgId,
+    plan,
+    currency,
+    balanceUsd,
+    monthlySpendUsd,
+    topUpUrl: DEFAULT_TOP_UP_URL,
+    transactions: []
+  };
+}
+
+function mapDjangoUserInfoToWhoami(
+  body: unknown,
+  base: string,
+  creditsSummary?: { readonly balanceUsd: number; readonly monthlySpendUsd: number; readonly plan?: string }
+): GatewayWhoamiResponse | undefined {
+  const data = unwrapEnvelope(body);
+  if (!data) return undefined;
+  const email = asString(ownProp(data, "email"));
+  const id = asString(ownProp(data, "id")) ?? (typeof ownProp(data, "id") === "number" ? String(ownProp(data, "id")) : undefined);
+  if (!email && !id) return undefined;
+  const firstName = asString(ownProp(data, "first_name")) ?? "";
+  const lastName = asString(ownProp(data, "last_name")) ?? "";
+  const fullName = asString(ownProp(data, "full_name")) ?? ([firstName, lastName].filter(Boolean).join(" ") || email || "Future AGI User");
+  const orgObj = ownProp(data, "organization");
+  const orgRecord = isRecord(orgObj) ? orgObj : undefined;
+  const orgId = (orgRecord ? asString(ownProp(orgRecord, "id")) : undefined) ?? "org_default";
+  const orgName =
+    (orgRecord ? asString(ownProp(orgRecord, "display_name")) ?? asString(ownProp(orgRecord, "name")) : undefined) ??
+    "Future AGI";
+  const plan = creditsSummary?.plan ?? asString(ownProp(data, "organization_role")) ?? "managed";
+  return {
+    authenticated: true,
+    kind: "account",
+    user: { id: id ?? "usr_account", email: email ?? "account@futureagi.com", name: fullName },
+    org: { id: orgId, name: orgName, plan },
+    plan,
+    balanceUsd: creditsSummary?.balanceUsd ?? 0,
+    monthlySpendUsd: creditsSummary?.monthlySpendUsd ?? 0,
+    topUpUrl: DEFAULT_TOP_UP_URL,
+    gatewayUrl: base
+  };
+}
+
+function mapDjangoManagedCredits(
+  body: unknown,
+  entriesBody?: unknown
+): GatewayCreditsResponse | undefined {
+  const data = unwrapEnvelope(body);
+  if (!data) return undefined;
+  const availableUsd = asNumber(ownProp(data, "available_usd"));
+  const settledSpendUsd = asNumber(ownProp(data, "settled_spend_usd"));
+  const gatewayObj = ownProp(data, "gateway");
+  const gatewayRec = isRecord(gatewayObj) ? gatewayObj : undefined;
+  const gwAvailable = gatewayRec ? asNumber(ownProp(gatewayRec, "available_usd")) : undefined;
+  const gwSpent = gatewayRec ? asNumber(ownProp(gatewayRec, "spent_usd")) : undefined;
+  const gwHeld = gatewayRec ? asNumber(ownProp(gatewayRec, "held_usd")) : undefined;
+  if (availableUsd === undefined && gwAvailable === undefined && ownProp(data, "enabled") === undefined) {
+    return undefined;
+  }
+  const enabled = ownProp(data, "enabled") === true;
+  const transactions: GatewayCreditTransactionView[] = [];
+  const entriesContainer = unwrapEnvelope(entriesBody);
+  const rawItems = entriesContainer
+    ? ownProp(entriesContainer, "entries") ?? ownProp(entriesContainer, "results") ?? (Array.isArray(entriesBody) ? entriesBody : undefined)
+    : Array.isArray(entriesBody)
+      ? entriesBody
+      : undefined;
+  if (Array.isArray(rawItems)) {
+    for (const item of rawItems) {
+      if (!isRecord(item)) continue;
+      const amount = asNumber(ownProp(item, "amount_usd")) ?? 0;
+      const kind = asString(ownProp(item, "kind")) ?? (amount >= 0 ? "topup" : "usage");
+      const model = asString(ownProp(item, "model"));
+      const provider = asString(ownProp(item, "provider"));
+      transactions.push({
+        id: asString(ownProp(item, "id")) ?? `tx_${transactions.length + 1}`,
+        type: amount >= 0 ? "topup" : "usage",
+        amountUsd: amount,
+        balanceAfterUsd: availableUsd ?? gwAvailable ?? 0,
+        createdAt: asString(ownProp(item, "occurred_at")) ?? new Date(0).toISOString(),
+        ...(model !== undefined ? { model } : {}),
+        ...(provider !== undefined && model === undefined ? { note: `${kind} (${provider})` } : { note: kind })
+      });
+    }
+  }
+  return {
+    orgId: asString(ownProp(data, "org_id")) ?? "org_default",
+    plan: enabled ? "managed" : "free",
+    currency: "USD",
+    balanceUsd: gwAvailable ?? availableUsd ?? 0,
+    monthlySpendUsd: gwSpent ?? settledSpendUsd ?? 0,
+    ...(gwHeld !== undefined ? { reservedUsd: gwHeld } : {}),
+    topUpUrl: DEFAULT_TOP_UP_URL,
+    transactions
+  };
+}
+
 export async function startGatewayDeviceAuth(
   options: GatewayClientOptions
 ): Promise<GatewayDeviceStartResponse> {
@@ -108,6 +303,12 @@ export async function startGatewayDeviceAuth(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({})
   });
+  if (res.status === 401 || res.status === 404 || res.status === 405) {
+    throw new Error(
+      `Gateway device login is not available on ${base} (HTTP ${res.status}). ` +
+        `Create a Gateway API key in Future AGI (AI Gateway > API Keys) and run: omega login --api-key <key> --gateway-url ${base}`
+    );
+  }
   if (!res.ok) {
     throw new Error(`Gateway device login start failed (HTTP ${res.status}).`);
   }
@@ -143,28 +344,82 @@ export async function fetchGatewayWhoami(
 ): Promise<GatewayWhoamiResponse> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = normalizeGatewayUrl(options.gatewayUrl);
-  const res = await fetchFn(`${base}/v1/auth/whoami`, {
-    method: "GET",
-    headers: authHeaders(options.accessToken)
-  });
-  if (res.status === 401) {
+  const headers = authHeaders(options.accessToken);
+
+  // 1. Real Future AGI release gateway (`agentcc-gateway`): GET /v1/key
+  const keyRes = await fetchFn(`${base}/v1/key`, { method: "GET", headers });
+  if (keyRes.status === 401) {
     throw new Error("Unauthorized: Gateway session token or API key is invalid or expired.");
   }
-  if (!res.ok) {
-    throw new Error(`Gateway whoami failed (HTTP ${res.status}).`);
+  if (keyRes.ok) {
+    const mapped = mapCallerKeyToWhoami(await keyRes.json().catch(() => undefined), base);
+    if (mapped) return mapped;
   }
-  return (await res.json()) as GatewayWhoamiResponse;
+
+  // 2. Hosted/session gateway contract: GET /v1/auth/whoami
+  let lastStatus = keyRes.status;
+  if (keyRes.status === 404 || keyRes.status === 405) {
+    const whoamiRes = await fetchFn(`${base}/v1/auth/whoami`, { method: "GET", headers });
+    if (whoamiRes.status === 401) {
+      throw new Error("Unauthorized: Gateway session token or API key is invalid or expired.");
+    }
+    if (whoamiRes.ok) {
+      return (await whoamiRes.json()) as GatewayWhoamiResponse;
+    }
+    lastStatus = whoamiRes.status;
+
+    // 3. Future AGI Django API backend: GET /accounts/user-info/ (+ /agentcc/managed-credits/)
+    if (whoamiRes.status === 404 || whoamiRes.status === 405) {
+      const userRes = await fetchFn(`${base}/accounts/user-info/`, { method: "GET", headers });
+      if (userRes.status === 401) {
+        throw new Error("Unauthorized: Gateway session token or API key is invalid or expired.");
+      }
+      if (userRes.ok) {
+        const userBody = await userRes.json().catch(() => undefined);
+        let creditSummary: { readonly balanceUsd: number; readonly monthlySpendUsd: number; readonly plan?: string } | undefined;
+        try {
+          const creditsRes = await fetchFn(`${base}/agentcc/managed-credits/`, { method: "GET", headers });
+          if (creditsRes.ok) {
+            const mappedCredits = mapDjangoManagedCredits(await creditsRes.json().catch(() => undefined));
+            if (mappedCredits) {
+              creditSummary = {
+                balanceUsd: mappedCredits.balanceUsd,
+                monthlySpendUsd: mappedCredits.monthlySpendUsd,
+                plan: mappedCredits.plan
+              };
+            }
+          }
+        } catch {
+          // Best-effort balance enrichment.
+        }
+        const mapped = mapDjangoUserInfoToWhoami(userBody, base, creditSummary);
+        if (mapped) return mapped;
+      }
+      lastStatus = userRes.status;
+    }
+  }
+
+  throw new Error(`Gateway whoami failed (HTTP ${lastStatus}).`);
 }
 
 export async function logoutGatewaySession(options: GatewayClientOptions): Promise<boolean> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = normalizeGatewayUrl(options.gatewayUrl);
+  const headers = authHeaders(options.accessToken);
   try {
     const res = await fetchFn(`${base}/v1/auth/logout`, {
       method: "POST",
-      headers: authHeaders(options.accessToken)
+      headers
     });
-    return res.ok;
+    if (res.ok) return true;
+    if (res.status === 404 || res.status === 405) {
+      const accountRes = await fetchFn(`${base}/accounts/logout/`, {
+        method: "POST",
+        headers
+      });
+      return accountRes.ok;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -175,17 +430,55 @@ export async function fetchGatewayCredits(
 ): Promise<GatewayCreditsResponse> {
   const fetchFn = options.fetchImpl ?? fetch;
   const base = normalizeGatewayUrl(options.gatewayUrl);
-  const res = await fetchFn(`${base}/v1/billing/credits`, {
-    method: "GET",
-    headers: authHeaders(options.accessToken)
-  });
-  if (res.status === 401) {
+  const headers = authHeaders(options.accessToken);
+
+  // 1. Hosted/session gateway billing route: GET /v1/billing/credits
+  const billingRes = await fetchFn(`${base}/v1/billing/credits`, { method: "GET", headers });
+  if (billingRes.status === 401) {
     throw new Error("Unauthorized: run `omega login` to sign in to Future AGI Gateway.");
   }
-  if (!res.ok) {
-    throw new Error(`Gateway credits query failed (HTTP ${res.status}).`);
+  if (billingRes.ok) {
+    return (await billingRes.json()) as GatewayCreditsResponse;
   }
-  return (await res.json()) as GatewayCreditsResponse;
+
+  let lastStatus = billingRes.status;
+  if (billingRes.status === 404 || billingRes.status === 405) {
+    // 2. Real Future AGI release gateway (`agentcc-gateway`): GET /v1/key
+    const keyRes = await fetchFn(`${base}/v1/key`, { method: "GET", headers });
+    if (keyRes.status === 401) {
+      throw new Error("Unauthorized: run `omega login` to sign in to Future AGI Gateway.");
+    }
+    if (keyRes.ok) {
+      const mapped = mapCallerKeyToCredits(await keyRes.json().catch(() => undefined));
+      if (mapped) return mapped;
+    }
+    lastStatus = keyRes.status;
+
+    // 3. Future AGI Django API backend: GET /agentcc/managed-credits/ + entries/
+    if (keyRes.status === 404 || keyRes.status === 405) {
+      const managedRes = await fetchFn(`${base}/agentcc/managed-credits/`, { method: "GET", headers });
+      if (managedRes.status === 401) {
+        throw new Error("Unauthorized: run `omega login` to sign in to Future AGI Gateway.");
+      }
+      if (managedRes.ok) {
+        const managedBody = await managedRes.json().catch(() => undefined);
+        let entriesBody: unknown;
+        try {
+          const entriesRes = await fetchFn(`${base}/agentcc/managed-credits/entries/?limit=8`, { method: "GET", headers });
+          if (entriesRes.ok) {
+            entriesBody = await entriesRes.json().catch(() => undefined);
+          }
+        } catch {
+          // Best-effort ledger entries.
+        }
+        const mapped = mapDjangoManagedCredits(managedBody, entriesBody);
+        if (mapped) return mapped;
+      }
+      lastStatus = managedRes.status;
+    }
+  }
+
+  throw new Error(`Gateway credits query failed (HTTP ${lastStatus}).`);
 }
 
 export async function fetchGatewayModels(

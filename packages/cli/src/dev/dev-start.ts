@@ -229,7 +229,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     const studio = server;
     const crons = Object.hasOwn(options, "crons") ? options.crons : undefined;
     devRoutes = serveDevRoutes({
-      devStore: opened, project: () => worker.project, studio: { host: urlHost(args.host), port: studio.port, token: key.key },
+      devStore: opened, project: () => worker.project, projectRoot: root, studio: { host: urlHost(args.host), port: studio.port, token: key.key },
       ...(crons === undefined ? {} : { crons }),
       onError: (error) => options.print?.(`omega dev: a cron firing did not start a run: ${error instanceof Error ? error.message : String(error)}`)
     });
@@ -428,7 +428,7 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     });
     healthy();
     const crons = Object.hasOwn(_options, "crons") ? _options.crons : undefined;
-    devRoutes = serveDevRoutes({ devStore: opened, project: () => host.project, studio: { host: "127.0.0.1", port: server.port, token: projectKey.key },
+    devRoutes = serveDevRoutes({ devStore: opened, project: () => host.project, projectRoot: root, studio: { host: "127.0.0.1", port: server.port, token: projectKey.key },
       ...(crons === undefined ? {} : { crons }) });
     healthy();
     watcher = args.reload === "off" ? undefined : watchStudioProject({ root: watched, since: loadedSince,

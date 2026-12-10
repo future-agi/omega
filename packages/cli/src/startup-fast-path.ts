@@ -36,6 +36,11 @@ export interface FastAuthStatusReport {
   readonly gatewayAuthenticated: boolean;
   readonly gatewayAccount?: string;
   readonly activeKeyringProvider?: string;
+  readonly oneKeyGateway?: {
+    readonly configured: true;
+    readonly envVar: "AGENTCC_API_KEY";
+    readonly baseUrl: string;
+  };
   readonly vendors: readonly FastAuthVendorStatus[];
 }
 
@@ -332,12 +337,22 @@ export function inspectFastAuthStatus(
   const activeKeyringProvider =
     typeof authDoc?.["activeProvider"] === "string" ? authDoc["activeProvider"] : undefined;
 
+  const rawOneKey = ownEnv(env, "AGENTCC_API_KEY")?.trim() ?? "";
+  const oneKeyValid = rawOneKey.length >= 16 && /^sk-agentcc-[\x21-\x7E]+$/.test(rawOneKey);
+  const rawOneKeyBase = ownEnv(env, "AGENTCC_BASE_URL")?.trim() || ownEnv(env, "OMEGA_GATEWAY_URL")?.trim();
+  const oneKeyBaseUrl = rawOneKeyBase
+    ? rawOneKeyBase.replace(/\/+$/u, "").endsWith("/v1")
+      ? rawOneKeyBase.replace(/\/+$/u, "")
+      : `${rawOneKeyBase.replace(/\/+$/u, "")}/v1`
+    : "https://gateway.futureagi.com/v1";
+
   return {
     storePath,
     tosAcknowledged,
     gatewayAuthenticated,
     ...(gatewayAccount !== undefined ? { gatewayAccount } : {}),
     ...(activeKeyringProvider !== undefined ? { activeKeyringProvider } : {}),
+    ...(oneKeyValid ? { oneKeyGateway: { configured: true as const, envVar: "AGENTCC_API_KEY" as const, baseUrl: oneKeyBaseUrl } } : {}),
     vendors
   };
 }
@@ -352,6 +367,11 @@ export function formatFastAuthStatus(report: FastAuthStatusReport): string {
   if (report.gatewayAuthenticated) {
     lines.push(
       `  future-agi gateway: authenticated${report.gatewayAccount ? ` (${report.gatewayAccount})` : ""}`
+    );
+  }
+  if (report.oneKeyGateway?.configured) {
+    lines.push(
+      `  future-agi gateway: apiKey (env ${report.oneKeyGateway.envVar} -> ${report.oneKeyGateway.baseUrl}) — one-key routing active`
     );
   }
   for (const entry of report.vendors) {

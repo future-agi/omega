@@ -5,7 +5,7 @@ import {
   bridgeChildOwner, bridgeHostConfiguration, bridgeHostEnvironment, bridgePlatformProxy, eraseBridgePostgres, provisionBridgePostgres
 } from "./index.js";
 import { BRIDGE_SERDE_SINGLE_TENANT_VARIABLE } from "./postgres-host.js";
-import { BRIDGE_ENV_PASSTHROUGH_VARIABLE, bridgeEnvPassthrough } from "./process.js";
+import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE, BRIDGE_ENV_PASSTHROUGH_VARIABLE, bridgeDeployDeclaredEnv, bridgeEnvPassthrough } from "./process.js";
 
 // A reserved host name set to the empty string means the same as the name being absent: no default-on, no empty path, no zero uid.
 const HOST_READ_NAMES: readonly string[] = [
@@ -83,8 +83,18 @@ describe("EMPTY-EQUALS-UNSET: a reserved host name set to the empty string", () 
     expect(bridgeEnvPassthrough({}, false)).toBeUndefined();
   });
 
+  it("DEPLOY-DECLARED-ENV: an empty operator declared-env list equals unset (no extra names forwarded)", () => {
+    expect(bridgeDeployDeclaredEnv({ [BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE]: "" })).toEqual([]);
+    expect(bridgeDeployDeclaredEnv({})).toEqual([]);
+    expect(bridgeDeployDeclaredEnv({ [BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE]: " OPENROUTER_API_KEY, FOO_SETTING ,, not valid " })).toEqual([
+      "FOO_SETTING", "OPENROUTER_API_KEY"
+    ]);
+  });
+
   it("EMPTY-EQUALS-UNSET: every name the list reserves is either read above or a child-side name the Python and Node tests cover", () => {
-    const childSide = BRIDGE_HOST_RESERVED_ENV_NAMES.filter((name) => !HOST_READ_NAMES.includes(name) && name !== BRIDGE_ENV_PASSTHROUGH_VARIABLE);
+    const childSide = BRIDGE_HOST_RESERVED_ENV_NAMES.filter(
+      (name) => !HOST_READ_NAMES.includes(name) && name !== BRIDGE_ENV_PASSTHROUGH_VARIABLE && name !== BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE
+    );
     expect(childSide.sort()).toEqual([
       "OMEGA_BRIDGE_DATA", "OMEGA_BRIDGE_DEBUG_PORT", "OMEGA_BRIDGE_DEBUG_WAIT", "OMEGA_BRIDGE_PORT", "OMEGA_BRIDGE_PROTOCOL", "OMEGA_BRIDGE_SERDE_RESTRICTED", "OMEGA_BRIDGE_TEST_POSTGRES",
       "OMEGA_BRIDGE_TEST_ROLLBACK_FAULT", "OMEGA_BRIDGE_TOKEN", "OMEGA_LAYOUT_H_CHILD_IDENTITY"

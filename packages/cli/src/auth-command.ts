@@ -1,3 +1,5 @@
+import { resolveOneKeyGateway } from "@omega/core";
+import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
 import { defaultOpenBrowser } from "./open-browser.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
@@ -373,6 +375,7 @@ function loginHelp(): string {
     "  2) Anthropic API key — sign in to the Anthropic Console in your browser and paste a key (metered)",
     "  3) OpenAI API key",
     "",
+    "  omega login --api-key <key> [--gateway-url <url>]  sign in to Future AGI AI Gateway (stores in ~/.omega/auth.json)",
     "  omega login claude        open the Anthropic Console's API-keys page, then paste the key (hidden prompt);",
     "                            a key that would replace a Claude subscription token an earlier version stored",
     "                            asks first (type y), or --yes",
@@ -412,6 +415,14 @@ async function authStatus(
   const config = await store.load();
   writeOut(io, `omega auth · store: ${store.file}\n`);
   writeOut(io, `ToS acknowledged for subscription/OAuth paths: ${config.tosAcknowledged ? "yes" : "no"}\n\n`);
+  const oneKeyEnv =
+    !env["AGENTCC_BASE_URL"]?.trim() && env["OMEGA_GATEWAY_URL"]?.trim()
+      ? { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(env["OMEGA_GATEWAY_URL"]) }
+      : env;
+  const oneKey = resolveOneKeyGateway(oneKeyEnv);
+  if (oneKey.configured && oneKey.baseUrl !== undefined) {
+    writeOut(io, `  future-agi gateway: apiKey (env AGENTCC_API_KEY -> ${oneKey.baseUrl}) — one-key routing active\n`);
+  }
   for (const vendor of VENDORS) {
     const cred = config.credentials[vendor];
     if (cred !== undefined) {

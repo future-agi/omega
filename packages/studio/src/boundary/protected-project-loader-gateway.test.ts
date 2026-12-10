@@ -112,4 +112,46 @@ describe("native gateway activation", () => {
     expect(forwarded[0]).not.toHaveProperty("ANTHROPIC_API_KEY");
     expect(stops[0]).toHaveBeenCalledTimes(1);
   });
+
+  it("forwards operator-declared --secret and --env names from OMEGA_BRIDGE_DEPLOY_DECLARED_ENV to deployed LangGraph processes while scrubbing platform vars", async () => {
+    entry = {
+      ...entry,
+      framework: "langgraph",
+      requiredEnv: [],
+      optionalEnv: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]
+    };
+    const openrouterVal = ["test", "openrouter", "value"].join("-");
+    const plainSecretVal = ["test", "plain", "value"].join("-");
+    vi.stubEnv("OPENROUTER_API_KEY", openrouterVal);
+    vi.stubEnv("QA_PLAIN_SECRET", plainSecretVal);
+    vi.stubEnv("FOO_SETTING", "bar");
+    vi.stubEnv("UNDECLARED_HOST_VAR", "must-stay-out");
+    vi.stubEnv("OMEGA_SERVE_TOKEN", "serve-token-value");
+    vi.stubEnv("FI_API_KEY", "fi-value");
+    vi.stubEnv("PYTHONPATH", "/evil/py");
+    vi.stubEnv(
+      "OMEGA_BRIDGE_DEPLOY_DECLARED_ENV",
+      "OPENROUTER_API_KEY,QA_PLAIN_SECRET,FOO_SETTING,OMEGA_SERVE_TOKEN,FI_API_KEY,PYTHONPATH"
+    );
+
+    const announced: string[] = [];
+    const project = await load(async (values) => {
+      announced.push(...values);
+    });
+
+    expect(project.entries[0]?.loadError).toBeUndefined();
+    expect(project.entries[0]?.body).toBeDefined();
+    expect(ports.start).toHaveBeenCalledTimes(2);
+    expect(forwarded[1]).toMatchObject({
+      OPENROUTER_API_KEY: openrouterVal,
+      QA_PLAIN_SECRET: plainSecretVal,
+      FOO_SETTING: "bar"
+    });
+    for (const forbidden of ["UNDECLARED_HOST_VAR", "OMEGA_SERVE_TOKEN", "FI_API_KEY", "PYTHONPATH", "OMEGA_BRIDGE_DEPLOY_DECLARED_ENV"]) {
+      expect(forwarded[1], forbidden).not.toHaveProperty(forbidden);
+    }
+    expect(announced).toContain(openrouterVal);
+    expect(announced).toContain(plainSecretVal);
+    expect(announced).toContain("bar");
+  });
 });

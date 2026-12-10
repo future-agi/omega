@@ -467,7 +467,7 @@ export function resolveGatewayDefaultMaxOutputTokens(env: NodeJS.ProcessEnv): nu
 export function createGatewayChatProvider(
   env: NodeJS.ProcessEnv,
   requestedModel?: string,
-  options?: { readonly maxRetries?: number | undefined }
+  options?: { readonly maxRetries?: number | undefined; readonly fetch?: typeof fetch | undefined }
 ): ModelProvider {
   const modelId = resolveGatewayModelId(env, requestedModel);
   const replayReasoningRecentTurns = resolveGatewayReplayReasoningRecentTurns(env);
@@ -477,7 +477,7 @@ export function createGatewayChatProvider(
     env,
     model: modelId,
     apiMode,
-    fetch: gatewayCostRecordingFetch(globalModelFetch()),
+    fetch: gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()),
     ...(replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns } : {}),
     ...(defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens } : {})
   });

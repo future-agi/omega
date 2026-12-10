@@ -952,6 +952,25 @@ export async function startBridgeProcessWithSeams(options: BridgeProcessOptions,
 export const BRIDGE_ENV_PASSTHROUGH_VARIABLE = "OMEGA_BRIDGE_ENV_PASSTHROUGH";
 
 /**
+ * OMEGA_BRIDGE_DEPLOY_DECLARED_ENV: comma-separated list of user variable names explicitly passed
+ * via `omega deploy --secret <NAME>` / `--env <NAME>=<VALUE>` / `--env-file`. Read once at worker
+ * boot from the container environment (never from project files) so automatic framework discovery
+ * bridges (e.g. LangGraph) forward the operator's declared secrets and settings to the graph
+ * process while still scrubbing Omega/platform/runtime variables.
+ */
+export const BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE = "OMEGA_BRIDGE_DEPLOY_DECLARED_ENV";
+
+/**
+ * Operator-declared deployment variable names from OMEGA_BRIDGE_DEPLOY_DECLARED_ENV (anything that
+ * is not a valid variable name is ignored). Unset or empty returns an empty list.
+ */
+export function bridgeDeployDeclaredEnv(environment: Readonly<Record<string, string | undefined>>): readonly string[] {
+  const value = Object.hasOwn(environment, BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE) ? environment[BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE] : undefined;
+  if (typeof value !== "string" || value.trim() === "") return [];
+  return [...new Set(value.split(",").map((name) => name.trim()).filter((name) => isVariableName(name)))].sort();
+}
+
+/**
  * The operator allowlist: the names OMEGA_BRIDGE_ENV_PASSTHROUGH lists (anything that is not a variable name is ignored). Not set: an
  * empty list with per-deployment child identities (`layoutH`, a host running tenant projects), else undefined, no operator limit, so
  * a declared name takes the server's value as it always has.

@@ -1,6 +1,8 @@
 import {
+  createProviderFromModel,
   EchoModelProvider,
   parseModelRef,
+  resolveOneKeyGateway,
   resolveVertexCredentialsPath,
   VERTEX_CREDENTIAL_ENV_KEYS,
   type ModelProvider,
@@ -8,7 +10,8 @@ import {
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { resolveModelSelection } from "../providers/resolve-selection.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
-import { CONNECT_VENDORS, VENDOR_PROFILES, isCodexBackend, resolveConnectBackend } from "../connect/backend.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, defaultModelForVendor, isCodexBackend, resolveConnectBackend } from "../connect/backend.js";
+import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { isCodexSupportedModel } from "../connect/codex-models.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
 import { isUnusedClaudeToken, type ConnectVendor } from "../connect/store.js";
@@ -188,6 +191,31 @@ function keylessFallbackEchoProvider(notice: string = KEYLESS_FALLBACK_NOTICE): 
   };
 }
 
+/** Map OMEGA_GATEWAY_URL onto AGENTCC_BASE_URL when AGENTCC_BASE_URL is unset so one-key routing honors both. */
+function withOneKeyGatewayUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env["AGENTCC_BASE_URL"]?.trim()) return env;
+  const gwUrl = env["OMEGA_GATEWAY_URL"]?.trim();
+  if (!gwUrl) return env;
+  return { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(gwUrl) };
+}
+
+function tryCreateOneKeyGatewayProvider(
+  modelSpec: string,
+  env: NodeJS.ProcessEnv,
+  fetchImpl: typeof fetch | undefined
+): ModelProvider | undefined {
+  const oneKeyEnv = withOneKeyGatewayUrl(env);
+  if (!resolveOneKeyGateway(oneKeyEnv).configured) return undefined;
+  try {
+    return createProviderFromModel(modelSpec, {
+      env: oneKeyEnv,
+      ...(fetchImpl !== undefined ? { fetch: fetchImpl } : {})
+    });
+  } catch {
+    return undefined;
+  }
+}
+
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
@@ -198,6 +226,22 @@ export async function resolveChatBackend(
 
   const backend = valueAfter(args, "--backend");
   const requestedModel = valueAfter(args, "--model");
+
+  // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
+  if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
+    const env = io.env ?? process.env;
+    const oneKeyEnv = withOneKeyGatewayUrl(env);
+    const oneKey = resolveOneKeyGateway(oneKeyEnv);
+    if (oneKey.configured) {
+      const spec = requestedModel.trim();
+      const modelId = spec.slice("futureagi:".length);
+      const provider = createProviderFromModel(spec, {
+        env: oneKeyEnv,
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+      });
+      return { ok: true, provider, model: modelId };
+    }
+  }
 
   // When logged in to Future AGI AI Gateway (`~/.omega/auth.json`) and no explicit `--backend`
   // flag overrode it, automatically route through the AI Gateway (including provider-prefixed
@@ -214,7 +258,7 @@ export async function resolveChatBackend(
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries }), model };
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }), model };
     }
   }
 
@@ -274,9 +318,21 @@ export async function resolveChatBackend(
         };
       }
     }
-    return resolution.ok
-      ? { ok: true, provider: resolution.provider, model: resolution.model }
-      : { ok: false, message: resolution.reason };
+    if (!resolution.ok) {
+      // One-key gateway fallback (AGENTCC_API_KEY): when the vendor has no credential of its own,
+      // build the provider via @omega/core's one-key gateway route (exact SDK parity).
+      const env = io.env ?? process.env;
+      const effectiveModel = canonicalizeModelAlias(
+        vendor,
+        requestedModel ?? (env[VENDOR_PROFILES[vendor].modelEnv]?.trim() || defaultModelForVendor(vendor))
+      );
+      const oneKeyProvider = tryCreateOneKeyGatewayProvider(`${vendor}:${effectiveModel}`, env, io.fetch);
+      if (oneKeyProvider !== undefined) {
+        return { ok: true, provider: oneKeyProvider, model: effectiveModel };
+      }
+      return { ok: false, message: resolution.reason };
+    }
+    return { ok: true, provider: resolution.provider, model: resolution.model };
   }
 
   // THE HOUSE MODEL IS THE DEFAULT WHEN ITS CREDENTIAL IS SITTING RIGHT THERE.
@@ -314,9 +370,14 @@ export async function resolveChatBackend(
   if (backendId === "gateway" || liveGatewayRequested(io.env, backend)) {
     const gatewayEnv = io.env ?? process.env;
     const storedGateway = !gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
-    if (!gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined) {
+    const oneKeyEnv = withOneKeyGatewayUrl(gatewayEnv);
+    const oneKey = !gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined
+      ? resolveOneKeyGateway(oneKeyEnv)
+      : undefined;
+    if (!gatewayEnv.OMEGA_MODEL_BASE_URL?.trim() && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, message: GATEWAY_BASE_URL_MISSING };
     }
+    const normalizedRequestedModel = requestedModel?.trim().replace(/^futureagi:/iu, "");
     const effectiveEnv: NodeJS.ProcessEnv =
       storedGateway !== undefined
         ? {
@@ -327,11 +388,27 @@ export async function resolveChatBackend(
               ? { OMEGA_MODEL: storedGateway.defaultModel }
               : {})
           }
-        : gatewayEnv;
+        : oneKey?.configured && oneKey.baseUrl !== undefined
+          ? {
+              ...gatewayEnv,
+              OMEGA_MODEL_BASE_URL: oneKey.baseUrl,
+              OMEGA_MODEL_API_KEY: gatewayEnv["AGENTCC_API_KEY"]!.trim(),
+              ...(!gatewayEnv.OMEGA_MODEL?.trim() && !normalizedRequestedModel
+                ? { OMEGA_MODEL: "openai/gpt-5-mini" }
+                : {})
+            }
+          : gatewayEnv;
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
-    const model = resolveGatewayModelId(effectiveEnv, requestedModel);
+    const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
-    return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries }), model }; // priced at what the gateway billed, not by name
+    return {
+      ok: true,
+      provider: createGatewayChatProvider(effectiveEnv, model, {
+        maxRetries,
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+      }),
+      model
+    }; // priced at what the gateway billed, not by name
   }
   if (backendId === "vertex") {
     const resolution = await resolveVertexChatBackend({
@@ -434,6 +511,18 @@ async function resolveCanonicalModelSelection(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   if (!resolution.ok) {
+    const oneKeyProvider = tryCreateOneKeyGatewayProvider(
+      `${parsed.ref.providerId}:${parsed.ref.modelId}`,
+      env,
+      io.fetch
+    );
+    if (oneKeyProvider !== undefined) {
+      return {
+        ok: true,
+        provider: oneKeyProvider,
+        model: parsed.ref.modelId
+      };
+    }
     return { ok: false, message: `${resolution.code}: ${resolution.message}` };
   }
   return {

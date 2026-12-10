@@ -24,6 +24,39 @@ function chatHomeSecretPaths(): string[] {
   return home === "" ? [] : CHAT_HOME_SECRET_DIRS.map((entry) => path.join(home, entry));
 }
 
+/**
+ * Omega's own credential/state vault directories (`~/.omega` and `$OMEGA_HOME` when set).
+ * Always included in chat's forbidden paths (unless the workspace itself resides inside the vault
+ * path) so a shell command cannot exfiltrate `auth.json`, `connect.json`, or stored API keys from
+ * Omega's own home directory.
+ */
+function chatOmegaVaultPaths(
+  workspaceRoot?: string,
+  env: Record<string, string | undefined> = process.env
+): string[] {
+  const paths = new Set<string>();
+  const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
+  const addIfOutsideWorkspace = (candidate: string): void => {
+    const resolved = path.resolve(candidate);
+    if (
+      resolvedRoot !== undefined
+      && (resolvedRoot === resolved || resolvedRoot.startsWith(`${resolved}${path.sep}`))
+    ) {
+      return;
+    }
+    paths.add(resolved);
+  };
+  const home = os.homedir();
+  if (home !== "") {
+    addIfOutsideWorkspace(path.join(home, ".omega"));
+  }
+  const omegaHome = env["OMEGA_HOME"]?.trim();
+  if (omegaHome !== undefined && omegaHome.length > 0) {
+    addIfOutsideWorkspace(omegaHome);
+  }
+  return [...paths];
+}
+
 function isChatHomeSecretPath(entry: string): boolean {
   // Both homes count, as in core: `$HOME` and the account's own, so overriding HOME changes neither answer.
   const homes = new Set<string>([os.homedir()]);
@@ -110,7 +143,9 @@ export interface ChatSandboxPolicyOptions {
 
 export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOptions = {}): LocalSandboxPolicy {
   const containerFullAccess = options.containerFullAccess === true; const antiLeak: SandboxAntiLeakPolicy = {
-    forbiddenPaths: containerFullAccess ? [".omega", ...chatHomeSecretPaths()] : chatForbiddenPaths(),
+    forbiddenPaths: containerFullAccess
+      ? [".omega", ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(root)]
+      : chatForbiddenPaths(root),
     forbiddenCommandTokens: [...CHAT_FORBIDDEN_COMMAND_TOKENS],
     // Reading every Git object and runtime-state artifact before and after each terminal command
     // makes one shell turn proportional to repository history + local session history, and can
@@ -262,9 +297,9 @@ class ChatReceiptSandbox extends LocalSandbox {
   }
 }
 
-/** The paths chat file tools and the sandbox deny: protected names anywhere in the workspace and the home credential stores (absolute). */
-export function chatForbiddenPaths(): string[] {
-  return [...CHAT_FORBIDDEN_PATHS, ...chatHomeSecretPaths()];
+/** The paths chat file tools and the sandbox deny: protected names anywhere in the workspace, home credential stores, and Omega's vault (`~/.omega` / `$OMEGA_HOME`). */
+export function chatForbiddenPaths(workspaceRoot?: string): string[] {
+  return [...CHAT_FORBIDDEN_PATHS, ...chatHomeSecretPaths(), ...chatOmegaVaultPaths(workspaceRoot)];
 }
 
 // The launch line (chat/sandbox-start-line.ts) comes after the receipts so the lines the docs cite above stay where they are.

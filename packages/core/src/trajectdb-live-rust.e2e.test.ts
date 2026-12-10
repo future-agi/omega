@@ -140,7 +140,8 @@ describe("TrajectDB v1.6.0 Live Rust Server E2E + Offline Fallback", () => {
           "SELECT agent_name, COUNT(*) AS cnt FROM spans WHERE agent_name = 'agent-ui-live' GROUP BY agent_name"
         );
         expect(sqlRes.rows.length).toBe(1);
-        expect(sqlRes.rows[0]!["cnt"]).toBe(2);
+        // 2 step spans + 1 run-level finish span emitted by finishTrajectory().
+        expect(sqlRes.rows[0]!["cnt"]).toBe(3);
 
         const hybridHits = await client.searchHybrid("browser_submit_payment", 5);
         expect(Array.isArray(hybridHits)).toBe(true);

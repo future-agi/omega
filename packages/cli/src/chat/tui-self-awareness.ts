@@ -1,4 +1,5 @@
 import { loadWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
+import { DESIGNER_THEME_IDS } from "./tui/themes.js";
 
 /** Live status of one configured or connected MCP server for TUI self-awareness. */
 export interface OmegaTuiSelfAwarenessMcpServer {
@@ -109,7 +110,7 @@ const CONTROL_COMMANDS = [
 const COMPACT_CODING_COMMANDS = ["/diff", "/undo", "/rewind", "/fork"] as const;
 const COMPACT_PLAN_COMMANDS = ["/plan", "/compact"] as const;
 const COMPACT_TEAM_COMMANDS = ["/agents", "/society", "/tasks"] as const;
-const COMPACT_CONTROL_COMMANDS = ["/help", "/model", "/mode", "/status", "/doctor", "/trust"] as const;
+const COMPACT_CONTROL_COMMANDS = ["/help", "/model", "/theme", "/mode", "/status", "/doctor", "/trust"] as const;
 
 const CORE_CODING_TOOL_NAMES = new Set([
   "file_read",
@@ -144,10 +145,16 @@ const CAPABILITY_INQUIRY_PATTERNS: readonly RegExp[] = [
   /\bwhat\s+(?:are\s+)?(?:your|omega(?:'s)?|the\s+tui(?:'s)?)\s+(?:capabilities|features|powers|abilities)\b/iu,
   /\bhow\s+can\s+(?:you|omega)\s+help\b/iu,
   /\bwhat\s+(?:slash\s+)?commands?\b[^\n?]{0,60}(?:do\s+you\s+have|are\s+(?:available|supported|registered)|can\s+i\s+(?:use|run)|exist)/iu,
-  /\b(?:list|show)\s+(?:all\s+|your\s+|available\s+)?(?:slash\s+commands?|capabilities|shortcuts|keybindings|tools)\b/iu,
+  /\b(?:list|show)\s+(?:all\s+|your\s+|available\s+)?(?:slash\s+commands?|capabilities|shortcuts|keybindings|tools|themes?)\b/iu,
   /\bwhat\s+tools?\s+(?:do\s+you\s+have|are\s+(?:available|mounted|loaded|enabled))\b/iu,
-  /\bhow\s+(?:do\s+i|to|can\s+i)\s+use\s+(?:slash\s+commands?|\/[a-z][a-z0-9-]*|memory|skills?|hooks?|sub-?agents?|teams?|society|mcp|sandbox(?:es)?|browser|rewind|fork|plan|compact|shortcuts?|keybindings?)\b/iu,
-  /\b(?:tell|explain)\s+(?:me\s+)?(?:about\s+)?(?:your|omega(?:'s)?)\s+(?:slash\s+commands?|capabilities|tools|features|memory|sub-?agents?|mcp|hooks?|skills?|sandbox(?:es)?)\b/iu,
+  /\bhow\s+(?:do\s+i|to|can\s+i)\s+use\s+(?:slash\s+commands?|\/[a-z][a-z0-9-]*|memory|skills?|hooks?|sub-?agents?|teams?|society|mcp|sandbox(?:es)?|browser|rewind|fork|plan|compact|shortcuts?|keybindings?|themes?)\b/iu,
+  /\b(?:tell|explain)\s+(?:me\s+)?(?:about\s+)?(?:your|omega(?:'s)?)\s+(?:slash\s+commands?|capabilities|tools|features|memory|sub-?agents?|mcp|hooks?|skills?|sandbox(?:es)?|themes?|models?)\b/iu,
+  /\b(?:how\s+(?:do\s+i|to|can\s+i)\s+(?:switch|change|set)|which|what)\b[^\n?]{0,60}\b(?:color\s+)?themes?\b/iu,
+  /\bthemes?\b[^\n?]{0,40}\b(?:exist|available|supported)\b/iu,
+  /\b(?:which|what)\s+model\s+(?:are\s+you|am\s+i|is\s+(?:this|active|running))\b/iu,
+  /\b(?:command|how)\b[^\n?]{0,60}\b(?:switch|change)\s+models?\b/iu,
+  /\b(?:how\s+(?:do\s+i|to|can\s+i)|command\s+to)\b[^\n?]{0,60}\b(?:update|upgrade|roll\s*back)\b/iu,
+  /\b(?:can\s+you|are\s+you\s+able\s+to|do\s+you\s+support)\b[^\n?]{0,120}\b(?:browse|web|desktop|computer|sub-?agents?|teams?|society|mcp|skills?|hooks?|memory|themes?|models?|sandbox)\b/iu,
 ];
 
 export function isTuiCapabilityInquiry(text: string): boolean {
@@ -344,6 +351,46 @@ function formatBrowserDetailed(
   return `${availability}, autonomy=${autonomy}${cmdHint}`;
 }
 
+const WEB_TOOL_NAMES = ["web_search", "web_fetch", "web_fetch_many"] as const;
+
+function formatWebSearchFetchCompact(
+  activeSet: ReadonlySet<string>,
+  deferredSet: ReadonlySet<string>,
+): string | undefined {
+  if (WEB_TOOL_NAMES.some((name) => activeSet.has(name))) return "web=on";
+  if (WEB_TOOL_NAMES.some((name) => deferredSet.has(name))) return "web=on-demand";
+  return undefined;
+}
+
+function formatWebSearchFetchDetailed(
+  activeSet: ReadonlySet<string>,
+  deferredSet: ReadonlySet<string>,
+): string {
+  const mounted = WEB_TOOL_NAMES.filter((name) => activeSet.has(name));
+  const deferred = WEB_TOOL_NAMES.filter((name) => deferredSet.has(name));
+  if (mounted.length > 0 && deferred.length > 0) {
+    return `mounted now (${mounted.join(", ")}); also on demand via \`tool_search\` (${deferred.join(", ")})`;
+  }
+  if (mounted.length > 0) {
+    return `mounted now (${mounted.join(", ")})`;
+  }
+  if (deferred.length > 0) {
+    return `available on demand via \`tool_search\` (${deferred.join(", ")})`;
+  }
+  return "not mounted in this session";
+}
+
+function formatComputerUseDetailed(
+  activeSet: ReadonlySet<string>,
+  deferredSet: ReadonlySet<string>,
+): string {
+  const mounted = [...activeSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
+  if (mounted.length > 0) return `mounted now (${formatBoundedList(mounted, 6)})`;
+  const deferred = [...deferredSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
+  if (deferred.length > 0) return `available on demand via \`tool_search\` (${formatBoundedList(deferred, 6)})`;
+  return "unconfigured in this session (requires a computer-use or desktop MCP integration)";
+}
+
 /**
  * Render the dynamically grounded `# Omega TUI Self-Awareness` system-prompt section.
  * Every command, tool, integration, and availability claim is derived strictly from `input`.
@@ -374,25 +421,27 @@ export function renderOmegaTuiSelfAwareness(
     const evalPart = registered.has("/eval") ? ", /eval" : "";
     const deployPart = input.deployCliAvailable !== false ? ", `omega deploy`" : "";
     const teamCmdPart = teamCmds.length > 0 ? `;${teamCmds.join(" ")}` : "";
+    const webPart = formatWebSearchFetchCompact(activeSet, deferredSet);
     const keysPart = input.surface === "tui"
       ? "; `/`, `@`, Ctrl+P/T/S, Esc, Shift+Tab, `!cmd`"
       : "; `!cmd` shell";
     const onDemandNote = hasToolSearch || deferredSet.size > 0
       ? " vs on-demand (`tool_search`)"
       : "";
+    const modelPart = input.model ? `(${input.model})` : "";
 
     const lines = [
       "# Omega TUI Self-Awareness",
-      `Live ${input.surface === "tui" ? "TUI" : "CLI"} state: answer capability questions truthfully (mounted${onDemandNote} vs unconfigured/approval-gated).`,
+      `Live ${input.surface === "tui" ? "TUI" : "CLI"}${modelPart}: answer truthfully (mounted${onDemandNote} vs unconfigured/gated).`,
       `- Code: files/search/shell/tests${codingCmds.length > 0 ? `; ${codingCmds.join(" ")}` : ""}.`,
       `- Memory: mem=${memOn}(learn=${learnOn}), AGENTS.md/.omega/rules, ${formatSkillsCompact(input)}, ${formatHooksCompact(input.hooks)}${planCmds.length > 0 ? `; ${planCmds.join(" ")}` : ""}.`,
-      `- Tools: teams(${team.status}${teamCmdPart}), ${formatMcpCompact(input, registered.has("/mcp"))}, sandbox=${sandboxMode}, ${formatBrowserCompact(input, activeSet, deferredSet, registered.has("/browser"))}${evalPart}${deployPart}.`,
+      `- Tools: teams(${team.status}${teamCmdPart}), ${formatMcpCompact(input, registered.has("/mcp"))}, sandbox=${sandboxMode}${webPart ? `, ${webPart}` : ""}, ${formatBrowserCompact(input, activeSet, deferredSet, registered.has("/browser"))}${evalPart}${deployPart}.`,
       `- Keys: ${controlCmds.length > 0 ? controlCmds.join(" ") : "/help"}${keysPart}.`,
     ];
     return lines.join("\n").trim();
   }
 
-  // Detailed view: all six capability pillars grounded in exact live registered commands & runtime state.
+  // Detailed view: all capability pillars grounded in exact live registered commands & runtime state.
   const codingCmds = intersectCommands(registered, CODING_COMMANDS);
   const memoryPlanCmds = intersectCommands(registered, MEMORY_AND_PLAN_COMMANDS);
   const teamCmds = intersectCommands(registered, TEAM_AND_AGENT_COMMANDS);
@@ -441,15 +490,23 @@ export function renderOmegaTuiSelfAwareness(
     input.permissionMode ? `approval=${input.permissionMode}` : undefined,
   ].filter((part): part is string => part !== undefined).join(" · ");
 
+  const modelSwitchClause = registered.has("/model")
+    ? "switch models in chat with `/model` (or launch with `omega chat --model <spec>`) — do NOT suggest `/workflow` to switch models (`/workflow` only changes multi-agent routing mode)"
+    : "launch with `omega chat --model <spec>` to choose a model";
+  const themeClause = registered.has("/theme")
+    ? `switch color themes in chat with \`/theme <name>\` or via CLI \`omega theme list\` / \`omega theme set <name>\` / \`omega theme reset\` (7 built-in themes: ${DESIGNER_THEME_IDS.join(", ")})`
+    : `manage color themes via CLI \`omega theme list\` / \`omega theme set <name>\` / \`omega theme reset\` (7 built-in themes: ${DESIGNER_THEME_IDS.join(", ")})`;
+
   const lines = [
     "# Omega TUI Self-Awareness",
     `You are running in Omega ${input.surface === "tui" ? "TUI (interactive terminal)" : "CLI (interactive chat)"}${sessionMeta ? ` (${sessionMeta})` : ""}. Active tools: ${mountedSummary}; deferred tools: ${deferredSummary}.`,
     `- **Coding, Shell & Workspace:** ${activeCodingTools.length > 0 ? `mounted coding tools (${activeCodingTools.join(", ")})` : "workspace file, search, and shell tools"} with approval posture \`${input.permissionMode ?? "default"}\`; git diffs, undo/redo, and checkpoints${codingCmds.length > 0 ? `: ${codingCmds.join(" ")}` : ""}; \`!cmd\` runs governed quick-shell commands.`,
     `- **Slash Commands & Interactive Controls:** ${registered.size} registered command${registered.size === 1 ? "" : "s"} live in this session — controls: ${controlCmds.join(" ") || "/help"}; coding: ${codingCmds.join(" ") || "none"}; memory/plans: ${memoryPlanCmds.join(" ") || "none"}; teams: ${teamCmds.join(" ") || "none"}; integrations: ${integrationCmds.join(" ") || "none"}${extCmds.length > 0 ? `; workspace extensions: ${formatBoundedList(extCmds, 6)}` : ""}.${input.surface === "tui" ? " Shortcuts: `/` command menu, `@` attach file, `Ctrl+P` palette, `Ctrl+T` transcript pager, `Ctrl+S` steer running turn, `Esc` interrupt (`Esc Esc` edit last message), `Shift+Tab` cycle approval mode, `/keys` & `/keymap`." : ""}`,
+    `- **Model, Themes & CLI Maintenance:** active model is \`${input.model ?? "session default"}\`; ${modelSwitchClause}; ${themeClause}; update the CLI with \`omega update\` (or \`omega update --check\`) and roll back an update with \`omega update rollback\`.`,
     `- **Memory, Skills, Hooks & Plans:** memory=${memText}; instructions: ${instrText}; skills: ${formatSkillsDetailed(input, registered.has("/skills"))}; hooks: ${formatHooksDetailed(input.hooks, registered.has("/hooks"))}; planning & compaction${intersectCommands(registered, ["/plan", "/compact"]).length > 0 ? ` (${intersectCommands(registered, ["/plan", "/compact"]).join(", ")})` : ""}.`,
     `- **Multi-Agent Subagents & Teams:** parallel background lanes, society teams, and task trees are ${teamDetail}${teamCmds.length > 0 ? `; commands: ${teamCmds.join(" ")}` : ""}.`,
-    `- **MCP, Browser, Sandboxes & Deployments:** MCP: ${formatMcpDetailed(input, registered)}; sandbox: ${sandboxMode}${registered.has("/sandbox") ? " (`/sandbox`, `/permissions`)" : ""}; browser: ${formatBrowserDetailed(input, activeSet, deferredSet, registered.has("/browser"))}${evalAndDeployParts.length > 0 ? `; ${evalAndDeployParts.join("; ")}` : ""}.`,
-    "- **Honesty Rule:** Answer capability questions strictly from this live session state. Always distinguish what is mounted right now vs loadable on demand via `tool_search` vs unconfigured, trust-gated (`/trust`), or requiring approval. Never invent slash commands or claim unmounted tools/integrations are active.",
+    `- **MCP, Browser, Sandboxes & Deployments:** MCP: ${formatMcpDetailed(input, registered)}; sandbox: ${sandboxMode}${registered.has("/sandbox") ? " (`/sandbox`, `/permissions`)" : ""}; web search/fetch: ${formatWebSearchFetchDetailed(activeSet, deferredSet)}; browser: ${formatBrowserDetailed(input, activeSet, deferredSet, registered.has("/browser"))}; desktop/computer use: ${formatComputerUseDetailed(activeSet, deferredSet)}${evalAndDeployParts.length > 0 ? `; ${evalAndDeployParts.join("; ")}` : ""}.`,
+    "- **Honesty Rule:** Answer capability, model, theme, and CLI usage questions directly and strictly from this live session state — do not search project files or guess commands for Omega's own features. Always distinguish what is mounted right now vs loadable on demand via `tool_search` vs unconfigured, trust-gated (`/trust`), or requiring approval. Never invent slash commands or claim unmounted tools/integrations are active.",
   ];
   return lines.join("\n").trim();
 }

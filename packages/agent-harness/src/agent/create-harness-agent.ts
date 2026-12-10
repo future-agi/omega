@@ -741,6 +741,13 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
       ...(out !== undefined ? { transcriptRef: out } : {})
     };
     } finally {
+      if (resolvedTrajectDb !== undefined) {
+        try {
+          await resolvedTrajectDb.flushRemote(true);
+        } catch {
+          // Fail-open: remote TrajectDB flush errors never fail agent runs.
+        }
+      }
       if (taskOwnsSandboxLifetime) {
         try { await pythonSession?.dispose(); } catch { /* Match core's trusted-side cleanup semantics. */ }
         await disposeUnclaimedSandboxes(executedVerifierSandbox, sandbox);

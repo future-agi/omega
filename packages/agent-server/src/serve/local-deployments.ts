@@ -33,7 +33,16 @@ import type { ServeMount, ServeMountContext } from "./mounts/types.js";
 
 const LIST = "/studio/v1/deployments";
 const ONE = /^\/studio\/v1\/deployments\/([^/]+)(\/events)?$/;
+const CONTROL = /^\/studio\/v1\/deployments\/([^/]+)\/(stop|resume)$/;
 const MAX_LIMIT = 1000;
+const MAX_CONTROL_BODY_BYTES = 4_096;
+const MAX_REASON_CHARS = 280;
+
+/** Local deployment stop/resume hooks enabled under `omega dev` (absent under `omega serve`). */
+export interface LocalDeploymentsControlOptions {
+  readonly stop: (name: string, input: { readonly cancelInFlight?: boolean; readonly reason?: string }) => Promise<void>;
+  readonly resume: (name: string) => Promise<void>;
+}
 
 /** What the local deployments mount reads: the project root, its name, and where a read failure is told. */
 export interface LocalDeploymentsMountOptions {
@@ -70,6 +79,11 @@ export interface LocalDeploymentsMountOptions {
    * undefined leaves the state. Absent: no container is read.
    */
   readonly runtimeContainer?: (name: string, record: LocalDeploymentRecord) => Promise<LiveContainerRead | undefined>;
+  /**
+   * Optional stop/resume actions for `POST /studio/v1/deployments/{name}/stop` and `/resume` (used by `omega dev` so Studio can
+   * stop and resume this project's local Docker deployments). Absent under `omega serve`, where this mount stays read-only.
+   */
+  readonly control?: LocalDeploymentsControlOptions;
 }
 
 /**
@@ -235,13 +249,68 @@ export function createLocalDeploymentsMount(options: LocalDeploymentsMountOption
     if (record === undefined) throw notFound();
     return studioLocalDeploymentEventPageOf(eventsOf(record), limit, offset);
   };
+  const readControlBody = async (req: ServeMountContext["req"]): Promise<{ readonly cancelInFlight?: boolean; readonly reason?: string }> => {
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    for await (const chunk of req) {
+      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : Buffer.from(chunk as Uint8Array);
+      bytes += buf.length;
+      if (bytes > MAX_CONTROL_BODY_BYTES) throw invalid("body", "Request body is too large.");
+      chunks.push(buf);
+    }
+    const text = Buffer.concat(chunks).toString("utf8").trim();
+    if (text.length === 0) return {};
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch { throw invalid("body", "Request body must be valid JSON."); }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw invalid("body", "Request body must be a JSON object.");
+    }
+    const obj = parsed as Record<string, unknown>;
+    const cancelInFlight = Object.hasOwn(obj, "cancelInFlight") ? obj["cancelInFlight"] : undefined;
+    if (cancelInFlight !== undefined && typeof cancelInFlight !== "boolean") {
+      throw invalid("cancelInFlight", "cancelInFlight must be a boolean.");
+    }
+    const reason = Object.hasOwn(obj, "reason") ? obj["reason"] : undefined;
+    if (reason !== undefined && (typeof reason !== "string" || reason.length > MAX_REASON_CHARS)) {
+      throw invalid("reason", `reason must be a string of at most ${MAX_REASON_CHARS} characters.`);
+    }
+    return {
+      ...(cancelInFlight !== undefined ? { cancelInFlight } : {}),
+      ...(reason !== undefined && reason.trim().length > 0 ? { reason: reason.trim() } : {})
+    };
+  };
+  const answerControl = async (context: ServeMountContext): Promise<unknown> => {
+    const match = CONTROL.exec(context.pathname);
+    let name: string;
+    try { name = decodeURIComponent(match![1]!); } catch { throw notFound(); }
+    const action = match![2] as "stop" | "resume";
+    const existing = read(name);
+    if (existing === undefined) throw notFound();
+    const body = action === "stop" ? await readControlBody(context.req) : {};
+    try {
+      if (action === "stop") await options.control!.stop(name, body);
+      else await options.control!.resume(name);
+    } catch (error) {
+      if (error instanceof StudioProtocolError) throw error;
+      const message = error instanceof Error && error.message.trim().length > 0
+        ? error.message.trim()
+        : `Could not ${action} local deployment ${name}.`;
+      throw new StudioProtocolError("deploy_unavailable", message, 409);
+    }
+    const updated = read(name) ?? existing;
+    const { stop, unreadable, count, container } = await runtimeReadsOf(updated);
+    return studioLocalDeploymentOf(updated, eventsOf(updated), options.project(), stop, unreadable, count, container);
+  };
   return {
     name: "local-deployments",
-    matches: (request) => request.method === "GET" && (request.pathname === LIST || ONE.test(request.pathname)),
+    matches: (request) =>
+      (request.method === "GET" && (request.pathname === LIST || ONE.test(request.pathname)))
+      || (options.control !== undefined && request.method === "POST" && CONTROL.test(request.pathname)),
     access: () => "token",
     async handle(context) {
       try {
-        context.sendJson(200, await answer(context), false, context.cors);
+        const result = context.method === "POST" ? await answerControl(context) : await answer(context);
+        context.sendJson(200, result, false, context.cors);
       } catch (error) {
         if (error instanceof StudioProtocolError) context.sendJson(error.status, error.toJSON(), false, context.cors);
         else {

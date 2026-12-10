@@ -39,6 +39,15 @@ describe("the price table", () => {
       });
     }
     expect(prices.priceOf(`${FLASH}@us-central1`)).toEqual({ inputPerMillionUsd: 1.65, outputPerMillionUsd: 9.9 });
+    expect(prices.priceOf("openrouter:openai/gpt-4o-mini")).toEqual({ inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6 });
+    expect(table.prices.find((row) => row.model === "openrouter:openai/gpt-4o-mini")).toMatchObject({
+      model: "openrouter:openai/gpt-4o-mini",
+      inputPerMillionUsd: 0.15,
+      outputPerMillionUsd: 0.6,
+      source: "built-in",
+      asOf: "2026-10-24",
+      url: "https://openrouter.ai/models"
+    });
     expect(prices.priceOf("openai:gpt-x")).toBeUndefined();
   });
 

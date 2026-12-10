@@ -7,6 +7,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { StudioDevStore, StudioProject } from "@omega/studio";
 import { serveCrons } from "./crons.js";
+import { createLocalDeploymentsMount, type LocalDeploymentsMountOptions } from "./local-deployments.js";
 import { serveMemoryStore } from "./memory-store.js";
 import type { ServeMount, ServeMountContext } from "./mounts/types.js";
 import { serveTokenDigest } from "./token.js";
@@ -15,6 +16,10 @@ export interface ServeDevRoutesOptions {
   readonly devStore: StudioDevStore;
   /** The project omega dev serves now (reloads swap it). */
   readonly project: () => StudioProject;
+  /** Project root directory for reading/controlling `.omega/deploy/local/*` deployments in Studio. */
+  readonly projectRoot?: string;
+  /** Optional override for local deployment runtime reads and stop/resume controls (used in tests). */
+  readonly localDeployments?: Partial<Pick<LocalDeploymentsMountOptions, "runtimeStop" | "runtimeRuns" | "runtimeContainer" | "runtimeReadTimeoutMs" | "control">>;
   /** omega dev's Studio server and its key: where each firing's run starts. */
   readonly studio: { readonly host: string; readonly port: number; readonly token: string };
   readonly env?: NodeJS.ProcessEnv;
@@ -53,7 +58,64 @@ export function serveDevRoutes(options: ServeDevRoutesOptions): ServeDevRoutes {
   });
   // No OMEGA_STORE_EMBEDDER here: it would load project code into the process that holds the dev key, which omega dev
   // keeps in its worker only. The keyed store searches lexically, as omega serve does without an embedder.
-  const mounts: readonly ServeMount[] = [serveMemoryStore(options.devStore), crons.mount];
+  const projectRoot = Object.hasOwn(options, "projectRoot") ? options.projectRoot : undefined;
+  const localOverrides = Object.hasOwn(options, "localDeployments") ? options.localDeployments : undefined;
+  const localDeploymentsMount: readonly ServeMount[] = projectRoot === undefined ? [] : [
+    createLocalDeploymentsMount({
+      projectRoot,
+      project: () => options.project().name,
+      onReadError: (name, error) => {
+        options.onError?.(error instanceof Error ? error : new Error(`Local deployment ${name} read failed`));
+      },
+      runtimeStop: localOverrides?.runtimeStop ?? (async (name, record) => {
+        if (!Object.hasOwn(record, "managed")) return undefined;
+        const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([
+          import("../deploy/local-docker-ops.js"),
+          import("../deploy/docker-runner.js")
+        ]);
+        return await liveRuntimeStop(spawnDocker(), projectRoot, name, record);
+      }),
+      runtimeRuns: localOverrides?.runtimeRuns ?? (async (name, record) => {
+        if (!Object.hasOwn(record, "managed")) return undefined;
+        const [{ liveRunCount }, { spawnDocker }] = await Promise.all([
+          import("../deploy/local-runtime-runs.js"),
+          import("../deploy/docker-runner.js")
+        ]);
+        return await liveRunCount(spawnDocker(), projectRoot, name, record);
+      }),
+      runtimeContainer: localOverrides?.runtimeContainer ?? (async (_name, record) => {
+        const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([
+          import("./local-deployments-container.js"),
+          import("../deploy/docker-runner.js")
+        ]);
+        return await readLiveContainer(spawnDocker(), record);
+      }),
+      ...(localOverrides?.runtimeReadTimeoutMs !== undefined ? { runtimeReadTimeoutMs: localOverrides.runtimeReadTimeoutMs } : {}),
+      control: localOverrides?.control ?? {
+        stop: async (name, input) => {
+          const { stopLocalDocker } = await import("../deploy/local-docker.js");
+          await stopLocalDocker({
+            projectRoot,
+            name,
+            request: {
+              by: "studio",
+              cancelInFlight: input.cancelInFlight ?? false,
+              ...(input.reason !== undefined ? { reason: input.reason } : {})
+            }
+          });
+        },
+        resume: async (name) => {
+          const { resumeLocalDocker } = await import("../deploy/local-docker.js");
+          await resumeLocalDocker({
+            projectRoot,
+            name,
+            request: { by: "studio" }
+          });
+        }
+      }
+    })
+  ];
+  const mounts: readonly ServeMount[] = [serveMemoryStore(options.devStore), crons.mount, ...localDeploymentsMount];
   crons.start();
   return {
     // Studio passes its redactor: a stored value or cron input echoing a session key or env value is masked, as every dev body is.
@@ -61,8 +123,14 @@ export function serveDevRoutes(options: ServeDevRoutesOptions): ServeDevRoutes {
       const request = { method: req.method ?? "GET", pathname, studioPage: false };
       const mount = mounts.find((candidate) => candidate.matches(request));
       if (mount === undefined) return false;
+      let search = "";
+      const rawUrl = Object.hasOwn(req, "url") ? req.url : undefined;
+      if (typeof rawUrl === "string") {
+        const q = rawUrl.indexOf("?");
+        if (q >= 0) search = rawUrl.slice(q);
+      }
       const context: ServeMountContext = {
-        ...request, req, res, cors: {}, tokenAccepted: true, principal: { kind: "token" },
+        ...request, search, req, res, cors: {}, tokenAccepted: true, principal: { kind: "token" },
         upstream: options.studio, draining: () => false,
         // Neither mount reads health; omega dev answers its own.
         health: () => { throw new Error("omega dev has no serve health"); },

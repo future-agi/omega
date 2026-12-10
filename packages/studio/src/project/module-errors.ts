@@ -5,16 +5,21 @@
 import path from "node:path";
 import type { StudioEntryLoadError } from "@omega/studio-protocol";
 
+const OMEGA_CORE_PACKAGES = new Set(["@future-agi/omega-core", "@omega/core"]);
+
 export function importLoadError(error: unknown, entry: { readonly id: string; readonly module: string; readonly root: string }): StudioEntryLoadError {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   const message = error instanceof Error ? error.message : String(error);
   if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
     const pkg = message.match(/Cannot find package '([^']+)'/)?.[1];
     if (pkg !== undefined) {
+      const hint = OMEGA_CORE_PACKAGES.has(pkg)
+        ? `Install it (for example \`pnpm add ${pkg}\` or \`npm install ${pkg}\`), or in an Omega source checkout scaffold with \`omega init\` (or link \`@omega/core\` to the checkout's \`packages/core\`), then restart omega dev.`
+        : `Install it (for example \`pnpm add ${pkg}\` or \`npm install ${pkg}\`), then restart omega dev.`;
       return {
         code: "missing_dependency",
         message: `Entry "${entry.id}" needs the package "${pkg}", which is not installed in this project (imported from ${entry.module}).`,
-        hint: `Install it (for example \`pnpm add ${pkg}\` or \`npm install ${pkg}\`), then restart omega dev.`
+        hint
       };
     }
     const file = message.match(/Cannot find module '([^']+)'/)?.[1];

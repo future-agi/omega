@@ -17,6 +17,14 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "recursive force-remove can delete files irrecoverably";
     case "git_force_push":
       return "force-push can overwrite remote history";
+    case "git_push":
+      return "pushes commits or refs to a remote repository";
+    case "git_network":
+      return "contacts a remote Git server or URL";
+    case "git_command_hook":
+      return "configures a Git hook or pager that executes an arbitrary command";
+    case "outside_workspace_path":
+      return "references a path or symlink resolving outside the workspace";
     case "privilege_escalation":
       return "runs with elevated privileges";
     case "world_writable_chmod":

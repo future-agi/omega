@@ -1,4 +1,5 @@
-import { resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
+import { resolveOneKeyGateway, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
+import { gatewayCompletionsBaseUrl } from "../gateway-auth-store.js";
 import {
   CONNECT_VENDORS,
   VENDOR_PROFILES
@@ -178,6 +179,19 @@ function keylessLocalServerCheck(entry: ChatProviderCatalogEntry): { readonly le
   return { level: "recommended", ok: true, detail: `${entry.backend} is a local server; no key needed${optional}` };
 }
 
+function oneKeyGatewayConfiguredForVendor(
+  vendor: string,
+  env: NodeJS.ProcessEnv | undefined
+): boolean {
+  if (!env) return false;
+  if (vendor === "azure" || vendor === "bedrock") return false;
+  const effectiveEnv =
+    !env["AGENTCC_BASE_URL"]?.trim() && env["OMEGA_GATEWAY_URL"]?.trim()
+      ? { ...env, AGENTCC_BASE_URL: gatewayCompletionsBaseUrl(env["OMEGA_GATEWAY_URL"]) }
+      : env;
+  return resolveOneKeyGateway(effectiveEnv).configured;
+}
+
 export function chatProviderCredentialCheck(
   backend: string,
   env: NodeJS.ProcessEnv | undefined,
@@ -211,15 +225,18 @@ export function chatProviderCredentialCheck(
     // "service-account" vendors (vertex) have no Connect store entry, so this is always false for
     // them — harmless, `present` alone carries the check.
     const storedPresent = storedCredentialBackends?.some((storedBackend) => chatProviderBackendId(storedBackend) === entry.backend) === true;
+    const oneKeyPresent = !present && !storedPresent && entry.credential === "omega-connect" && oneKeyGatewayConfiguredForVendor(entry.backend, env);
     return {
       level: "recommended",
-      ok: present || storedPresent,
+      ok: present || storedPresent || oneKeyPresent,
       detail: present
         ? `${name} present (value redacted)`
         : storedPresent
           ? `${entry.backend} stored credential present (value redacted)`
-          : `${name} not present in this chat environment and no stored ${entry.backend} credential found`,
-      ...(!present && !storedPresent ? { next: "omega setup" } : {})
+          : oneKeyPresent
+            ? "AGENTCC_API_KEY present (via Future AGI gateway, value redacted)"
+            : `${name} not present in this chat environment and no stored ${entry.backend} credential found`,
+      ...(!present && !storedPresent && !oneKeyPresent ? { next: "omega setup" } : {})
     };
   }
   return {
@@ -260,15 +277,18 @@ export function chatProviderSmokeCredentialCheck(
   ) {
     const { name, present: envPresent } = credentialEnvironmentStatus({ ...entry, apiKeyEnv: entry.apiKeyEnv }, env);
     const storedPresent = storedCredentialBackends?.some((storedBackend) => chatProviderBackendId(storedBackend) === entry.backend) === true;
+    const oneKeyPresent = !envPresent && !storedPresent && entry.credential === "omega-connect" && oneKeyGatewayConfiguredForVendor(entry.backend, env);
     return {
       level: "required",
-      ok: envPresent || storedPresent,
+      ok: envPresent || storedPresent || oneKeyPresent,
       detail: envPresent
         ? `${name} present (value redacted)`
         : storedPresent
           ? `${entry.backend} stored credential present (value redacted)`
-          : `${name} not present and no stored ${entry.backend} credential found`,
-      ...(!envPresent && !storedPresent ? { next: "omega setup or set credential env var" } : {})
+          : oneKeyPresent
+            ? "AGENTCC_API_KEY present (via Future AGI gateway, value redacted)"
+            : `${name} not present and no stored ${entry.backend} credential found`,
+      ...(!envPresent && !storedPresent && !oneKeyPresent ? { next: "omega setup or set credential env var" } : {})
     };
   }
   return {

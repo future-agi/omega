@@ -7,19 +7,34 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES } from "@omega/core";
+import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, OMEGA_MODEL_LIST_PRICES } from "@omega/core";
 import {
   parseStudioPriceModel, parseStudioPriceRates, StudioProtocolError, type StudioModelPrice, type StudioPriceRates, type StudioPriceTable
 } from "@omega/studio-protocol";
 
-/** Where each built-in price was read. Every model core prices must be here (a test holds the two together). */
-export const BUILT_IN_PRICE_SOURCES: Readonly<Record<string, { readonly asOf: string; readonly url: string }>> = {
-  // Dates and source match core's committed pricing reads in spend-budget.ts.
-  "vertex:gemini-3.5-flash": { asOf: "2026-10-24", url: "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing" },
-  "vertex:gemini-3.5-flash@global": { asOf: "2026-10-24", url: "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing" },
-  "vertex-maas:zai-org/glm-5-maas": { asOf: "2026-10-19", url: "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing" },
-  "vertex-maas:zai-org/glm-5-maas@global": { asOf: "2026-10-19", url: "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing" }
-};
+const HISTORICAL_AS_OF_OVERRIDES: Readonly<Record<string, string>> = Object.freeze({
+  "vertex-maas:zai-org/glm-5-maas": "2026-10-19",
+  "vertex-maas:zai-org/glm-5-maas@global": "2026-10-19"
+});
+
+/** Where each built-in price was read. Derived from core's one list price table so every model core prices is covered. */
+export const BUILT_IN_PRICE_SOURCES: Readonly<Record<string, { readonly asOf: string; readonly url: string }>> = Object.freeze(
+  Object.fromEntries(
+    OMEGA_MODEL_LIST_PRICES
+      .filter((entry) => entry.builtIn)
+      .flatMap((entry) =>
+        entry.ids
+          .filter((id) => Object.hasOwn(OMEGA_KNOWN_MODEL_PRICES, id))
+          .map((id) => [
+            id,
+            Object.freeze({
+              asOf: Object.hasOwn(HISTORICAL_AS_OF_OVERRIDES, id) ? HISTORICAL_AS_OF_OVERRIDES[id]! : entry.source.accessed,
+              url: entry.source.url
+            })
+          ] as const)
+      )
+  )
+);
 
 /** What pricing a call needs: the rates for a model id, or undefined when there are none. */
 export interface StudioPriceLookup {
@@ -59,7 +74,7 @@ export class StudioPriceBook implements StudioPriceLookup {
     }
     for (const [model, price] of Object.entries(OMEGA_KNOWN_MODEL_PRICES).sort(([a], [b]) => a.localeCompare(b))) {
       if (rows.has(model)) continue;
-      const source = BUILT_IN_PRICE_SOURCES[model];
+      const source = Object.hasOwn(BUILT_IN_PRICE_SOURCES, model) ? BUILT_IN_PRICE_SOURCES[model] : undefined;
       prices.push({
         model, inputPerMillionUsd: price.inputPerMillionUsd, outputPerMillionUsd: price.outputPerMillionUsd, source: "built-in",
         asOf: source?.asOf ?? "unknown", url: source?.url ?? null

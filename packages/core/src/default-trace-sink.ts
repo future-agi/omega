@@ -45,6 +45,8 @@ import path from "node:path";
 import { CompositeTraceSink, FileTraceSink, InMemoryTraceSink } from "./tracing.js";
 import { OtelEgressSink, resolveOtelEgressFromEnv } from "./otel-egress.js";
 import { closeFutureAgiTracing } from "./futureagi-tracing.js";
+import { createTrajectDB, createTrajectDBTraceSink, type TrajectDB } from "./trajectdb.js";
+import { createTrajectClientFromEnv } from "./trajectdb-client.js";
 import type { TraceSink } from "./types.js";
 
 /**
@@ -67,6 +69,35 @@ export interface DefaultTraceSinkResolution {
   readonly file: string | undefined;
   /** The egress sink, when one was built, so a caller can read its drop counters or flush it. */
   readonly egress: OtelEgressSink | undefined;
+  /** Whether a TrajectDB remote trace sink (`OMEGA_TRAJECTDB_URL` / `TRAJECTDB_URL`) is active. */
+  readonly trajectdb?: boolean;
+}
+
+const trajectByConfig = new Map<string, { readonly db: TrajectDB; readonly sink: TraceSink }>();
+
+function trajectCacheKey(env: Readonly<Record<string, string | undefined>>): string {
+  return [
+    ownField(env, "OMEGA_TRAJECTDB_URL") ?? "",
+    ownField(env, "TRAJECTDB_URL") ?? "",
+    ownField(env, "OMEGA_TRAJECTDB_API_KEY") ?? "",
+    ownField(env, "TRAJECTDB_API_KEY") ?? ""
+  ].join("\u0000");
+}
+
+function resolveTrajectEgress(
+  env: Readonly<Record<string, string | undefined>>
+): { readonly db: TrajectDB; readonly sink: TraceSink } | undefined {
+  const key = trajectCacheKey(env);
+  if (key === "\u0000\u0000\u0000") return undefined;
+  const cached = trajectByConfig.get(key);
+  if (cached !== undefined) return cached;
+  const remoteClient = createTrajectClientFromEnv(env as NodeJS.ProcessEnv);
+  if (remoteClient === undefined) return undefined;
+  const db = createTrajectDB({ remoteClient });
+  const sink = createTrajectDBTraceSink(db, { surface: "cli" });
+  const entry = { db, sink };
+  trajectByConfig.set(key, entry);
+  return entry;
 }
 
 /**
@@ -169,12 +200,16 @@ export function resolveDefaultTraceSinkDetail(
 
   const filePath = env.OMEGA_TRACE_FILE?.trim();
   const hasFile = filePath !== undefined && filePath !== "";
+  const traject = resolveTrajectEgress(env);
   const sinks: TraceSink[] = [];
-  // OTLP egress is write-only. Alone it would leave the runtime with a sink that cannot `list`, and
-  // every trace reader (evals, workflow evals, simulation) would score an empty trace. Keep an
-  // in-memory copy beside it, exactly as the unconfigured default does.
-  if (egress !== undefined && !hasFile) sinks.push(new InMemoryTraceSink({ maxEvents: DEFAULT_TRACE_SINK_MAX_EVENTS }));
+  // OTLP and TrajectDB egress sinks are write-only. Alone they would leave the runtime with a sink
+  // that cannot `list`, and every trace reader (evals, workflow evals, simulation) would score an
+  // empty trace. Keep an in-memory copy beside them whenever no readable file sink is present.
+  if ((egress !== undefined || traject !== undefined) && !hasFile) {
+    sinks.push(new InMemoryTraceSink({ maxEvents: DEFAULT_TRACE_SINK_MAX_EVENTS }));
+  }
   if (egress !== undefined) sinks.push(egress);
+  if (traject !== undefined) sinks.push(traject.sink);
   if (hasFile) sinks.push(fileSinkFor(filePath));
 
   const sink =
@@ -188,14 +223,16 @@ export function resolveDefaultTraceSinkDetail(
     sink,
     otlp: egress !== undefined,
     file: hasFile ? filePath : undefined,
-    egress
+    egress,
+    ...(traject !== undefined ? { trajectdb: true } : {})
   };
 }
 
 /**
  * Flush and drop every memoized egress sink, the process-wide Future AGI sinks included
- * (`closeFutureAgiTracing`). For tests, and for a host that is shutting the process down deliberately
- * rather than letting `beforeExit` do it.
+ * (`closeFutureAgiTracing`), and any memoized TrajectDB remote clients (`flushRemote(true)`).
+ * For tests, and for a host that is shutting the process down deliberately rather than letting
+ * `beforeExit` do it.
  */
 export async function closeDefaultTraceEgress(): Promise<void> {
   const sinks = [...egressByConfig.values()];
@@ -204,6 +241,12 @@ export async function closeDefaultTraceEgress(): Promise<void> {
     await sink.flush();
     sink.close();
     await sink.flush(); // Await metrics finalized by close (including unretracted stream failures).
+  }
+  const trajectEntries = [...trajectByConfig.values()];
+  trajectByConfig.clear();
+  for (const entry of trajectEntries) {
+    await entry.db.flushRemote(true).catch(() => undefined);
+    entry.db.remoteClient?.close();
   }
   await closeFutureAgiTracing();
 }
@@ -248,11 +291,16 @@ export function teeWithDefaultTraceEgress(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): TraceSink {
   const resolution = resolveDefaultTraceSinkDetail(env);
-  if (!resolution.otlp && resolution.file === undefined) return local;
-  // With OTLP only, tee the bare egress sink: the caller's sink is already the in-memory copy, so the
-  // resolution's own buffer would only hold every event twice. The composite lists from `local`.
-  const transport = resolution.file === undefined && resolution.egress !== undefined ? resolution.egress : resolution.sink;
-  return new CompositeTraceSink([local, transport]);
+  if (!resolution.otlp && resolution.file === undefined && resolution.trajectdb !== true) return local;
+  const transports: TraceSink[] = [];
+  if (resolution.egress !== undefined) transports.push(resolution.egress);
+  if (resolution.trajectdb === true) {
+    const traject = resolveTrajectEgress(env);
+    if (traject !== undefined) transports.push(traject.sink);
+  }
+  if (resolution.file !== undefined) transports.push(fileSinkFor(resolution.file));
+  if (transports.length === 0) return local;
+  return new CompositeTraceSink([local, ...transports]);
 }
 
 // Startup admission for automatic telemetry only. Explicit caller-owned sinks are not rewritten.

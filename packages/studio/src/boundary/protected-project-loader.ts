@@ -20,7 +20,7 @@ import {
 } from "@omega/core";
 import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError } from "@omega/studio-protocol";
 import {
-  BRIDGE_ENTRY_KIND, BRIDGE_MAX_VARIABLES, BRIDGE_PASSED_VARIABLES, allowBridgeStarts, bridgeDataRoot, bridgeEnvPassthrough, bridgeHostConfiguration, bridgeLoadError, stopAllBridgeProcesses, bridgeVariableProblem,
+  BRIDGE_ENTRY_KIND, BRIDGE_MAX_VARIABLES, BRIDGE_PASSED_VARIABLES, allowBridgeStarts, bridgeDataRoot, bridgeDeployDeclaredEnv, bridgeEnvPassthrough, bridgeHostConfiguration, bridgeLoadError, stopAllBridgeProcesses, bridgeVariableProblem,
   BRIDGE_PROXY_VARIABLES, bridgeProxyUserinfoSecrets, projectChildEnvironment, startBridge, type BridgeEntryValue, type BridgeProcess, type BridgeSource, type BridgeStart
 } from "@omega/studio-adapter-bridge";
 import { modelProviders } from "../project/model-providers.js";
@@ -126,6 +126,8 @@ const COMPANION_BASES: readonly ("tools" | "skills")[] = Object.freeze(["tools",
 interface BootEnvironment {
   /** The operator's OMEGA_BRIDGE_ENV_PASSTHROUGH list: undefined (omega dev, or a server that neither names child identities nor sets the list) means a declared name takes the server's value as before. */
   readonly operatorPassthrough: ReadonlySet<string> | undefined;
+  /** User variable names explicitly declared to `omega deploy` via `--secret` / `--env` / `--env-file` (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV). */
+  readonly deployDeclaredEnv: readonly string[];
   /** The server's own environment as it was at boot. */
   readonly serverEnvironment: Readonly<Record<string, string | undefined>>;
   /** The host configuration (child identity, provisioning paths) from the same boot snapshot: a project's env applied later cannot name or clear a child identity. */
@@ -146,6 +148,7 @@ interface BootEnvironment {
  */
 function bootEnvironment(env: Readonly<Record<string, string | undefined>>, launch: Readonly<Record<string, string | undefined>> = Object.freeze({ ...env })): BootEnvironment {
   const operatorPassthrough = bridgeEnvPassthrough(env, studioLayoutH(env));
+  const deployDeclaredEnv: readonly string[] = Object.freeze(bridgeDeployDeclaredEnv(env));
   const serverEnvironment: Readonly<Record<string, string | undefined>> = Object.freeze({ ...env });
   const hostConfiguration: Readonly<Record<string, string>> = Object.freeze(bridgeHostConfiguration(serverEnvironment));
   const bootHostConfiguration: Readonly<Record<string, string>> = Object.freeze(bridgeHostConfiguration(env));
@@ -157,7 +160,7 @@ function bootEnvironment(env: Readonly<Record<string, string | undefined>>, laun
   const dataRootEnvironment: Readonly<Record<string, string | undefined>> = Object.freeze({
     OMEGA_DEPLOY_NAME: Object.hasOwn(env, "OMEGA_DEPLOY_NAME") ? env["OMEGA_DEPLOY_NAME"] : undefined
   });
-  return Object.freeze({ operatorPassthrough, serverEnvironment, hostConfiguration, bootHostConfiguration, launchEnvironment: launch, proxyOutputSecrets, dataRootEnvironment });
+  return Object.freeze({ operatorPassthrough, deployDeclaredEnv, serverEnvironment, hostConfiguration, bootHostConfiguration, launchEnvironment: launch, proxyOutputSecrets, dataRootEnvironment });
 }
 
 /**
@@ -186,7 +189,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
   const lifecycle: WorkerLifecycle = lifecycleFor(capability);
   const imports: ProtectedImports = protectedImportsFor(capability);
   const {
-    operatorPassthrough: OPERATOR_PASSTHROUGH, serverEnvironment: SERVER_ENVIRONMENT, hostConfiguration: HOST_CONFIGURATION,
+    operatorPassthrough: OPERATOR_PASSTHROUGH, deployDeclaredEnv: DEPLOY_DECLARED_ENV, serverEnvironment: SERVER_ENVIRONMENT, hostConfiguration: HOST_CONFIGURATION,
     launchEnvironment: BOOT_LAUNCH_ENVIRONMENT, proxyOutputSecrets: PROXY_OUTPUT_SECRETS, dataRootEnvironment: BOOT_DATA_ROOT_ENVIRONMENT
   } = boot;
 
@@ -445,6 +448,12 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const automatic = nodeDiscovery || isPythonDiscoveryBridge(bridge);
       const selectedNodeLangGraph = !automatic && (source.langgraphSelection?.config === bridge.module
         || source.langgraphSelections?.some((selection) => selection.config === bridge.module) === true);
+      const explicitDeployDeclared = selectedNodeLangGraph
+        ? DEPLOY_DECLARED_ENV.filter((name) => bridgeVariableProblem(name) === undefined && !/^(?:PYTHON|NODE_)/i.test(name))
+        : [];
+      const effectiveBridge = explicitDeployDeclared.length > 0
+        ? { ...bridge, env: [...new Set([...bridge.env, ...explicitDeployDeclared])].sort() }
+        : bridge;
       const useStagedEnvironment = automatic || selectedNodeLangGraph;
       // The shell's value, else the langgraph.json env value staged for this process (never in process.env).
       const stagedEnv = environment.staged();
@@ -454,7 +463,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const valueOf = (name: string): string | undefined => Object.hasOwn(childEnvironment, name)
         ? childEnvironment[name] : Object.hasOwn(stagedEnv, name) ? stagedEnv[name] : undefined;
       const osEnvironment: Record<string, string> = Object.create(null) as Record<string, string>;
-      if (useStagedEnvironment) for (const name of [...BRIDGE_PASSED_VARIABLES, ...bridge.env]) {
+      if (useStagedEnvironment) for (const name of [...BRIDGE_PASSED_VARIABLES, ...effectiveBridge.env]) {
         const value = valueOf(name);
         if (value !== undefined) osEnvironment[name] = value;
       }
@@ -503,8 +512,8 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         }
       }
       // Python children only: a JavaScript bridge (Node discovery, or an explicit node/bun/deno/npm launcher) never takes --debug-port, so a Python bridge loaded after it still can. A discovery probe that is restarted with the declared variables never listens; the child that stays does.
-      const debugWanted = isJavaScriptBridge(bridge) ? undefined : pythonDebugClaim();
-      let started: BridgeStart = await begin(bridge, useStagedEnvironment ? osEnvironment : childEnvironment, automatic ? undefined : debugWanted);
+      const debugWanted = isJavaScriptBridge(effectiveBridge) ? undefined : pythonDebugClaim();
+      let started: BridgeStart = await begin(effectiveBridge, useStagedEnvironment ? osEnvironment : childEnvironment, automatic ? undefined : debugWanted);
       if (!started.ok) return [failedBridge(started.loadError)];
       if (automatic) {
         const declared = (result: Extract<BridgeStart, { readonly ok: true }>, field: "requiredEnv" | "optionalEnv"): string[] =>
@@ -526,9 +535,17 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         };
         const required = declared(started, "requiredEnv");
         const optional = declared(started, "optionalEnv");
-        const names = [...new Set([...required, ...optional])].sort();
-        const invalid = problem(names);
+        const adapterNames = [...new Set([...required, ...optional])].sort();
+        const invalid = problem(adapterNames);
         if (invalid !== undefined) return refuse(invalid);
+        // Operator-declared deployment `--secret` / `--env` / `--env-file` names (passed via
+        // OMEGA_BRIDGE_DEPLOY_DECLARED_ENV): merge every safe name as optional so deployed graphs
+        // receive the variables the operator explicitly deployed them with, while platform/runtime
+        // variables remain scrubbed by `problem(...)` and output values remain masked.
+        const deployDeclared = DEPLOY_DECLARED_ENV.filter(
+          (name) => problem([name]) === undefined && !required.includes(name) && !optional.includes(name)
+        );
+        const names = [...new Set([...adapterNames, ...deployDeclared])].sort();
         const selected: Record<string, string> = Object.create(null) as Record<string, string>;
         const missing: string[] = [];
         // Under an operator limit, a required name is checked against the value the child gets: the server's when the operator lists it,

@@ -235,7 +235,11 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
 
   // 1. Direct API-Key / Bearer-Token connect (never echoes token).
   if (apiKeyFlag !== undefined || tokenFlag !== undefined || (!usePkce && !useDevice)) {
-    const rawSecret = apiKeyFlag ?? tokenFlag ?? env[profile.apiKeyEnvVar]?.trim();
+    const rawSecret =
+      apiKeyFlag ??
+      tokenFlag ??
+      env[profile.apiKeyEnvVar]?.trim() ??
+      (provider === "future-agi" ? env["AGENTCC_API_KEY"]?.trim() : undefined);
     if (!rawSecret) {
       const msg =
         `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +

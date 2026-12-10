@@ -14,7 +14,9 @@ import {
   type ToolCall,
   type ToolDefinition
 } from "@omega/core";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { classifyCognition } from "../chat-cognition-header.js";
 import { OBSERVATIONAL_CACHE_WRITE_TOOLS } from "./interactive-verification.js";
 import {
@@ -808,6 +810,7 @@ export type TerminalCommandEscalation =
   | "opaque_or_egress_shape"
   | "command_substitution_shape"
   | "writes_workspace_file"
+  | "outside_workspace_path"
   | SandboxCommandUnresolved["factor"];
 
 /**
@@ -869,7 +872,7 @@ export function terminalCommandEscalation(
   // low/moderate matches a conservative destructive-shape pattern, we ESCALATE it to the gate rather
   // than auto-approving. Benign commands (cat/ls/echo/npm test) match no pattern and still auto-run.
   if (looksUnclassifiedDestructive(command)) return "unknown_destructive_shape";
-  if (looksOpaqueOrEgressCapable(command)) return "opaque_or_egress_shape";
+  if (looksOpaqueOrEgressCapable(command) || looksInterpreterWithStdin(command, options.stdin)) return "opaque_or_egress_shape";
   if (options.escalateCommandSubstitution === true && looksLikeCommandSubstitution(command)) {
     return "command_substitution_shape";
   }
@@ -939,6 +942,8 @@ export interface TerminalCommandEscalationOptions {
    * detects.
    */
   readonly shellEvaluatesCommand?: boolean;
+  /** Optional stdin payload supplied to `terminal_exec`; interpreters fed code over stdin escalate as opaque. */
+  readonly stdin?: string;
 }
 
 async function approveTerminalCommand(
@@ -960,11 +965,14 @@ async function approveTerminalCommand(
   const cwd = stringField(request.arguments, "cwd");
   const stdin = stringField(request.arguments, "stdin");
   const hiddenInput = hasHiddenApprovalText([rawCommand, cwd, stdin]);
+  const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io);
+  const stdinEscalated = looksInterpreterWithStdin(command, stdin);
   // Keep original input in detail: the card's existing sanitizer and whole-request
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
   const detail = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
+    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
   ].join("\n");
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request) : undefined;
@@ -993,11 +1001,17 @@ async function approveTerminalCommand(
   // default posture promises "prompt before every risky action", so it must actually prompt. Power
   // users keep `/approve <prefix>` session approvals and the loud `/mode full-access` opt-out.
   const autoApprovable = assessment.level === "low";
-  // The safety net (unclassified destructive shapes, opaque/egress payloads, and — per `options` —
-  // command substitution and workspace-file writes) only escalates a command that was already
-  // auto-approvable; a command rated high/critical is gated as before.
-  // What the sandbox cannot check in advance (`$(…)`, `eval`, an unknown variable…) never auto-runs.
-  const escalation = autoApprovable ? confinedDelete?.factor ?? terminalCommandEscalation(command, options) ?? unresolved?.factor : undefined;
+  // The safety net (unclassified destructive shapes, opaque/egress payloads, interpreter stdin code,
+  // outside-workspace paths/symlinks, and — per `options` — command substitution and workspace-file
+  // writes) only escalates a command that was already auto-approvable; a command rated high/critical
+  // is gated as before. What the sandbox cannot check in advance (`$(…)`, `eval`, an unknown
+  // variable…) never auto-runs.
+  const escalation = autoApprovable
+    ? confinedDelete?.factor
+      ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}) })
+      ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
+      ?? unresolved?.factor
+    : undefined;
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
@@ -1015,7 +1029,9 @@ async function approveTerminalCommand(
   // trusted context can't be replayed by a prompt-injected agent here. Only a trusted directory honors them.
   // `honorRememberedApprovals === false` (the shell-like path) skips this ENTIRE block: those two
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
-  if (honorRememberedApprovals && !hiddenInput) {
+  // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
+  // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
+  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && outsidePath === undefined) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
@@ -1339,21 +1355,327 @@ export function looksUnclassifiedDestructive(command: string): boolean {
 const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   // Inline interpreter eval, however the flag is spelled: a single-dash cluster holding a lowercase
   // c/e/p (`-c`, `-Ic`, `-pe`, `-c"…"`, attached code), `--eval`/`--print` (also `=`-joined), perl's
-  // `-E`, `deno eval`. Lowercase only, so python's `-E`/`-V` and node's `-v` still run unasked.
-  /\b(?:python\d*(?:\.\d+)?|node|deno|bun|perl|ruby)\b[\s\S]*?\s(?:-[a-zA-Z]*[cep]|--(?:eval|print)\b)/,
+  // `-E`, php's `-r`, `deno eval`. Lowercase only, so python's `-E`/`-V` and node's `-v` still run unasked.
+  /\b(?:python\d*(?:\.\d+)?|node|nodejs|deno|bun|perl|ruby)\b[\s\S]*?\s(?:-[a-zA-Z]*[cep]|--(?:eval|print)\b)/,
   /\bperl\b[\s\S]*?\s-[a-zA-Z]*E/,
+  /\bphp\b[\s\S]*?\s-[a-zA-Z]*r\b/,
   /\bdeno\s+eval\b/i,
+  /\bpython\d*(?:\.\d+)?\b[\s\S]*?\s-m\s+(?:http\.server|SimpleHTTPServer|smtpd|ftplib|webbrowser)\b/i,
   /\b(?:sh|bash|zsh|dash|ksh)\s+(?:-[a-z]*\s+)*-c\s/i, // subshell -c wrapper (opaque payload)
-  /\b(?:nc|ncat|netcat|socat)\b/i, // raw sockets
+  /\b(?:nc|ncat|netcat|socat|telnet|dig|nslookup)\b/i, // raw sockets & DNS/network egress
   /\b(?:scp|sftp|ftp)\b/i, // file transfer to a remote
   /\brsync\b[\s\S]*(?:@|::|[a-z0-9.-]+:)/i, // rsync with a remote target
   /\bssh\b[\s\S]*@/i, // remote shell execution
+  /\b(?:npx|bunx|uvx)\b/i, // remote package execution
+  /\b(?:pnpm|yarn)\s+dlx\b/i, // remote package execution
+  /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
+  /\bgit\b[\s\S]*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
+  /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
+  /\b[gmn]?awk\b[\s\S]*?(?:\bsystem\s*\(|\|\s*["']|\bgetline\b)/i, // awk command execution
+  /\bsed\b[\s\S]*?(?:['";]\s*(?:\d+(?:,\d+)?)?[ew](?:\s|$)|-e\s+['"]?(?:\d+(?:,\d+)?)?[ew](?:\s|$)|\/[a-zA-Z]*e['"\s;])/, // sed e/w command execution or file write
   /\bosascript\b/i // AppleScript (system automation escape)
 ];
+
+const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node|nodejs|deno|bun|perl|ruby|bash|sh|zsh|dash|ksh|php|sqlite3|[gmn]?awk|sed|osascript)(?:\s|$)/i;
+
+/** True when a command invokes an interpreter or script engine with non-empty `stdin` code/payload. */
+export function looksInterpreterWithStdin(command: string, stdin: string | undefined): boolean {
+  if (stdin === undefined || stdin.trim().length === 0) return false;
+  return STDIN_INTERPRETER_PATTERN.test(command);
+}
 
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
   return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command));
+}
+
+const SAFE_VIRTUAL_DEVICE_PATHS: ReadonlySet<string> = new Set([
+  "/dev/null",
+  "/dev/stdin",
+  "/dev/stdout",
+  "/dev/stderr",
+  "/dev/zero",
+  "/dev/urandom",
+  "/dev/random"
+]);
+
+const EXTERNAL_HOME_OR_VAULT_PREFIX = /^(?:~(?:\/|$)|\$HOME(?:\/|$)|\$\{HOME\}(?:\/|$)|\$OMEGA_HOME(?:\/|$)|\$\{OMEGA_HOME\}(?:\/|$))/;
+const URL_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+function tryRealpath(target: string): string | undefined {
+  try {
+    return realpathSync(target);
+  } catch {
+    return undefined;
+  }
+}
+
+function isInsideDirectory(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function isSafeVirtualDevice(token: string): boolean {
+  return SAFE_VIRTUAL_DEVICE_PATHS.has(token) || token.startsWith("/dev/fd/");
+}
+
+function expandKnownHomeToken(token: string): string | undefined {
+  const home = os.homedir();
+  const omegaHome = process.env["OMEGA_HOME"]?.trim();
+  if (token === "~" || token.startsWith("~/")) {
+    return home ? path.resolve(home, token.slice(2)) : undefined;
+  }
+  if (token === "$HOME" || token.startsWith("$HOME/")) {
+    return home ? path.resolve(home, token.slice(6)) : undefined;
+  }
+  if (token === "${HOME}" || token.startsWith("${HOME}/")) {
+    return home ? path.resolve(home, token.slice(8)) : undefined;
+  }
+  if (token === "$OMEGA_HOME" || token.startsWith("$OMEGA_HOME/")) {
+    const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
+    return base ? path.resolve(base, token.slice(12)) : undefined;
+  }
+  if (token === "${OMEGA_HOME}" || token.startsWith("${OMEGA_HOME}/")) {
+    const base = omegaHome && omegaHome.length > 0 ? omegaHome : (home ? path.join(home, ".omega") : undefined);
+    return base ? path.resolve(base, token.slice(14)) : undefined;
+  }
+  return undefined;
+}
+
+function extractShellPathCandidates(commandLine: string): string[] {
+  const candidates: string[] = [];
+  const rawTokens: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | undefined;
+  let escape = false;
+  const flush = (): void => {
+    if (current.length > 0) {
+      rawTokens.push(current);
+      current = "";
+    }
+  };
+  for (let i = 0; i < commandLine.length; i += 1) {
+    const ch = commandLine[i]!;
+    if (escape) {
+      current += ch;
+      escape = false;
+      continue;
+    }
+    if (ch === "\\" && quote !== "'") {
+      escape = true;
+      continue;
+    }
+    if (quote !== undefined) {
+      if (ch === quote) quote = undefined;
+      else current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      flush();
+      continue;
+    }
+    if (ch === ";" || ch === "|" || ch === "&") {
+      flush();
+      const next = commandLine[i + 1];
+      if ((ch === "|" || ch === "&") && next === ch) {
+        rawTokens.push(ch + next);
+        i += 1;
+      } else {
+        rawTokens.push(ch);
+      }
+      continue;
+    }
+    if (ch === "<" || ch === ">") {
+      flush();
+      const next = commandLine[i + 1];
+      if (next === ch || next === "&") {
+        rawTokens.push(ch + next);
+        i += 1;
+      } else {
+        rawTokens.push(ch);
+      }
+      continue;
+    }
+    current += ch;
+  }
+  flush();
+
+  let commandPosition = true;
+  let afterRedirect = false;
+  for (const raw of rawTokens) {
+    if (raw === ";" || raw === "|" || raw === "||" || raw === "&&" || raw === "&") {
+      commandPosition = true;
+      afterRedirect = false;
+      continue;
+    }
+    if (raw === "<" || raw === ">" || raw === ">>" || raw === "<<" || raw === ">&" || raw === "<&") {
+      afterRedirect = true;
+      continue;
+    }
+    // Strip fd prefix before redirect (e.g. `2>` tokenized as `2` then `>`).
+    if (!afterRedirect && /^\d+$/.test(raw)) {
+      continue;
+    }
+    if (afterRedirect) {
+      candidates.push(raw);
+      afterRedirect = false;
+      continue;
+    }
+    if (commandPosition) {
+      // Skip leading VAR=val assignments, but inspect their values if path-like.
+      const eq = raw.indexOf("=");
+      if (eq > 0 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(raw.slice(0, eq))) {
+        const val = raw.slice(eq + 1);
+        if (val.length > 0) candidates.push(val);
+        continue;
+      }
+      commandPosition = false;
+      continue;
+    }
+    candidates.push(raw);
+  }
+  return candidates;
+}
+
+function normalizeCandidatePathValues(raw: string): string[] {
+  const out: string[] = [];
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return out;
+  if (trimmed.startsWith("-")) {
+    const eq = trimmed.indexOf("=");
+    if (eq > 1) {
+      const val = trimmed.slice(eq + 1).trim();
+      if (val.length > 0) out.push(val);
+    }
+    return out;
+  }
+  out.push(trimmed);
+  const eq = trimmed.indexOf("=");
+  if (eq > 0) {
+    const val = trimmed.slice(eq + 1).trim();
+    if (val.length > 0) out.push(val);
+  }
+  return out;
+}
+
+function checkTokenOutsideWorkspace(
+  token: string,
+  resolvedRoot: string | undefined,
+  canonicalRoot: string | undefined,
+  effectiveCwd: string | undefined
+): string | undefined {
+  if (token.length === 0 || token === "." || URL_SCHEME_PREFIX.test(token) || isSafeVirtualDevice(token)) {
+    return undefined;
+  }
+  // 1. Explicit home / Omega vault references (~, $HOME, $OMEGA_HOME).
+  if (EXTERNAL_HOME_OR_VAULT_PREFIX.test(token)) {
+    const expanded = expandKnownHomeToken(token);
+    if (expanded !== undefined && canonicalRoot !== undefined) {
+      const real = tryRealpath(expanded) ?? expanded;
+      if (isInsideDirectory(canonicalRoot, real)) return undefined;
+    }
+    return token;
+  }
+  // 2. Parent traversal (`..`, `../foo`, `a/../../outside`).
+  if (token === ".." || token.startsWith("../") || token.includes("/../") || token.endsWith("/..")) {
+    if (effectiveCwd === undefined || resolvedRoot === undefined || canonicalRoot === undefined) {
+      return token;
+    }
+    const resolved = path.resolve(effectiveCwd, token);
+    if (!isInsideDirectory(resolvedRoot, resolved)) return token;
+    const real = tryRealpath(resolved);
+    if (real !== undefined && !isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
+    return undefined;
+  }
+  // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices).
+  if (path.isAbsolute(token)) {
+    if (canonicalRoot === undefined) {
+      // Without a known root (e.g. unit test doubles), flag obvious system/home paths while leaving bare strings alone.
+      return /^\/(?:etc|home|Users|root|var|tmp|private|proc|sys|opt|srv|mnt|Volumes)(?:\/|$)/.test(token)
+        ? token
+        : undefined;
+    }
+    const resolved = path.resolve(token);
+    const real = tryRealpath(resolved) ?? resolved;
+    if (!isInsideDirectory(canonicalRoot, real)) {
+      return token;
+    }
+    return undefined;
+  }
+  // 4. Relative path inside workspace that is or traverses a symlink resolving outside the workspace.
+  if (effectiveCwd !== undefined && canonicalRoot !== undefined) {
+    const candidatePath = path.resolve(effectiveCwd, token);
+    const real = tryRealpath(candidatePath);
+    if (real !== undefined) {
+      if (!isInsideDirectory(canonicalRoot, real)) {
+        return `${token} -> ${real}`;
+      }
+      return undefined;
+    }
+    // Handle dangling symlinks pointing outside the workspace.
+    try {
+      const stat = lstatSync(candidatePath);
+      if (stat.isSymbolicLink()) {
+        const linkTarget = path.resolve(path.dirname(candidatePath), readlinkSync(candidatePath));
+        if (!isInsideDirectory(canonicalRoot, linkTarget)) {
+          return `${token} -> ${linkTarget}`;
+        }
+      }
+    } catch {
+      // Path does not exist on disk (e.g. regex pattern or grep literal) — not a symlink escape.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Inspects a shell / `terminal_exec` request for any `cwd`, path token, redirect target, home/vault
+ * reference, or workspace symlink whose resolved target escapes the workspace root. Returns a
+ * concise human-readable description of the outside path when detected, or `undefined` when every
+ * path stays within the workspace.
+ */
+export function outsideWorkspacePathForCommand(
+  request: ToolApprovalRequest,
+  sandbox: LocalSandbox,
+  io: ChatCommandIo
+): string | undefined {
+  const workspaceRoot = sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io);
+  const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
+  const canonicalRoot = resolvedRoot !== undefined ? (tryRealpath(resolvedRoot) ?? resolvedRoot) : undefined;
+
+  const cwdArg = stringField(request.arguments, "cwd");
+  if (cwdArg !== undefined && cwdArg.trim().length > 0) {
+    const outsideCwd = checkTokenOutsideWorkspace(cwdArg.trim(), resolvedRoot, canonicalRoot, resolvedRoot);
+    if (outsideCwd !== undefined) return outsideCwd;
+  }
+  const effectiveCwd = resolvedRoot !== undefined
+    ? (cwdArg !== undefined && cwdArg.trim().length > 0 ? path.resolve(resolvedRoot, cwdArg.trim()) : resolvedRoot)
+    : undefined;
+
+  const builtIn = builtInToolCallName(request);
+  const rawCandidates: string[] = [];
+  if (builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments)) {
+    const rawArgs = request.arguments["args"];
+    if (Array.isArray(rawArgs)) {
+      for (const arg of rawArgs) {
+        if (typeof arg === "string") rawCandidates.push(arg);
+      }
+    }
+  } else {
+    rawCandidates.push(...extractShellPathCandidates(commandLineFromArgs(request.arguments)));
+  }
+
+  for (const raw of rawCandidates) {
+    for (const token of normalizeCandidatePathValues(raw)) {
+      const outside = checkTokenOutsideWorkspace(token, resolvedRoot, canonicalRoot, effectiveCwd);
+      if (outside !== undefined) return outside;
+    }
+  }
+  return undefined;
 }
 
 // B4 follow-through: `shell` runs its `command` string through `bash -lc`; `terminal_exec` execs a

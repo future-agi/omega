@@ -167,6 +167,22 @@ describe("Studio project loading", () => {
     expect(loaded.entries.map((entry) => [entry.id, entry.source.module, entry.source.export])).toEqual([["my-flow", "./flow.mjs", "workflow"]]);
   });
 
+  it("gives source-checkout guidance when @future-agi/omega-core is missing in a project", async () => {
+    const dir = await project({
+      "support.mjs": 'import "@future-agi/omega-core";\nexport const agent = {};\n',
+      "omega.studio.json": JSON.stringify({ entries: [{ id: "support", kind: "agent", module: "./support.mjs", export: "agent" }] })
+    });
+    const { project: loaded } = await loadStudioProject(discoverStudioProject(dir), { importModule });
+    expect(loaded.entries[0]?.loadError).toMatchObject({
+      code: "missing_dependency",
+      message: 'Entry "support" needs the package "@future-agi/omega-core", which is not installed in this project (imported from ./support.mjs).'
+    });
+    expect(loaded.entries[0]?.loadError?.hint).toContain("pnpm add @future-agi/omega-core");
+    expect(loaded.entries[0]?.loadError?.hint).toContain("omega init");
+    expect(loaded.entries[0]?.loadError?.hint).toContain("@omega/core");
+    expect(loaded.entries[0]?.loadError?.hint).toContain("then restart omega dev.");
+  });
+
   it("parses dotenv files the usual way", () => {
     expect(parseDotenv("A=1\n# c\nexport B='two words'\nC=\"line\\nnext\"\nD=bare # trailing\nnot a line\n")).toEqual({
       A: "1", B: "two words", C: "line\nnext", D: "bare"

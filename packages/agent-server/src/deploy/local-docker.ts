@@ -19,6 +19,7 @@ import { ensureLocalPostgres, localPostgresNames, recordedRunStore, resolveRunSt
 import { containerImageOf } from "./container-dockerfile.js";
 import { recordedRevisionDigest, REVISION_DIGEST_ENV, revisionCodeDigest } from "./revision-digest.js";
 import { STUDIO_PROJECT_MANIFEST_FILE, type StudioDeployPhase, type StudioEntryList } from "@omega/studio-protocol";
+import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE } from "@omega/studio-adapter-bridge";
 import { mintServeToken, SERVE_TOKEN_ENV, serveTokenDigest, writeServeTokenFile,
   mintRevisionControlCredential, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
 import { bundleProject, type ProjectBundle } from "./bundle.js";
@@ -2591,6 +2592,9 @@ export interface RunPlan {
 
 /** `docker run` arguments: loopback port, the run store volume, settings by value and secrets by name only. */
 export function runArgs(plan: RunPlan): string[] {
+  const deployDeclaredEnv = [...new Set([...Object.keys(plan.env), ...plan.secrets])]
+    .filter((key) => !/^(?:OMEGA_|FI_|PYTHON|NODE_)/i.test(key))
+    .sort();
   return [
     "run", "--detach", "--name", plan.container, ...labelArgs(plan.prefix, plan.name, { [LABELS.revision]: String(plan.revision) }),
     "--restart", plan.restart ?? "unless-stopped", "--stop-timeout", String(plan.stopTimeoutS ?? CONTAINER_STOP_TIMEOUT_S),
@@ -2603,6 +2607,7 @@ export function runArgs(plan: RunPlan): string[] {
     ...(Object.hasOwn(plan.env, "OMEGA_DEPLOY_REVISION") || plan.secrets.includes("OMEGA_DEPLOY_REVISION") ? [] : ["--env", `OMEGA_DEPLOY_REVISION=${plan.revision}`]),
     ...Object.entries(plan.env).flatMap(([key, value]) => ["--env", `${key}=${value}`]),
     ...plan.secrets.flatMap((key) => ["--env", key]),
+    ...(deployDeclaredEnv.length > 0 ? ["--env", `${BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE}=${deployDeclaredEnv.join(",")}`] : []),
     ...(Object.hasOwn(plan, "publicOrigin") && plan.publicOrigin !== undefined ? ["--env", `OMEGA_DEPLOY_PUBLIC_ORIGIN=${plan.publicOrigin}`] : []),
     ...(Object.hasOwn(plan, "environment") && plan.environment !== undefined ? ["--env", `${DEPLOY_ENVIRONMENT_ENV}=${plan.environment}`] : []),
     ...Object.entries(startStoppedEnv(Object.hasOwn(plan, "stopped") ? plan.stopped : null)).flatMap(([key, value]) => ["--env", `${key}=${value}`]),

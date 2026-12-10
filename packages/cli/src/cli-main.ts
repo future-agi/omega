@@ -598,6 +598,7 @@ import {
   createId,
   onModelStreamStallRetry,
   projectModelRequestForProviderToolResultMedia,
+  closeDefaultTraceEgress,
   teeWithDefaultTraceEgress
 } from "@omega/core";
 import {
@@ -10901,7 +10902,11 @@ export async function runMainUntilExit(args = process.argv.slice(2)): Promise<vo
   // Before any exit can begin (review R24-OPS-LATE-EXIT-ORDER-STILL-EXITS-ZERO): a failure first raised during the exit
   // event itself is still kept.
   latchExitFailure();
-  await runMain(args);
+  try {
+    await runMain(args);
+  } finally {
+    await closeDefaultTraceEgress().catch(() => undefined);
+  }
 }
 
 /** Writes `text` to standard error with the writer it had before runMainUntilExit masked it (the bin's error report). */

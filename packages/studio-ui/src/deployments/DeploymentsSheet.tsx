@@ -15,8 +15,9 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from "rea
 import type { StudioLocalDeployment, StudioLocalDeploymentEvent } from "@omega/studio-protocol/client";
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
+import { served } from "../app/header-actions.js";
 import {
-  DEPLOYMENT_CONTAINER_HINT, deploymentContainerGone, DeploymentRunsLink, deploymentRunsHref, DeploymentsFrame, DeploymentsLine, DEPLOYMENT_STOP_CHANGED, DEPLOYMENTS_LOADING,
+  announceDeploymentStopChange, DEPLOYMENT_CONTAINER_HINT, deploymentContainerGone, DeploymentRunsLink, deploymentRunsHref, DeploymentsFrame, DeploymentsLine, DEPLOYMENT_STOP_CHANGED, DEPLOYMENTS_LOADING,
   DEPLOYMENTS_REREAD_MS, DEPLOYMENTS_SERVE_ONLY, openableDeploymentUrl as openable, STATE_WORDS
 } from "./deployments-menu.js";
 
@@ -66,9 +67,34 @@ export function DeploymentsSheet({ close }: { readonly close: () => void }): Rea
   const [open, setOpen] = useState<string>();
   const [events, setEvents] = useState<Events>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [controlBusy, setControlBusy] = useState<string | null>(null);
+  const [controlAlert, setControlAlert] = useState<string | null>(null);
   const pending = useRef(false);
   const quiet = useRef(false);
   const serveOnly = list.kind === "serve-only";
+  const allowDevControl = !served(connection.info);
+
+  const controlDeployment = useCallback(async (item: StudioLocalDeployment, action: "stop" | "resume") => {
+    setControlBusy(item.name);
+    setControlAlert(null);
+    try {
+      const updated = await connection.call((api) =>
+        api.send<StudioLocalDeployment>("POST", `/studio/v1/deployments/${encodeURIComponent(item.name)}/${action}`, {})
+      );
+      setList((before) => before.kind === "ready"
+        ? { kind: "ready", items: before.items.map((entry) => entry.name === item.name ? updated : entry) }
+        : before);
+      announceDeploymentStopChange();
+      setAttempt((count) => count + 1);
+    } catch (error) {
+      setControlAlert(error instanceof StudioClientError
+        ? `Could not ${action} ${item.name}: ${error.message}`
+        : `Could not ${action} ${item.name}. Check the connection and try again.`);
+      setAttempt((count) => count + 1);
+    } finally {
+      setControlBusy(null);
+    }
+  }, [connection]);
 
   // Re-read on a panel stop or resume, every DEPLOYMENTS_REREAD_MS while visible (skipping overlapping ticks; no ticks while serve-only), and once when visible again.
   useEffect(() => {
@@ -174,11 +200,13 @@ export function DeploymentsSheet({ close }: { readonly close: () => void }): Rea
   }
   return <DeploymentsFrame close={close} busy={false}>
     <button type="button" className="button" data-testid="deployments-refresh" onClick={() => setAttempt((count) => count + 1)}>Refresh</button>
+    {controlAlert !== null && <p role="alert">{controlAlert}</p>}
     {list.items.length === 0
       ? <p className="muted" data-testid="deployments-none">This project has no local deployments. omega deploy --local-docker makes one.</p>
       : <ul className="preset-list deployments-list" data-testid="deployments-list" aria-label="Local deployments">
         {list.items.map((item) => {
           const url = openable(item.url);
+          const isBusy = controlBusy === item.name;
           return <li key={item.name} className="preset-row" data-testid="deployment-row" data-name={item.name}>
             <span className="preset-row-name">
               <button type="button" className="link-button" data-testid="deployment-open" onClick={() => setOpen(item.name)} aria-label={`${item.name}: show its events`}>
@@ -195,6 +223,12 @@ export function DeploymentsSheet({ close }: { readonly close: () => void }): Rea
             {item.status === "stopped" && (item.stoppedBy !== undefined || stops.has(item.name)) &&
               <span className="preset-row-detail" data-testid="deployment-stopped">{stopLine(item.stoppedBy ?? stops.get(item.name))}</span>}
             {deploymentContainerGone(item) && <span data-testid="deployment-container-hint">{DEPLOYMENT_CONTAINER_HINT}</span>}
+            {allowDevControl && (item.status === "live" || item.status === "stopped") && <div className="deploy-actions">
+              {isBusy ? <span role="status">{item.status === "stopped" ? "Resuming…" : "Stopping…"}</span>
+                : item.status === "live"
+                  ? <button type="button" className="button" data-variant="danger" data-testid="deployment-stop" onClick={() => void controlDeployment(item, "stop")}>Stop</button>
+                  : <button type="button" className="button" data-testid="deployment-resume" onClick={() => void controlDeployment(item, "resume")}>Resume</button>}
+            </div>}
           </li>;
         })}
       </ul>}

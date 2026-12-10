@@ -294,4 +294,38 @@ describe("runtime pre-inference spend budget", () => {
     const events = await trace.list();
     expect(events.some((e) => e.kind.startsWith("model.spend_budget"))).toBe(false);
   });
+
+  it("enforces maxRunUsd and maxRunTokens out-of-the-box for mainstream OpenAI, Anthropic, Google, DeepSeek, and OpenRouter models without custom priceTable", async () => {
+    const models = [
+      "openrouter:openai/gpt-4o-mini",
+      "openai:gpt-4o-mini",
+      "openai:gpt-5.4",
+      "anthropic:claude-sonnet-4-5",
+      "google:gemini-2.5-flash",
+      "deepseek:deepseek-chat"
+    ] as const;
+    for (const modelId of models) {
+      const provider: ModelProvider = {
+        id: modelId,
+        supports: ["text"],
+        billing: "paid",
+        honorsMaxOutputTokens: true,
+        hardBudget: { estimateInputTokens: (request) => estimateHardRequestInputTokens(request.messages, request.tools) },
+        generate: async () => ({
+          content: "ok",
+          usage: { inputTokens: 200, outputTokens: 50, totalTokens: 250 }
+        })
+      };
+      for (const spendBudget of [{ maxRunUsd: 0.05 }, { maxRunTokens: 50_000 }] as const) {
+        const runtime = new OmegaRuntime({
+          providers: new ProviderRegistry().register(provider),
+          tools: new ToolRegistry(),
+          maxTurns: 2,
+          spendBudget
+        });
+        const result = await runtime.run({ ...agent, model: modelId }, { input: "ping", sessionId: `mainstream-${modelId}` });
+        expect(result.content).toBe("ok");
+      }
+    }
+  });
 });

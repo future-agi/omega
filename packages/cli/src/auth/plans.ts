@@ -105,7 +105,7 @@ export function formatUsdBalance(usd: number | undefined): string {
 export function formatSubscribeCliView(data: SubscribeViewData): string {
   const lines: string[] = [
     "Ω Future AGI Direct Subscription & Compute Pricing",
-    `  Status        : ${data.authenticated ? `Authenticated (${data.accountLabel ?? "account"} · ${data.orgName ?? "Workspace"})` : "Guest (run `omega login --provider future-agi` to connect)"}`,
+    `  Status        : ${data.authenticated ? `Authenticated (${data.accountLabel ?? "account"} · ${data.orgName ?? "Workspace"})` : "Guest (run `omega login --api-key <sk-agentcc-...>` to connect)"}`,
     `  Active Plan   : ${data.activePlan.toUpperCase()}`,
     `  Live Balance  : ${data.authenticated ? `${formatUsdBalance(data.balanceUsd)} USD` : "Sign in to view live Gateway credits"}${data.monthlySpendUsd !== undefined ? `  (monthly spend: ${formatUsdBalance(data.monthlySpendUsd)})` : ""}`,
     `  Seat & BYOK   : ${CANONICAL_COMPUTE_PRICING.seatPriceLabel} · ${CANONICAL_COMPUTE_PRICING.byokMarkupLabel}`,

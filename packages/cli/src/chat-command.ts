@@ -137,6 +137,7 @@ import {
 } from "./chat/agent-runtime.js";
 import {
   inspectTuiSelfAwarenessHooks,
+  isTuiCapabilityInquiry,
   type OmegaTuiSelfAwarenessInput,
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
@@ -2042,9 +2043,18 @@ async function runChatCommand(
       turnInFlight = true;
       // Scoped to this single turn's retry attempts so completed turn tool payloads are released for GC.
       const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();
+      const turnInquiryText = typeof runInput.input === "string" ? runInput.input : line;
+      const turnAgentSpec =
+        !oneShot &&
+        io.oneShot !== true &&
+        toolSurface.mode !== "lean" &&
+        isTuiCapabilityInquiry(turnInquiryText) &&
+        memberBaseAgentSpec.instructions === lastLineBaseInstructions
+          ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
+          : agent.spec;
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
-        run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(agent.spec, runInput, {
+        run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, runInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },

@@ -21,6 +21,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
+import { ownField } from "./own-fields.js";
 import type { PcaeProofCertificate } from "./pcae-kernel.js";
 import {
   TrajectClient,
@@ -1137,6 +1138,44 @@ export class TrajectDB {
       totalReward: trj.totalReward,
       updatedAt: trj.updatedAt
     });
+    if (this.remote !== undefined) {
+      const traceId = deriveTrajectTraceId(trj.trajectoryId);
+      const spanId = deriveTrajectSpanId(trj.trajectoryId, 0xffff_fffe);
+      const startMs = Date.parse(trj.createdAt);
+      const endMs = Date.parse(trj.updatedAt);
+      const endNs = (Number.isFinite(endMs) ? endMs : Date.now()) * 1_000_000;
+      const startNs = Number.isFinite(startMs)
+        ? Math.min(endNs, startMs * 1_000_000)
+        : Math.max(0, endNs - Math.round(trj.totalLatencyMs * 1_000_000));
+      const scrubbedAgentName = scrubTrajectPiiDeep(trj.agentId).scrubbed;
+      const stepCount = trj.steps.length;
+      const totalReward = trj.totalReward;
+      const totalCostUsd = trj.totalCostUsd;
+      const pcaeChainHeadHash = trj.pcaeChainHeadHash;
+      this.scheduleRemoteSync(async (client) => {
+        await client.ingestSpan({
+          trace_id: traceId,
+          span_id: spanId,
+          agent_name: scrubbedAgentName,
+          user_id: trj.tenantId,
+          session_id: trj.runId,
+          name: `${scrubbedAgentName}.run`,
+          kind: "AGENT",
+          start_ns: startNs,
+          end_ns: endNs,
+          status: status === "failed" ? "ERROR" : "OK",
+          cost_usd: totalCostUsd,
+          attributes: {
+            "omega.trajectory_id": trj.trajectoryId,
+            "omega.surface": trj.surface,
+            "omega.status": status,
+            "omega.step_count": stepCount,
+            "omega.total_reward": totalReward,
+            "omega.pcae_chain_hash": pcaeChainHeadHash
+          }
+        });
+      });
+    }
     return this.snapshotOf(trj);
   }
 
@@ -1720,6 +1759,8 @@ interface PendingRunCapture {
   readonly activeMemoryIds: Set<string>;
   readonly cowState: Record<string, string>;
   readonly toolStartMs: Map<string, number>;
+  readonly toolArgs: Map<string, Record<string, unknown>>;
+  modelId: string | undefined;
   lastPcaeReceiptId: string | undefined;
 }
 
@@ -1765,6 +1806,8 @@ export class TrajectDBTraceSink implements TraceSink {
       activeMemoryIds: new Set<string>(),
       cowState: { runId: event.runId, agentId },
       toolStartMs: new Map<string, number>(),
+      toolArgs: new Map<string, Record<string, unknown>>(),
+      modelId: typeof data["model"] === "string" ? data["model"] : undefined,
       lastPcaeReceiptId: undefined
     };
     this.runs.set(event.runId, entry);
@@ -1795,20 +1838,44 @@ export class TrajectDBTraceSink implements TraceSink {
         return;
       }
 
-      if (kind === "tool.called" || kind === "tool.started") {
-        const toolName = typeof data["tool"] === "string" ? data["tool"] : typeof data["name"] === "string" ? data["name"] : "tool";
-        cap.toolStartMs.set(toolName, Date.now());
+      if (kind === "run.started" || kind === "model.requested" || kind === "model.responded") {
+        if (typeof data["model"] === "string" && data["model"].length > 0) {
+          cap.modelId = data["model"];
+          cap.cowState["model"] = data["model"];
+        }
         return;
       }
 
-      if (kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
+      if (kind === "tool.called" || kind === "tool.started") {
+        const toolName = typeof data["tool"] === "string" ? data["tool"] : typeof data["name"] === "string" ? data["name"] : "tool";
+        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined;
+        const nowMs = Date.now();
+        cap.toolStartMs.set(toolName, nowMs);
+        if (callId !== undefined) cap.toolStartMs.set(callId, nowMs);
+        const eventArgs = ownField(data, "args");
+        const eventArguments = ownField(data, "arguments");
+        const rawArgs =
+          eventArgs !== null && typeof eventArgs === "object" && !Array.isArray(eventArgs)
+            ? (eventArgs as Record<string, unknown>)
+            : eventArguments !== null && typeof eventArguments === "object" && !Array.isArray(eventArguments)
+              ? (eventArguments as Record<string, unknown>)
+              : undefined;
+        if (rawArgs !== undefined) {
+          cap.toolArgs.set(callId ?? toolName, rawArgs);
+        }
+        return;
+      }
+
+      if (kind === "tool.finished" || kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
         const toolName =
           typeof data["tool"] === "string"
             ? data["tool"]
             : typeof data["name"] === "string"
               ? data["name"]
               : "tool";
-        const started = cap.toolStartMs.get(toolName);
+        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined;
+        const started = (callId !== undefined ? cap.toolStartMs.get(callId) : undefined) ?? cap.toolStartMs.get(toolName);
+        if (callId !== undefined) cap.toolStartMs.delete(callId);
         const latencyMs =
           typeof data["durationMs"] === "number"
             ? data["durationMs"]
@@ -1835,10 +1902,16 @@ export class TrajectDBTraceSink implements TraceSink {
                 ? data["screenHash"]
                 : undefined;
 
+        const savedArgs = (callId !== undefined ? cap.toolArgs.get(callId) : undefined) ?? cap.toolArgs.get(toolName);
+        if (callId !== undefined) cap.toolArgs.delete(callId);
+        const finishedArgs = ownField(data, "args");
+        const finishedArguments = ownField(data, "arguments");
         const args =
-          data["args"] !== null && typeof data["args"] === "object" && !Array.isArray(data["args"])
-            ? (data["args"] as Record<string, unknown>)
-            : undefined;
+          finishedArgs !== null && typeof finishedArgs === "object" && !Array.isArray(finishedArgs)
+            ? (finishedArgs as Record<string, unknown>)
+            : finishedArguments !== null && typeof finishedArguments === "object" && !Array.isArray(finishedArguments)
+              ? (finishedArguments as Record<string, unknown>)
+              : savedArgs;
 
         cap.cowState[`last_tool`] = toolName;
         if (typeof data["url"] === "string") {
@@ -1855,7 +1928,8 @@ export class TrajectDBTraceSink implements TraceSink {
           action: {
             kind: actionKind,
             name: toolName,
-            ...(args !== undefined ? { args } : {})
+            ...(args !== undefined ? { args } : {}),
+            ...(cap.modelId !== undefined ? { modelId: cap.modelId } : {})
           },
           cowStateSnapshot: cap.cowState,
           ...(domMaterial !== undefined ? { domOrScreenMaterial: domMaterial } : {}),
@@ -1883,8 +1957,14 @@ export class TrajectDBTraceSink implements TraceSink {
         return;
       }
 
-      if (kind === "run.completed" || kind === "run.failed") {
-        this.db.finishTrajectory(cap.trajectoryId, kind === "run.completed" ? "succeeded" : "failed");
+      if (kind === "run.finished" || kind === "run.completed" || kind === "run.failed") {
+        const runStatus = ownField(data, "status");
+        const failed =
+          kind === "run.failed" ||
+          data["ok"] === false ||
+          runStatus === "failed" ||
+          (typeof data["error"] === "string" && data["error"].length > 0);
+        this.db.finishTrajectory(cap.trajectoryId, failed ? "failed" : "succeeded");
       }
     } catch {
       // Fail-open: never interfere with runtime execution.

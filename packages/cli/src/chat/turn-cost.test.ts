@@ -128,7 +128,7 @@ describe("F-L03-04 — the chat prices a turn at the vendor's list price", () =>
   });
 
   it("fabricates nothing: a model no vendor page lists stays unpriced", () => {
-    for (const unlisted of ["gemini-3.5-pro", "gpt-5.5", "gpt-4o-2024-05-13", "gemini-2.5-pro", "claude-3-5-sonnet-20241022", "some-unknown-model-x"]) {
+    for (const unlisted of ["gemini-3.5-pro", "gpt-5.5", "gpt-4o-2024-05-13", "claude-3-5-sonnet-20241022", "some-unknown-model-x"]) {
       expect(estimateChatTurnCostUsd(unlisted, USAGE), unlisted).toBeUndefined();
     }
     expect(estimateChatTurnCostUsd(DEFAULT_COST_MODEL_ID, undefined)).toBeUndefined();

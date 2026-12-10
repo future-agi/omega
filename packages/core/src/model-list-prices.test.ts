@@ -156,7 +156,7 @@ describe("the two readers of the list", () => {
     expect(Object.isFrozen(OMEGA_KNOWN_MODEL_PRICES)).toBe(true);
   });
 
-  it("a spend budget with no priceTable knows exactly the builtIn entries: Gemini 3.5 Flash on Vertex AI and GLM-5 on its model-as-a-service route", () => {
+  it("a spend budget with no priceTable knows all builtIn mainstream models across Vertex, OpenAI, Anthropic, Google, DeepSeek, and OpenRouter", () => {
     const builtIn = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);
     const exactIds = builtIn.flatMap((listed) => listed.ids).filter((id) => !id.endsWith(`@${VERTEX_REGION_PLACEHOLDER}`));
     expect(Object.keys(OMEGA_KNOWN_MODEL_PRICES)).toEqual(exactIds);
@@ -167,11 +167,18 @@ describe("the two readers of the list", () => {
         expect(modelListPrice(probe), probe).toEqual(listed.price);
       }
     }
-    expect(Object.keys(OMEGA_KNOWN_MODEL_PRICES)).toEqual([
-      "vertex:gemini-3.5-flash", "vertex:gemini-3.5-flash@global", "vertex-maas:zai-org/glm-5-maas", "vertex-maas:zai-org/glm-5-maas@global"
-    ]);
     expect(knownModelPrice("vertex:gemini-3.5-flash@GLOBAL")).toEqual(OMEGA_KNOWN_MODEL_PRICES["vertex:gemini-3.5-flash"]);
     expect(OMEGA_KNOWN_MODEL_PRICES["vertex-maas:zai-org/glm-5-maas"]).toEqual({ inputPerMillionUsd: 1, outputPerMillionUsd: 3.2, cacheReadPerMillionUsd: 0.1 });
+    expect(knownModelPrice("openai:gpt-4o-mini")).toEqual({ inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6, cacheReadPerMillionUsd: 0.075 });
+    expect(knownModelPrice("openai:gpt-5")).toEqual({ inputPerMillionUsd: 1.25, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.125 });
+    expect(knownModelPrice("openai:o3")).toEqual({ inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.5 });
+    expect(knownModelPrice("anthropic:claude-sonnet-4-5")?.inputPerMillionUsd).toBe(3);
+    expect(knownModelPrice("anthropic:claude-opus-4-6")?.outputPerMillionUsd).toBe(25);
+    expect(knownModelPrice("google:gemini-2.5-flash")?.inputPerMillionUsd).toBe(0.3);
+    expect(knownModelPrice("google:gemini-3-flash")?.inputPerMillionUsd).toBe(0.5);
+    expect(knownModelPrice("deepseek:deepseek-chat")?.inputPerMillionUsd).toBe(0.28);
+    expect(knownModelPrice("openrouter:openai/gpt-4o-mini")).toEqual({ inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6, cacheReadPerMillionUsd: 0.075 });
+    expect(knownModelPrice("openrouter:anthropic/claude-sonnet-4.5")?.inputPerMillionUsd).toBe(3);
     // No regional GLM-5 rate is published, so a region-qualified vertex-maas: id stays unpriced, in any case.
     for (const unpriced of ["vertex-maas:zai-org/glm-5-maas@us-central1", "vertex-maas:zai-org/glm-5-maas@GLOBAL", "vertex-maas:zai-org/glm-4.7-maas", "toString"]) {
       expect(knownModelPrice(unpriced), unpriced).toBeUndefined();
@@ -186,7 +193,7 @@ describe("the two readers of the list", () => {
     expect(modelListPrice("claude:claude-sonnet-4-6")).toEqual(modelListPrice("anthropic:claude-sonnet-4-6"));
     expect(modelListPrice("vertex:gemini-3.5-flash@us-central1")?.inputPerMillionUsd).toBe(1.65);
     expect(modelListPrice("vertex:gemini-3.5-flash@<region>")).toBeUndefined();
-    for (const unlisted of ["google:gemini-3.5-flash", "vertex:gemini-3.5-pro", "openai:gpt-5.5", "openai:gpt-4o-2024-05-13", "google:gemini-2.5-pro", "anthropic:claude-haiku-5-5", "gemini-3.5-flash", "toString"]) {
+    for (const unlisted of ["google:gemini-3.5-flash", "vertex:gemini-3.5-pro", "openai:gpt-5.5", "openai:gpt-4o-2024-05-13", "anthropic:claude-haiku-5-5", "gemini-3.5-flash", "toString"]) {
       expect(modelListPrice(unlisted), unlisted).toBeUndefined();
     }
   });

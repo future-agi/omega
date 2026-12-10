@@ -254,6 +254,10 @@ describe("Omega TUI Self-Awareness renderer", () => {
     expect(isTuiCapabilityInquiry("How do I use slash commands, memory, subagents, MCP, and sandboxes?")).toBe(true);
     expect(isTuiCapabilityInquiry("What tools do you have available right now?")).toBe(true);
     expect(isTuiCapabilityInquiry("List all slash commands")).toBe(true);
+    expect(isTuiCapabilityInquiry("How do I switch the color theme in this Omega chat app, and which themes exist? Be specific.")).toBe(true);
+    expect(isTuiCapabilityInquiry("Which model are you running on right now, and what is the exact Omega command to switch models?")).toBe(true);
+    expect(isTuiCapabilityInquiry("How do I update this Omega CLI to the latest version, and how do I roll back an update?")).toBe(true);
+    expect(isTuiCapabilityInquiry("Can you browse the web, control a desktop computer, and spawn a team of sub-agents here?")).toBe(true);
 
     expect(isTuiCapabilityInquiry("Fix the off-by-one bug in src/range.ts so range(0,3) returns [0,1,2].")).toBe(false);
     expect(isTuiCapabilityInquiry("The button does not render in the browser; fix src/Button.tsx.")).toBe(false);
@@ -405,6 +409,12 @@ describe("Omega TUI Self-Awareness end-to-end on createLiveTuiController", () =>
     expect(inquirySystem).toContain("/permissions");
     expect(inquirySystem).toContain("/rewind");
     expect(inquirySystem).toContain("/fork");
+    expect(inquirySystem).toContain("**Model, Themes & CLI Maintenance:**");
+    expect(inquirySystem).toContain("do NOT suggest `/workflow` to switch models");
+    expect(inquirySystem).toContain("future-agi");
+    expect(inquirySystem).toContain("catppuccin-mocha");
+    expect(inquirySystem).toContain("paper-light");
+    expect(inquirySystem).toContain("omega update rollback");
     expect(inquirySystem).not.toContain("/swarm");
     expect(inquirySystem).not.toContain("/deploy");
     expect(inquiryReq.agent.instructions).toBe(inquiryReq.agent.instructions.trim());

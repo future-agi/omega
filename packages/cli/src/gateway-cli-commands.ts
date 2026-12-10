@@ -69,11 +69,16 @@ function defaultSleep(ms: number): Promise<void> {
 function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessEnv): string {
   const fromFlag = valueAfter(args, "--gateway-url");
   if (fromFlag) return normalizeGatewayUrl(fromFlag);
-  const fromEnv = env["OMEGA_GATEWAY_URL"]?.trim();
+  const fromEnv = env["OMEGA_GATEWAY_URL"]?.trim() || env["AGENTCC_BASE_URL"]?.trim();
   if (fromEnv) return normalizeGatewayUrl(fromEnv);
   const stored = loadGatewayAuth(env);
   if (stored?.gatewayUrl) return stored.gatewayUrl;
   return DEFAULT_GATEWAY_URL;
+}
+
+function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
+  const candidate = env["AGENTCC_API_KEY"]?.trim() || env["OMEGA_GATEWAY_API_KEY"]?.trim();
+  return candidate && candidate.length > 0 ? candidate : undefined;
 }
 
 /**
@@ -333,13 +338,13 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
   return 0;
 }
 
-/** `omega whoami [--json]` */
+/** `omega whoami [--gateway-url <url>] [--json]` */
 export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
     writeOut(
       io,
       [
-        "Usage: omega whoami [--json]",
+        "Usage: omega whoami [--gateway-url <url>] [--json]",
         "",
         "Show the authenticated Future AGI AI Gateway user, organization, plan, and live credit balance.",
         ""
@@ -350,30 +355,40 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
   const stored = loadGatewayAuth(env);
+  const envToken = stored === undefined ? resolveGatewayEnvToken(env) : undefined;
+  const accessToken = stored?.accessToken ?? envToken;
 
-  if (!stored) {
+  if (!accessToken) {
     if (json) {
       writeOut(io, `${JSON.stringify({ authenticated: false })}\n`);
     } else {
-      writeOut(io, "Guest (not logged in). Run `omega login --device` or `omega login --api-key <key>`.\n");
+      writeOut(io, "Guest (not logged in). Run `omega login --api-key <key>` or `omega login --device`.\n");
     }
     return 1;
   }
 
+  const gatewayUrl = valueAfter(args, "--gateway-url")
+    ? normalizeGatewayUrl(valueAfter(args, "--gateway-url"))
+    : env["OMEGA_GATEWAY_URL"]?.trim()
+      ? normalizeGatewayUrl(env["OMEGA_GATEWAY_URL"])
+      : stored?.gatewayUrl ?? resolveGatewayUrlFromArgs(args, env);
+
   try {
     const live = await fetchGatewayWhoami({
-      gatewayUrl: stored.gatewayUrl,
-      accessToken: stored.accessToken,
+      gatewayUrl,
+      accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
-    updateStoredGatewayBalance(
-      { balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd },
-      env
-    );
+    if (stored !== undefined) {
+      updateStoredGatewayBalance(
+        { balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd },
+        env
+      );
+    }
     const payload = {
       authenticated: true,
-      gatewayUrl: live.gatewayUrl ?? stored.gatewayUrl,
-      authMode: stored.authMode,
+      gatewayUrl: live.gatewayUrl ?? gatewayUrl,
+      authMode: stored?.authMode ?? "api_key",
       user: live.user,
       org: live.org,
       plan: live.plan,
@@ -407,13 +422,13 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
   }
 }
 
-/** `omega credits [--json]` */
+/** `omega credits [--gateway-url <url>] [--json]` */
 export async function gatewayCreditsCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
     writeOut(
       io,
       [
-        "Usage: omega credits [--json]",
+        "Usage: omega credits [--gateway-url <url>] [--json]",
         "",
         "Show live Future AGI AI Gateway credit balance, monthly spend, top-up URL, and recent transactions.",
         ""
@@ -424,29 +439,40 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
   const stored = loadGatewayAuth(env);
+  const envToken = stored === undefined ? resolveGatewayEnvToken(env) : undefined;
+  const accessToken = stored?.accessToken ?? envToken;
 
-  if (!stored) {
-    const msg = "Not logged in. Run `omega login --device` or `omega login --api-key <key>` first.";
+  if (!accessToken) {
+    const msg = "Not logged in. Run `omega login --api-key <key>` or `omega login --device` first.";
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
     return 1;
   }
 
+  const gatewayUrl = valueAfter(args, "--gateway-url")
+    ? normalizeGatewayUrl(valueAfter(args, "--gateway-url"))
+    : env["OMEGA_GATEWAY_URL"]?.trim()
+      ? normalizeGatewayUrl(env["OMEGA_GATEWAY_URL"])
+      : stored?.gatewayUrl ?? resolveGatewayUrlFromArgs(args, env);
+
   try {
     const credits = await fetchGatewayCredits({
-      gatewayUrl: stored.gatewayUrl,
-      accessToken: stored.accessToken,
+      gatewayUrl,
+      accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
-    updateStoredGatewayBalance(
-      { balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd },
-      env
-    );
+    if (stored !== undefined) {
+      updateStoredGatewayBalance(
+        { balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd },
+        env
+      );
+    }
     if (json) {
       writeOut(io, `${JSON.stringify(credits, null, 2)}\n`);
     } else {
+      const orgLabel = stored?.org.name ?? credits.orgId;
       const lines = [
-        `Future AGI Gateway Credits — ${stored.org.name} (${credits.plan} plan)`,
+        `Future AGI Gateway Credits — ${orgLabel} (${credits.plan} plan)`,
         `  Balance       : ${formatUsd(credits.balanceUsd)} ${credits.currency}`,
         `  Monthly spend : ${formatUsd(credits.monthlySpendUsd)}`,
         `  Top up        : ${credits.topUpUrl}`

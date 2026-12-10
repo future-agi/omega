@@ -58,11 +58,12 @@ describe("CLI_MODEL_RATES holds vendor list prices only", () => {
   });
 
   it("a name is looked up exactly: no vendor/ or vendor: prefix is dropped, so no model takes another name's rate", () => {
-    // OpenRouter's own row is keyed by its own model id; the Vertex AI row by the bare id.
+    // OpenRouter's own rows are keyed by their own model ids; no arbitrary vendor/ prefix is dropped.
     expect(findModelRate("google/gemini-3.5-flash")).toEqual(CLI_MODEL_RATES["google/gemini-3.5-flash"]);
+    expect(findModelRate("anthropic/claude-sonnet-4-6")).toEqual(CLI_MODEL_RATES["anthropic/claude-sonnet-4-6"]);
     expect(findModelRate("openrouter:google/gemini-3.5-flash")).toBeUndefined();
     expect(findModelRate("x/gpt-5")).toBeUndefined();
-    expect(findModelRate("anthropic/claude-sonnet-4-6")).toBeUndefined();
+    expect(findModelRate("other-vendor/claude-sonnet-4-6")).toBeUndefined();
     expect(resolveModelRate("x/gpt-5")).toEqual(CLI_MODEL_RATES[DEFAULT_COST_MODEL_ID]);
     const table: ModelRateTable = { "google/gemini-3.5-flash": { inputPer1MUsd: 9, outputPer1MUsd: 9, provisional: false } };
     expect(findModelRate("google/gemini-3.5-flash", table)?.inputPer1MUsd).toBe(9);
@@ -211,7 +212,9 @@ describe("the chat's price matches a model id exactly, never a family or a prefi
 
   it("leaves dated snapshots and other vendors' spellings unpriced unless a vendor page lists them", () => {
     // The family rule priced gpt-4o-2024-05-13 at gpt-4o's $2.50 / $10; OpenAI lists it at $5 / $15.
-    for (const id of ["gpt-4o-2024-05-13", "gpt-4o-2024-08-06", "gpt-5-2025-08-07", "openai/gpt-5", "anthropic/claude-sonnet-4-6", "claude-3-5-sonnet-20241022"]) {
+    // OpenRouter rows explicitly list openai/gpt-5 and anthropic/claude-sonnet-4-6, while arbitrary
+    // unlisted vendor prefixes and dated snapshots stay unpriced.
+    for (const id of ["gpt-4o-2024-05-13", "gpt-4o-2024-08-06", "gpt-5-2025-08-07", "other/gpt-5", "other/claude-sonnet-4-6", "claude-3-5-sonnet-20241022"]) {
       expect(estimateChatTurnCostUsd(id, MILLION_EACH), id).toBeUndefined();
     }
   });

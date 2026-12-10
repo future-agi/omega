@@ -114,9 +114,10 @@ describe("what a call counts", () => {
 
   it("a model name is priced only by a list row that names it: no vendor/ prefix is dropped (lead rulings 341, 378)", async () => {
     const { provider } = model(undefined);
-    // OpenRouter's own row names google/gemini-3.5-flash; no row names anthropic/claude-sonnet-4-6.
+    // OpenRouter's own rows name google/gemini-3.5-flash and anthropic/claude-sonnet-4-6; no row names unlisted-vendor/claude-sonnet-4-6.
     expect(societyRunModelPriced(provider, "google/gemini-3.5-flash")).toBe(true);
-    expect(societyRunModelPriced(provider, "anthropic/claude-sonnet-4-6")).toBe(false);
+    expect(societyRunModelPriced(provider, "anthropic/claude-sonnet-4-6")).toBe(true);
+    expect(societyRunModelPriced(provider, "unlisted-vendor/claude-sonnet-4-6")).toBe(false);
     expect(societyRunModelPriced(provider, "google/unpriced-1")).toBe(false);
     for (const name of ["toString", "google/toString", "google/constructor", "google/__proto__", "google/hasOwnProperty"]) {
       expect(societyRunModelPriced(provider, name), name).toBe(false);

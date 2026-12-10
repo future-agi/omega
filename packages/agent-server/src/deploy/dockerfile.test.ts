@@ -195,7 +195,19 @@ describe("the local Docker templates", () => {
     expect(args[at - 1]).toBe("--env");
     expect(args.join(" ")).not.toMatch(/API_KEY=/);
     expect(args.join(" ")).not.toMatch(/OMEGA_SERVE_TOKEN=/);
+    expect(args).toContain("OMEGA_BRIDGE_DEPLOY_DECLARED_ENV=API_KEY,GREETING");
     expect(args.at(-1)).toBe("sd-x:r1");
+  });
+
+  it("passes --secret and --env names in OMEGA_BRIDGE_DEPLOY_DECLARED_ENV (names only, excluding reserved prefixes)", () => {
+    const args = runArgs({
+      container: "sd-lg-r1", image: "sd-lg:r1", port: 41235, volume: "sd-lg-data", prefix: "sd", name: "lg", revision: 1,
+      env: { FOO_SETTING: "bar" },
+      secrets: ["OPENROUTER_API_KEY", "QA_PLAIN_SECRET"]
+    });
+    expect(args).toContain("OMEGA_BRIDGE_DEPLOY_DECLARED_ENV=FOO_SETTING,OPENROUTER_API_KEY,QA_PLAIN_SECRET");
+    expect(args.join(" ")).not.toMatch(/OPENROUTER_API_KEY=/);
+    expect(args.join(" ")).not.toMatch(/QA_PLAIN_SECRET=/);
   });
 
   it("names resources from a prefix and a valid deployment name", () => {

@@ -146,6 +146,44 @@ describe("startup-fast-path (zero-@omega/core helpers)", () => {
     expect(text).not.toContain(rawSecret);
   });
 
+  it("reports both OmegaConnectStore secret credentials and AGENTCC_API_KEY one-key gateway without leaking secrets", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "omega-fast-auth-combined-"));
+    dirs.push(dir);
+    const rawSecret = "placeholder-openai-key";
+    const rawGatewayKey = ["sk", "agentcc", "fast", "fixture", "12345678"].join("-");
+    writeFileSync(
+      path.join(dir, "connect.json"),
+      JSON.stringify({
+        version: 1,
+        tosAcknowledged: true,
+        credentials: {
+          openai: { vendor: "openai", authMode: "apiKey", secret: rawSecret, source: "manual" }
+        }
+      }),
+      "utf8"
+    );
+
+    const report = inspectFastAuthStatus({
+      OMEGA_HOME: dir,
+      AGENTCC_API_KEY: rawGatewayKey,
+      OMEGA_GATEWAY_URL: "http://127.0.0.1:18090"
+    });
+    expect(report.oneKeyGateway).toEqual({
+      configured: true,
+      envVar: "AGENTCC_API_KEY",
+      baseUrl: "http://127.0.0.1:18090/v1"
+    });
+    const openai = report.vendors.find((v) => v.vendor === "openai");
+    expect(openai?.configured).toBe(true);
+    expect(openai?.credentialSource).toBe("manual");
+
+    const text = formatFastAuthStatus(report);
+    expect(text).toContain("future-agi gateway: apiKey (env AGENTCC_API_KEY -> http://127.0.0.1:18090/v1) — one-key routing active");
+    expect(text).toContain("openai: apiKey (manual) secret(openai-apiKey:…-key)");
+    expect(text).not.toContain(rawSecret);
+    expect(text).not.toContain(rawGatewayKey);
+  });
+
   it("redacts credential-shaped spans from text", () => {
     const sample = ["sk", "abc12345678901234567890"].join("-");
     expect(redactFastPathText(`failed with ${sample}`)).toBe("failed with [redacted]");
