@@ -623,6 +623,9 @@ export function evaluateSharedMemoryLease(input: SharedMemoryLeaseReviewInput): 
 // @public
 export function fencedJsonString(text: string): string;
 
+// @public (undocumented)
+export function fenceUntrustedMemoryData(text: string): string;
+
 // @public
 export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationReceiptStore {
     constructor(filePath: string);
@@ -660,7 +663,7 @@ export interface FileMemoryEncryptionKeySource {
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
-    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord | undefined>;
+    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
     // (undocumented)
     attachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
@@ -973,7 +976,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
-    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord | undefined>;
+    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
     // (undocumented)
     attachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
@@ -3539,7 +3542,7 @@ export function memoryRecordVisibleToScopeIdentity(record: MemoryRecord, identit
 export function memoryRecordWithConsolidation(existing: MemoryRecord, proposed: MemoryConsolidationRecordWrite): MemoryRecord;
 
 // @public
-export function memoryRecordWithTemporalEnvelope(record: MemoryRecord, envelope: BitemporalEnvelope): MemoryRecord;
+export function memoryRecordWithTemporalEnvelope(record: MemoryRecord, envelope: BitemporalEnvelope, options?: TemporalEnvelopeApplyOptions): MemoryRecord;
 
 // @public
 interface MemoryRelationMention {
@@ -4930,6 +4933,9 @@ export function rekeyTombstoneAuditEntryIds<T extends readonly MemoryOperation[]
 export function renderContextPack(pack: ContextPack): string;
 
 // @public
+export function renderFencedContextPack(pack: ContextPack): string;
+
+// @public
 export function renderMemoryContext(results: MemorySearchResult[]): string;
 
 // @public
@@ -5163,6 +5169,27 @@ export function supportsMemoryTombstones(store: unknown): store is MemoryTombsto
 
 // @public
 type TemporalCoverage = "asserted" | "observed" | "untimed";
+
+// @public
+export interface TemporalEnvelopeApplyOptions {
+    readonly expectedCurrentEnvelope?: BitemporalEnvelope | null;
+    readonly onStale?: "ignore" | "reject";
+}
+
+// @public
+export class TemporalEnvelopeStaleError extends Error {
+    constructor(recordId: string, heldTransactionTime: string | undefined, incomingTransactionTime: string, reason: "older-transaction" | "reopens-closed-interval" | "precondition-mismatch");
+    // (undocumented)
+    readonly code: "MTEMP_STALE_ENVELOPE";
+    // (undocumented)
+    readonly heldTransactionTime: string | undefined;
+    // (undocumented)
+    readonly incomingTransactionTime: string;
+    // (undocumented)
+    readonly reason: "older-transaction" | "reopens-closed-interval" | "precondition-mismatch";
+    // (undocumented)
+    readonly recordId: string;
+}
 
 // @public
 interface TemporalVisibility {

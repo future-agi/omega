@@ -16,7 +16,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -47,7 +47,7 @@ const { foldSocietyWatchCollabEvent, societyWatchFromTree } = await import(
 const { foldSocietyTree } = await import(pathToFileURL(path.join(CLI_DIST, "society/fold-tree.js")).href);
 
 function parseArgs(argv) {
-  let outDir = path.join(os.tmpdir(), `omega-society-1000-bench-${Date.now()}`);
+  let outDir = path.join(os.tmpdir(), `omega-society-1000-bench-${randomUUID()}`);
   let trials = 3;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--out" && argv[i + 1]) {

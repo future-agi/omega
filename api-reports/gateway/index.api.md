@@ -59,6 +59,15 @@ export function createGmailWatch(options: GmailWatchOptions_2): {
 };
 
 // @public
+export function createMemoryReplayGuard(options?: MemoryReplayGuardOptions): WebhookReplayGuard;
+
+// @public
+export function createMemoryWebhookDlq(options?: {
+    readonly maxEntries?: number | undefined;
+    readonly now?: (() => number) | undefined;
+}): WebhookDeadLetterQueue;
+
+// @public
 export function createPairingGate(options: PairingGateOptions): Gate;
 
 // @public
@@ -322,12 +331,16 @@ export interface GatewayWebhookRegistry {
 
 // @public
 export interface GatewayWebhookRegistryOptions {
+    readonly deliveryIdHeader?: string;
+    readonly dlq?: WebhookDeadLetterQueue;
     readonly maxInFlight?: number;
     readonly now?: () => number;
     readonly onDeliveryError?: (error: unknown, context: {
         readonly platform: string;
         readonly event: MessageEvent_2;
     }) => void;
+    readonly replayGuard?: WebhookReplayGuard;
+    readonly retry?: SendRetryOptions;
     readonly runner: GatewayRunner;
 }
 
@@ -507,6 +520,16 @@ export function loadGatewayConfig(env?: NodeJS.ProcessEnv): GatewayConfig;
 // @public
 export const MAX_REPLAY_WINDOW_SEC = 86400;
 
+// @public (undocumented)
+export interface MemoryReplayGuardOptions {
+    // (undocumented)
+    readonly defaultTtlMs?: number | undefined;
+    // (undocumented)
+    readonly maxEntries?: number | undefined;
+    // (undocumented)
+    readonly now?: (() => number) | undefined;
+}
+
 // @public
 interface MessageEvent_2 {
     readonly attachments?: readonly InboundAttachment[];
@@ -627,6 +650,20 @@ export function pollTelegramOnce(deps: TelegramPollOnceDeps, dispatch: (e: Messa
 
 // @public
 export function removeGatewayPlatform(platform: string, env?: NodeJS.ProcessEnv): boolean;
+
+// @public
+export function replayWebhookDeadLetter(options: {
+    readonly dlq: WebhookDeadLetterQueue;
+    readonly id: string;
+    readonly adapter: PlatformAdapter;
+    readonly runner: GatewayRunner;
+    readonly retry?: SendRetryOptions | undefined;
+}): Promise<{
+    readonly ok: boolean;
+    readonly record?: WebhookDeadLetterRecord | undefined;
+    readonly result?: DeliveryResult | undefined;
+    readonly error?: string | undefined;
+}>;
 
 // @public
 export function saveGatewayPlatform(platform: string, patch: GatewayPlatformConfig, env?: NodeJS.ProcessEnv): GatewayConfig;
@@ -890,6 +927,70 @@ type WatchResult = {
     historyId: string;
     expiration: number;
 };
+
+// @public (undocumented)
+export interface WebhookDeadLetterQueue {
+    // (undocumented)
+    clear(): void;
+    // (undocumented)
+    enqueue(input: {
+        readonly platform: string;
+        readonly event: MessageEvent_2;
+        readonly attempts: number;
+        readonly error: unknown;
+    }): WebhookDeadLetterRecord;
+    // (undocumented)
+    get(id: string): WebhookDeadLetterRecord | undefined;
+    // (undocumented)
+    list(filter?: {
+        readonly platform?: string | undefined;
+        readonly includeReplayed?: boolean | undefined;
+    }): readonly WebhookDeadLetterRecord[];
+    // (undocumented)
+    markReplayed(id: string): WebhookDeadLetterRecord | undefined;
+    // (undocumented)
+    remove(id: string): boolean;
+    // (undocumented)
+    size(): number;
+}
+
+// @public (undocumented)
+export interface WebhookDeadLetterRecord {
+    // (undocumented)
+    readonly attempts: number;
+    // (undocumented)
+    readonly event: MessageEvent_2;
+    // (undocumented)
+    readonly firstFailedAt: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly lastError: string;
+    // (undocumented)
+    readonly lastFailedAt: string;
+    // (undocumented)
+    readonly platform: string;
+    // (undocumented)
+    readonly replayed: boolean;
+    // (undocumented)
+    readonly replayedAt?: string | undefined;
+}
+
+// @public
+export function webhookDeliveryReplayKey(input: {
+    readonly platform: string;
+    readonly rawBody: string;
+    readonly deliveryId?: string | undefined;
+    readonly timestamp?: string | undefined;
+}): string;
+
+// @public (undocumented)
+export interface WebhookReplayGuard {
+    checkAndRecord(key: string, ttlMs?: number): boolean;
+    // (undocumented)
+    clear(): void;
+    size(): number;
+}
 
 // @public
 export const WHATSAPP_GRAPH_API_VERSION = "v21.0";

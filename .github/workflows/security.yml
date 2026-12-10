@@ -278,7 +278,8 @@ jobs:
     permissions:
       contents: read
       security-events: write # uploads the analysis to code scanning
-    timeout-minutes: 60
+    # First public run reached query 81/89 at 60 min on ubuntu-24.04; 120 gives ~2x headroom.
+    timeout-minutes: 120
     steps:
       - name: Is this repository public? (CodeQL on a private one needs a Code Security licence)
         id: visibility

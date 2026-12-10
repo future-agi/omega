@@ -204,16 +204,26 @@ test("bridged LangGraph, a pair of parallel interrupt()s: one entry each with it
   assert.deepEqual([...resumed.output.log].sort(), ["first:one", "second:two"]);
 });
 
-test("native approvals: each entry has its run:approval:<approvalId> row id; resolve by id, and command.resume by ids", { timeout: 180_000 }, async () => {
+test("native approvals: each entry has its bound approval row id; resolve by id, and command.resume by ids", { timeout: 180_000 }, async () => {
   const { client, thread, run, state, rows } = await waiting(native, "approval-pair", { order: 1 });
   assert.equal(rows.length, 2);
   assertRowIds(state, rows);
-  assert.deepEqual(state.interrupts.map((entry) => entry.id).sort(), [`${run.id}:approval:discount`, `${run.id}:approval:refund`]);
+  for (const entry of state.interrupts) assert.match(entry.id, /^approval:v1:[0-9a-f]{64}$/);
+  assert.equal(new Set(state.interrupts.map((entry) => entry.id)).size, 2);
   assert.deepEqual(state.interrupts.map((entry) => entry.value.approvalId).sort(), ["discount", "refund"]);
-  for (const entry of state.interrupts) {
-    const decided = await client.interrupts.resolve(entry.id, { decision: "approve" });
-    assert.equal(decided.interrupt.status, "resolved");
-  }
+  const [firstApproval, secondApproval] = state.interrupts;
+  const decidedFirst = await client.interrupts.resolve(firstApproval.id, { decision: "approve" });
+  assert.equal(decidedFirst.interrupt.status, "resolved");
+  // Resolving one approval moves the run to a new checkpoint, so the remaining approval gets a fresh bound id.
+  const nextState = await client.threads.getState(thread.id);
+  const nextRows = (await client.interrupts.list({ threadId: thread.id, status: "pending" })).interrupts;
+  assert.equal(nextRows.length, 1);
+  assertRowIds(nextState, nextRows);
+  assert.notEqual(nextState.interrupts[0].id, secondApproval.id);
+  assert.equal(nextState.interrupts[0].value.approvalId, secondApproval.value.approvalId);
+  await assert.rejects(client.interrupts.resolve(secondApproval.id, { decision: "approve" }), (error) => error.status === 409);
+  const decidedSecond = await client.interrupts.resolve(nextState.interrupts[0].id, { decision: "approve" });
+  assert.equal(decidedSecond.interrupt.status, "resolved");
   assert.equal((await client.runs.get(run.id)).status, "succeeded", native.log);
   assert.deepEqual((await client.interrupts.list({ threadId: thread.id, status: "pending" })).interrupts, []);
 

@@ -19,8 +19,8 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { appendFile } from "node:fs/promises";
 import { canonicalJson } from "./canonical-json.js";
+import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
 import type { PcaeProofCertificate } from "./pcae-kernel.js";
 import {
   TrajectClient,
@@ -824,16 +824,16 @@ export class TrajectDB {
   private schedulePersist(linePayload: Record<string, unknown>): void {
     if (this.persistPath === undefined) return;
     const targetPath = this.persistPath;
-    let line: string;
+    let snapshot: unknown;
     try {
-      line = `${JSON.stringify(linePayload)}\n`;
+      snapshot = JSON.parse(JSON.stringify(linePayload));
     } catch {
       this.persistErrors += 1;
       return;
     }
     // Fail-open, non-blocking background append — never blocks or crashes agent turns.
     this.persistChain = this.persistChain
-      .then(() => appendFile(targetPath, line, "utf8"))
+      .then(() => appendJsonl(targetPath, snapshot))
       .catch(() => {
         this.persistErrors += 1;
       });

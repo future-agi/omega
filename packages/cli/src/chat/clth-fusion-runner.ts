@@ -9,6 +9,7 @@
  * default 0.35 of remaining budget).
  */
 
+import { randomUUID } from "node:crypto";
 import {
   EpistemicLedger,
   OmegaRuntime,
@@ -171,7 +172,7 @@ export async function executeClthFusionPhase2(
   ): Promise<void> => {
     if (input.trace === undefined) return;
     await Promise.resolve(input.trace.record({
-      id: `clth-fusion-${input.sessionId}-${startedAtMs}`,
+      id: `clth-fusion-${input.sessionId}-${startedAtMs}-${randomUUID()}`,
       traceId: phase2Output?.traceId ?? input.phase1Output?.traceId ?? input.sessionId,
       runId: phase2Output?.id ?? input.phase1Output?.id ?? input.sessionId,
       kind: "clth.fusion.completed",

@@ -9,10 +9,6 @@
     {
       "path": "bench/harnesses/",
       "reason": "Benchmark research harnesses (PTY surface pilots, SWE-bench and WebArena drivers) that run one experiment per process; they are not shipped in any package, and their sites are listed for the benchmark track."
-    },
-    {
-      "path": "docs/programs/",
-      "reason": "Research-program probes (memory-eval integration kits) that are not shipped in any package; their per-process key prefixes are listed for the memory-eval track."
     }
   ],
   "sites": [

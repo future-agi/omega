@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -324,7 +325,7 @@ function writeKeyringAtomic(keyring: MultiProviderKeyring, env: NodeJS.ProcessEn
     if (legacy?.topUpUrl !== undefined) payload["topUpUrl"] = legacy.topUpUrl;
   }
 
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   chmodSync(tmpPath, 0o600);
   renameSync(tmpPath, filePath);

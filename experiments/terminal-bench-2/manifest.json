@@ -18,9 +18,7 @@
     "packages/cli/src/bench-official-campaign-command.ts",
     "examples/terminal-bench/omega_tb_agent.py"
   ],
-  "evidence": [
-    "experiments/terminal-bench-2/evidence/2026-07-19-private-alpha-stage1.json"
-  ],
+  "evidence": [],
   "outputPolicy": {
     "tracked": false,
     "root": ".omega/experiments/terminal-bench-2"

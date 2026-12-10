@@ -492,7 +492,14 @@ export const DEFAULT_OVERLAP_TOKENS = 32;
 export const DEFAULT_TARGET_TOKENS = 220;
 
 // @public
-export function defaultMemoryConnectors(): MemorySourceConnector[];
+export function defaultMemoryConnectors(options?: {
+    readonly includeOoxml?: boolean;
+}): MemorySourceConnector[];
+
+// @public
+export interface DefaultMemoryConnectorsOptions {
+    readonly includeOoxml?: boolean;
+}
 
 // @public
 interface Definition {
@@ -512,6 +519,19 @@ export function detectBoilerplate(pages: readonly PageSegments[], options?: Boil
 
 // @public
 export function detectDocumentFormat(document: MemoryDocument, override?: MemoryDocumentFormat): FormatDetection;
+
+// @public
+interface DetectedMediaFormat {
+    // (undocumented)
+    readonly extension: string;
+    // (undocumented)
+    readonly format: MediaFormat;
+    readonly magicVerified: true;
+    // (undocumented)
+    readonly mediaType: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+}
 
 // @public
 export function estimateTokens(text: string): number;
@@ -556,6 +576,9 @@ interface ExtractionPass<TInput, TOutput> {
     // (undocumented)
     propose(input: TInput): Promise<TOutput>;
 }
+
+// @public
+export function extractOoxmlEmbeddedMedia(bytes: Uint8Array, options?: OoxmlConnectorOptions): OoxmlEmbeddedMedia[];
 
 // @public
 export const FEED_ID_SEPARATOR = "::";
@@ -842,6 +865,9 @@ export const MAX_CONVERSATION_FACTS = 8;
 
 // @public
 export function maxRecordIngestSeq(records: Iterable<Pick<MemoryRecord, "metadata">>): number;
+
+// @public
+type MediaFormat = "png" | "jpeg" | "webp" | "gif" | "pdf" | "docx" | "pptx" | "xlsx" | "mp3" | "wav" | "m4a" | "ogg" | "mp4" | "webm" | "mov";
 
 // @public
 export function memIngFail(code: MemoryIngestErrorCode, message: string, details?: JsonObject): never;
@@ -1329,6 +1355,7 @@ export interface MemoryIngestOptions {
 export interface MemoryIngestReceipt {
     // (undocumented)
     readonly chunkCount: number;
+    readonly contributingStages: readonly string[];
     readonly demotedRelationCount: number;
     // (undocumented)
     readonly documentId: string;
@@ -1520,6 +1547,9 @@ export interface MemorySourceIngestSpec {
 }
 
 // @public
+export type MemorySourceModality = "text" | "image" | "audio" | "video" | "document";
+
+// @public
 export interface MemorySourcePuller {
     // (undocumented)
     readonly id: string;
@@ -1540,26 +1570,41 @@ export interface MemorySourceSegment {
 
 // @public
 export interface MemorySourceUnit {
+    readonly artifactRef?: string;
+    readonly endMs?: number;
     readonly key?: string;
+    readonly keyframeRef?: string;
     readonly label?: string;
+    readonly mediaType?: string;
+    readonly modality?: MemorySourceModality;
     readonly ordinal: number;
     // (undocumented)
     readonly sourceEnd?: number;
     readonly sourceStart?: number;
+    readonly speaker?: string;
+    readonly startMs?: number;
     // (undocumented)
     readonly type: MemorySourceUnitType;
 }
 
 // @public
 export type MemorySourceUnitType =
-/** One record of a tabular source: a CSV row, a result-set row. */
+/** One record of a tabular source: a CSV row, a result-set row, a spreadsheet row. */
 "row"
 /** One page of a paginated source: a PDF page. */
 | "page"
-/** One heading-delimited section of a structured document: an HTML `<section>`, a chapter. */
+/** One heading-delimited section of a structured document: an HTML `<section>`, a DOCX section, a chapter. */
 | "section"
 /** One whole document that has no finer structure — the honest unit for a plain text file. */
-| "document";
+| "document"
+/** One visual image or figure (standalone PNG/JPEG/WebP/GIF or extracted embedded graphic). */
+| "image"
+/** One timestamped, optionally speaker-diarized segment of an audio recording. */
+| "audio_segment"
+/** One synchronized visual + audio scene window of a video recording. */
+| "video_scene"
+/** One presentation slide (e.g., a `.pptx` slide). */
+| "slide";
 
 // @public
 interface MemoryWriteCandidate {
@@ -1698,6 +1743,50 @@ interface OmegaMemoryScopeRefInput {
     readonly tenantId?: string;
     readonly userId?: string;
     readonly workspaceId?: string;
+}
+
+// @public
+export const OOXML_MAX_COMPRESSION_RATIO = 100;
+
+// @public
+export const OOXML_MAX_ENTRY_UNCOMPRESSED_BYTES: number;
+
+// @public
+export const OOXML_MAX_SOURCE_BYTES: number;
+
+// @public
+export const OOXML_MAX_TOTAL_UNCOMPRESSED_BYTES: number;
+
+// @public
+export const OOXML_MAX_ZIP_ENTRIES = 2048;
+
+// @public
+export function ooxmlConnector(options?: OoxmlConnectorOptions): MemorySourceConnector;
+
+// @public
+export interface OoxmlConnectorOptions {
+    // (undocumented)
+    readonly maxCompressionRatio?: number;
+    // (undocumented)
+    readonly maxEntries?: number;
+    // (undocumented)
+    readonly maxEntryUncompressedBytes?: number;
+    // (undocumented)
+    readonly maxSourceBytes?: number;
+    // (undocumented)
+    readonly maxTotalUncompressedBytes?: number;
+}
+
+// @public
+export interface OoxmlEmbeddedMedia {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly detected: DetectedMediaFormat;
+    // (undocumented)
+    readonly entryPath: string;
+    // (undocumented)
+    readonly filename: string;
 }
 
 // @public
@@ -1903,6 +1992,9 @@ export function readPdfObjects(bytes: Uint8Array, context?: PdfDecodeContext, ma
 };
 
 // @public
+export function readZipEntries(bytes: Uint8Array, options?: OoxmlConnectorOptions): Map<string, ZipEntry>;
+
+// @public
 interface RealtimeSessionRef extends Required<Pick<RealtimeSessionRefInput, "protocol" | "id">> {
     // (undocumented)
     readonly dispatchId?: string;
@@ -1985,6 +2077,9 @@ export function requireDocumentBinding(binding: MemoryDocumentBinding | undefine
 
 // @public
 export function resolveMemoryConnector(source: MemoryConnectorSource, connectors?: readonly MemorySourceConnector[]): MemorySourceConnector;
+
+// @public
+export function richMemoryConnectors(): MemorySourceConnector[];
 
 // @public
 export function robotsAllows(policy: RobotsPolicy, url: string): boolean;
@@ -2122,6 +2217,20 @@ export function withIngestSeq(record: MemoryRecord, seq: number): MemoryRecord;
 
 // @public
 export function writeAcceptedConversationFacts(accepted: readonly MemoryRecord[], options: MemoryConversationOptions): Promise<MemoryRecord[]>;
+
+// @public
+export interface ZipEntry {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly compressedSize: number;
+    // (undocumented)
+    readonly compressionMethod: number;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly uncompressedSize: number;
+}
 
 // (No @packageDocumentation comment for this package)
 

@@ -286,9 +286,8 @@ jobs:
       - name: Install the pinned LangGraph SDK for the resumable chat example
         run: |
           mkdir -p "$RUNNER_TEMP/langgraph-docs-sdk"
-          cd "$RUNNER_TEMP/langgraph-docs-sdk"
-          npm init -y
-          npm install --save-exact --ignore-scripts --no-audit --no-fund @langchain/langgraph-sdk@1.17.0
+          cp packages/agent-server/src/serve/langgraph-sdk-v3/js/package.json packages/agent-server/src/serve/langgraph-sdk-v3/js/package-lock.json "$RUNNER_TEMP/langgraph-docs-sdk/"
+          npm ci --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/langgraph-docs-sdk"
 
       # Explicitly use both cores: the runner's default cpus-1 selects one worker on GitHub's runner.
       - name: Run every docs snippet keyless (wire replay, no network)

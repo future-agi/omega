@@ -5108,13 +5108,24 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
       } finally {
         clearTimeout(sourceReadyTimeout);
       }
-      const { stdout: sourceNamesOutput } = await execDocker("docker", [
-        "container", "ls",
-        "--filter", "label=com.futureagi.omega.docker-sandbox",
-        "--filter", `ancestor=${verifierImage}`,
-        "--format", "{{.Names}}"
-      ], { timeout: 10_000 });
-      const sourceContainerNames = sourceNamesOutput.trim().split(/\r?\n/).filter(Boolean);
+      const waitForRunningContainers = async (labelFilter: string, timeoutMs = 5_000): Promise<string[]> => {
+        // `docker start --attach` can deliver the container's initial stdout chunk before dockerd
+        // commits State.Running=true to `docker container ls`; poll briefly for the running entry.
+        const deadline = Date.now() + timeoutMs;
+        let names: string[] = [];
+        while (true) {
+          const { stdout } = await execDocker("docker", [
+            "container", "ls",
+            "--filter", `label=${labelFilter}`,
+            "--filter", `ancestor=${verifierImage}`,
+            "--format", "{{.Names}}"
+          ], { timeout: 10_000 });
+          names = stdout.trim().split(/\r?\n/).filter(Boolean);
+          if (names.length > 0 || Date.now() >= deadline) return names;
+          await new Promise<void>((resolve) => setTimeout(resolve, 25));
+        }
+      };
+      const sourceContainerNames = await waitForRunningContainers("com.futureagi.omega.docker-sandbox");
       expect(sourceContainerNames).toHaveLength(1);
       liveSourceContainerName = sourceContainerNames[0]!;
 
@@ -5180,13 +5191,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
         } finally {
           clearTimeout(cancelledSourceReadyTimeout);
         }
-        const { stdout: cancelledSourceNamesOutput } = await execDocker("docker", [
-          "container", "ls",
-          "--filter", "label=com.futureagi.omega.docker-sandbox",
-          "--filter", `ancestor=${verifierImage}`,
-          "--format", "{{.Names}}"
-        ], { timeout: 10_000 });
-        const cancelledSourceNames = cancelledSourceNamesOutput.trim().split(/\r?\n/).filter(Boolean);
+        const cancelledSourceNames = await waitForRunningContainers("com.futureagi.omega.docker-sandbox");
         expect(cancelledSourceNames).toHaveLength(1);
         const cancelledSourceName = cancelledSourceNames[0]!;
         liveSourceContainerName = cancelledSourceName;
@@ -5270,13 +5275,7 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
         let cancelled: Awaited<typeof cancelledExecution>;
         try {
           await Promise.race([ready, readyFailure]);
-          const { stdout: namesOutput } = await execDocker("docker", [
-            "container", "ls",
-            "--filter", "label=com.futureagi.omega.executed-verifier=true",
-            "--filter", `ancestor=${verifierImage}`,
-            "--format", "{{.Names}}"
-          ], { timeout: 10_000 });
-          const liveContainerNames = namesOutput.trim().split(/\r?\n/).filter(Boolean);
+          const liveContainerNames = await waitForRunningContainers("com.futureagi.omega.executed-verifier=true");
           expect(liveContainerNames).toHaveLength(1);
           liveVerifierContainerName = liveContainerNames[0]!;
           const { stdout: networkModeOutput } = await execDocker("docker", [

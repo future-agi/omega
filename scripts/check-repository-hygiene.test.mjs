@@ -426,10 +426,7 @@ test("public tree: internal directories are rejected wherever the file sits insi
 });
 
 test("public tree: docs/programs is published by exact name only", () => {
-  assert.equal(PUBLIC_PROGRAM_FILES.size, 103);
-  assert.ok(PUBLIC_PROGRAM_FILES.has("docs/programs/memory-eval/levers/LEVER-ctx1-AUDIT.md"));
-  assert.ok(PUBLIC_PROGRAM_FILES.has("docs/programs/memory-eval/levers/LEVER-ctx2-AUDIT.md"));
-  assert.ok(PUBLIC_PROGRAM_FILES.has("docs/programs/memory-eval/levers/LEVER-ctx6-AUDIT.md"));
+  assert.equal(PUBLIC_PROGRAM_FILES.size, 2);
   for (const path of PUBLIC_PROGRAM_FILES) {
     assert.ok(path.startsWith("docs/programs/"), path);
     assert.equal(classifyPublicTreePath(path), null, path);
@@ -847,7 +844,6 @@ const PUBLIC_BOUNDARY_IGNORE_RULES = [
   "/docs/research/",
   "/docs/testing/",
   "/docs/programs/*",
-  "!/docs/programs/memory-eval/",
   "!/docs/programs/memory-representation/",
   "!/docs/programs/memory-vs-cognee-deep.md",
   "",
@@ -882,11 +878,11 @@ test("ignore coverage: dropping an internal directory rule is a failure naming i
 
 test("ignore coverage: dropping a published-directory negation is a failure for every file in it", (t) => {
   const violations = ignoreCoverage(t,
-    PUBLIC_BOUNDARY_IGNORE_RULES.filter((line) => line !== "!/docs/programs/memory-eval/"));
-  const memoryEval = [...PUBLIC_PROGRAM_FILES].filter((path) => path.startsWith("docs/programs/memory-eval/"));
-  assert.ok(memoryEval.length > 0);
-  assert.deepEqual(violations.map(({ category }) => category), memoryEval.map(() => "public-file-ignored"));
-  assert.deepEqual(violations.map(({ path }) => path).sort(), memoryEval.sort());
+    PUBLIC_BOUNDARY_IGNORE_RULES.filter((line) => line !== "!/docs/programs/memory-representation/"));
+  const memoryRep = [...PUBLIC_PROGRAM_FILES].filter((path) => path.startsWith("docs/programs/memory-representation/"));
+  assert.ok(memoryRep.length > 0);
+  assert.deepEqual(violations.map(({ category }) => category), memoryRep.map(() => "public-file-ignored"));
+  assert.deepEqual(violations.map(({ path }) => path).sort(), memoryRep.sort());
   assert.match(violations[0].reason, /\/docs\/programs\/\*/);
 });
 

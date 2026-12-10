@@ -2386,7 +2386,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-25mm-r35j-6hgm",
+      "fingerprint": "ce4a513992ef042c841310b4675c5f287780f99f8ade864cb6732075283b9348",
       "rule": "GHSA-25mm-r35j-6hgm",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2400,7 +2400,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-3wwj-8j6r-q339",
+      "fingerprint": "203bc217e2f5f255e6209e37835eb62dff5aeaad5da924139076c9de80fb65e2",
       "rule": "GHSA-3wwj-8j6r-q339",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2414,7 +2414,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-4pf9-5fpx-xmr6",
+      "fingerprint": "6cbef307ee8e8e3614c0244fc6054b304aa5842e6d926d9e511731a63e9586bc",
       "rule": "GHSA-4pf9-5fpx-xmr6",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2428,7 +2428,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-6wwr-g865-f46r",
+      "fingerprint": "eb2c70d199116b6a8d09af01d76b73cc1400d0873f208968af4e6979c0055f85",
       "rule": "GHSA-6wwr-g865-f46r",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2442,7 +2442,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-72fp-85cc-g945",
+      "fingerprint": "beaae2452bd34ecb111cc180ae8fbef0d7a0b0a62b29e7851303426094cd940a",
       "rule": "GHSA-72fp-85cc-g945",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2456,7 +2456,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-7c32-79xj-j3jp",
+      "fingerprint": "c8dbc9406eb32f87bf100ce4f113f7d59527f8466a648646143a34e79bb29de0",
       "rule": "GHSA-7c32-79xj-j3jp",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2470,7 +2470,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-9239-v992-p74f",
+      "fingerprint": "33a36a5da1a204143530abf258f87e077a548140c683986cf55c2cb76ec6d0aa",
       "rule": "GHSA-9239-v992-p74f",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2484,7 +2484,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-98v3-7xjr-fg83",
+      "fingerprint": "99d68b5031cf814d0900d4926b7c45ceb00c37bf8ff4471b81278f4feb08ea00",
       "rule": "GHSA-98v3-7xjr-fg83",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2498,7 +2498,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-9hmx-4f52-v64x",
+      "fingerprint": "55298ad5fb84a1b87b43f2121d8db2442add453977fded4d2c3563acd1059cf9",
       "rule": "GHSA-9hmx-4f52-v64x",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2512,7 +2512,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-ffhw-4r4q-5cwv",
+      "fingerprint": "058ad9fd25eced7d4492c86ba4b0958b01dfecf2cf0a5b21466a9055b8eca445",
       "rule": "GHSA-ffhw-4r4q-5cwv",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2526,7 +2526,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-gvrf-jx37-rjv5",
+      "fingerprint": "fcb366a3c6d49a090dd33b460e0184116526e7b2a130ca8ad89699be74c8fd94",
       "rule": "GHSA-gvrf-jx37-rjv5",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2540,7 +2540,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-hqgx-p3r3-2cfg",
+      "fingerprint": "7164fc73abfb032bf6becd4cfc22111c38160ad615295859186c4d4de5e1944b",
       "rule": "GHSA-hqgx-p3r3-2cfg",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2554,7 +2554,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-jmj2-9c5q-vw73",
+      "fingerprint": "f241626bbad5927c9c6716507a12d789b76c8b65fbda54f7670fab913de36159",
       "rule": "GHSA-jmj2-9c5q-vw73",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2568,7 +2568,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-mhqm-9wj8-w7r4",
+      "fingerprint": "70b46d0a7645278bfeeef77d9b69d30d962f4a8bb42d882aae2b0d57792b9e54",
       "rule": "GHSA-mhqm-9wj8-w7r4",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2582,7 +2582,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-mpg7-vg3p-wc3m",
+      "fingerprint": "8a1934b0f2753bd12ff794e60b53d9c1cff5ee55e87921aee58f883fdbefdd02",
       "rule": "GHSA-mpg7-vg3p-wc3m",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2596,7 +2596,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-ph3c-p786-j4rp",
+      "fingerprint": "747b54d99fb9342ba84c80c52257f03dbfd2f0bc2f8114974e8b4238c6849e24",
       "rule": "GHSA-ph3c-p786-j4rp",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2610,7 +2610,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-qv2w-fc3h-pm27",
+      "fingerprint": "d31abbcbd2866e2dbc4f890daa2945216c4f427156db823ca9fe00d29310045b",
       "rule": "GHSA-qv2w-fc3h-pm27",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2624,7 +2624,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-rgjp-p5j7-w36x",
+      "fingerprint": "c51a908655ffca9df1e3e2f9cdedf1519fe93d5570fb153a2e4169d3c8e23520",
       "rule": "GHSA-rgjp-p5j7-w36x",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2638,7 +2638,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-wpwg-r92p-fjjh",
+      "fingerprint": "3b616d4fdee9b13ae8178322e09ba0dd31f203ab81d507a61f9470ce002f30fc",
       "rule": "GHSA-wpwg-r92p-fjjh",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2652,7 +2652,7 @@
     },
     {
       "tool": "osv-scanner",
-      "key": "npm:tar@7.5.22:GHSA-xm6h-2993-3ch9",
+      "fingerprint": "12c912b3ed07d344321b9d342ea46a6f85a93d80ffeba54cbea5e60a699f6420",
       "rule": "GHSA-xm6h-2993-3ch9",
       "package": "npm:tar@7.5.22",
       "file": "scripts/ci/publish/package-lock.json",
@@ -2663,6 +2663,73 @@
       "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
       "expires": "2027-01-05",
       "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "fingerprint": "95b518c30dae8bc068d10c6e82fc79bdefcd150342af4956fe5eb349ae7379c2",
+      "rule": "GHSA-343g-5v7x-x325",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 12.2.3 still ships ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-09",
+      "accepted": "2026-12-10 no npm release bundles a fixed tar (npm 12.2.3 still ships ^7.5.22); matches the existing tar@7.5.22 acceptances in scripts/ci/publish/package-lock.json"
+    },
+    {
+      "tool": "osv-scanner",
+      "fingerprint": "a92f1ab23310a55a6e6668abf7d3ac8bef29d04c4f31bc9eafba11cd4086b67a",
+      "rule": "GHSA-5qxq-cgm8-6j7r",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 12.2.3 still ships ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-09",
+      "accepted": "2026-12-10 no npm release bundles a fixed tar (npm 12.2.3 still ships ^7.5.22); matches the existing tar@7.5.22 acceptances in scripts/ci/publish/package-lock.json"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "47112d27cd284fbed39a483fc4e8a9517024bcbccc2388cb8ada8df2eb40fb4d",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "file": "bench/architecture/durability-registry-controls.py",
+      "line": 28,
+      "severity": "high",
+      "reason": "test/control script only: subprocess.run with shell=False list argv invoking sys.executable -I analyze.py against the script's own synthetic --out control directory; no untrusted input selects the executable or shell",
+      "owner": "nik13",
+      "tracking": "bench/architecture synthetic control scripts: pass an explicit minimal env or confirm as reviewed false positive",
+      "expires": "2027-01-09",
+      "accepted": "2026-12-10 triage: local synthetic control script, read in its file; blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "c6979da558741fb4e636c07a5e0828983a3a8226c54bfef59b5e79e69d9ecb85",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "file": "bench/architecture/overhead-accounting-controls.py",
+      "line": 73,
+      "severity": "high",
+      "reason": "test/control script only: subprocess.run with shell=False list argv invoking sys.executable -I analyze.py against the script's own synthetic --out control directory; no untrusted input selects the executable or shell",
+      "owner": "nik13",
+      "tracking": "bench/architecture synthetic control scripts: pass an explicit minimal env or confirm as reviewed false positive",
+      "expires": "2027-01-09",
+      "accepted": "2026-12-10 triage: local synthetic control script, read in its file; blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "4dad5293ab281848079309b1fc3f83b5a84555a65487a1327865d0ae977f6994",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "file": "sdks/python/omega_client/tests/test_tracing.py",
+      "line": 3850,
+      "severity": "high",
+      "reason": "unit test only: subprocess.run with shell=False list argv executing the three exact asserted offline-install commands from docs/public-docs against an isolated temporary directory when OMEGA_TEST_WHEELHOUSE is set",
+      "owner": "nik13",
+      "tracking": "sdks/python/omega_client/tests/test_tracing.py: build explicit argv without shlex.split or confirm as reviewed false positive",
+      "expires": "2027-01-09",
+      "accepted": "2026-12-10 triage: test-only code asserting exact docs commands, read in its file; blocks again on expiry"
     }
   ]
 }

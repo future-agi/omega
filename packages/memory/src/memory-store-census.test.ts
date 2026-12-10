@@ -600,7 +600,13 @@ const METADATA_NOT_ID: Readonly<Record<string, string>> = {
   category: "an eval dataset item's category (eval/dataset-locomo.ts), not memory metadata",
   url: "import.meta.url, not memory metadata",
   omegaAutomaticWrite: "the automatic-write mark (OME-987): `true` on the automatic conversation records Core writes for a named owner; compared with `true` only, it holds no identity",
-  turnRole: "the conversational turn role string ('user' | 'assistant' | 'system') on conversation records; holds no tenant or record identity"
+  turnRole: "the conversational turn role string ('user' | 'assistant' | 'system') on conversation records; holds no tenant or record identity",
+  _reconciliation: "a dreaming reconciliation summary envelope; sourceIds is checked only against already-listed in-scope record ids to keep cited records from pruning, never passed to an unchecked store lookup or mutation",
+  subjectKey: "a topic/subject grouping label used by dreaming fact-contradiction detection; holds no tenant or record identity",
+  subject: "a local detectedPairMeta map's human-readable contradiction topic in dreaming/engine.ts, not memory record metadata",
+  format: "an artifact vault read result's image format name (readRes.meta.format in multimodal visual reranker/supersession), not memory record metadata",
+  mediaType: "an artifact vault read result's MIME type (readRes.meta.mediaType in multimodal visual reranker/supersession), not memory record metadata",
+  trajectEpisode: "a trajectory episode summary envelope (reward and step pointers) in traject-memory-bridge.ts; holds no store record or tenant identity"
 };
 
 /** Every key memory code (non-test sources of this package) reads off something named `metadata` or `meta`, by key. */

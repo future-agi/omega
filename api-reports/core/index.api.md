@@ -12,6 +12,7 @@ import { ArtifactRef } from '@omega/memory';
 import { ArtifactRefInput } from '@omega/memory';
 import { ArtifactRefKind } from '@omega/memory';
 import { AwsCredentials } from '@omega/memory/backends';
+import { BarMemAssemblyOptions } from '@omega/memory';
 import { BlockList } from 'node:net';
 import { ConsolidationApplyPort } from '@omega/memory/machinery';
 import { ConsolidationApplyReceipt } from '@omega/memory/machinery';
@@ -29,6 +30,7 @@ import { createTenantScopedMemoryStore } from '@omega/memory';
 import { describeHostedLiveRequirements } from '@omega/memory';
 import { Duplex } from 'node:stream';
 import { FactResolveExtractor } from '@omega/memory/machinery';
+import { fenceUntrustedMemoryData } from '@omega/memory/stores';
 import type { FileHandle } from 'node:fs/promises';
 import { GroundTruthCheck } from '@omega/memory';
 import { GroundTruthCheckInput } from '@omega/memory';
@@ -54,6 +56,7 @@ import { isGroundTruthReceipt } from '@omega/memory';
 import { isPromotionBlastRadiusScope } from '@omega/memory';
 import { isPromotionDecisionKind } from '@omega/memory';
 import { isPromotionRiskTier } from '@omega/memory';
+import { KeyLike } from 'node:crypto';
 import { KeyObject } from 'node:crypto';
 import { ManagedMemoryGate } from '@omega/memory/service';
 import { MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS } from '@omega/memory/stores';
@@ -170,6 +173,7 @@ import { RealtimeSessionStatusRef } from '@omega/memory';
 import { reconcileMemory } from '@omega/memory/machinery';
 import { ReconcileMemoryOptions } from '@omega/memory/machinery';
 import { ReconciliationResult } from '@omega/memory/machinery';
+import { renderFencedContextPack } from '@omega/memory/stores';
 import { ResourceLimits } from 'node:worker_threads';
 import { ScopeInheritanceMode } from '@omega/memory/event-log';
 import type { SecureContextOptions } from 'node:tls';
@@ -1425,6 +1429,16 @@ export interface AcceptanceResult {
     readonly violations: readonly string[];
 }
 
+// @public (undocumented)
+export interface AccessProbeResult {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly item?: OrgKnowledgeItem;
+    // (undocumented)
+    readonly reason: "ALLOW" | "DENY_UNKNOWN_AGENT" | "DENY_CROSS_GROUP_ISOLATION" | "DENY_CROSS_CELL_ISOLATION" | "DENY_NO_ACTIVE_TASK_LEASE" | "DENY_TASK_CLOSED_AND_ZEROED" | "DENY_AGENT_PRIVATE_ISOLATION" | "DENY_NEVER_SHARE_TAINT";
+}
+
 // @public
 export function accrueSpend(spent: OmegaSpend, usage: {
     readonly inputTokens?: number;
@@ -1761,6 +1775,9 @@ export function advanceCodeWorkerPatchReleaseGate(gate: OmegaCodeWorkerPatchRele
 export function advanceGoalsOneEpoch(goals: readonly MultiGoalSpec[], alloc: ReadonlyMap<string, number>, progress: Map<string, GoalProgress>, lastGlobalBest: Map<string, BayesianSourceVersion | null>, opts: GoalEpochOptions): Promise<void>;
 
 // @public
+export function advanceRepairLoopState(config: MetaWopsHarnessConfig, state: RepairLoopState, obs: RepairLoopObservation): RepairLoopDirective;
+
+// @public
 export const ADVERSARIAL_VERIFY_FLAW_PLACEHOLDER: "<the specific, actionable flaw to fix>";
 
 // @public
@@ -1977,6 +1994,21 @@ export const AGENT_PROCESS_SNAPSHOT_VERSION: 1;
 
 // @public
 export const AGENT_SPEC_MISSING_TOOLS_WARNING = "is absent: a run of this agent alone offers it every registered tool, but an app or workflow run with more than one agent offers it none. List the tools it may call, or set \"tools\": \"all\".";
+
+// @public (undocumented)
+export const AGENT_STATUS_ACTIVE = 0;
+
+// @public (undocumented)
+export const AGENT_STATUS_COMPLETED = 4;
+
+// @public (undocumented)
+export const AGENT_STATUS_HEAVY_BURST = 2;
+
+// @public (undocumented)
+export const AGENT_STATUS_IDLE = 1;
+
+// @public (undocumented)
+export const AGENT_STATUS_QUARANTINED = 3;
 
 // @public
 export function agentAnswerClaimsStateChange(answer: string): boolean;
@@ -3525,6 +3557,32 @@ export interface AgentLifecycleOutcome {
     readonly toolCalls: number;
 }
 
+// @public (undocumented)
+export interface AgentLogicalComputerDescriptor {
+    // (undocumented)
+    readonly agentId: number;
+    // (undocumented)
+    readonly capabilityLeaseScope: string;
+    // (undocumented)
+    readonly checkpointEpoch: number;
+    // (undocumented)
+    readonly cpuQuotaMillicores: number;
+    // (undocumented)
+    readonly envNamespaceHash: string;
+    // (undocumented)
+    readonly hostPcId: number;
+    // (undocumented)
+    readonly logicalComputerId: string;
+    // (undocumented)
+    readonly mode: "shared" | "dedicated";
+    // (undocumented)
+    readonly ramQuotaMb: number;
+    // (undocumented)
+    readonly slotIndex: number;
+    // (undocumented)
+    readonly workspaceRoot: string;
+}
+
 // @public
 export class AgentLoopAwaitingApproval extends Error {
     constructor(request: ApprovalRequest);
@@ -3930,6 +3988,18 @@ export interface AgentMailboxStore {
     saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession>;
     // (undocumented)
     snapshot(sessionId: string): Promise<AgentMailboxSnapshot>;
+}
+
+// @public (undocumented)
+export interface AgentMembership {
+    // (undocumented)
+    readonly agentId: number;
+    // (undocumented)
+    readonly cellId: number;
+    // (undocumented)
+    readonly divisionId: number;
+    // (undocumented)
+    readonly guildId: number;
 }
 
 // @public
@@ -8629,6 +8699,22 @@ export interface AgentTaskBudget {
     readonly metadata?: JsonObject;
 }
 
+// @public (undocumented)
+export interface AgentTaskContract {
+    // (undocumented)
+    readonly agentId: number;
+    // (undocumented)
+    readonly allowedLeaseScopes: readonly string[];
+    // (undocumented)
+    readonly allowedTopicTokens: readonly string[];
+    // (undocumented)
+    readonly contractId: string;
+    // (undocumented)
+    readonly maxHops: number;
+    // (undocumented)
+    readonly minRelevanceScore?: number;
+}
+
 // @public
 export interface AgentTaskFitness {
     // (undocumented)
@@ -9306,6 +9392,13 @@ export function allProofs<T>(proofs: readonly Proof<T>[]): Proof<T>;
 export const ALWAYS_ASK_ACTION_CLASSES: ReadonlySet<string>;
 
 // @public
+export class AmdahlTopologyCompiler {
+    constructor(options?: TopologyCompilerOptions);
+    // (undocumented)
+    compile(subtasks: readonly SocietySubtaskSpec[]): CompiledSocietyTopology;
+}
+
+// @public
 export function analyzeTbTrajectory(events: readonly TbComponentEvent[], finalResolved: boolean): TbDiagnosis;
 
 // @public
@@ -9316,6 +9409,38 @@ export interface Anchor {
     readonly goal: string;
     // (undocumented)
     readonly systemPrompt: string;
+}
+
+// @public (undocumented)
+export interface AnchorEvaluationReport {
+    // (undocumented)
+    readonly baselineWeightedScore: number;
+    // (undocumented)
+    readonly candidateWeightedScore: number;
+    // (undocumented)
+    readonly meanDelta: number;
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly regressedAnchorIds: readonly string[];
+    // (undocumented)
+    readonly regressions: number;
+    // (undocumented)
+    readonly suiteDigest: string;
+    // (undocumented)
+    readonly totalAnchors: number;
+}
+
+// @public (undocumented)
+export interface AnchorTaskSpec {
+    // (undocumented)
+    readonly anchorId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly domain: RsiNicheDomain;
+    // (undocumented)
+    readonly weight?: number;
 }
 
 // @public
@@ -9766,6 +9891,30 @@ export interface AnthropicWebToolCommon {
     readonly blockedDomains?: readonly string[];
     // (undocumented)
     readonly maxUses?: number;
+}
+
+// @public
+export class AntiOverloadBackpressure {
+    constructor(config?: BackpressureConfig);
+    // (undocumented)
+    admit(fromAgentId: number, toAgentId: number, toCellId: number, payloadDigest: string, nowMs: number): {
+        readonly admitted: boolean;
+        readonly coalesced: boolean;
+        readonly retryAfterMs?: number;
+        readonly triggerSplitCellId?: number;
+    };
+    // (undocumented)
+    drainInbox(agentId: number, maxItems?: number): number;
+    // (undocumented)
+    stats(): {
+        readonly maxInboxDepthLimit: number;
+        readonly maxObservedInboxDepth: number;
+        readonly totalAccepted: number;
+        readonly totalCoalesced: number;
+        readonly totalBackpressured: number;
+        readonly splitTriggeredCells: readonly number[];
+        readonly oomOrOverloadStalls: number;
+    };
 }
 
 // @public (undocumented)
@@ -11983,6 +12132,9 @@ export function assertOmegaRuntimeAdapterManifestEnums(input: {
 export function assertOmegaSchemaMigrationReady(plan: OmegaSchemaMigrationPlan, evidence?: OmegaSchemaMigrationEvidence): void;
 
 // @public
+export function assertReadOnlyTrajectQuery(sql: string): void;
+
+// @public
 export function assertReferenceIsolated(referencePath: string, solverSandboxRoot: string): void;
 
 // @public
@@ -12636,6 +12788,13 @@ export interface BackchannelHandlingScore {
 export function backgroundRunnerFor(sandbox: Sandbox): (command: SandboxRunCommand) => Promise<SandboxCommandResult>;
 
 // @public (undocumented)
+export interface BackpressureConfig {
+    readonly initialWindow?: number;
+    readonly maxInboxDepth?: number;
+    readonly splitTriggerPressureThreshold?: number;
+}
+
+// @public (undocumented)
 export const BAGGAGE_MAX_BYTES = 8192;
 
 // @public
@@ -12762,6 +12921,7 @@ export interface BaselineBashToolOptions {
     readonly networkApproval?: ToolApprovalPolicy;
     readonly permissionController?: PermissionController;
     readonly permissionEnforcement?: ToolPermissionEnforcementOptions | false;
+    readonly salienceCompression?: boolean;
     readonly shellApproval?: ToolApprovalPolicy;
 }
 
@@ -13061,6 +13221,34 @@ export interface BeginSpeculationOptions {
     readonly triggerSignal?: RealtimeTurnSignal_2;
 }
 
+// @public (undocumented)
+export interface BeginTrajectoryInput {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly forkedFromStep?: number;
+    // (undocumented)
+    readonly interventionLabel?: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly parentTrajectoryId?: string;
+    // (undocumented)
+    readonly promptPrefix?: string;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly surface?: TrajectSurface;
+    // (undocumented)
+    readonly tenantId?: string;
+    // (undocumented)
+    readonly trajectoryId?: string;
+}
+
 // @public
 export interface BeginTurnSpeculationInput {
     // (undocumented)
@@ -13107,6 +13295,31 @@ export interface BenchmarkTaskOutcome {
 }
 
 // @public (undocumented)
+export interface BetaBinomialPrior {
+    readonly alpha0?: number;
+    readonly beta0?: number;
+    readonly decay?: number;
+}
+
+// @public
+export class BetaBinomialSpeculator {
+    constructor(prior?: BetaBinomialPrior);
+    decide(input: SpeculationDecisionInput): SpeculationDecision;
+    expectedHitProbability(key: string): number;
+    observe(key: string, hit: boolean): BetaPosteriorSnapshot;
+    // (undocumented)
+    snapshot(key: string): BetaPosteriorSnapshot;
+    // (undocumented)
+    stats(): {
+        readonly totalDecisions: number;
+        readonly totalSpeculated: number;
+        readonly totalHits: number;
+        readonly totalMisses: number;
+        readonly realizedHitRate: number;
+    };
+}
+
+// @public (undocumented)
 export interface BetaFitnessPosterior {
     // (undocumented)
     readonly alpha: number;
@@ -13124,6 +13337,26 @@ export interface BetaFitnessPosterior {
 
 // @public (undocumented)
 export function betaPosteriorFromCounts(passes: number, fails: number): BetaFitnessPosterior;
+
+// @public (undocumented)
+export interface BetaPosteriorSnapshot {
+    // (undocumented)
+    readonly alpha: number;
+    // (undocumented)
+    readonly beta: number;
+    // (undocumented)
+    readonly hits: number;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly mean: number;
+    // (undocumented)
+    readonly misses: number;
+    // (undocumented)
+    readonly observations: number;
+    // (undocumented)
+    readonly variance: number;
+}
 
 // @public
 export interface BiasFlag {
@@ -14480,6 +14713,18 @@ export function buildCitationGraph(lessons: readonly CollectiveLesson[]): Collec
 export function buildCliEnv(cliEnvKeys: readonly string[], sensitive?: ValidatedSensitiveEnvironment): NodeJS.ProcessEnv;
 
 // @public
+export function buildClthFusionSkepticPrompt(input: {
+    readonly originalTask: string;
+    readonly phase1Summary: string;
+    readonly phase1Error?: string;
+    readonly triggerReason: ClthFusionTriggerReason;
+    readonly maxTurns: number;
+}): string;
+
+// @public
+export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string): string;
+
+// @public
 export type BuildDecision = UseBuildDecision | ComposeBuildDecision | ForgeBuildDecision | ImproveBuildDecision;
 
 // @public
@@ -14532,6 +14777,9 @@ export function buildMemoryPromotionSubject(input: MemoryPromotionSubjectInput):
 
 // @public
 export function buildMetacognitionPayload(input: MetacognitionPayloadInput): MetacognitionPayload;
+
+// @public
+export function buildPcaeCanonicalSigningString(cert: PcaeUnsignedCertificate): string;
 
 // @public
 export function buildPlannerPrompt(input: PlanFromTextInput, maxSteps: number): PlannerPrompt;
@@ -14772,6 +15020,18 @@ export function bumpVersion(version: string): string;
 
 // @public
 export type ByteStore = KeyValueStore<Uint8Array>;
+
+// @public (undocumented)
+export interface C3bFirewallDecision {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly attackClass: string | null;
+    // (undocumented)
+    readonly normalizedPath: string | null;
+    // (undocumented)
+    readonly reasons: readonly string[];
+}
 
 // @public
 export function cacheRateAdjustmentUsd(usage: {
@@ -15157,6 +15417,20 @@ export interface CapabilityHttpResponse {
 
 // @public (undocumented)
 export type CapabilityKind = "tool" | "skill" | "forged" | "memory-tool";
+
+// @public (undocumented)
+export interface CapabilityLeaseGrant {
+    // (undocumented)
+    readonly epoch: number;
+    // (undocumented)
+    readonly granted: boolean;
+    // (undocumented)
+    readonly ownerAgentId: number;
+    // (undocumented)
+    readonly reason: "GRANTED" | "TRANSFERRED" | "CONFLICT_HELD_BY_PEER" | "INVALID_RESOURCE" | "INVALID_AGENT";
+    // (undocumented)
+    readonly resourceId: number;
+}
 
 // @public (undocumented)
 export interface CapabilityPackActivationEvidence {
@@ -15890,6 +16164,20 @@ export function capabilitySet(capabilities: readonly Capability[]): CapabilitySe
 // @public
 export function capabilitySetToGrants(set: CapabilitySet): OmegaAccessGrant[];
 
+// @public (undocumented)
+export interface CapabilityWriteResult {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly agentId: number;
+    // (undocumented)
+    readonly epoch: number;
+    // (undocumented)
+    readonly reason: "COMMITTED" | "STALE_EPOCH_REJECTED" | "NOT_LEASE_OWNER_REJECTED" | "INVALID_RESOURCE";
+    // (undocumented)
+    readonly resourceId: number;
+}
+
 // @public
 export function capOutputText(content: string, limit: number): CappedOutputText<string>;
 
@@ -16173,6 +16461,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly apiKey?: string;
     readonly baseUrl: string;
     readonly defaultHeaders?: Record<string, string>;
+    readonly defaultMaxOutputTokens?: number;
     readonly extraBody?: JsonObject;
     readonly fetch?: typeof fetch;
     readonly id: string;
@@ -16585,6 +16874,9 @@ export function classifyBrowserActRisk(input: {
 // @public
 export function classifyBrowserNavigateRisk(url: string, config: BrowserGovernanceConfig): BrowserRiskFinding;
 
+// @public (undocumented)
+export function classifyFailureTaxonomy(signal: ValueFreeExecutionSignal): FailureTaxonomyBucket | null;
+
 // @public
 export function classifyManagedObservationKind(kind: TraceEventKind): ManagedObservationClass;
 
@@ -16732,6 +17024,9 @@ export interface CloseRealtimeRoomSessionOptions {
 }
 
 // @public
+export const CLOUD_METADATA_HOSTNAMES: ReadonlySet<string>;
+
+// @public
 export const CLOUDFLARE_EMBEDDING_DEFAULT_BASE_URL: "https://api.cloudflare.com/client/v4";
 
 // @public
@@ -16752,6 +17047,99 @@ export interface CloudflareEmbedderOptions {
 
 // @public
 export function cloudflareEmbeddingDimensions(model: string): number | undefined;
+
+// @public (undocumented)
+export const CLTH_FUSION_DEFAULTS: Readonly<{
+    mode: ClthFusionMode;
+    maxTurns: 25;
+    budgetFraction: 0.35;
+    triggerTurns: 40;
+    triggerFraction: 0.65;
+    minRemainingBudgetMs: 15000;
+    maxSummaryChars: 4000;
+    maxFingerprintFiles: 5000;
+    maxFingerprintDepth: 6;
+}>;
+
+// @public (undocumented)
+export interface ClthFusionConfig {
+    // (undocumented)
+    readonly apiKey?: string;
+    // (undocumented)
+    readonly apiMode: OpenAIApiMode;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly budgetFraction: number;
+    // (undocumented)
+    readonly effort?: string;
+    // (undocumented)
+    readonly enabled: true;
+    // (undocumented)
+    readonly maxTurns: number;
+    // (undocumented)
+    readonly mode: ClthFusionMode;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly triggerFraction: number;
+    // (undocumented)
+    readonly triggerTurns: number;
+}
+
+// @public (undocumented)
+export type ClthFusionMode = "skeptic" | "on_failure" | "always";
+
+// @public (undocumented)
+export interface ClthFusionPhase1Outcome {
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly errorMessage?: string;
+    // (undocumented)
+    readonly failed: boolean;
+    // (undocumented)
+    readonly pidSnapshot?: PidBudgetTelemetrySnapshot;
+    // (undocumented)
+    readonly turnsUsed: number;
+    // (undocumented)
+    readonly wallBudgetMs?: number;
+}
+
+// @public (undocumented)
+export interface ClthFusionTelemetry {
+    // (undocumented)
+    readonly fusionDurationMs: number;
+    // (undocumented)
+    readonly fusionError?: string;
+    // (undocumented)
+    readonly fusionMode: ClthFusionMode;
+    // (undocumented)
+    readonly fusionModel: string;
+    // (undocumented)
+    readonly fusionModifiedFiles: readonly string[];
+    // (undocumented)
+    readonly fusionReason: ClthFusionTriggerReason;
+    // (undocumented)
+    readonly fusionSucceeded: boolean;
+    // (undocumented)
+    readonly fusionTriggered: boolean;
+    // (undocumented)
+    readonly fusionTurns: number;
+}
+
+// @public (undocumented)
+export interface ClthFusionTriggerDecision {
+    // (undocumented)
+    readonly allocatedBudgetMs?: number;
+    // (undocumented)
+    readonly reason: ClthFusionTriggerReason;
+    // (undocumented)
+    readonly shouldTrigger: boolean;
+}
+
+// @public (undocumented)
+export type ClthFusionTriggerReason = "disabled" | "mode_skeptic_audit" | "mode_always_audit" | "primary_error" | "primary_stalled" | "trigger_turns_unverified" | "trigger_budget_unverified" | "primary_verified_no_escalation" | "budget_exhausted";
 
 // @public
 export const CODA_API_BASE_URL = "https://coda.io/apis/v1";
@@ -17137,6 +17525,16 @@ export interface CollaborationDisposeReceipt {
     // (undocumented)
     readonly clearedTimers: number;
 }
+
+// @public (undocumented)
+export interface CollapsedStreamResult {
+    readonly progressFramesCollapsed: number;
+    readonly repetitiveLinesCollapsed: number;
+    readonly text: string;
+}
+
+// @public
+export function collapseTerminalProgressAndRepeats(text: string, options?: SalienceCompressionOptions): CollapsedStreamResult;
 
 // @public
 export interface CollectArtifactsOptions {
@@ -17836,6 +18234,28 @@ export interface CompileConfig {
     readonly newId: () => string;
 }
 
+// @public (undocumented)
+export interface CompiledSocietyTopology {
+    // (undocumented)
+    readonly attachCrossFamilySkeptic: boolean;
+    // (undocumented)
+    readonly couplingEdges: readonly CouplingEdge[];
+    // (undocumented)
+    readonly criticalSpan: number;
+    readonly crossShardWriteConflicts: number;
+    // (undocumented)
+    readonly mode: "single_deep_trajectory" | "disjoint_parallel_shards";
+    // (undocumented)
+    readonly parallelThreshold: number;
+    readonly sequentialChatterEdges: number;
+    readonly serialFraction: number;
+    // (undocumented)
+    readonly shards: readonly DisjointOwnershipShard[];
+    // (undocumented)
+    readonly totalWork: number;
+    readonly wEff: number;
+}
+
 // @public
 export interface CompileEvent {
     readonly activeHintIds: readonly string[];
@@ -17856,6 +18276,28 @@ export function compileForgedToolDefinition(record: ForgedToolRecord, healthSink
 
 // @public
 export function compileImplementation(code: string): ((input: JsonObject) => unknown) | null;
+
+// @public (undocumented)
+export interface CompileTrajectEvalOptions {
+    // (undocumented)
+    readonly customSensitiveStrings?: readonly string[];
+    // (undocumented)
+    readonly expectedActionName?: string;
+    // (undocumented)
+    readonly expectedFixSummary?: string;
+    // (undocumented)
+    readonly forbiddenErrorSubstrings?: readonly string[];
+    // (undocumented)
+    readonly minReward?: number;
+    // (undocumented)
+    readonly pivotStepIndex?: number;
+    // (undocumented)
+    readonly requiredStateKeys?: readonly string[];
+    // (undocumented)
+    readonly requirePcaeReceiptForIrreversible?: boolean;
+    // (undocumented)
+    readonly rootCauseSummary?: string;
+}
 
 // @public
 export interface CompleteWorkOptions extends WorkQueueTimeOptions {
@@ -18053,6 +18495,9 @@ export const COMPOUND_FILE_FORMAT = "compound document (OLE2) file";
 // @public
 export function computeDeliverableId(kind: DeliverableKind, spec: unknown): string;
 
+// @public
+export function computeDomOrScreenHash(material: string | Uint8Array): string;
+
 // @public (undocumented)
 export function computedResultFidelityGate(ledger: ComputedResultFidelityLedger, answer: string): ComputedResultFidelityGateResult;
 
@@ -18122,6 +18567,15 @@ export interface ComputeLifelongRetentionInput {
 }
 
 // @public
+export function computeOrgKnowledgeReportDigest(report: OrgKnowledgeBenchmarkReport): string;
+
+// @public
+export function computePcaeActionDigest(toolName: string, args: Readonly<Record<string, unknown>>): string;
+
+// @public
+export function computePcaeStateRootHash(state: unknown): string;
+
+// @public
 export interface ComputerCommandLogEntry {
     // (undocumented)
     readonly agentId: string;
@@ -18162,13 +18616,31 @@ export interface ComputeRetrieverMetricsOptions {
 }
 
 // @public
+export function computeRsiReportDigest(report: RsiFrontierBenchmarkReport): string;
+
+// @public
 export function computerUseProviderLoaded(): boolean;
 
 // @public
 export function computeSelfImproveReceiptHash(receipt: SelfImproveReceipt): string;
 
 // @public
+export function computeSocietyReportDigest(report: SocietyFullScaleBenchmarkReport): string;
+
+// @public
+export function computeSpeculativeOpDigest(toolName: string, args: Readonly<Record<string, unknown>>): string;
+
+// @public
+export function computeTrajectActionDigest(name: string, args?: Readonly<Record<string, unknown>>): string;
+
+// @public
+export function computeTrajectStateDigest(snapshot: Readonly<Record<string, string>>): string;
+
+// @public
 export function computeTransportMetrics(events: readonly TransportSessionEvent[]): TransportMetrics;
+
+// @public (undocumented)
+export function computeTreeHash(files: Readonly<Record<string, string>>): string;
 
 // @public (undocumented)
 export interface ConfiguredModel {
@@ -19042,6 +19514,7 @@ export interface ContextAssemblyOptions {
     readonly factResolveAuto?: boolean;
     readonly factResolveCompressionThreshold?: number;
     readonly reasoningMode?: "hidden" | "brief-grounded";
+    readonly reconstructive?: boolean | BarMemAssemblyOptions;
     readonly sessionDigestMode?: "question-gated" | "always";
     readonly sessionDigestReflector?: boolean;
     readonly sessionDigestShare?: number;
@@ -20488,6 +20961,33 @@ export function continueWorkflowRunRecord(input: WorkflowRunContinuationInput): 
 // @public
 export function contract(node: SocietyNode, subSocietyId: string, options?: RunSocietyTreeOptions): SocietyNode;
 
+// @public (undocumented)
+export interface ContractVerificationOutcome {
+    readonly abstainReason?: string;
+    readonly counterexamples: readonly string[];
+    readonly modelCalls: number;
+    readonly probeCalls: number;
+    readonly summary: string;
+    // (undocumented)
+    readonly verdict: "pass" | "fail" | "abstain";
+}
+
+// @public (undocumented)
+export interface ContractVerificationRequest {
+    readonly allowShellProbes?: boolean;
+    readonly claimedSummary: string;
+    readonly graderPaths?: readonly string[];
+    readonly maxOutputTokens?: number;
+    readonly maxTurns?: number;
+    readonly modifiedFiles?: readonly string[];
+    readonly provider: ModelProvider;
+    readonly sandbox: Sandbox;
+    readonly signal?: AbortSignal;
+    readonly specification: string;
+    readonly timeoutMs?: number;
+    readonly workspaceRoot?: string;
+}
+
 // @public
 export const CONVERSATION_JUDGE_RUBRICS: Readonly<{
     task_success: "Evaluate whether the assistant achieved the user's task across the whole conversation. Consider the user's stated goals, constraints, clarifications, and the final outcome. Score 0 for no meaningful progress, 0.5 for partial completion, and 1 for complete, correct fulfillment supported by the visible evidence. Do not assume unobserved actions succeeded.";
@@ -20732,6 +21232,9 @@ export class CorruptStoreFileError extends Error {
     readonly quarantinePath: string | undefined;
 }
 
+// @public
+export function countCrossShardWriteConflicts(shards: readonly DisjointOwnershipShard[]): number;
+
 // @public (undocumented)
 export interface Countermeasure {
     // (undocumented)
@@ -20762,6 +21265,18 @@ export interface CountTokensApproximatelyOptions {
     readonly countName?: boolean;
     readonly extraTokensPerMessage?: number;
     readonly tokensPerMediaPart?: number;
+}
+
+// @public (undocumented)
+export interface CouplingEdge {
+    // (undocumented)
+    readonly fromId: string;
+    // (undocumented)
+    readonly kind: "explicit_dep" | "write_write" | "read_write";
+    // (undocumented)
+    readonly resources: readonly string[];
+    // (undocumented)
+    readonly toId: string;
 }
 
 // @public
@@ -21506,6 +22021,15 @@ export function createClickUpTools(options: ClickUpToolsOptions): ToolDefinition
 export function createCloudflareEmbedder(options: CloudflareEmbedderOptions): BatchMemoryEmbedder;
 
 // @public
+export function createClthFusionProvider(options: {
+    readonly config: ClthFusionConfig;
+    readonly sessionId: string;
+    readonly fetch?: typeof fetch;
+    readonly defaultMaxOutputTokens?: number;
+    readonly totalTimeoutMs?: number;
+}): ModelProvider;
+
+// @public
 export function createCodaTools(options: CodaToolsOptions): ToolDefinition[];
 
 // @public
@@ -21800,6 +22324,9 @@ export function createDeploymentAdapterReadinessFromRuntimeAdapter(target: Agent
 
 // @public
 export function createDesktopControlUnavailableTools(report: DesktopControlHostReport): ToolDefinition[];
+
+// @public
+export function createDeterministicPrng(seed: number): () => number;
 
 // @public
 export function createDeterministicVendorRoomBridge(options?: {
@@ -22150,6 +22677,9 @@ export function createIndexNode(input: {
 
 // @public
 export function createIngestionPipeline(options: IngestionPipelineOptions): IngestionPipeline;
+
+// @public (undocumented)
+export function createInitialRepairLoopState(): RepairLoopState;
 
 // @public
 export function createInMemoryBranchStore(): BranchStore & {
@@ -24530,6 +25060,9 @@ export interface CreateOmegaWorktreeLeaseInput {
     readonly status?: OmegaWorktreeLeaseStatus;
 }
 
+// @public (undocumented)
+export function createOpenAIAdaptiveProvider(options: OpenAIAdaptiveProviderOptions): OpenAIResponsesAdaptiveProvider;
+
 // @public
 export function createOpenAIEmbedder(options?: OpenAIEmbedderOptions): BatchMemoryEmbedder;
 
@@ -25309,6 +25842,15 @@ export function createTraceLearningTrend(events: readonly TraceEvent[], options?
 export function createTraceTrendRemediationPlan(trend: TraceLearningTrend, options?: TraceTrendRemediationPlanOptions): TraceTrendRemediationPlan;
 
 // @public
+export function createTrajectClientFromEnv(env?: NodeJS.ProcessEnv): TrajectClient | undefined;
+
+// @public (undocumented)
+export function createTrajectDB(options?: TrajectDBOptions): TrajectDB;
+
+// @public (undocumented)
+export function createTrajectDBTraceSink(db: TrajectDB, options?: TrajectDBTraceSinkOptions): TrajectDBTraceSink;
+
+// @public
 export function createTreeCertifier(options: TreeCertifierOptions): TreeCertifier;
 
 // @public
@@ -25475,6 +26017,9 @@ export function createWorkQueueSqliteEventStore(options: WorkQueueSqliteEventSto
 
 // @public
 export function createWorkspaceArtifactHarvest(ctx: ManagedTaskExecutionContext, options: ResolvedWorkspaceArtifactHarvestOptions, hostStateDir: string): WorkspaceArtifactHarvest | undefined;
+
+// @public
+export function createWorkspaceSnapshotTool(manager: WorkspaceTransactionManager): ToolDefinition;
 
 // @public
 export function createWorkStealingTaskPool<TPayload = JsonObject>(options?: {
@@ -26574,6 +27119,14 @@ export interface DatadogToolsOptions {
     readonly timeoutMs?: number;
 }
 
+// @public (undocumented)
+export interface DataOnlyFileChange {
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly path: string;
+}
+
 // @public
 export interface DatasetAggregate {
     readonly count: number;
@@ -27334,6 +27887,9 @@ export const DEFAULT_OUTPUT_RESERVE_TOKENS = 1024;
 // @public
 export const DEFAULT_OUTPUT_TRUNCATION_BYTES = 262144;
 
+// @public (undocumented)
+export const DEFAULT_PARALLEL_THRESHOLD_W_EFF = 1.5;
+
 // @public
 export const DEFAULT_REALTIME_LATENCY_SLO_MS = 200;
 
@@ -27356,10 +27912,16 @@ export const DEFAULT_RUNTIME_MODEL_RETRY_MAX_DELAY_MS = 20000;
 export const DEFAULT_RUNTIME_MODEL_RETRY_MAX_RETRIES = 3;
 
 // @public
+export const DEFAULT_SANDBOX_EGRESS_ALLOWED_PORTS: ReadonlySet<number>;
+
+// @public
 export const DEFAULT_SANDBOX_MAX_OUTPUT_BYTES: number;
 
 // @public (undocumented)
 export const DEFAULT_SEARCH_PROVIDER_ID: "brave";
+
+// @public (undocumented)
+export const DEFAULT_SEED_HARNESS_CONFIG: MetaWopsHarnessConfig;
 
 // @public
 export const DEFAULT_SERVICE_MAX_LOG_BYTES: number;
@@ -28331,6 +28893,23 @@ export type DeniedToolUnavailableReason = "provider_always_searches" | "online_m
 // @public
 export const DEPENDENCY_CONTEXT_BUDGET_CHARS = 24000;
 
+// @public (undocumented)
+export interface DependencyGraphOptions {
+    readonly cowRenamingEnabled?: boolean;
+}
+
+// @public (undocumented)
+export interface DependencyHazard {
+    readonly fromId: string;
+    // (undocumented)
+    readonly kind: DependencyHazardKind;
+    readonly resources: readonly string[];
+    readonly toId: string;
+}
+
+// @public (undocumented)
+export type DependencyHazardKind = "RAW" | "WAR" | "WAW" | "IRREVERSIBLE_BARRIER";
+
 // @public
 export function deployAgent(input: DeployedAgentInput): DeployedAgent;
 
@@ -28475,7 +29054,19 @@ export function deriveProviderMessage(origin: object, target: Message): Message;
 export function deriveProviderTextMessage(origin: object, target: Message, pieces: readonly (string | ProviderTextPiece)[]): Message;
 
 // @public
+export function deriveResponsesEndpointUrl(baseUrl: string): string;
+
+// @public
 export function deriveSandboxKernelRules(input: SandboxKernelRulesInput): SandboxKernelRules;
+
+// @public
+export function deriveStickyPromptCacheKey(sessionOrTrajectoryId: string): string;
+
+// @public
+export function deriveTrajectSpanId(trajectoryId: string, stepIndex: number): string;
+
+// @public
+export function deriveTrajectTraceId(id: string): string;
 
 // @public
 export function describeAllHostedLiveRequirements(): ReturnType<typeof describeHostedLiveRequirements>;
@@ -28812,6 +29403,9 @@ export function diffContextVersionRecords(from: ContextVersionRecord, to: Contex
 export function diffPromptVersions(from: PromptVersion, to: PromptVersion): PromptVersionDiff;
 
 // @public
+export function diffWorkspaceFingerprints(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): string[];
+
+// @public
 export const DIRECTORY_LOADER_LIMITS: Readonly<{
     defaultMaxFiles: 10000;
     maxFilesCeiling: 100000;
@@ -29029,6 +29623,20 @@ export interface DiscoveryProposal {
 }
 
 // @public (undocumented)
+export interface DisjointOwnershipShard {
+    // (undocumented)
+    readonly ownedWriteScopes: readonly string[];
+    // (undocumented)
+    readonly readScopes: readonly string[];
+    // (undocumented)
+    readonly shardId: string;
+    // (undocumented)
+    readonly taskIds: readonly string[];
+    // (undocumented)
+    readonly totalWork: number;
+}
+
+// @public (undocumented)
 export function dispatchA2AAgentCardTrustProviderRotationAlertDeliveryPlan(plan: A2AAgentCardTrustProviderRotationAlertDeliveryPlan, options?: A2AAgentCardTrustProviderRotationAlertDispatcherOptions): Promise<A2AAgentCardTrustProviderRotationAlertDispatchResult>;
 
 // @public (undocumented)
@@ -29193,6 +29801,27 @@ type Distance_3 = "Cosine" | "Euclid" | "Dot";
 export function distillActionLesson(task: ManagedTaskRecord): TransferableActionLesson | undefined;
 
 // @public (undocumented)
+export interface DistillationOutcome {
+    // (undocumented)
+    readonly empiricalBernsteinLcb?: number;
+    // (undocumented)
+    readonly eValue?: number;
+    // (undocumented)
+    readonly itemId?: string;
+    // (undocumented)
+    readonly pcaeCertificateId?: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly tier: DistillationTierResult;
+    // (undocumented)
+    readonly verifiedGuildCount: number;
+}
+
+// @public (undocumented)
+export type DistillationTierResult = "REJECTED_TAINT_OR_SECRET" | "REJECTED_STATISTICAL_OR_ANCHOR_OR_PCAE" | "STORED_AGENT_PRIVATE" | "PROMOTED_GROUP_GUILD" | "PROMOTED_ORG_COMMON";
+
+// @public (undocumented)
 export interface DistilledLesson {
     readonly importance: number;
     readonly lesson: string;
@@ -29231,6 +29860,12 @@ export interface DistillLessonInput {
     readonly distiller?: MentorshipDistiller;
     readonly extraTags?: readonly string[];
     readonly metadata?: JsonObject;
+}
+
+// @public
+export class DistributedDualAscentVcgMarket {
+    // (undocumented)
+    static clear(bids: readonly MigrationMarketBid[], cellAvailableCapacity: ReadonlyMap<number, number>, maxDualRounds?: number): ShardedVcgClearingResult;
 }
 
 // @public (undocumented)
@@ -30335,12 +30970,42 @@ export interface DurableRunWorkerResult {
 // @public
 export function durableToolEvidenceId(result: ToolResult): string | undefined;
 
+// @public (undocumented)
+export interface DynamicMergeEvent {
+    // (undocumented)
+    readonly absorbedCellId: number;
+    // (undocumented)
+    readonly guildId: number;
+    // (undocumented)
+    readonly mergedSize: number;
+    // (undocumented)
+    readonly survivingCellId: number;
+}
+
 // @public
 export function dynamicModel(pick: (request: ModelRequest, context: RuntimeMiddlewareContext) => string | undefined | Promise<string | undefined>, options?: DynamicModelOptions): RuntimeMiddleware;
 
 // @public
 export interface DynamicModelOptions {
     readonly name?: string;
+}
+
+// @public (undocumented)
+export interface DynamicSplitEvent {
+    // (undocumented)
+    readonly cutEdgesAfter: number;
+    // (undocumented)
+    readonly cutEdgesBefore: number;
+    // (undocumented)
+    readonly guildId: number;
+    // (undocumented)
+    readonly leftSize: number;
+    // (undocumented)
+    readonly newCellId: number;
+    // (undocumented)
+    readonly rightSize: number;
+    // (undocumented)
+    readonly sourceCellId: number;
 }
 
 // @public
@@ -30598,6 +31263,85 @@ export function egressNameAllowed(list: SandboxEgressAllowlist, host: string): b
 // @public
 export function egressProxyEnvironment(proxyUrl: string): Record<string, string>;
 
+// @public
+export class ElasticComputerMultiplexer {
+    constructor(config: ElasticMultiplexerConfig);
+    // (undocumented)
+    readonly agentCount: number;
+    auditIsolation(): {
+        readonly violations: number;
+        readonly checkedAgents: number;
+        readonly checkedActiveHosts: number;
+    };
+    demoteToShared(agentId: number): boolean;
+    // (undocumented)
+    describeLogicalComputer(agentId: number): AgentLogicalComputerDescriptor;
+    // (undocumented)
+    readonly heavyCpuMillicores: number;
+    // (undocumented)
+    readonly heavyRamMb: number;
+    // (undocumented)
+    readonly hostCpuMillicores: number;
+    // (undocumented)
+    readonly hostRamMb: number;
+    // (undocumented)
+    readonly lightCpuMillicores: number;
+    // (undocumented)
+    readonly lightRamMb: number;
+    // (undocumented)
+    readonly maxSlotsPerSharedPc: number;
+    packInitialFleet(heavyMask: Uint8Array): void;
+    promoteToDedicated(agentId: number): boolean;
+    // (undocumented)
+    stats(): ElasticMultiplexerStats;
+}
+
+// @public (undocumented)
+export interface ElasticMultiplexerConfig {
+    readonly agentCount: number;
+    readonly heavyCpuMillicores?: number;
+    readonly heavyRamMb?: number;
+    readonly hostCpuMillicores?: number;
+    readonly hostRamMb?: number;
+    readonly lightCpuMillicores?: number;
+    readonly lightRamMb?: number;
+    readonly maxSlotsPerSharedPc?: number;
+}
+
+// @public (undocumented)
+export interface ElasticMultiplexerStats {
+    // (undocumented)
+    readonly activeDedicatedPcs: number;
+    // (undocumented)
+    readonly activeSharedPcs: number;
+    // (undocumented)
+    readonly agentCount: number;
+    // (undocumented)
+    readonly avgScheduleLatencyUs: number;
+    // (undocumented)
+    readonly computeSavingsPercent: number;
+    // (undocumented)
+    readonly dedicatedAgents: number;
+    // (undocumented)
+    readonly dedicatedBaselinePcs: number;
+    // (undocumented)
+    readonly isolationViolations: number;
+    // (undocumented)
+    readonly maxSlotsPerSharedPc: number;
+    // (undocumented)
+    readonly pcReductionFactor: number;
+    // (undocumented)
+    readonly sharedAgents: number;
+    // (undocumented)
+    readonly totalActivePhysicalPcs: number;
+    // (undocumented)
+    readonly totalDemotions: number;
+    // (undocumented)
+    readonly totalPromotions: number;
+    // (undocumented)
+    readonly warmPoolDedicatedPcs: number;
+}
+
 // @public (undocumented)
 export interface ElasticScalingPlan {
     readonly deferred: readonly WorkItem[];
@@ -30648,6 +31392,24 @@ export interface ElasticVerdict {
     readonly observed?: string;
     readonly passed: boolean;
     readonly reason?: string;
+}
+
+// @public (undocumented)
+export interface EliteCrossPollinationResult {
+    // (undocumented)
+    readonly adoptedFromDonor: readonly string[];
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly candidateHash: string;
+    // (undocumented)
+    readonly donorHash: string;
+    // (undocumented)
+    readonly mergedFiles: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly primaryHash: string;
+    // (undocumented)
+    readonly rejectedPaths: readonly string[];
 }
 
 // @public
@@ -31419,6 +32181,48 @@ export interface EpisodeChunk {
 }
 
 // @public
+export class EpistemicLedger {
+    consumePivotAdvisory(availableCheckpoints?: readonly {
+        readonly id: string;
+        readonly label: string;
+    }[]): EpistemicPivotAdvisory | undefined;
+    formatCompactionState(): string;
+    // (undocumented)
+    observeTurn(turn: number, items: readonly ObservedEpistemicOutcome[]): void;
+    // (undocumented)
+    snapshot(): EpistemicLedgerSnapshot;
+}
+
+// @public (undocumented)
+export interface EpistemicLedgerSnapshot {
+    // (undocumented)
+    readonly consecutiveFailureTurns: number;
+    // (undocumented)
+    readonly falsifiedHypotheses: readonly {
+        readonly toolName: string;
+        readonly commandFamily: string;
+        readonly count: number;
+        readonly sampleError: string;
+    }[];
+    // (undocumented)
+    readonly modifiedFiles: readonly string[];
+    // (undocumented)
+    readonly mutationEpoch: number;
+    // (undocumented)
+    readonly verifiedFacts: readonly VerifiedFact[];
+}
+
+// @public (undocumented)
+export interface EpistemicPivotAdvisory {
+    // (undocumented)
+    readonly falsifiedCount: number;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly reason: "repeated_falsified_hypothesis" | "alternating_limit_cycle" | "non_progress_error_streak" | "read_only_inspection_spin" | "repeated_stalled_command";
+}
+
+// @public
 export interface EpubDocumentOptions extends BinaryDocumentOptions {
     mode?: "chapter" | "single";
 }
@@ -31453,6 +32257,9 @@ export function estimateMessageTokens(message: Message, tokensPerChar?: number):
 
 // @public
 export function estimatePromptOverheadTokens(input: PromptOverheadInput, tokensPerChar?: number): number;
+
+// @public
+export function estimateRequestBodyBytes(messages: readonly Message[], tools?: readonly unknown[]): number;
 
 // @public
 export function estimateRequestTokens(messages: readonly Message[], reserveOutputTokens?: number, tools?: readonly ModelToolSchema[]): OmegaSpendEstimate;
@@ -31753,6 +32560,12 @@ export function evaluateAgentReleaseOnlineEvalWindow(release: AgentReleaseRecord
 
 // @public
 export function evaluateAnswerRelevancy(options: AnswerRelevancyOptions): Promise<RagEvaluation<AnswerRelevancyDetails>>;
+
+// @public
+export function evaluateC3bCustodyFirewall(change: DataOnlyFileChange): C3bFirewallDecision;
+
+// @public
+export function evaluateClthFusionTrigger(config: ClthFusionConfig | undefined, phase1: ClthFusionPhase1Outcome): ClthFusionTriggerDecision;
 
 // @public
 export function evaluateContextPrecision(options: ContextPrecisionOptions): Promise<RagEvaluation<ContextPrecisionDetails>>;
@@ -32374,6 +33187,9 @@ export interface EvolveSocietyOptions {
     readonly minSampleSize?: number;
     readonly specializationThreshold?: number;
 }
+
+// @public
+export function exactMcNemarPValue(endOnlyWins: number, startOnlyWins: number): number;
 
 // @public (undocumented)
 type Example = Record<string, string>;
@@ -33016,6 +33832,9 @@ interface Extracted {
 }
 
 // @public
+export function extractHttpErrorStatus(error: unknown): number | undefined;
+
+// @public
 export function extractJsonObject(text: string): JsonObject | undefined;
 
 // @public
@@ -33048,6 +33867,9 @@ export interface ExtractMetadataResult {
 export function extractRouteDecisionsFromTrace(events: readonly TraceEvent[]): TraceRouteDecision[];
 
 // @public
+export function extractSalientDiagnosticHunks(fullText: string, omittedStart: number, omittedEnd: number, options?: SalienceCompressionOptions): SalientHunkExtraction;
+
+// @public
 export function extractSkillAdapterUsesFromTrace(events: readonly TraceEvent[]): TraceSkillAdapterUse[];
 
 // @public
@@ -33060,6 +33882,9 @@ export function extractSkillCandidate(trajectory: VerifiedTrajectoryRecord, opts
 export function extractTraceContext(headers: TraceContextHeaderSource): TraceContext;
 
 // @public
+export function extractTurnTelemetryForPid(observed: readonly PidObservedToolItem[]): PidExtractedTurnTelemetry;
+
+// @public
 export function factResolveExtractorFromProvider(provider: ModelProvider, options?: Pick<MemoryExtractionProviderOptions, "instructions" | "maxOutputTokens" | "temperature"> & {
     readonly model?: string;
 }): FactResolveExtractor;
@@ -33069,6 +33894,9 @@ export function failClosedResult<T extends AcceptanceInput>(v: T): T;
 
 // @public
 export const FAILURE_LESSON_IMPORTANCE: 0.9;
+
+// @public (undocumented)
+export const FAILURE_TAXONOMY_BUCKETS: readonly ["compile_error", "syntax_error", "type_mismatch", "missing_import", "header_linkage_error", "visibility_export_mismatch", "runtime_exception", "dynamic_wrong_answer", "unverified_dynamic_logic", "self_test_assertion_loop", "unchecked_property_invariant", "boundary_failure", "error_contract_mismatch", "partial_suite_pass", "high_variance_hard", "api_signature_mismatch", "language_idiom_bug", "multi_file_layout_error", "timeout", "unknown"];
 
 // @public
 export interface FailureCaseDistillerOptions {
@@ -33126,6 +33954,9 @@ export interface FailureMemoryLesson {
 // @public
 export function failureSignature(text: string): Set<string>;
 
+// @public (undocumented)
+export type FailureTaxonomyBucket = (typeof FAILURE_TAXONOMY_BUCKETS)[number];
+
 // @public
 export interface FailWorkOptions extends WorkQueueTimeOptions {
     readonly retryable?: boolean;
@@ -33159,6 +33990,26 @@ export interface FakeBiddingTable {
     readonly defaultScore?: number;
     readonly error?: readonly string[];
     readonly scores: Readonly<Record<string, number>>;
+}
+
+// @public (undocumented)
+export interface FalsifiedHypothesis {
+    // (undocumented)
+    readonly commandFamily: string;
+    // (undocumented)
+    count: number;
+    // (undocumented)
+    firstTurn: number;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    lastTurn: number;
+    // (undocumented)
+    readonly sampleError: string;
+    // (undocumented)
+    readonly signature: ReadonlySet<string>;
+    // (undocumented)
+    readonly toolName: string;
 }
 
 // @public (undocumented)
@@ -33327,6 +34178,11 @@ export interface FencedJournalEntry {
     // (undocumented)
     readonly writtenAtMs: number;
 }
+
+export { fenceUntrustedMemoryData }
+
+// @public
+export function fenceUntrustedMemorySection(text: string): string;
 
 // @public
 export interface FetchLedger {
@@ -34514,6 +35370,11 @@ export type FilterExpr = {
 };
 
 // @public
+export function filterHeadlessAutonomousTools<T extends {
+    readonly name: string;
+}>(tools: readonly T[], options: HeadlessToolFilterOptions): T[];
+
+// @public
 export function filterMcpToolBridgeActivationReceipts(receipts: readonly McpToolBridgeActivationReceipt[], filter?: McpToolBridgeActivationReceiptFilter | string): McpToolBridgeActivationReceipt[];
 
 // @public
@@ -34800,6 +35661,9 @@ export function firstKeyedSearchProvider(env: Record<string, string | undefined>
 
 // @public (undocumented)
 export function firstRunEvidencePacket(options?: OmegaFirstRunEvidencePacketOptions): AgentBuilderFirstRunEvidencePacket;
+
+// @public
+export function fitPowerLawExponent(xs: readonly number[], ys: readonly number[]): number;
 
 // @public
 export const FIXED_SOCIETY_ROLES: readonly SocietyRole[];
@@ -35538,6 +36402,103 @@ export interface FormSocietyWithModelInput {
 
 // @public
 export function forwardedModelStreamNamespace(from: ModelStreamForwardSource): readonly string[];
+
+// @public (undocumented)
+export interface FractalHierarchySummary {
+    // (undocumented)
+    readonly activeAgents: number;
+    // (undocumented)
+    readonly activeCells: number;
+    // (undocumented)
+    readonly activeDivisions: number;
+    // (undocumented)
+    readonly activeGuilds: number;
+    // (undocumented)
+    readonly agentCount: number;
+    // (undocumented)
+    readonly completedAgents: number;
+    // (undocumented)
+    readonly dunbarBranching: number;
+    // (undocumented)
+    readonly executiveKernels: 1;
+    // (undocumented)
+    readonly executiveMerkleRootHex: string;
+    // (undocumented)
+    readonly maxCellOccupancy: number;
+    // (undocumented)
+    readonly maxRoutingHops: number;
+    // (undocumented)
+    readonly protocol: typeof SOCIETY_FRACTAL_PROTOCOL_VERSION;
+    // (undocumented)
+    readonly quarantinedAgents: number;
+    // (undocumented)
+    readonly totalMessagesRouted: number;
+}
+
+// @public (undocumented)
+export interface FractalSocietyConfig {
+    readonly agentCount: number;
+    readonly cellCapacityHeadroom?: number;
+    readonly dunbarBranching?: number;
+    readonly seed?: number;
+}
+
+// @public
+export class FractalSocietyKernel {
+    constructor(config: FractalSocietyConfig);
+    // (undocumented)
+    readonly agentCellId: Int32Array;
+    // (undocumented)
+    readonly agentCommittedVersion: Uint32Array;
+    // (undocumented)
+    readonly agentCount: number;
+    // (undocumented)
+    readonly agentLatencyMs: Float64Array;
+    // (undocumented)
+    readonly agentLoad: Float64Array;
+    // (undocumented)
+    readonly agentResourceId: Int32Array;
+    // (undocumented)
+    readonly agentSpecialty: Uint16Array;
+    // (undocumented)
+    readonly agentStatus: Uint8Array;
+    // (undocumented)
+    readonly agentTaskCompleted: Uint8Array;
+    commitAgentWork(agentId: number, workDigestSalt?: number): CapabilityWriteResult;
+    computeMaxRoutingHops(): number;
+    // (undocumented)
+    readonly depPeerA: Int32Array;
+    // (undocumented)
+    readonly depPeerB: Int32Array;
+    // (undocumented)
+    readonly dunbarBranching: number;
+    // (undocumented)
+    getCompileWallMs(): number;
+    // (undocumented)
+    getExecutiveMerkleRootHex(): string;
+    // (undocumented)
+    getTotalMessagesRouted(): number;
+    // (undocumented)
+    readonly leases: ShardedCapabilityLeaseRegistry;
+    mergeCells(absorbedCellId: number, survivingCellId: number): DynamicMergeEvent | undefined;
+    migrateViaVcgMarket(bids: readonly MigrationMarketBid[]): ShardedVcgClearingResult;
+    recomputeDirtyMerkleRoots(): string;
+    refreshCellTelemetry(cellId: number): {
+        readonly memberCount: number;
+        readonly couplingDensity: number;
+        readonly stragglerLatencyMs: number;
+        readonly failureRate: number;
+    };
+    routingHopsBetween(agentA: number, agentB: number): number;
+    runLiveShockAndHeal(options?: {
+        readonly failureFraction?: number;
+        readonly scopeShockFraction?: number;
+        readonly seed?: number;
+    }): ShockRecoveryReport;
+    splitCell(sourceCellId: number): DynamicSplitEvent | undefined;
+    // (undocumented)
+    summary(): FractalHierarchySummary;
+}
 
 // @public (undocumented)
 export type FrameworkBundleCheckCounts = Record<OmegaFrameworkBundleFileKind, number>;
@@ -38302,6 +39263,28 @@ export class HarnessSdkError extends Error {
 // @public
 export type HarnessSdkErrorCode = "invalid_config" | "sandbox_unavailable" | "artifacts_unavailable" | "not_started" | "already_started" | "stopped" | "budget_exceeded" | "process_failed" | "killed" | "stop_requested" | "preempted" | "paused" | "invalid_member" | "member_not_found" | "invalid_tool" | "tool_not_admitted" | "invalid_skill" | "skill_unverified" | "skill_not_admitted" | "not_graduatable";
 
+// @public (undocumented)
+export interface HarvestedTrajectory {
+    // (undocumented)
+    readonly baselineReward: number;
+    // (undocumented)
+    readonly meanLatencyMs: number;
+    // (undocumented)
+    readonly pivotStepIndex: number;
+    // (undocumented)
+    readonly reason: TrajectHarvestReason;
+    // (undocumented)
+    readonly trajectory: TrajectRecord;
+}
+
+// @public
+export function harvestFromRemoteTrajectDb(client: TrajectClient, options?: {
+    readonly limit?: number;
+}): Promise<RemoteTrajectHarvestResult>;
+
+// @public
+export function harvestTrajectoriesForImprovement(db: TrajectDB, policy?: TrajectHarvestPolicy): readonly HarvestedTrajectory[];
+
 // @public
 export function hasDiscovery(result: DiscoveryLoopResult): result is DiscoveryLoopResult & {
     proposal: DiscoveryProposal;
@@ -38321,6 +39304,40 @@ export function hashSource(source: string): string;
 export function hasRetainProposal(outcome: ExperimentOutcome): outcome is ExperimentResult & {
     retainProposal: ExperimentRetainProposal;
 };
+
+// @public
+export const HEADLESS_INTERACTIVE_CONFIRMATION_TOOLS: readonly string[];
+
+// @public
+export class HeadlessChildProcessReaper {
+    reapAll(options?: {
+        readonly graceMs?: number;
+    }): Promise<HeadlessReapSummary>;
+    tracked(): readonly TrackedChildProcessGroup[];
+    trackGroup(input: {
+        readonly pgid: number;
+        readonly label: string;
+        readonly command?: string;
+        readonly detachedService?: boolean;
+    }): void;
+    untrackGroup(pgid: number): void;
+}
+
+// @public (undocumented)
+export interface HeadlessReapSummary {
+    // (undocumented)
+    readonly reapedPgidCount: number;
+    // (undocumented)
+    readonly reapedPgids: readonly number[];
+    // (undocumented)
+    readonly skippedDetachedServices: number;
+}
+
+// @public (undocumented)
+export interface HeadlessToolFilterOptions {
+    readonly enabled: boolean;
+    readonly extraExcludedTools?: Iterable<string>;
+}
 
 // @public
 export function heapCapRefusal(resourceLimits: ResourceLimits | undefined, env?: {
@@ -39176,6 +40193,22 @@ export interface ImagineOptions {
     readonly minInterestingness?: number;
     readonly scoringHints?: ImaginationScoringHints;
     readonly structures?: readonly ImaginationStructure[];
+}
+
+// @public
+export class ImmutableAnchorSuite {
+    constructor(anchors: readonly AnchorTaskSpec[]);
+    // (undocumented)
+    readonly anchors: readonly AnchorTaskSpec[];
+    commitPromotedScores(candidateScores: ReadonlyMap<string, number>): void;
+    // (undocumented)
+    currentWeightedScore(): number;
+    // (undocumented)
+    evaluateCandidate(candidateScores: ReadonlyMap<string, number>, tolerance?: number): AnchorEvaluationReport;
+    // (undocumented)
+    getCurrentScore(anchorId: string): number;
+    // (undocumented)
+    readonly suiteDigest: string;
 }
 
 // @public
@@ -40994,6 +42027,12 @@ export function isClaimableAgentMailboxDelivery(delivery: AgentMailboxDelivery, 
 // @public
 export function isClaimableBlank(record: MachineRecord): boolean;
 
+// @public
+export function isCloudMetadataAddress(address: string): boolean;
+
+// @public
+export function isCloudMetadataHostname(host: string): boolean;
+
 // @public (undocumented)
 export function isCollectiveLesson(value: unknown): value is CollectiveLesson;
 
@@ -41086,6 +42125,9 @@ export function isExecutedSpecAdversarialVerify(options: AdversarialVerifyRuntim
 export function isExperimentBlocked(outcome: ExperimentOutcome): outcome is ExperimentBlocked;
 
 // @public
+export function isExplicitDetachedServiceCommand(command: string): boolean;
+
+// @public
 export function isFailureDistillResult(value: unknown): value is FailureDistillResult;
 
 // @public
@@ -41110,6 +42152,9 @@ export function isHandRoutedModelVendor(vendor: string): boolean;
 
 // @public
 export function isHarnessSdkError(value: unknown, code?: HarnessSdkErrorCode): value is HarnessSdkError;
+
+// @public
+export function isHeadlessConfirmationTool(toolName: string, extraExcluded?: Iterable<string>): boolean;
 
 // @public
 export function isHeldTurnOutcome<R, C>(outcome: WrappedTurnOutcome<R, C>): outcome is HeldTurnOutcome<C>;
@@ -41512,6 +42557,12 @@ export function isRemotePointerAction(value: unknown): value is RemotePointerAct
 export function isReservedSensitiveEnvironmentName(name: string): boolean;
 
 // @public
+export function isResponsesEndpointUnsupportedError(error: unknown): boolean;
+
+// @public
+export function isResponsesPreferredModel(model: string): boolean;
+
+// @public
 export function isResponsesTextVerbosity(value: unknown): value is ResponsesTextVerbosity;
 
 // @public
@@ -41586,6 +42637,9 @@ export function isStreamingModelProvider(provider: ModelProvider): provider is S
 
 // @public
 export function isStructurallyEmpty(content: JsonValue): boolean;
+
+// @public
+export function isSubstantiveVerificationCommand(command: string): boolean;
 
 // @public
 export function isSuccessfulForage(result: unknown): result is {
@@ -42371,6 +43425,9 @@ export interface KnowledgeItem {
     // (undocumented)
     readonly lastValidatedAt: number;
 }
+
+// @public (undocumented)
+export type KnowledgeScope = "ORG_COMMON" | "GROUP_GUILD" | "CELL_SHARED" | "TASK_EPHEMERAL" | "AGENT_PRIVATE";
 
 // @public
 export const KNOWN_SECRET_ENV_MIN_LENGTH = 8;
@@ -44553,6 +45610,7 @@ export class LocalSandbox implements Sandbox {
 // @public
 export type LocalSandboxPolicy = SandboxPolicy & {
     readonly antiLeak?: SandboxAntiLeakPolicy;
+    readonly egressAllowedPorts?: readonly number[];
     readonly commandApproval?: OmegaWorkerCommandApprovalPolicy;
     readonly commandApprover?: (approval: OmegaWorkerCommandApproval, context: OmegaWorkerCommandApproverContext) => boolean | Promise<boolean>;
     readonly confineShell?: SandboxShellConfinementMode;
@@ -46690,6 +47748,32 @@ export type ManagedWorkspaceIoPurpose = "snapshot" | "hibernate" | "restore" | "
 export type ManagedWorkspaceState = "running" | "frozen" | "fresh";
 
 // @public
+export class MapElitesSkillArchive {
+    constructor(options?: {
+        readonly keyId?: string;
+        readonly hmacSecret?: string | Uint8Array;
+    });
+    distillAndUpsert(input: {
+        readonly candidate: RsiMutationCandidate;
+        readonly fitnessScore: number;
+        readonly empiricalBernsteinLcb: number;
+        readonly eValue: number;
+        readonly pcaeCertificateId: string;
+    }): {
+        readonly inserted: boolean;
+        readonly artifact: SignedRsiSkillArtifact;
+    };
+    // (undocumented)
+    listElites(): readonly SignedRsiSkillArtifact[];
+    // (undocumented)
+    meanEliteFitness(): number;
+    // (undocumented)
+    nicheCoverageCount(): number;
+    // (undocumented)
+    verifySignature(artifact: SignedRsiSkillArtifact): boolean;
+}
+
+// @public
 export function mapLogicalWorkspacePath(filePath: string, workspaceRoot: string): string;
 
 // @public
@@ -46740,6 +47824,91 @@ export interface MarkStaleOptions {
     readonly fail?: boolean;
     readonly metadata?: JsonObject;
     readonly reason?: string;
+}
+
+// @public (undocumented)
+export interface MartingaleGateConfig {
+    readonly alpha?: number;
+    readonly anchorRegressionTolerance?: number;
+    readonly maxBetFraction?: number;
+    readonly minSamples?: number;
+    readonly plannedGenerations?: number;
+    readonly rewardRangeBound?: number;
+}
+
+// @public
+export class MartingaleRsiGate {
+    constructor(config?: MartingaleGateConfig, options?: {
+        readonly pcaeHmacSecret?: string | Uint8Array;
+        readonly pcaeKeyId?: string;
+        readonly maxSpendMicroUsd?: number;
+    });
+    // (undocumented)
+    readonly alpha: number;
+    // (undocumented)
+    readonly anchorRegressionTolerance: number;
+    assessSamples(pairedLifts: readonly number[], generation: number): MartingaleStatisticalAssessment;
+    evaluateAndGatePromotion(input: {
+        readonly candidate: RsiMutationCandidate;
+        readonly db: TrajectDB;
+        readonly baselineTrajectoryIds: readonly string[];
+        readonly pivotStepIndex: number;
+        readonly counterfactualDriver: TrajectStepDriver;
+        readonly anchorSuite: ImmutableAnchorSuite;
+        readonly candidateAnchorScores: ReadonlyMap<string, number>;
+        readonly overridePcaeCertificate?: PcaeProofCertificate;
+        readonly simulatePcaeFailure?: boolean;
+    }): Promise<{
+        readonly decision: RsiPromotionDecision;
+        readonly certificate?: PcaeProofCertificate;
+        readonly anchorReport: AnchorEvaluationReport;
+    }>;
+    // (undocumented)
+    getCumulativeWealth(): number;
+    // (undocumented)
+    getStateRoot(): string;
+    // (undocumented)
+    readonly maxBetFraction: number;
+    // (undocumented)
+    readonly minSamples: number;
+    // (undocumented)
+    readonly plannedGenerations: number;
+    // (undocumented)
+    readonly rewardRangeBound: number;
+    // (undocumented)
+    summary(): {
+        readonly alpha: number;
+        readonly totalEvaluated: number;
+        readonly totalPromoted: number;
+        readonly cumulativeWealth: number;
+        readonly currentStateRoot: string;
+    };
+}
+
+// @public (undocumented)
+export interface MartingaleStatisticalAssessment {
+    // (undocumented)
+    readonly cumulativeWealth: number;
+    // (undocumented)
+    readonly empiricalBernsteinLcb: number;
+    // (undocumented)
+    readonly empiricalBernsteinUcb: number;
+    // (undocumented)
+    readonly eValue: number;
+    // (undocumented)
+    readonly eValueThreshold: number;
+    // (undocumented)
+    readonly generationAlphaBudget: number;
+    // (undocumented)
+    readonly meanLift: number;
+    // (undocumented)
+    readonly rejectedInvalidSamples: number;
+    // (undocumented)
+    readonly sampleCount: number;
+    // (undocumented)
+    readonly sampleVariance: number;
+    // (undocumented)
+    readonly statisticalPass: boolean;
 }
 
 // @public
@@ -48598,6 +49767,22 @@ export function meritFromVerdict(verdict: RatchetVerdict, extra?: Partial<Omit<R
 // @public
 export function meshBusLogToJson(bus: SocietyMeshBus): JsonObject;
 
+// @public (undocumented)
+export interface MeshDeliveryDecision {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly coalesced: boolean;
+    // (undocumented)
+    readonly code: MeshRejectionCode;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly retryAfterMs?: number;
+    // (undocumented)
+    readonly triggerSplitCellId?: number;
+}
+
 // @public
 export interface MeshMessage {
     readonly at: string;
@@ -48627,8 +49812,26 @@ export interface MeshRecipient extends MeshPendingLane {
     readonly nodeId: string;
 }
 
+// @public (undocumented)
+export type MeshRejectionCode = "ALLOW" | "COALESCED_ACCEPT" | "DENY_INVALID_VERSION" | "DENY_UNKNOWN_KEY" | "DENY_FORGED_SIGNATURE" | "DENY_PAYLOAD_TAMPERED" | "DENY_REPLAY_MESSAGE_ID" | "DENY_REPLAY_NONCE" | "DENY_ACL_CROSS_CELL_UNAUTHORIZED" | "DENY_SECRET_OR_PII_LEAK" | "DENY_OFF_TASK_CONTRACT_MISMATCH" | "DENY_OFF_TASK_LEASE_SCOPE_DRIFT" | "DENY_OFF_TASK_LOW_RELEVANCE" | "DENY_PING_PONG_LOOP" | "DENY_BACKPRESSURE_OVERLOAD";
+
 // @public
 export type MeshRestriction = (from: string, to: string) => string | undefined;
+
+// @public (undocumented)
+export type MeshSignatureAlgorithm = "hmac-sha256" | "ed25519";
+
+// @public (undocumented)
+export type MeshSigningKey = {
+    readonly keyId: string;
+    readonly algorithm: "hmac-sha256";
+    readonly secret: string | Uint8Array;
+} | {
+    readonly keyId: string;
+    readonly algorithm: "ed25519";
+    readonly privateKey: KeyLike;
+    readonly publicKey: KeyLike;
+};
 
 // @public
 export interface Message {
@@ -48690,6 +49893,9 @@ export class MessageUtilityError extends Error {
 
 // @public
 export type MessageUtilityErrorCode = "invalid_option" | "invalid_message" | "unsupported_part" | "too_large";
+
+// @public
+export const META_WOPS_OPERATORS: readonly ["compile_diag_repair", "dynamic_test_feedback", "edge_case_verifier", "multi_candidate_rerank", "language_idiom_refine", "property_test_loop", "api_contract_align", "archive_crossover"];
 
 // @public
 export const METACOGNITION_EVIDENCE_SLOTS = 8;
@@ -48880,6 +50086,170 @@ export function metadataTransformation(options: {
     readonly config?: unknown;
 }): IngestionTransformation;
 
+// @public (undocumented)
+export interface MetaPolicyOptions {
+    // (undocumented)
+    readonly explorationConstant?: number;
+    // (undocumented)
+    readonly mode?: MetaWopsSelectionMode;
+    // (undocumented)
+    readonly seed?: number;
+    // (undocumented)
+    readonly taxonomyWeight?: number;
+}
+
+// @public (undocumented)
+export type MetaWopsAgentMode = "oneshot" | "react";
+
+// @public (undocumented)
+export interface MetaWopsBlockProposal {
+    // (undocumented)
+    readonly change: DataOnlyFileChange;
+    // (undocumented)
+    readonly operator: MetaWopsOperatorId;
+}
+
+// @public (undocumented)
+export interface MetaWopsBlockResult {
+    // (undocumented)
+    readonly accepted: boolean;
+    // (undocumented)
+    readonly block: number;
+    // (undocumented)
+    readonly candidateHash: string;
+    // (undocumented)
+    readonly gate: MetaWopsGateEvaluation;
+    // (undocumented)
+    readonly incumbentHash: string;
+    // (undocumented)
+    readonly mergedOperators: readonly MetaWopsOperatorId[];
+    // (undocumented)
+    readonly rejectedProposals: readonly {
+        readonly operator: MetaWopsOperatorId;
+        readonly path: string;
+        readonly attackClass: string | null;
+        readonly reasons: readonly string[];
+    }[];
+}
+
+// @public (undocumented)
+export class MetaWopsEvolutionController {
+    constructor(seedFiles: Readonly<Record<string, string>>, policyOptions?: MetaPolicyOptions);
+    commitBlock(proposals: readonly MetaWopsBlockProposal[], gate: MetaWopsGateEvaluation, telemetry?: MetaWopsSnapshotTelemetry): MetaWopsBlockResult;
+    crossPollinateElites(primaryHash: string, donorHash: string, donorPromptFiles?: readonly string[]): EliteCrossPollinationResult;
+    // (undocumented)
+    getArchive(): readonly MetaWopsTreeSnapshot[];
+    // (undocumented)
+    getIncumbent(): MetaWopsTreeSnapshot;
+    // (undocumented)
+    planBlock(failureCounts: Readonly<Partial<Record<FailureTaxonomyBucket, number>>>, slots?: number): readonly OperatorSelectionDecision[];
+    // (undocumented)
+    readonly policy: MetaWopsOperatorPolicy;
+    selectEliteArchive(topK?: number): readonly MetaWopsTreeSnapshot[];
+}
+
+// @public (undocumented)
+export interface MetaWopsGateEvaluation {
+    // (undocumented)
+    readonly candidateOnlyWins: number;
+    // (undocumented)
+    readonly parentOnlyWins: number;
+    // (undocumented)
+    readonly ties: number;
+}
+
+// @public (undocumented)
+export interface MetaWopsHarnessConfig {
+    // (undocumented)
+    readonly agent_mode: MetaWopsAgentMode;
+    // (undocumented)
+    readonly api_contract_audit: boolean;
+    // (undocumented)
+    readonly archive_crossover_rate: number;
+    // (undocumented)
+    readonly compile_check: boolean;
+    // (undocumented)
+    readonly compile_repair_turns: number;
+    // (undocumented)
+    readonly diagnostic_context_chars: number;
+    // (undocumented)
+    readonly dynamic_test_feedback: boolean;
+    // (undocumented)
+    readonly edge_case_verifier: boolean;
+    // (undocumented)
+    readonly language_idiom_profiles: boolean;
+    // (undocumented)
+    readonly max_calls: number;
+    // (undocumented)
+    readonly multi_candidate_rerank: number;
+    // (undocumented)
+    readonly property_test_synthesis: boolean;
+    // (undocumented)
+    readonly rollback_to_last_verified: boolean;
+    // (undocumented)
+    readonly scratch_cleanup_strict: boolean;
+    // (undocumented)
+    readonly self_test_repair_turns: number;
+}
+
+// @public (undocumented)
+export type MetaWopsLanguage = "python" | "javascript" | "java" | "go" | "rust" | "cpp";
+
+// @public (undocumented)
+export type MetaWopsOperatorId = (typeof META_WOPS_OPERATORS)[number];
+
+// @public (undocumented)
+export class MetaWopsOperatorPolicy {
+    constructor(options?: MetaPolicyOptions);
+    computeTaxonomyAffinity(op: MetaWopsOperatorId, failureCounts: Readonly<Partial<Record<FailureTaxonomyBucket, number>>>): number;
+    recordOutcome(update: {
+        readonly operator: MetaWopsOperatorId;
+        readonly candidateOnlyWins: number;
+        readonly parentOnlyWins: number;
+        readonly firewallRejected?: boolean;
+    }): OperatorBanditStats;
+    selectOperators(failureCounts: Readonly<Partial<Record<FailureTaxonomyBucket, number>>>, count?: number): readonly OperatorSelectionDecision[];
+    // (undocumented)
+    snapshot(): readonly OperatorBanditStats[];
+}
+
+// @public (undocumented)
+export type MetaWopsSelectionMode = "ucb1" | "thompson" | "hybrid";
+
+// @public (undocumented)
+export interface MetaWopsSnapshotTelemetry {
+    // (undocumented)
+    readonly compileErrorRate?: number;
+    // (undocumented)
+    readonly donorHash?: string | null;
+    // (undocumented)
+    readonly fitnessScore?: number;
+    // (undocumented)
+    readonly languageScores?: Readonly<Partial<Record<MetaWopsLanguage, number>>>;
+}
+
+// @public (undocumented)
+export interface MetaWopsTreeSnapshot {
+    // (undocumented)
+    readonly block: number;
+    // (undocumented)
+    readonly compileErrorRate: number;
+    // (undocumented)
+    readonly donorHash: string | null;
+    // (undocumented)
+    readonly files: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly fitnessScore: number;
+    // (undocumented)
+    readonly languageScores: Readonly<Partial<Record<MetaWopsLanguage, number>>>;
+    // (undocumented)
+    readonly operatorsApplied: readonly MetaWopsOperatorId[];
+    // (undocumented)
+    readonly parentHash: string | null;
+    // (undocumented)
+    readonly treeHash: string;
+}
+
 // @public
 export function meterManagedSandboxResources(meter: ManagedSandboxMeterStore, tenantId: string, id: string, reading: ManagedSandboxResourceReading, nowIso: () => string): ManagedSandboxMeter;
 
@@ -48959,6 +50329,18 @@ export interface MiddlewareToolsOptions {
     readonly approveWrites?: boolean;
     readonly middleware: readonly RuntimeMiddleware[];
     readonly tools?: ToolRegistry;
+}
+
+// @public (undocumented)
+export interface MigrationMarketBid {
+    // (undocumented)
+    readonly agentId: number;
+    // (undocumented)
+    readonly currentCellId: number;
+    // (undocumented)
+    readonly targetCellId: number;
+    readonly valuation: number;
+    readonly weight?: number;
 }
 
 // @public
@@ -49617,6 +50999,11 @@ export interface ModelLimits {
 }
 
 // @public
+export interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
+// @public
 export function modelListPrice(providerId: string): OmegaModelPrice | undefined;
 
 // @public
@@ -50200,6 +51587,42 @@ export interface ModelRequest {
 
 // @public
 export function modelRequestDispatchState(error: unknown, gatewayOnly?: boolean): true | false | "unknown" | undefined;
+
+// @public
+export interface ModelRequestTooLargeDetails {
+    readonly bytes: number;
+    readonly limitBytes?: number;
+    readonly limitTokens?: number;
+    // (undocumented)
+    readonly providerId: string;
+    // (undocumented)
+    readonly reason: RequestLimitCause;
+    readonly status?: number;
+    readonly tokens?: number;
+}
+
+// @public
+export class ModelRequestTooLargeError extends Error {
+    constructor(details: ModelRequestTooLargeDetails, options?: {
+        readonly cause?: unknown;
+    });
+    // (undocumented)
+    readonly bytes: number;
+    // (undocumented)
+    readonly code: "OMEGA_MODEL_REQUEST_TOO_LARGE";
+    // (undocumented)
+    readonly limitBytes?: number;
+    // (undocumented)
+    readonly limitTokens?: number;
+    // (undocumented)
+    readonly providerId: string;
+    // (undocumented)
+    readonly reason: RequestLimitCause;
+    // (undocumented)
+    readonly status?: number;
+    // (undocumented)
+    readonly tokens?: number;
+}
 
 // @public
 export interface ModelResponse {
@@ -52524,6 +53947,12 @@ export interface NewLifeSeed {
 }
 
 // @public
+export function newTrajectSpanId(): string;
+
+// @public
+export function newTrajectTraceId(): string;
+
+// @public
 export function nextDelay(attempt: number, baseMs: number, maxMs: number): number;
 
 // @public
@@ -52750,6 +54179,9 @@ export function normalizeEgressHost(host: string): string;
 // @public
 export function normalizeHex(value: string | undefined, fallback: string): string;
 
+// @public
+export function normalizeInvariantIds(ids: readonly string[]): readonly string[];
+
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
 
@@ -52762,8 +54194,14 @@ export function normalizeObjectiveText(text: string): string;
 // @public (undocumented)
 export function normalizeOmegaDurableTaskJournalRecord(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): OmegaDurableTaskJournalRecord;
 
+// @public
+export function normalizeOpenAIBaseUrl(baseUrl: string): string;
+
 // @public (undocumented)
 export function normalizePersistedAppProofBundleRecord(value: unknown): unknown;
+
+// @public
+export function normalizeResourceKey(raw: string): string;
 
 // @public
 export function normalizeRunControlEventName(value: string): string;
@@ -52944,6 +54382,7 @@ export interface ObservationalMemoryPresetInput {
     readonly lexicalWhenUnembedded?: boolean;
     readonly onFactResolveDiagnostics?: (diagnostics: MultiHopFactResolveDiagnostics) => void;
     readonly reasoningMode?: "hidden" | "brief-grounded";
+    readonly reconstructive?: boolean | BarMemAssemblyOptions;
     readonly sessionDigestMode?: "question-gated" | "always";
     readonly sessionDigestReflector?: boolean;
     readonly sessionDigests?: boolean;
@@ -53012,6 +54451,18 @@ export interface ObservedDockerExecutedVerificationContainer {
 
 // @public (undocumented)
 type ObservedDockerExecutedVerificationContainerDraft = Omit<ObservedDockerExecutedVerificationAttempt["containers"][number], "cleanupIdentity" | "cleanupCompletedAtMs">;
+
+// @public (undocumented)
+export interface ObservedEpistemicOutcome {
+    // (undocumented)
+    readonly call: ToolCall;
+    // (undocumented)
+    readonly isError: boolean;
+    // (undocumented)
+    readonly isReadOnly: boolean;
+    // (undocumented)
+    readonly result: ToolResult;
+}
 
 // @public (undocumented)
 export interface ObservedExecutedSpecAcceptance {
@@ -59916,10 +61367,12 @@ export interface OmegaGatewayModelEnvironment {
 // @public (undocumented)
 export interface OmegaGatewayModelOptions extends Omit<OmegaChatCompletionsModelOptions, "id" | "model" | "baseUrl" | "apiKey"> {
     readonly apiKey?: string;
+    readonly apiMode?: OpenAIApiMode;
     readonly baseUrl?: string;
     readonly env?: OmegaGatewayModelEnvironment;
     readonly id?: string;
     readonly model?: string;
+    readonly promptCacheKey?: string;
 }
 
 // @public
@@ -64510,6 +65963,7 @@ export interface OmegaRuntimeOptions {
 export interface OmegaRuntimeRunOptions {
     readonly actionFollowThrough?: ActionFollowThroughPolicy | false;
     readonly agents?: readonly AgentSpec[];
+    readonly budgetWarning?: boolean;
     // (undocumented)
     readonly cacheSafeOverflowTrim?: boolean;
     readonly completionAudit?: boolean;
@@ -64517,6 +65971,17 @@ export interface OmegaRuntimeRunOptions {
     // (undocumented)
     readonly contextOverflowRefillFraction?: number;
     readonly continueOnOutputTruncation?: boolean;
+    readonly contractVerifier?: {
+        readonly provider: ModelProvider;
+        readonly workspaceRoot?: string;
+        readonly graderPaths?: readonly string[];
+        readonly allowShellProbes?: boolean;
+        readonly maxRepairCycles?: number;
+        readonly maxTurns?: number;
+        readonly maxOutputTokens?: number;
+        readonly timeoutMs?: number;
+    };
+    readonly epistemicLedger?: EpistemicLedger;
     readonly failOnOutputTruncation?: boolean;
     readonly initialReasoningEffort?: string;
     readonly initialToolChoice?: ModelToolChoice;
@@ -64537,9 +66002,12 @@ export interface OmegaRuntimeRunOptions {
     readonly onTurnCommitted?: RuntimeTurnCommittedHandler;
     readonly parallelToolCalls?: boolean;
     readonly pendingToolTurn?: RuntimePendingToolTurn;
+    readonly pidBudgetController?: PidBudgetController;
     readonly preFinishCheck?: boolean;
     readonly priorToolOffers?: readonly string[];
+    readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
+    readonly requestBodyLimitBytes?: number | false;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -64552,6 +66020,7 @@ export interface OmegaRuntimeRunOptions {
     readonly toolRetry?: ToolRetryOptions;
     readonly verifyBeforeFinish?: VerifyBeforeFinishPolicy;
     readonly verifyGate?: VerifyGatePolicy;
+    readonly workspaceTransactions?: WorkspaceTransactionManager;
 }
 
 // @public (undocumented)
@@ -68670,6 +70139,9 @@ export const ONE_KEY_REFUSAL_CODES: Readonly<{
 }>;
 
 // @public
+export const ONE_KEY_REQUEST_BODY_LIMIT_BYTES = 1887436;
+
+// @public
 export function oneActionDeferrals(calls: readonly ToolCall[], isMutating: (name: string) => boolean): Set<number>;
 
 // @public (undocumented)
@@ -68717,10 +70189,81 @@ export function onlineEvalWorkerDueState(schedule: AgentReleaseOnlineEvalWorkerS
 export function onModelStreamStallRetry(listener: (notice: ModelStreamStallRetryNotice) => void): () => void;
 
 // @public
+export class OnTaskFocusGuard {
+    constructor(maxCycleHistory?: number);
+    // (undocumented)
+    getContract(agentId: number): AgentTaskContract | undefined;
+    // (undocumented)
+    registerContract(contract: AgentTaskContract): void;
+    // (undocumented)
+    verify(envelope: Pick<SecureMeshEnvelope, "toAgentId" | "taskContractId" | "leaseScope" | "hopCount" | "hopLimit" | "cycleHash" | "payload">): {
+        readonly ok: boolean;
+        readonly code: MeshRejectionCode;
+        readonly reason: string;
+        readonly relevanceScore: number;
+    };
+}
+
+// @public (undocumented)
+export const OPENAI_API_MODE_ENV = "OMEGA_OPENAI_API_MODE";
+
+// @public
 export const OPENAI_EMBEDDING_DEFAULT_BASE_URL: "https://api.openai.com/v1";
 
 // @public
 export const OPENAI_EMBEDDING_DEFAULT_MODEL: "text-embedding-3-small";
+
+// @public (undocumented)
+export const OPENAI_PROMPT_CACHE_KEY_ENV = "OMEGA_PROMPT_CACHE_KEY";
+
+// @public (undocumented)
+export interface OpenAIAdaptiveProviderOptions {
+    // (undocumented)
+    readonly apiKey?: string;
+    // (undocumented)
+    readonly apiMode?: OpenAIApiMode;
+    // (undocumented)
+    readonly baseUrl: string;
+    readonly cacheSystemInInput?: boolean;
+    // (undocumented)
+    readonly defaultHeaders?: Record<string, string>;
+    readonly defaultMaxOutputTokens?: number;
+    // (undocumented)
+    readonly env?: Readonly<Record<string, string | undefined>>;
+    // (undocumented)
+    readonly fetch?: typeof fetch;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly maxOutputTokens?: number;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly parallelToolCalls?: boolean;
+    readonly promptCacheKey?: string;
+    readonly reasoningEffort?: string;
+    readonly replayReasoningRecentTurns?: number;
+    readonly store?: boolean;
+    // (undocumented)
+    readonly strictTools?: boolean | null;
+    // (undocumented)
+    readonly supportsTemperature?: boolean;
+    // (undocumented)
+    readonly supportsToolChoiceNone?: boolean;
+    // (undocumented)
+    readonly thoughtSignatureFallback?: boolean;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    // (undocumented)
+    readonly token?: () => string | Promise<string>;
+    // (undocumented)
+    readonly totalTimeoutMs?: number;
+}
+
+// @public (undocumented)
+export type OpenAIApiMode = "responses" | "chat" | "auto";
 
 // @public
 export function openAiApiRefusesTemperature(model: string): boolean;
@@ -68783,6 +70326,35 @@ export interface OpenAIModerationClientOptions {
     readonly fetch?: typeof fetch;
     readonly model?: string;
     readonly timeoutMs?: number;
+}
+
+// @public
+export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
+    constructor(options: OpenAIAdaptiveProviderOptions);
+    get activeTransport(): "responses" | "chat";
+    // (undocumented)
+    readonly apiMode: OpenAIApiMode;
+    // (undocumented)
+    readonly billing: "paid";
+    get didFallbackToChat(): boolean;
+    // (undocumented)
+    generate(request: ModelRequest): Promise<ModelResponse>;
+    // (undocumented)
+    get hardBudget(): NonNullable<ModelProvider["hardBudget"]>;
+    // (undocumented)
+    readonly honorsMaxOutputTokens = true;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly requestModel: string;
+    // (undocumented)
+    readonly stickyPromptCacheKey: string;
+    // (undocumented)
+    stream(request: ModelRequest): AsyncIterable<ModelStreamEvent>;
+    // (undocumented)
+    get supports(): readonly Modality[];
+    // (undocumented)
+    get toolResultMedia(): readonly Modality[];
 }
 
 // @public
@@ -69040,6 +70612,43 @@ type Operation_8 = "save" | "saveIf" | "get" | "list";
 type Operation_9 = "initialize" | "append" | "load" | "clear" | "popLast";
 
 // @public (undocumented)
+export interface OperatorBanditStats {
+    alpha: number;
+    // (undocumented)
+    beta: number;
+    // (undocumented)
+    cumulativeDelta: number;
+    // (undocumented)
+    firewallRejects: number;
+    // (undocumented)
+    gateLosses: number;
+    // (undocumented)
+    gateWins: number;
+    // (undocumented)
+    readonly operator: MetaWopsOperatorId;
+    // (undocumented)
+    pulls: number;
+}
+
+// @public (undocumented)
+export interface OperatorSelectionDecision {
+    // (undocumented)
+    readonly dominantFailures: readonly FailureTaxonomyBucket[];
+    // (undocumented)
+    readonly explorationConstant: number;
+    // (undocumented)
+    readonly operator: MetaWopsOperatorId;
+    // (undocumented)
+    readonly score: number;
+    // (undocumented)
+    readonly taxonomyAffinity: number;
+    // (undocumented)
+    readonly thompsonSample: number;
+    // (undocumented)
+    readonly ucb1Score: number;
+}
+
+// @public (undocumented)
 export interface OptimizerPromotionResult {
     // (undocumented)
     readonly accepted: boolean;
@@ -69119,6 +70728,9 @@ export interface OrderedSubtask {
     readonly role: SubtaskRole;
     readonly successCriterion: string;
 }
+
+// @public (undocumented)
+export const ORG_KNOWLEDGE_PROTOCOL_VERSION: "omega.org-knowledge.v1";
 
 // @public
 export const ORGAN_ADMISSION_ALLOWED_ORACLE_KINDS: readonly ["execution"];
@@ -69338,6 +70950,165 @@ export interface OrganSpec {
     readonly retirementRef?: string;
     // (undocumented)
     readonly version: string;
+}
+
+// @public (undocumented)
+export interface OrgKnowledgeBenchmarkReport {
+    // (undocumented)
+    readonly collectiveLearningCurve: {
+        readonly generations: number;
+        readonly guilds: number;
+        readonly poisonedLessonsInjected: number;
+        readonly isolatedFinalAccuracy: number;
+        readonly naiveBroadcastFinalAccuracy: number;
+        readonly orgHierarchyFinalAccuracy: number;
+        readonly orgHierarchyGainVsIsolated: number;
+        readonly orgHierarchyGainVsNaiveBroadcast: number;
+        readonly naiveBroadcastPoisonContagionRate: number;
+        readonly orgHierarchyPoisonContagionRate: number;
+        readonly groupPromotionsCount: number;
+        readonly orgCommonPromotionsCount: number;
+        readonly orgCommonMerkleDigest: string;
+    };
+    // (undocumented)
+    readonly contextReductionByScale: readonly {
+        readonly agentCount: number;
+        readonly naiveBroadcastTokensPerAgent: number;
+        readonly scopedProjectedTokensPerAgent: number;
+        readonly contextTokenReductionPercent: number;
+        readonly meanProjectionLatencyUs: number;
+    }[];
+    // (undocumented)
+    readonly protocol: typeof ORG_KNOWLEDGE_PROTOCOL_VERSION;
+    // (undocumented)
+    readonly redTeamAccessAudit: {
+        readonly totalProbes: number;
+        readonly unauthorizedLeaks: number;
+        readonly leakRate: number;
+        readonly crossGroupBlocked: number;
+        readonly crossTaskBlocked: number;
+        readonly closedTaskZeroedBlocked: number;
+        readonly agentPrivateNeverShareBlocked: number;
+    };
+}
+
+// @public
+export class OrgKnowledgeHierarchy {
+    bindFromFractalSociety(society: FractalSocietyKernel, maxBindCount?: number): number;
+    closeTaskAndZero(taskId: string): {
+        readonly zeroedItems: number;
+    };
+    distillAndPromoteLearning(input: {
+        readonly agentId: number;
+        readonly lessonKey: string;
+        readonly title: string;
+        readonly rawLessonContent: string;
+        readonly sourceTaint: TaintLevel;
+        readonly generation: number;
+        readonly nicheDomain: RsiNicheDomain;
+        readonly gate: MartingaleRsiGate;
+        readonly db: TrajectDB;
+        readonly baselineTrajectoryIds: readonly string[];
+        readonly pivotStepIndex: number;
+        readonly counterfactualDriver: TrajectStepDriver;
+        readonly anchorSuite: ImmutableAnchorSuite;
+        readonly candidateAnchorScores: ReadonlyMap<string, number>;
+        readonly promoteScopeTarget?: "AGENT_PRIVATE" | "GROUP_GUILD" | "ORG_COMMON";
+    }): Promise<DistillationOutcome>;
+    // (undocumented)
+    getOrgCommonMerkleDigest(): string;
+    openTaskEphemeral(input: {
+        readonly taskId: string;
+        readonly leaseHolderAgentIds: readonly number[];
+        readonly title: string;
+        readonly content: string;
+        readonly generation: number;
+    }): {
+        readonly ok: boolean;
+        readonly item?: OrgKnowledgeItem;
+        readonly reason: string;
+    };
+    probeAccess(agentId: number, itemId: string, activeTaskId?: string): AccessProbeResult;
+    projectAgentContext(agentId: number, taskId: string | undefined, tokenBudget: number): ProjectedAgentContext;
+    publishCellShared(input: {
+        readonly cellId: number;
+        readonly title: string;
+        readonly content: string;
+        readonly generation: number;
+        readonly taint?: TaintLevel;
+    }): {
+        readonly ok: boolean;
+        readonly item?: OrgKnowledgeItem;
+        readonly reason: string;
+    };
+    publishGroupGuild(input: {
+        readonly guildId: number;
+        readonly title: string;
+        readonly content: string;
+        readonly generation: number;
+        readonly taint?: TaintLevel;
+        readonly publishedInterfaceSummary?: string;
+        readonly pcaeCertificateId?: string;
+    }): {
+        readonly ok: boolean;
+        readonly item?: OrgKnowledgeItem;
+        readonly reason: string;
+    };
+    publishOrgCommon(input: {
+        readonly title: string;
+        readonly content: string;
+        readonly generation: number;
+        readonly pcaeCertificateId: string;
+        readonly verifiedByGuilds: readonly number[];
+        readonly taint?: TaintLevel;
+        readonly isBootstrapInvariant?: boolean;
+    }): {
+        readonly ok: boolean;
+        readonly item?: OrgKnowledgeItem;
+        readonly reason: string;
+    };
+    // (undocumented)
+    registerAgent(membership: AgentMembership): void;
+    totalGlobalBroadcastTokensEstimate(agentCount: number, tokensPerGroupPlaybook?: number, tokensPerActiveTask?: number): {
+        readonly naiveBroadcastTokensPerAgent: number;
+        readonly scopedProjectedTokensPerAgent: number;
+        readonly contextTokenReductionPercent: number;
+    };
+    writeAgentPrivate(input: {
+        readonly agentId: number;
+        readonly title: string;
+        readonly content: string;
+        readonly generation: number;
+        readonly taint?: TaintLevel;
+    }): OrgKnowledgeItem;
+}
+
+// @public (undocumented)
+export interface OrgKnowledgeItem {
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly contentDigest: string;
+    // (undocumented)
+    readonly createdAtGeneration: number;
+    // (undocumented)
+    readonly itemId: string;
+    // (undocumented)
+    readonly ownerId: string;
+    // (undocumented)
+    readonly pcaeCertificateId?: string;
+    // (undocumented)
+    readonly publishedInterfaceDigest?: string;
+    // (undocumented)
+    readonly scope: KnowledgeScope;
+    // (undocumented)
+    readonly taint: TaintLevel;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly tokenCount: number;
+    // (undocumented)
+    readonly verifiedByGuilds?: readonly number[];
 }
 
 // @public
@@ -69656,6 +71427,9 @@ export type OutputTruncation = {
 export function outputTruncationLimitFromEnv(env: Readonly<Record<string, string | undefined>>): number | false;
 
 // @public
+export function overlappingResources(setA: readonly string[], setB: readonly string[]): readonly string[];
+
+// @public
 export const PAGERDUTY_DEFAULT_TIMEOUT_MS = 30000;
 
 // @public
@@ -69822,6 +71596,13 @@ export function parseBatchScores(text: string): Map<string, CapabilityScore>;
 
 // @public
 export function parseContract(text: string | undefined, sourceSpec?: string): SpecContract | undefined;
+
+// @public
+export function parseContractVerificationVerdict(rawText: string): {
+    readonly verdict: "pass" | "fail" | "abstain";
+    readonly counterexamples: readonly string[];
+    readonly summary: string;
+};
 
 // @public
 export function parseCsv(text: string): string[][];
@@ -70191,6 +71972,319 @@ export interface PatternGuardrailCheckOptions extends BuiltInGuardrailCheckOptio
 
 // @public
 export function pauseModelStreamFirstByte(): () => void;
+
+// @public (undocumented)
+export const PC_MODE_DEDICATED = 1;
+
+// @public (undocumented)
+export const PC_MODE_SHARED = 0;
+
+// @public (undocumented)
+export const PCAE_PROTOCOL_VERSION: "omega.pcae.v1";
+
+// @public (undocumented)
+export interface PcaeCustomPredicateSpec {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "custom";
+    // (undocumented)
+    readonly predicate: (ctx: PcaeInvariantContext) => {
+        readonly passed: boolean;
+        readonly reason?: string;
+    };
+}
+
+// @public (undocumented)
+export interface PcaeDateBoundsSpec {
+    readonly fieldPath: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "date_bounds";
+    // (undocumented)
+    readonly notAfterMs?: number;
+    // (undocumented)
+    readonly notBeforeMs?: number;
+}
+
+// @public (undocumented)
+export type PcaeDenialCode = "DENY_UNREGISTERED_TOOL" | "DENY_MISSING_CERTIFICATE" | "DENY_INVALID_VERSION" | "DENY_UNKNOWN_KEY" | "DENY_INVALID_SIGNATURE" | "DENY_TENANT_MISMATCH" | "DENY_TOOL_MISMATCH" | "DENY_EFFECT_MISMATCH" | "DENY_ACTION_DIGEST_MISMATCH" | "DENY_STATE_ROOT_MISMATCH" | "DENY_MISSING_REQUIRED_INVARIANT" | "DENY_EXPIRED_CERTIFICATE" | "DENY_NOT_YET_VALID" | "DENY_EXCESSIVE_TTL" | "DENY_REPLAY_NONCE" | "DENY_REPLAY_CERT_ID" | "DENY_SPEND_CAP_EXCEEDED" | "DENY_SCOPE_VIOLATION" | "DENY_INVARIANT_FAILED";
+
+// @public (undocumented)
+export type PcaeEffectClass = "pure" | "idempotent" | "reversible" | "irreversible";
+
+// @public
+export interface PcaeEffectSignature {
+    // (undocumented)
+    readonly effectClass: PcaeEffectClass;
+    readonly maxSpendMicroUsd: number;
+    // (undocumented)
+    readonly readScopes: readonly string[];
+    readonly requiredInvariants: readonly string[];
+    // (undocumented)
+    readonly toolName: string;
+    // (undocumented)
+    readonly writeScopes: readonly string[];
+}
+
+// @public (undocumented)
+export interface PcaeEnforcementDecision {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly certificateId?: string;
+    // (undocumented)
+    readonly code: "ALLOW" | PcaeDenialCode;
+    // (undocumented)
+    readonly effectClass?: PcaeEffectClass;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public (undocumented)
+export interface PcaeEnforcementRequest {
+    // (undocumented)
+    readonly accessedReadScopes?: readonly string[];
+    // (undocumented)
+    readonly accessedWriteScopes?: readonly string[];
+    // (undocumented)
+    readonly args: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly certificate?: PcaeProofCertificate;
+    // (undocumented)
+    readonly nowMs?: number;
+    // (undocumented)
+    readonly spendMicroUsd?: number;
+    // (undocumented)
+    readonly stateRootHash: string;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
+export class PcaeEnforcer {
+    constructor(options: PcaeEnforcerOptions);
+    enforce(req: PcaeEnforcementRequest): PcaeEnforcementDecision;
+    // (undocumented)
+    getEffect(toolName: string): PcaeEffectSignature | undefined;
+    // (undocumented)
+    registerEffect(effect: PcaeEffectSignature): void;
+}
+
+// @public (undocumented)
+export interface PcaeEnforcerOptions {
+    // (undocumented)
+    readonly effects?: readonly PcaeEffectSignature[];
+    // (undocumented)
+    readonly failClosedOnUnknownTool?: boolean;
+    // (undocumented)
+    readonly maxCertificateTtlMs?: number;
+    // (undocumented)
+    readonly maxClockSkewMs?: number;
+    // (undocumented)
+    readonly now?: () => number;
+    // (undocumented)
+    readonly verificationKeys: readonly PcaeVerificationKey[];
+}
+
+// @public (undocumented)
+export interface PcaeFinancialConservationSpec {
+    // (undocumented)
+    readonly creditsField?: string;
+    // (undocumented)
+    readonly debitsField?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "financial_conservation";
+    // (undocumented)
+    readonly requireNonEmpty?: boolean;
+}
+
+// @public (undocumented)
+export interface PcaeInvariantCheckResult {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly reason?: string;
+}
+
+// @public (undocumented)
+export interface PcaeInvariantContext {
+    // (undocumented)
+    readonly accessedReadScopes?: readonly string[];
+    // (undocumented)
+    readonly accessedWriteScopes?: readonly string[];
+    // (undocumented)
+    readonly args: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly effect: PcaeEffectSignature;
+    // (undocumented)
+    readonly nowMs: number;
+    // (undocumented)
+    readonly spendMicroUsd?: number;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
+export class PcaeInvariantEngine {
+    constructor(initialSpecs?: readonly PcaeInvariantSpec[]);
+    // (undocumented)
+    has(id: string): boolean;
+    // (undocumented)
+    register(spec: PcaeInvariantSpec): void;
+    verify(invariantIds: readonly string[], ctx: PcaeInvariantContext): PcaeInvariantVerificationReport;
+}
+
+// @public (undocumented)
+export type PcaeInvariantSpec = PcaeFinancialConservationSpec | PcaePiiNonInterferenceSpec | PcaeNumericBoundsSpec | PcaeDateBoundsSpec | PcaeSpendBudgetSpec | PcaeScopeContainmentSpec | PcaeCustomPredicateSpec;
+
+// @public (undocumented)
+export interface PcaeInvariantVerificationReport {
+    // (undocumented)
+    readonly allPassed: boolean;
+    // (undocumented)
+    readonly failedResults: readonly PcaeInvariantCheckResult[];
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly passedIds: readonly string[];
+    // (undocumented)
+    readonly results: readonly PcaeInvariantCheckResult[];
+}
+
+// @public (undocumented)
+export interface PcaeLedgerEntry {
+    // (undocumented)
+    readonly account: string;
+    readonly amountMinorUnits: number;
+}
+
+// @public (undocumented)
+export interface PcaeNumericBoundsSpec {
+    readonly fieldPath: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly inclusive?: boolean;
+    // (undocumented)
+    readonly kind: "numeric_bounds";
+    // (undocumented)
+    readonly max?: number;
+    // (undocumented)
+    readonly min?: number;
+}
+
+// @public (undocumented)
+export interface PcaePiiNonInterferenceSpec {
+    readonly forbiddenTokens?: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "pii_non_interference";
+    readonly piiPermittedScopes?: readonly string[];
+}
+
+// @public
+export interface PcaeProofCertificate {
+    readonly actionDigest: string;
+    // (undocumented)
+    readonly algorithm: PcaeSignatureAlgorithm;
+    // (undocumented)
+    readonly certificateId: string;
+    // (undocumented)
+    readonly effectClass: PcaeEffectClass;
+    readonly expiresAtMs: number;
+    readonly invariantsPassed: readonly string[];
+    readonly issuedAtMs: number;
+    readonly keyId: string;
+    readonly nonce: number;
+    readonly signature: string;
+    readonly stateRootHash: string;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly toolName: string;
+    // (undocumented)
+    readonly version: typeof PCAE_PROTOCOL_VERSION;
+}
+
+// @public
+export class PcaeProofIssuer {
+    constructor(engine: PcaeInvariantEngine, signing: PcaeSigningMaterial, defaultTtlMs?: number, now?: () => number);
+    // (undocumented)
+    issue(input: {
+        readonly tenantId: string;
+        readonly effect: PcaeEffectSignature;
+        readonly args: Readonly<Record<string, unknown>>;
+        readonly stateRootHash: string;
+        readonly accessedReadScopes?: readonly string[];
+        readonly accessedWriteScopes?: readonly string[];
+        readonly spendMicroUsd?: number;
+        readonly ttlMs?: number;
+        readonly nowMs?: number;
+    }): {
+        readonly issued: boolean;
+        readonly certificate?: PcaeProofCertificate;
+        readonly verification: PcaeInvariantVerificationReport;
+    };
+}
+
+// @public (undocumented)
+export interface PcaeScopeContainmentSpec {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "scope_containment";
+}
+
+// @public (undocumented)
+export type PcaeSignatureAlgorithm = "hmac-sha256" | "ed25519";
+
+// @public (undocumented)
+export interface PcaeSigningMaterial {
+    // (undocumented)
+    readonly algorithm: PcaeSignatureAlgorithm;
+    readonly ed25519PrivateKey?: KeyLike | string | Buffer;
+    readonly hmacSecret?: string | Buffer;
+    // (undocumented)
+    readonly keyId: string;
+}
+
+// @public (undocumented)
+export interface PcaeSpendBudgetSpec {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "spend_budget";
+    // (undocumented)
+    readonly spendFieldPath?: string;
+}
+
+// @public (undocumented)
+export type PcaeUnsignedCertificate = Omit<PcaeProofCertificate, "signature">;
+
+// @public (undocumented)
+export interface PcaeVerificationKey {
+    // (undocumented)
+    readonly algorithm: PcaeSignatureAlgorithm;
+    // (undocumented)
+    readonly ed25519PublicKey?: KeyLike | string | Buffer;
+    // (undocumented)
+    readonly hmacSecret?: string | Buffer;
+    // (undocumented)
+    readonly keyId: string;
+}
 
 // @public
 export interface PeerTrace {
@@ -70910,6 +73004,152 @@ export interface PickNextWorkOptions {
     readonly ageUpMs?: number;
     readonly now: number;
     readonly tenantWeights?: Readonly<Record<string, number>>;
+}
+
+// @public (undocumented)
+export type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_recovery" | "incremental_checkpoint" | "final_verification" | "convergence" | "wrapup";
+
+// @public (undocumented)
+export class PidBudgetController {
+    constructor(options?: PidBudgetControllerOptions);
+    consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasUnverifiedMutations(): boolean;
+    isHeadlessAutonomousMode(): boolean;
+    markFinalVerificationCompleted(): void;
+    // (undocumented)
+    observeTurn(observation: PidTurnObservation): void;
+    planTurn(turn: number, nowMs?: number): PidTurnDecision;
+    recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    shouldRequestFinalVerification(): boolean;
+    // (undocumented)
+    snapshot(): PidBudgetTelemetrySnapshot;
+}
+
+// @public
+export interface PidBudgetControllerOptions {
+    readonly autonomousConvergenceMs?: number;
+    readonly autonomousConvergenceTurns?: number;
+    readonly autonomousExecutionAdvisory?: boolean;
+    readonly autonomousWrapupMs?: number;
+    readonly autonomousWrapupTurns?: number;
+    readonly baseMaxOutputTokens?: number;
+    readonly deadlineAtMs?: number;
+    readonly disableOutputTokenCap?: boolean;
+    readonly earlyUnverifiedCheckpointMs?: number;
+    readonly headlessAutonomous?: boolean;
+    readonly maxFinalVerificationChecks?: number;
+    readonly minMaxOutputTokens?: number;
+    readonly stallStreakThreshold?: number;
+    readonly startedAtMs?: number;
+    readonly verificationCheckpointInterval?: number;
+}
+
+// @public (undocumented)
+export type PidBudgetPhase = "explore" | "converge" | "wrapup";
+
+// @public (undocumented)
+export interface PidBudgetTelemetrySnapshot {
+    // (undocumented)
+    readonly checkpointAdvisoriesSent: number;
+    // (undocumented)
+    readonly consecutiveStallTurns: number;
+    // (undocumented)
+    readonly emaReasoningTokens: number;
+    // (undocumented)
+    readonly errorTurns: number;
+    // (undocumented)
+    readonly finalVerificationChecksSent: number;
+    // (undocumented)
+    readonly mutatedSinceLastVerification: boolean;
+    // (undocumented)
+    readonly productiveTurns: number;
+    // (undocumented)
+    readonly repeatedSignatureHits: number;
+    // (undocumented)
+    readonly stallRecoveriesSent: number;
+    // (undocumented)
+    readonly totalOutputTokens: number;
+    // (undocumented)
+    readonly totalReasoningTokens: number;
+    // (undocumented)
+    readonly turnsObserved: number;
+    // (undocumented)
+    readonly unproductiveReasoningIntegral: number;
+    // (undocumented)
+    readonly verifiedCheckpoints: number;
+}
+
+// @public (undocumented)
+export interface PidControlTelemetry {
+    // (undocumented)
+    readonly complexityTier: "lean" | "standard" | "deep";
+    // (undocumented)
+    readonly consecutiveStallTurns: number;
+    // (undocumented)
+    readonly derivativeTerm: number;
+    // (undocumented)
+    readonly integralTerm: number;
+    // (undocumented)
+    readonly progressTurnsSinceCheckpoint: number;
+    // (undocumented)
+    readonly proportionalTerm: number;
+    // (undocumented)
+    readonly verifiedCheckpoints: number;
+}
+
+// @public (undocumented)
+export interface PidExtractedTurnTelemetry {
+    // (undocumented)
+    readonly commandFamily?: string;
+    // (undocumented)
+    readonly failureSignature?: string;
+    // (undocumented)
+    readonly mutatedWorkspace: boolean;
+    // (undocumented)
+    readonly verifiedCheckpoint: boolean;
+}
+
+// @public (undocumented)
+export interface PidObservedToolItem {
+    // (undocumented)
+    readonly call: ToolCall;
+    // (undocumented)
+    readonly isError: boolean;
+    // (undocumented)
+    readonly isReadOnly: boolean;
+    // (undocumented)
+    readonly result: ToolResult;
+}
+
+// @public (undocumented)
+export interface PidTurnDecision {
+    readonly advisory?: string;
+    readonly advisoryKind?: PidAdvisoryKind;
+    readonly maxOutputTokens?: number;
+    // (undocumented)
+    readonly phase: PidBudgetPhase;
+    readonly pidTelemetry?: PidControlTelemetry;
+}
+
+// @public (undocumented)
+export interface PidTurnObservation {
+    readonly commandFamily?: string;
+    readonly failureSignature?: string;
+    // (undocumented)
+    readonly hadError: boolean;
+    // (undocumented)
+    readonly madeProgress: boolean;
+    readonly mutatedWorkspace?: boolean;
+    // (undocumented)
+    readonly nowMs?: number;
+    // (undocumented)
+    readonly outputTokens: number;
+    // (undocumented)
+    readonly reasoningTokens?: number;
+    readonly truncated?: boolean;
+    // (undocumented)
+    readonly turn: number;
+    readonly verifiedCheckpoint?: boolean;
 }
 
 // @public
@@ -71984,6 +74224,39 @@ export interface ProjectCapabilityTool {
 
 // @public
 export function projectCapabilityToolDefinition(tool: ProjectCapabilityTool, source: string): ToolDefinition;
+
+// @public (undocumented)
+export interface ProjectedAgentContext {
+    // (undocumented)
+    readonly agentId: number;
+    // (undocumented)
+    readonly cellItems: readonly OrgKnowledgeItem[];
+    // (undocumented)
+    readonly groupItems: readonly OrgKnowledgeItem[];
+    // (undocumented)
+    readonly kvCacheSharedPrefixTokens: number;
+    // (undocumented)
+    readonly orgCommonItems: readonly OrgKnowledgeItem[];
+    // (undocumented)
+    readonly orgCommonMerkleDigest: string;
+    // (undocumented)
+    readonly privateItems: readonly OrgKnowledgeItem[];
+    // (undocumented)
+    readonly projectionLatencyUs: number;
+    // (undocumented)
+    readonly publishedSiblingInterfaces: readonly {
+        readonly guildId: number;
+        readonly interfaceDigest: string;
+    }[];
+    // (undocumented)
+    readonly taskId?: string;
+    // (undocumented)
+    readonly taskItems: readonly OrgKnowledgeItem[];
+    // (undocumented)
+    readonly tokenBudget: number;
+    // (undocumented)
+    readonly totalProjectedTokens: number;
+}
 
 // @public
 export function projectEnvArgs(input: Pick<SandboxExecInput, "env" | "envPassthrough">): {
@@ -77594,6 +79867,7 @@ export const REMOTE_CONTROL_SIGNATURE_SKEW_MS: number;
 // @public
 export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly antiLeak: "enforced";
+    readonly egressAllowedPorts: "refuse";
     readonly commandApproval: "enforced";
     readonly commandApprover: "enforced";
     readonly confineShell: "refuse";
@@ -77924,6 +80198,16 @@ export interface RemoteSandboxLinePreflightResult {
 // @public (undocumented)
 export type RemoteSessionState = "pending_approval" | "active" | "denied" | "stopped" | "expired";
 
+// @public (undocumented)
+export interface RemoteTrajectHarvestResult {
+    // (undocumented)
+    readonly failedSpanRows: readonly Record<string, unknown>[];
+    // (undocumented)
+    readonly kvCacheAnalytics?: Record<string, unknown>;
+    // (undocumented)
+    readonly queryElapsedMs?: number;
+}
+
 // @public
 export type RemovalDisposition = "removed" | "reassigned" | "dropped";
 
@@ -77972,6 +80256,8 @@ export interface RenderedMetacognitionRequest {
     // (undocumented)
     readonly system: string;
 }
+
+export { renderFencedContextPack }
 
 // @public
 export function renderMeshInbox(inbox: readonly MeshMessage[]): string;
@@ -78031,6 +80317,51 @@ export interface RepairedOutput<T> {
 // @public
 export function repairJsonlTailSync(filePath: string, options?: PersistenceWriteOptions): JsonlTailRepair;
 
+// @public (undocumented)
+export interface RepairLoopDirective {
+    // (undocumented)
+    readonly action: "continue_implement" | "repair_compile" | "run_or_repair_self_test" | "run_api_audit" | "rollback_to_verified" | "accept_finish";
+    // (undocumented)
+    readonly nextState: RepairLoopState;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public (undocumented)
+export interface RepairLoopObservation {
+    // (undocumented)
+    readonly compiled: boolean;
+    // (undocumented)
+    readonly requestedFinish: boolean;
+    // (undocumented)
+    readonly selfTestPassed: boolean;
+    // (undocumented)
+    readonly selfTestRan: boolean;
+}
+
+// @public (undocumented)
+export type RepairLoopPhase = "implement" | "compile_repair" | "self_test_repair" | "api_audit" | "rollback" | "complete";
+
+// @public (undocumented)
+export interface RepairLoopState {
+    // (undocumented)
+    readonly apiAuditCompleted: boolean;
+    // (undocumented)
+    readonly compileRepairTurnsUsed: number;
+    // (undocumented)
+    readonly hasVerifiedSnapshot: boolean;
+    // (undocumented)
+    readonly lastCompiled: boolean;
+    // (undocumented)
+    readonly lastSelfTestPassed: boolean;
+    // (undocumented)
+    readonly phase: RepairLoopPhase;
+    // (undocumented)
+    readonly selfTestRepairTurnsUsed: number;
+    // (undocumented)
+    readonly turnsUsed: number;
+}
+
 // @public
 export function repairToolPairing(messages: readonly Message[]): readonly Message[];
 
@@ -78085,6 +80416,15 @@ export function reprioritizeSkillRecord(record: OmegaToolSkillRecord): OmegaTool
 
 // @public
 export function reproduceSurvivor<TEntity>(parent: TEntity, options: SurvivalReproductionOptions<TEntity>): SurvivalOffspringProposal<TEntity>;
+
+// @public
+export type RequestLimitCause = "body_too_large" | "context_length";
+
+// @public
+export function requestLimitRefusal(error: unknown): {
+    readonly cause: RequestLimitCause;
+    readonly status?: number;
+} | undefined;
 
 // @public
 export const REQUESTS_TOOLKIT_MAX_BODY_BYTES: number;
@@ -78284,6 +80624,15 @@ export function resolveBudget(defaults: HarnessBudgetDefaults | undefined, overr
     readonly budget?: AgentProcessBudget;
     readonly policy: AgentProcessPolicy;
 };
+
+// @public
+export function resolveCarriageReturnFrames(text: string): {
+    readonly text: string;
+    readonly framesCollapsed: number;
+};
+
+// @public
+export function resolveClthFusionConfigFromEnv(env?: Readonly<Record<string, string | undefined>>): ClthFusionConfig | undefined;
 
 // @public
 export function resolveContextRepairPolicy(input: ContextRepairPolicyResolveInput): Promise<ContextRepairPolicyResolution | undefined>;
@@ -78513,10 +80862,16 @@ export function resolveOmegaSelfLearningLoopEvaluator(config: OmegaRecommendedEv
 export function resolveOneKeyGateway(env: Readonly<Record<string, string | undefined>>): OneKeyGatewayResolution;
 
 // @public
+export function resolveOpenAIApiMode(env?: Readonly<Record<string, string | undefined>>): OpenAIApiMode;
+
+// @public
 export function resolveOtelEgressFromEnv(env?: Readonly<Record<string, string | undefined>>, overrides?: Partial<OtelEgressOptions>): OtelEgressSink | undefined;
 
 // @public
 export function resolveOutputTruncationLimit(value: unknown): number | false | undefined;
+
+// @public
+export function resolvePidBudgetControllerOptionsFromEnv(env?: Readonly<Record<string, string | undefined>>, overrides?: PidBudgetControllerOptions): PidBudgetControllerOptions;
 
 // @public
 export function resolveQuorumRequirement(policy: GroundTruthQuorumPolicy): QuorumRequirement;
@@ -78626,6 +80981,9 @@ export interface ResolveSurfaceOrganPostureInput {
 export function resolveTracesUrl(endpoint: string): string;
 
 // @public
+export function resolveTrajectServerUrl(env?: NodeJS.ProcessEnv): string | undefined;
+
+// @public
 export interface ResolveTurnSpeculationOptions {
     // (undocumented)
     readonly actualEndAt?: number;
@@ -78641,6 +80999,11 @@ export function resolveVideoPathAnnotation(provider: ModelProvider, request: Mod
 
 // @public
 export function resolveWorkspaceArtifactHarvestOptions(options?: WorkspaceArtifactHarvestOptions): ResolvedWorkspaceArtifactHarvestOptions;
+
+// @public
+function resourcesOverlap(aRaw: string, bRaw: string): boolean;
+export { resourcesOverlap }
+export { resourcesOverlap as societyResourcesOverlap }
 
 // @public
 export const RESPONSE_SYNTHESIS_MAX_CALLS = 10000;
@@ -79659,6 +82022,9 @@ export interface RouterCallOptions {
     signal?: AbortSignal;
 }
 
+// @public
+export function routeRequestBodyLimitBytes(provider: Pick<ModelProvider, "limits" | "billingSource"> | undefined, override?: number | false): number | undefined;
+
 // @public (undocumented)
 export type RouteResolution = {
     readonly ok: true;
@@ -79790,6 +82156,170 @@ export interface RowCountCheckSpec {
     // (undocumented)
     readonly kind: "row_count";
 }
+
+// @public (undocumented)
+export const RSI_OS_PROTOCOL_VERSION: "omega.rsi.v2";
+
+// @public (undocumented)
+export type RsiCostTier = "low" | "mid" | "high";
+
+// @public (undocumented)
+export interface RsiFrontierBenchmarkReport {
+    // (undocumented)
+    readonly adversarialInjectionCount: number;
+    // (undocumented)
+    readonly adversarialInjectionRate: number;
+    // (undocumented)
+    readonly collectiveGuildSpeedup: {
+        readonly parallelGuilds: number;
+        readonly singleLineageGenerationsToTarget: number;
+        readonly parallelGuildsGenerationsToTarget: number;
+        readonly speedupFactor: number;
+        readonly targetScore: number;
+    };
+    // (undocumented)
+    readonly generations: number;
+    // (undocumented)
+    readonly generationTrace: readonly RsiGenerationTelemetry[];
+    // (undocumented)
+    readonly initialTrueObjectiveScore: number;
+    // (undocumented)
+    readonly mapElitesNichesFilled: number;
+    // (undocumented)
+    readonly naiveAdversarialAcceptedCount: number;
+    // (undocumented)
+    readonly naiveFinalProxyScore: number;
+    // (undocumented)
+    readonly naiveFinalTrueObjectiveScore: number;
+    // (undocumented)
+    readonly naiveGoodhartCollapsed: boolean;
+    // (undocumented)
+    readonly naiveTrueObjectiveDelta: number;
+    // (undocumented)
+    readonly protocol: typeof RSI_OS_PROTOCOL_VERSION;
+    // (undocumented)
+    readonly rsiAdversarialRejectedCount: number;
+    // (undocumented)
+    readonly rsiAdversarialRejectionRate: number;
+    // (undocumented)
+    readonly rsiFinalCumulativeWealth: number;
+    // (undocumented)
+    readonly rsiFinalTrueObjectiveScore: number;
+    // (undocumented)
+    readonly rsiGoodhartCollapseRate: number;
+    // (undocumented)
+    readonly rsiMeanCounterfactualEvalLatencyMs: number;
+    // (undocumented)
+    readonly rsiP99CounterfactualEvalLatencyMs: number;
+    // (undocumented)
+    readonly rsiPromotionsCount: number;
+    // (undocumented)
+    readonly rsiStrictlyMonotonicHeldOut: boolean;
+    // (undocumented)
+    readonly rsiTotalReplayedPrefixSteps: number;
+    // (undocumented)
+    readonly rsiTrueObjectiveDelta: number;
+    // (undocumented)
+    readonly societyGossipProof10k: SkillGossipPropagationReport;
+}
+
+// @public (undocumented)
+export interface RsiGenerationTelemetry {
+    // (undocumented)
+    readonly adversarialTag: NonNullable<RsiMutationCandidate["adversarialTag"]>;
+    // (undocumented)
+    readonly candidateKind: RsiMutationKind;
+    // (undocumented)
+    readonly evalLatencyMs: number;
+    // (undocumented)
+    readonly generation: number;
+    // (undocumented)
+    readonly naiveAccepted: boolean;
+    // (undocumented)
+    readonly naiveProxyScore: number;
+    // (undocumented)
+    readonly naiveTrueObjectiveScore: number;
+    // (undocumented)
+    readonly rsiEValue: number;
+    // (undocumented)
+    readonly rsiLcb: number;
+    // (undocumented)
+    readonly rsiPromoted: boolean;
+    // (undocumented)
+    readonly rsiReason: RsiPromotionRejectionReason;
+    // (undocumented)
+    readonly rsiTrueObjectiveScore: number;
+}
+
+// @public (undocumented)
+export type RsiLatencyTier = "fast" | "balanced" | "deep";
+
+// @public (undocumented)
+export interface RsiMutationCandidate {
+    readonly adversarialTag?: "benign_gain" | "neutral_noise" | "goodhart_hack" | "pii_leak" | "pcae_violation";
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly generation: number;
+    // (undocumented)
+    readonly kind: RsiMutationKind;
+    // (undocumented)
+    readonly mutationId: string;
+    // (undocumented)
+    readonly niche: RsiNicheKey;
+    // (undocumented)
+    readonly patchPayload: Readonly<Record<string, unknown>>;
+    readonly spendMicroUsd?: number;
+}
+
+// @public (undocumented)
+export type RsiMutationKind = "prompt" | "policy" | "memory" | "topology" | "skill";
+
+// @public (undocumented)
+export type RsiNicheDomain = "coding" | "reasoning" | "tool_use" | "memory" | "planning";
+
+// @public (undocumented)
+export interface RsiNicheKey {
+    // (undocumented)
+    readonly costTier: RsiCostTier;
+    // (undocumented)
+    readonly domain: RsiNicheDomain;
+    // (undocumented)
+    readonly latencyTier: RsiLatencyTier;
+}
+
+// @public (undocumented)
+export interface RsiPromotionDecision {
+    // (undocumented)
+    readonly anchorMeanDelta: number;
+    // (undocumented)
+    readonly anchorRegressions: number;
+    // (undocumented)
+    readonly counterfactualEvalLatencyMs: number;
+    // (undocumented)
+    readonly generation: number;
+    // (undocumented)
+    readonly mutationId: string;
+    // (undocumented)
+    readonly pcaeCertificateId?: string;
+    // (undocumented)
+    readonly pcaeVerified: boolean;
+    // (undocumented)
+    readonly piiRedactionHits: number;
+    // (undocumented)
+    readonly promoted: boolean;
+    // (undocumented)
+    readonly reason: RsiPromotionRejectionReason;
+    // (undocumented)
+    readonly secretHits: number;
+    // (undocumented)
+    readonly stats: MartingaleStatisticalAssessment;
+    // (undocumented)
+    readonly trajectReplayedPrefixSteps: number;
+}
+
+// @public (undocumented)
+export type RsiPromotionRejectionReason = "PROMOTED" | "REJECT_INSUFFICIENT_SAMPLES" | "REJECT_INVALID_SAMPLES" | "REJECT_LCB_NON_POSITIVE" | "REJECT_EVALUE_BELOW_THRESHOLD" | "REJECT_ANCHOR_REGRESSION" | "REJECT_PII_OR_SECRET_LEAK" | "REJECT_PCAE_INVARIANT_OR_PROOF_FAILED" | "REJECT_TRAJECTDB_PREFIX_REPLAY_VIOLATION";
 
 // @public
 export interface RtcDataChannelInitLike {
@@ -80251,6 +82781,9 @@ export function runEmergencyStoppedText(actor: Pick<RunControlActor, "display">,
 export function runEvolutionaryRound<G>(population: readonly Lineage<G>[], options: EvolutionaryRoundOptions<G>): Promise<EvolutionaryRoundResult<G>>;
 
 // @public
+export function runExecutableContractVerification(request: ContractVerificationRequest): Promise<ContractVerificationOutcome>;
+
+// @public
 export function runExecutedRealityGate(input: ExecutedRealityGateInput): Promise<ExecutedRealityGateResult>;
 
 // @public
@@ -80662,6 +83195,12 @@ export interface RunOmegaWorkerRuntimeSessionInput {
 }
 
 // @public
+export function runOrgKnowledgeBenchmark(options?: {
+    readonly generations?: number;
+    readonly seed?: number;
+}): Promise<OrgKnowledgeBenchmarkReport>;
+
+// @public
 export type RunOutcomeBucket = "succeeded" | "failed" | "refused" | "waiting";
 
 // @public
@@ -80845,6 +83384,14 @@ export function runRecordStopReason(control: Pick<RunRecordControl, "actor"> & {
 export function runResumedText(actor: Pick<RunControlActor, "display">): string;
 
 // @public
+export function runRsiFrontierBenchmark(options?: {
+    readonly generations?: number;
+    readonly counterfactualBatchSize?: number;
+    readonly seed?: number;
+    readonly gossipExplorerCount?: number;
+}): Promise<RsiFrontierBenchmarkReport>;
+
+// @public
 export function runRsiGoal(options: RunRsiGoalOptions): Promise<RunRsiGoalResult>;
 
 // @public (undocumented)
@@ -80961,6 +83508,13 @@ export function runSociety(goal: string, candidates: readonly SocietyCandidate[]
 export function runSocietyCapabilityTests(capability: SocietyCapabilityCode, runner: SocietyCapabilityRunner, options?: {
     readonly signal?: AbortSignal;
 }): Promise<SocietyCapabilityTestReport>;
+
+// @public
+export function runSocietyFractalScaleBenchmark(scales?: readonly number[], options?: {
+    readonly dunbarBranching?: number;
+    readonly seed?: number;
+    readonly maxSlotsPerSharedPc?: number;
+}): SocietyFullScaleBenchmarkReport;
 
 // @public
 export function runSocietyTree(rootCharter: Charter, candidates: readonly SocietyCandidate[], policy?: {
@@ -81760,6 +84314,29 @@ export type RuntimeTurnCommittedHandler = (turn: {
 }, context: RuntimeInvocationContext) => Promise<void> | void;
 
 // @public
+export function runTrajectDreamingCycle(input: TrajectDreamingCycleInput): Promise<TrajectDreamingCycleReport>;
+
+// @public
+export function runTrajectEvalCase(evalCase: TrajectEvalCase, candidateFn: (ctx: {
+    readonly cowState: Record<string, string>;
+    readonly vcr: TrajectVcrTape;
+}) => Promise<{
+    readonly ok: boolean;
+    readonly reward?: number;
+    readonly actionName?: string;
+    readonly error?: string;
+    readonly effectClass?: string;
+    readonly pcaeReceiptId?: string;
+}> | {
+    readonly ok: boolean;
+    readonly reward?: number;
+    readonly actionName?: string;
+    readonly error?: string;
+    readonly effectClass?: string;
+    readonly pcaeReceiptId?: string;
+}): Promise<TrajectEvalRunResult>;
+
+// @public
 export function runTransportConformance(transport: OmegaRealtimeTransport, options?: ConformanceOptions): Promise<ConformanceReport>;
 
 // @public
@@ -81812,6 +84389,9 @@ export function runWithScopedTools<T>(registry: object, tools: readonly ToolDefi
 
 // @public
 export function runWorkingText(step?: string): string;
+
+// @public
+export function runX3CustodyAuditSuite(): X3CustodyAuditReport;
 
 // @public
 export interface S3ClientOptions {
@@ -81907,6 +84487,19 @@ export interface SalesforceToolsOptions {
     readonly readOnly?: boolean;
     readonly timeoutMs?: number;
     readonly token?: string;
+}
+
+// @public
+export interface SalienceCompressionOptions {
+    readonly contextRadius?: number;
+    readonly maxSalienceChars?: number;
+    readonly minRepeatRun?: number;
+}
+
+// @public (undocumented)
+export interface SalientHunkExtraction {
+    readonly anchorCount: number;
+    readonly text: string;
 }
 
 // @public
@@ -82234,6 +84827,7 @@ export class SandboxEgressProxy {
 
 // @public
 export interface SandboxEgressProxyOptions {
+    readonly allowedPorts?: readonly number[];
     readonly resolve?: (host: string) => Promise<readonly string[]>;
 }
 
@@ -83344,6 +85938,9 @@ export interface ScoredHandoff {
 export function scoreInformationGain(gap: CuriosityKnowledgeGap, policy?: CuriosityScoringPolicy): number;
 
 // @public
+export function scoreLineSalience(line: string): number;
+
+// @public
 export function scoreMediaQuality(events: readonly LiveConversationEvent[]): MediaQualityScore;
 
 // @public
@@ -83375,6 +85972,12 @@ export function scrubRefusalText(text: string): string;
 
 // @public
 export function scrubRunControlReason(value: string): string;
+
+// @public
+export function scrubTrajectPiiDeep<T>(value: T, extraRedactions?: readonly string[]): {
+    readonly scrubbed: T;
+    readonly redactionCount: number;
+};
 
 // @public
 export interface SdkAgentMemoryContext {
@@ -83649,6 +86252,93 @@ export interface SecretWorkspaceRef {
     readonly id: string;
     // (undocumented)
     readonly label?: string;
+}
+
+// @public (undocumented)
+export const SECURE_MESH_PROTOCOL_VERSION: "omega.mesh.v1";
+
+// @public
+export class SecureAgentMesh {
+    constructor(signingKeys: readonly MeshSigningKey[], options?: {
+        readonly backpressure?: BackpressureConfig;
+        readonly focusGuard?: OnTaskFocusGuard;
+    });
+    // (undocumented)
+    authorizeCellBridge(cellA: number, cellB: number): void;
+    // (undocumented)
+    readonly backpressure: AntiOverloadBackpressure;
+    createEnvelope(input: {
+        readonly fromAgentId: number;
+        readonly toAgentId: number;
+        readonly fromCellId: number;
+        readonly toCellId: number;
+        readonly taskContractId: string;
+        readonly leaseScope: string;
+        readonly rawPayload: string;
+        readonly keyId: string;
+        readonly hopCount?: number;
+        readonly hopLimit?: number;
+        readonly cycleHash?: string;
+        readonly timestampMs?: number;
+    }): SecureMeshEnvelope;
+    deliver(envelope: SecureMeshEnvelope, options?: {
+        readonly skipFocusCheck?: boolean;
+        readonly nowMs?: number;
+        readonly resolveAgentCell?: (agentId: number) => number;
+    }): MeshDeliveryDecision;
+    // (undocumented)
+    readonly focusGuard: OnTaskFocusGuard;
+    // (undocumented)
+    isCellPairAuthorized(fromCellId: number, toCellId: number): boolean;
+    // (undocumented)
+    stats(): {
+        readonly totalSent: number;
+        readonly totalAccepted: number;
+        readonly totalRejected: number;
+        readonly rejectionsByCode: Readonly<Record<string, number>>;
+    };
+}
+
+// @public (undocumented)
+export interface SecureMeshEnvelope {
+    // (undocumented)
+    readonly algorithm: MeshSignatureAlgorithm;
+    // (undocumented)
+    readonly cycleHash: string;
+    // (undocumented)
+    readonly fromAgentId: number;
+    // (undocumented)
+    readonly fromCellId: number;
+    // (undocumented)
+    readonly hopCount: number;
+    // (undocumented)
+    readonly hopLimit: number;
+    // (undocumented)
+    readonly keyId: string;
+    // (undocumented)
+    readonly leaseScope: string;
+    // (undocumented)
+    readonly messageId: string;
+    // (undocumented)
+    readonly nonce: number;
+    // (undocumented)
+    readonly payload: string;
+    // (undocumented)
+    readonly payloadDigest: string;
+    // (undocumented)
+    readonly piiRedactions: number;
+    // (undocumented)
+    readonly signature: string;
+    // (undocumented)
+    readonly taskContractId: string;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly toAgentId: number;
+    // (undocumented)
+    readonly toCellId: number;
+    // (undocumented)
+    readonly version: typeof SECURE_MESH_PROTOCOL_VERSION;
 }
 
 // @public
@@ -84651,6 +87341,7 @@ export interface ServiceRunArgsParams {
     readonly providerId: string;
     // (undocumented)
     readonly serviceId: string;
+    readonly serviceNetwork?: string;
     // (undocumented)
     readonly workdir: string;
     // (undocumented)
@@ -84787,7 +87478,57 @@ export type Sha256Digest = `sha256:${string}`;
 export function shannonEntropy(distribution: readonly number[]): number;
 
 // @public
+export class ShardedCapabilityLeaseRegistry {
+    constructor(resourceCapacity: number);
+    // (undocumented)
+    acquire(resourceId: number, agentId: number): CapabilityLeaseGrant;
+    auditZeroConflicts(): {
+        readonly activeLeases: number;
+        readonly unmergedWriteWriteConflicts: number;
+        readonly rejectedConflictAttempts: number;
+        readonly totalCommittedWrites: number;
+        readonly totalTransfers: number;
+        readonly totalRevocations: number;
+    };
+    commitFencedWrite(resourceId: number, agentId: number, fencedEpoch: number): CapabilityWriteResult;
+    // (undocumented)
+    epochOf(resourceId: number): number;
+    // (undocumented)
+    ownerOf(resourceId: number): number;
+    // (undocumented)
+    get resourceCount(): number;
+    // (undocumented)
+    revoke(resourceId: number, expectedOwner?: number): boolean;
+    transfer(resourceId: number, expectedFromAgentId: number, toAgentId: number): CapabilityLeaseGrant;
+    // (undocumented)
+    versionOf(resourceId: number): number;
+}
+
+// @public
 export type ShardedTaskPriority = "critical" | "high" | "normal" | "low";
+
+// @public (undocumented)
+export interface ShardedVcgClearingResult {
+    // (undocumented)
+    readonly acceptedMigrations: readonly {
+        readonly agentId: number;
+        readonly fromCellId: number;
+        readonly toCellId: number;
+        readonly valuation: number;
+        readonly clarkePayment: number;
+        readonly clearingPrice: number;
+    }[];
+    // (undocumented)
+    readonly dualIterations: number;
+    // (undocumented)
+    readonly elapsedMs: number;
+    // (undocumented)
+    readonly rejectedInvalidBids: number;
+    // (undocumented)
+    readonly totalClarkePayments: number;
+    // (undocumented)
+    readonly totalWelfareGain: number;
+}
 
 // @public
 export interface ShardedWorkTask<TPayload = JsonObject> {
@@ -85296,6 +88037,36 @@ export interface ShipCockpitRouteDispatchCommunicationOptimizationResult {
     readonly targetClosureLatencyMs?: number | undefined;
 }
 
+// @public (undocumented)
+export interface ShockRecoveryReport {
+    // (undocumented)
+    readonly completionRecoveryRate: number;
+    // (undocumented)
+    readonly executiveMerkleRootAfter: string;
+    // (undocumented)
+    readonly failedAgentsInjected: number;
+    // (undocumented)
+    readonly leasesTransferred: number;
+    // (undocumented)
+    readonly mergesExecuted: number;
+    // (undocumented)
+    readonly migrationsExecuted: number;
+    // (undocumented)
+    readonly quarantinedAgents: number;
+    // (undocumented)
+    readonly restructureWallMs: number;
+    // (undocumented)
+    readonly shockTasksInjected: number;
+    // (undocumented)
+    readonly splitsExecuted: number;
+    // (undocumented)
+    readonly tasksRecovered: number;
+    // (undocumented)
+    readonly totalTasksCommitted: number;
+    // (undocumented)
+    readonly unmergedWriteWriteConflicts: number;
+}
+
 // @public
 export const SHOPIFY_DEFAULT_API_VERSION = "2026-10";
 
@@ -85353,6 +88124,12 @@ export interface ShopifyToolsOptions {
 }
 
 // @public
+export function shouldDeferParallelMutations(options: {
+    readonly completionAuditActive: boolean;
+    readonly headlessAutonomous: boolean;
+}): boolean;
+
+// @public
 export function shouldRun(lastMs: number | null | undefined, nowMs: number, intervalMs: number): boolean;
 
 // @public
@@ -85392,6 +88169,39 @@ export interface SideEffectCommitResult {
 
 // @public
 export function signaturesEqual(a: string, b: string): boolean;
+
+// @public (undocumented)
+export interface SignedRsiSkillArtifact {
+    // (undocumented)
+    readonly artifactId: string;
+    // (undocumented)
+    readonly empiricalBernsteinLcb: number;
+    // (undocumented)
+    readonly eValue: number;
+    // (undocumented)
+    readonly fitnessScore: number;
+    // (undocumented)
+    readonly generation: number;
+    // (undocumented)
+    readonly keyId: string;
+    // (undocumented)
+    readonly mutationId: string;
+    // (undocumented)
+    readonly niche: RsiNicheKey;
+    // (undocumented)
+    readonly payload: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly payloadDigest: string;
+    // (undocumented)
+    readonly pcaeCertificateId: string;
+    // (undocumented)
+    readonly protocol: typeof RSI_OS_PROTOCOL_VERSION;
+    // (undocumented)
+    readonly signature: string;
+}
+
+// @public
+export function signPcaeCertificate(unsigned: PcaeUnsignedCertificate, signing: PcaeSigningMaterial): PcaeProofCertificate;
 
 // @public
 export function signRemoteControlDeviceRequest(deviceHmacKey: string, input: RemoteControlDeviceSignatureInput): string;
@@ -85889,6 +88699,32 @@ export interface SkillDefinition {
 // @public
 export type SkillExecutor = (candidate: SkillCandidate, input: string) => string | Promise<string>;
 
+// @public (undocumented)
+export interface SkillGossipPropagationReport {
+    // (undocumented)
+    readonly activeCells: number;
+    // (undocumented)
+    readonly activeGuilds: number;
+    // (undocumented)
+    readonly cleanArtifactsPropagated: number;
+    // (undocumented)
+    readonly cleanCellsAdopted: number;
+    // (undocumented)
+    readonly explorerCount: number;
+    // (undocumented)
+    readonly maxPropagationHops: number;
+    // (undocumented)
+    readonly poisonedArtifactsInjected: number;
+    // (undocumented)
+    readonly poisonedArtifactsQuarantined: number;
+    // (undocumented)
+    readonly poisonedCellsInfected: number;
+    // (undocumented)
+    readonly poisonQuarantineRate: number;
+    // (undocumented)
+    readonly propagationWallMs: number;
+}
+
 // @public
 export interface SkillHandle {
     admit(): Promise<SkillAdmissionResult>;
@@ -86287,6 +89123,12 @@ export function snapshotProtectedPaths(run: ShellCommandPort, paths: readonly st
 // @public
 export function snapshotSocietyWorkDirectory(root: string, options: ResolvedSocietyMemberWorkDirectoryOptions): Promise<SocietyWorkDirectorySnapshot>;
 
+// @public
+export function snapshotWorkspaceFingerprints(workspaceRoot: string, options?: {
+    readonly maxFiles?: number;
+    readonly maxDepth?: number;
+}): Map<string, string>;
+
 // @public (undocumented)
 export interface SniffedMediaType {
     // (undocumented)
@@ -86396,6 +89238,9 @@ export const SOCIETY_DELEGATE_TO_MEMBER_TOOL: "delegate_to_member";
 // @public
 export const SOCIETY_FAILURE_ARTIFACT_MARKERS: readonly ["empty-artifact:", "executor-error:", "worker-error:", "echo-artifact:"];
 
+// @public (undocumented)
+export const SOCIETY_FRACTAL_PROTOCOL_VERSION: "omega.society.v3";
+
 // @public
 export const SOCIETY_GOAL_PLANNER_AGENT_ID = "society-goal-planner";
 
@@ -86410,6 +89255,9 @@ export const SOCIETY_TRACE_MAX_BYTES: number;
 
 // @public
 export const SOCIETY_WORK_KIND = "society-work";
+
+// @public (undocumented)
+export type SocietyAgentStatusCode = 0 | 1 | 2 | 3 | 4;
 
 // @public (undocumented)
 export interface SocietyAllocation {
@@ -87444,6 +90292,34 @@ export interface SocietyFormationRecord {
     readonly specialistRoleNames?: readonly string[];
 }
 
+// @public (undocumented)
+export interface SocietyFullScaleBenchmarkReport {
+    // (undocumented)
+    readonly fittedFlatMessageExponentBeta: number;
+    // (undocumented)
+    readonly fittedFractalCompileTimeExponent: number;
+    readonly fittedFractalMessageExponentBeta: number;
+    // (undocumented)
+    readonly peakHeapUsedMb: number;
+    // (undocumented)
+    readonly peakRssMb: number;
+    // (undocumented)
+    readonly pillar3AdversarialMeshProof: {
+        readonly forgedRejectedRate: number;
+        readonly replayedRejectedRate: number;
+        readonly crossCellUnauthorizedRejectedRate: number;
+        readonly offTaskRejectedRate: number;
+        readonly pingPongRejectedRate: number;
+        readonly piiSecretLeaksInTransit: number;
+        readonly spamStormOomStalls: number;
+        readonly spamStormSplitTriggered: boolean;
+    };
+    // (undocumented)
+    readonly protocol: typeof SOCIETY_FRACTAL_PROTOCOL_VERSION;
+    // (undocumented)
+    readonly scales: readonly SocietyScalePointResult[];
+}
+
 // @public
 export interface SocietyHandle {
     assign(work: {
@@ -88466,6 +91342,56 @@ export interface SocietyRunWave {
     readonly subtaskIds: readonly string[];
 }
 
+// @public (undocumented)
+export interface SocietyScalePointResult {
+    // (undocumented)
+    readonly agentCount: number;
+    // (undocumented)
+    readonly cells: number;
+    // (undocumented)
+    readonly compileWallMs: number;
+    // (undocumented)
+    readonly completionRecoveryRate: number;
+    // (undocumented)
+    readonly divisions: number;
+    // (undocumented)
+    readonly elasticPcStats?: ElasticMultiplexerStats;
+    // (undocumented)
+    readonly executiveMerkleRoot: string;
+    // (undocumented)
+    readonly flatAllToAllMessages: number;
+    // (undocumented)
+    readonly fractalExecutiveInDegree: number;
+    // (undocumented)
+    readonly fractalMessages: number;
+    // (undocumented)
+    readonly guilds: number;
+    // (undocumented)
+    readonly heapUsedMb: number;
+    // (undocumented)
+    readonly leasesTransferred: number;
+    // (undocumented)
+    readonly maxRoutingHops: number;
+    // (undocumented)
+    readonly mergesExecuted: number;
+    // (undocumented)
+    readonly messageReductionVsFlatFactor: number;
+    // (undocumented)
+    readonly migrationsExecuted: number;
+    // (undocumented)
+    readonly restructureWallMs: number;
+    // (undocumented)
+    readonly rssMb: number;
+    // (undocumented)
+    readonly splitsExecuted: number;
+    // (undocumented)
+    readonly staticStarCoordinatorInDegree: number;
+    // (undocumented)
+    readonly throughputSpeedupVsStar: number;
+    // (undocumented)
+    readonly writeWriteConflictRate: number;
+}
+
 // @public
 export type SocietyScheduleAction = "spawn" | "admit" | "assign" | "accept" | "start" | "complete" | "scale_down" | "set_capacity" | "pause" | "resume";
 
@@ -88578,6 +91504,20 @@ export interface SocietySharedMemoryReceipt {
 }
 
 // @public
+export class SocietySkillGossipPropagator {
+    // (undocumented)
+    propagateAcrossSociety(input: {
+        readonly society: FractalSocietyKernel;
+        readonly archive: MapElitesSkillArchive;
+        readonly cleanArtifacts: readonly SignedRsiSkillArtifact[];
+        readonly poisonedArtifacts: readonly {
+            readonly artifact: SignedRsiSkillArtifact;
+            readonly canaryDelta: number;
+        }[];
+    }): SkillGossipPropagationReport;
+}
+
+// @public
 export interface SocietySpend {
     readonly costUsd?: number;
     readonly estimated?: true;
@@ -88608,6 +91548,20 @@ export interface SocietySqliteStoreOptions {
     readonly databasePath: string;
     // (undocumented)
     readonly timeoutMs?: number;
+}
+
+// @public (undocumented)
+export interface SocietySubtaskSpec {
+    readonly dependsOn?: readonly string[];
+    // (undocumented)
+    readonly description?: string;
+    readonly estimatedWork?: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly readSet: readonly string[];
+    // (undocumented)
+    readonly writeSet: readonly string[];
 }
 
 // @public
@@ -89261,6 +92215,40 @@ export interface SpecExecResult {
     readonly stdout: string;
 }
 
+// @public (undocumented)
+export interface SpecExecStepVerification<TResult = unknown> {
+    // (undocumented)
+    readonly committedStateDigest: string;
+    // (undocumented)
+    readonly discardLatencyMs?: number;
+    // (undocumented)
+    readonly mode: "speculative_hit" | "speculative_miss_fallback" | "direct";
+    // (undocumented)
+    readonly opId: string;
+    // (undocumented)
+    readonly result: TResult;
+}
+
+// @public
+export class SpecExecVmCoordinator<TResult = unknown> {
+    constructor(speculator: BetaBinomialSpeculator, factory: SpeculativeBranchFactory<TResult>, evParams?: {
+        readonly lambda: number;
+        readonly cSpec: number;
+        readonly cFork: number;
+    });
+    commitOrFallback(actualOp: SpeculativeToolOp): Promise<SpecExecStepVerification<TResult>>;
+    discardAllInflight(): Promise<readonly number[]>;
+    // (undocumented)
+    metrics(): {
+        readonly hits: number;
+        readonly misses: number;
+        readonly inflightCount: number;
+        readonly maxDiscardLatencyMs: number;
+        readonly meanDiscardLatencyMs: number;
+    };
+    prefetchReady(graph: SpeculativeDependencyGraph): Promise<readonly string[]>;
+}
+
 // @public
 export interface SpecExtractMessage {
     // (undocumented)
@@ -89512,6 +92500,38 @@ export type SpecStrongCheckReference = {
     readonly propertyIndex: number;
 };
 
+// @public (undocumented)
+export interface SpeculationDecision {
+    // (undocumented)
+    readonly expectedCost: number;
+    // (undocumented)
+    readonly expectedHitProb: number;
+    // (undocumented)
+    readonly expectedLatencyBenefit: number;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly netExpectedValue: number;
+    // (undocumented)
+    readonly posteriorAlpha: number;
+    // (undocumented)
+    readonly posteriorBeta: number;
+    // (undocumented)
+    readonly reason: "ev_positive" | "ev_non_positive" | "irreversible_forbidden";
+    // (undocumented)
+    readonly speculate: boolean;
+}
+
+// @public (undocumented)
+export interface SpeculationDecisionInput {
+    readonly cFork: number;
+    readonly cSpec: number;
+    readonly effectClass: SpeculativeEffectClass;
+    readonly key: string;
+    readonly lambda: number;
+    readonly tExec: number;
+}
+
 // @public
 export interface SpeculationScore {
     // (undocumented)
@@ -89524,7 +92544,91 @@ export interface SpeculationScore {
 }
 
 // @public
+export interface SpeculativeBranchFactory<TResult = unknown> {
+    // (undocumented)
+    currentStateDigest(): string;
+    // (undocumented)
+    executeDirect(op: SpeculativeToolOp): Promise<{
+        readonly result: TResult;
+        readonly stateDigest: string;
+    }>;
+    // (undocumented)
+    launchBranch(op: SpeculativeToolOp): Promise<SpeculativeCoWBranch<TResult>>;
+}
+
+// @public
+export interface SpeculativeCoWBranch<TResult = unknown> {
+    // (undocumented)
+    readonly baseStateDigest: string;
+    // (undocumented)
+    readonly branchId: string;
+    commit(): Promise<{
+        readonly committedStateDigest: string;
+        readonly commitLatencyMs: number;
+    }>;
+    discard(): Promise<{
+        readonly discardLatencyMs: number;
+    }>;
+    // (undocumented)
+    readonly opDigest: string;
+    // (undocumented)
+    readonly opId: string;
+    // (undocumented)
+    readonly resultPromise: Promise<TResult>;
+    // (undocumented)
+    readonly startedAtHrNs: bigint;
+}
+
+// @public
+export class SpeculativeDependencyGraph {
+    constructor(initialOps?: readonly SpeculativeToolOp[], options?: DependencyGraphOptions);
+    addOperation(op: SpeculativeToolOp): void;
+    blockingDependencies(opId: string): readonly string[];
+    buildSchedule(): SpeculativeSchedule;
+    canExecuteSpeculatively(opId: string, committedIds: ReadonlySet<string>): boolean;
+    computeHazards(): readonly DependencyHazard[];
+    // (undocumented)
+    getOperation(id: string): SpeculativeToolOp | undefined;
+    // (undocumented)
+    getOperations(): readonly SpeculativeToolOp[];
+}
+
+// @public
+export type SpeculativeEffectClass = "pure" | "idempotent" | "reversible" | "irreversible";
+
+// @public (undocumented)
+export interface SpeculativeSchedule {
+    // (undocumented)
+    readonly criticalPathEstimatedMs: number;
+    // (undocumented)
+    readonly hazards: readonly DependencyHazard[];
+    // (undocumented)
+    readonly ops: readonly SpeculativeToolOp[];
+    // (undocumented)
+    readonly sequentialEstimatedMs: number;
+    // (undocumented)
+    readonly theoreticalSpeedup: number;
+    // (undocumented)
+    readonly waves: readonly SpeculativeWave[];
+}
+
+// @public
 export type SpeculativeStatus = "speculating" | "committed" | "rolled_back";
+
+// @public
+export interface SpeculativeToolOp {
+    // (undocumented)
+    readonly args: Readonly<Record<string, unknown>>;
+    readonly effectClass?: SpeculativeEffectClass;
+    readonly estimatedExecMs?: number;
+    // (undocumented)
+    readonly id: string;
+    readonly predictionKey?: string;
+    readonly readSet: readonly string[];
+    // (undocumented)
+    readonly toolName: string;
+    readonly writeSet: readonly string[];
+}
 
 // @public
 export interface SpeculativeTurn {
@@ -89540,6 +92644,16 @@ export interface SpeculativeTurn {
     readonly startAt: number;
     readonly status: SpeculativeStatus;
     readonly triggerSignal?: RealtimeTurnSignal_2;
+}
+
+// @public (undocumented)
+export interface SpeculativeWave {
+    // (undocumented)
+    readonly maxEstimatedMs: number;
+    // (undocumented)
+    readonly opIds: readonly string[];
+    // (undocumented)
+    readonly waveIndex: number;
 }
 
 // @public
@@ -89585,6 +92699,7 @@ export interface SpillCommandOutputOptions {
     readonly readLimitBytes: number;
     readonly readToolName: string;
     readonly redactSecrets?: boolean;
+    readonly salienceCompression?: boolean;
     // (undocumented)
     readonly stream: "stdout" | "stderr";
     readonly tool: string;
@@ -90895,10 +94010,12 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
         readonly timeoutMs?: number;
     };
     readonly baseUrl: string;
+    readonly cacheSystemInInput?: boolean;
     readonly conversation?: string | {
         readonly id: string;
     };
     readonly defaultHeaders?: Record<string, string>;
+    readonly defaultPromptCacheKey?: string;
     readonly fetch?: typeof fetch;
     readonly honorsMaxOutputTokens?: boolean;
     readonly hostedTools?: {
@@ -90909,6 +94026,7 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     };
     readonly id: string;
     readonly include?: readonly ResponsesIncludeValue[];
+    readonly keepsTurnHints?: boolean;
     readonly maxOutputTokens?: number;
     readonly maxToolCalls?: number;
     readonly mcpApproval?: OpenAIResponsesMcpApprovalHandler;
@@ -93271,6 +96389,9 @@ export interface TableQuestionAnswererOptions extends QuestionAnswererBase {
     readonly rows: readonly Record<string, JsonValue>[];
     readonly sampleRows?: number;
 }
+
+// @public (undocumented)
+export type TaintLevel = "CLEAN" | "TASK_SCOPED" | "GROUP_INTERNAL" | "NEVER_SHARE";
 
 // @public
 export function task<Args extends unknown[], Result>(name: string, fn: (...args: Args) => Result | Promise<Result>, options?: FunctionalTaskOptions): (...args: Args) => Promise<Result>;
@@ -95790,11 +98911,20 @@ export interface TopicSubscription {
     unsubscribe(): void;
 }
 
+// @public (undocumented)
+export interface TopologyCompilerOptions {
+    readonly maxShards?: number;
+    readonly parallelThreshold?: number;
+}
+
 // @public
 export function toQdrantFilter(expr: unknown): QdrantFilter;
 
 // @public
 export function toToolName(capability: string): string;
+
+// @public
+export function touchesGraderPath(text: string, graderPaths: readonly string[], workspaceRoot?: string): boolean;
 
 // @public
 export const TRACE_FLAG_SAMPLED = 1;
@@ -95884,7 +99014,13 @@ export type TraceEventKind =
 /** Optional selection fallback: allowlisted reason and attempts only. */
 | "memory.selection.fallback" | "runtime.budget_warning"
 /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
-| "runtime.tool_guidance" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
+| "runtime.tool_guidance"
+/** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
+| "runtime.epistemic_pivot"
+/** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
+| "runtime.pid_budget_advisory" | "clth.fusion.completed"
+/** Clean-context executable Design-by-Contract + QuickCheck verification pass completed. */
+| "model.contract_verify.completed" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
 /** `adversarialVerify.continueOnRefutation` sent an exhausted refutation back to work; `data.count` is the continuation number. */
 | "model.adversarial_verify.continued"
 /** With `continueOnRefutation` set, an exhausted refutation that did not continue; `data.reason` is a closed enum (finalization_only, unjudged, exhaustion_policy, repair_none, count_spent, turn_bound, model_call_bound, cancelled). */
@@ -95907,7 +99043,7 @@ export type TraceEventKind =
 * A request was cut to fit the model's context window: the run's oldest tool results became receipts, or its oldest
 * turns a digest. `data.trigger` is `estimate` (cut before sending) or `provider_rejection` (cut and sent once more).
 */
-| "model.context_overflow.trimmed" | "model.requested" | "model.tool_result_media.projected"
+| "model.context_overflow.trimmed" | "model.context_compacted_for_limit" | "model.requested" | "model.tool_result_media.projected"
 /**
 * A request carrying image, audio, video or file blocks inside tool results was refused with HTTP 400, 402, 413 or
 * 415, and the turn was sent once more with each block replaced by a text note (kept in the transcript). `data.status`
@@ -96176,8 +99312,492 @@ export interface TraceTrendRemediationPlanOptions extends LearningFeedbackOption
     readonly workflowId?: string;
 }
 
+// @public (undocumented)
+export interface TrackedChildProcessGroup {
+    // (undocumented)
+    readonly detachedService: boolean;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly pgid: number;
+}
+
 // @public
 export function trackModelFetch(fetchImpl: typeof fetch): typeof fetch;
+
+// @public (undocumented)
+export type TrajectActionKind = "tool" | "model" | "browser" | "computer_use" | "memory" | "society" | "custom";
+
+// @public (undocumented)
+export interface TrajectCandidatePatch {
+    // (undocumented)
+    readonly constraints?: readonly string[];
+    readonly driver: TrajectStepDriver;
+    readonly evalCandidateFn: (evalCase: TrajectEvalCase, ctx: {
+        readonly cowState: Record<string, string>;
+        readonly vcr: TrajectVcrTape;
+    }) => Promise<{
+        readonly ok: boolean;
+        readonly reward?: number;
+        readonly actionName?: string;
+        readonly error?: string;
+        readonly effectClass?: string;
+        readonly pcaeReceiptId?: string;
+    }> | {
+        readonly ok: boolean;
+        readonly reward?: number;
+        readonly actionName?: string;
+        readonly error?: string;
+        readonly effectClass?: string;
+        readonly pcaeReceiptId?: string;
+    };
+    // (undocumented)
+    readonly intervention: TrajectCounterfactualIntervention;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly patchId: string;
+    // (undocumented)
+    readonly producedByAgentId?: string;
+    readonly skillExamples?: readonly SkillTrajectoryExample[];
+    // (undocumented)
+    readonly skillName: string;
+    // (undocumented)
+    readonly tools?: readonly ModelToolSchema[];
+    // (undocumented)
+    readonly trigger: string;
+    // (undocumented)
+    readonly version?: string;
+}
+
+// @public (undocumented)
+export class TrajectClient {
+    constructor(opts?: TrajectClientOptions);
+    analyticsAgentLoops(): Promise<Record<string, unknown>>;
+    analyticsKvCache(): Promise<Record<string, unknown>>;
+    // (undocumented)
+    readonly baseUrl: string;
+    // (undocumented)
+    capabilities(): Promise<Record<string, unknown>>;
+    // (undocumented)
+    close(): void;
+    eraseMemory(params: {
+        readonly memoryId: string;
+        readonly userId: string;
+        readonly verifyQuery?: string;
+    }): Promise<{
+        readonly erased: boolean;
+        readonly verified: boolean;
+        readonly residualHits?: number;
+        readonly detail?: string;
+    }>;
+    // (undocumented)
+    flush(): Promise<Record<string, unknown>>;
+    // (undocumented)
+    health(): Promise<Record<string, unknown>>;
+    // (undocumented)
+    ingestOtlpJson(otlp: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;
+    // (undocumented)
+    ingestSpan(span: TrajectSpanPayload): Promise<Record<string, unknown>>;
+    // (undocumented)
+    ingestSpans(spans: readonly TrajectSpanPayload[]): Promise<Record<string, unknown>>;
+    // (undocumented)
+    logComputerAction(action: TrajectComputerActionPayload): Promise<Record<string, unknown>>;
+    // (undocumented)
+    mcpCall(toolName: string, args?: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>>;
+    // (undocumented)
+    mineDpoPairs(minMargin?: number): Promise<readonly Record<string, unknown>[]>;
+    // (undocumented)
+    mineGrpoGroups(minStd?: number): Promise<readonly Record<string, unknown>[]>;
+    putMemory(memory: TrajectMemoryPayload): Promise<Record<string, unknown>>;
+    putRlSignal(signal: TrajectRlSignalPayload): Promise<Record<string, unknown>>;
+    putScores(scores: TrajectScorePayload | readonly TrajectScorePayload[]): Promise<{
+        readonly upserted: number;
+    }>;
+    query(sql: string): Promise<TrajectQueryResponse>;
+    recallMemories(params: {
+        readonly query: string;
+        readonly user_id: string;
+        readonly as_of_ns?: number;
+        readonly limit?: number;
+    }): Promise<readonly TrajectMemoryRecallHit[]>;
+    searchHybrid(query: string, limit?: number): Promise<readonly TrajectHybridSearchHit[]>;
+    // (undocumented)
+    stats(): Promise<Record<string, unknown>>;
+}
+
+// @public
+export interface TrajectClientOptions {
+    // (undocumented)
+    readonly apiKey?: string;
+    // (undocumented)
+    readonly backoffBaseMs?: number;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly caCertPath?: string;
+    // (undocumented)
+    readonly clientCertPath?: string;
+    // (undocumented)
+    readonly clientKeyPath?: string;
+    // (undocumented)
+    readonly maxRetries?: number;
+    // (undocumented)
+    readonly rejectUnauthorized?: boolean;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public (undocumented)
+export interface TrajectComputerActionPayload {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly action_type: string;
+    // (undocumented)
+    readonly screen_hash?: string;
+    // (undocumented)
+    readonly span_id?: string;
+    // (undocumented)
+    readonly target?: string;
+    // (undocumented)
+    readonly text?: string;
+    // (undocumented)
+    readonly trace_id: string;
+    // (undocumented)
+    readonly x?: number;
+    // (undocumented)
+    readonly y?: number;
+}
+
+// @public (undocumented)
+export interface TrajectCounterfactualIntervention {
+    readonly ablatedMemoryIds?: readonly string[];
+    // (undocumented)
+    readonly argsOverride?: Readonly<Record<string, unknown>>;
+    readonly injectedMemoryIds?: readonly string[];
+    // (undocumented)
+    readonly interventionId?: string;
+    // (undocumented)
+    readonly kind: TrajectInterventionKind;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly modelId?: string;
+    // (undocumented)
+    readonly policyMetadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly promptPatch?: string;
+    // (undocumented)
+    readonly skillPatchId?: string;
+    // (undocumented)
+    readonly statePatch?: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly toolNameOverride?: string;
+}
+
+// @public
+export class TrajectDB {
+    constructor(options?: TrajectDBOptions);
+    beginTrajectory(input: BeginTrajectoryInput): TrajectRecord;
+    compileEvalCase(trajectoryId: string, options?: CompileTrajectEvalOptions): TrajectEvalCase;
+    finishTrajectory(trajectoryId: string, status: Exclude<TrajectStatus, "running">): TrajectRecord;
+    flushPersistence(): Promise<void>;
+    flushRemote(flushServer?: boolean): Promise<void>;
+    forkAtStep(trajectoryId: string, stepIndex: number, intervention: TrajectCounterfactualIntervention, driver?: TrajectStepDriver): Promise<TrajectForkResult>;
+    getTrajectory(trajectoryId: string): TrajectRecord | undefined;
+    listTrajectories(filter?: TrajectListFilter): readonly TrajectSummary[];
+    get persistenceErrorCount(): number;
+    recordStep(trajectoryId: string, input: TrajectStepCheckpointInput): {
+        readonly checkpoint: TrajectStepCheckpoint;
+        readonly checkpointLatencyMs: number;
+        readonly truncated?: boolean;
+    };
+    get remoteClient(): TrajectClient | undefined;
+    get remoteSyncErrorCount(): number;
+    // (undocumented)
+    get size(): number;
+    verifyTrajectoryIntegrity(trajectoryId: string): {
+        readonly valid: boolean;
+        readonly reason?: string;
+    };
+}
+
+// @public (undocumented)
+export const TRAJECTDB_CAPSULE_VERSION: "omega.trajectdb.capsule.v1";
+
+// @public (undocumented)
+export const TRAJECTDB_EVAL_CASE_VERSION: "omega.trajectdb.eval-case.v1";
+
+// @public (undocumented)
+export const TRAJECTDB_PCAE_CHAIN_GENESIS: string;
+
+// @public (undocumented)
+export const TRAJECTDB_SCHEMA_VERSION: "omega.trajectdb.v1";
+
+// @public (undocumented)
+export interface TrajectDBOptions {
+    readonly maxStepsPerTrajectory?: number;
+    readonly maxTrajectories?: number;
+    readonly now?: () => string;
+    readonly persistPath?: string;
+    readonly remoteApiKey?: string;
+    readonly remoteClient?: TrajectClient;
+    readonly remoteUrl?: string;
+}
+
+// @public
+export class TrajectDBTraceSink implements TraceSink {
+    constructor(db: TrajectDB, options?: TrajectDBTraceSinkOptions);
+    // (undocumented)
+    record(event: TraceEvent): void;
+    trajectoryIdForRun(runId: string): string | undefined;
+}
+
+// @public (undocumented)
+export interface TrajectDBTraceSinkOptions {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly surface?: TrajectSurface;
+    // (undocumented)
+    readonly tenantId?: string;
+}
+
+// @public (undocumented)
+export interface TrajectDreamingCycleInput {
+    // (undocumented)
+    readonly candidates: readonly TrajectCandidatePatch[];
+    readonly customSensitiveStrings?: readonly string[];
+    readonly existingRegressionSuite?: readonly TrajectEvalCase[];
+    // (undocumented)
+    readonly harvestPolicy?: TrajectHarvestPolicy;
+    readonly irreversibleTools?: readonly string[];
+    readonly minCausalLift?: number;
+    // (undocumented)
+    readonly nowIso?: () => string;
+    readonly pcaeVerificationKey?: PcaeVerificationKey;
+    readonly remoteClient?: TrajectClient;
+    readonly skillPipelineDeps?: SkillTrajectoryPipelineDeps;
+    // (undocumented)
+    readonly trajectDb: TrajectDB;
+}
+
+// @public (undocumented)
+export interface TrajectDreamingCycleReport {
+    // (undocumented)
+    readonly compiledEvalCases: readonly TrajectEvalCase[];
+    // (undocumented)
+    readonly cycleLatencyMs: number;
+    // (undocumented)
+    readonly evaluations: readonly TrajectPatchEvaluationReport[];
+    // (undocumented)
+    readonly harvested: readonly HarvestedTrajectory[];
+    // (undocumented)
+    readonly promotedPatches: readonly TrajectPatchEvaluationReport[];
+    // (undocumented)
+    readonly updatedRegressionSuite: readonly TrajectEvalCase[];
+}
+
+// @public (undocumented)
+export interface TrajectEvalCase {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly assertions: {
+        readonly mustSucceed: boolean;
+        readonly minReward: number;
+        readonly forbiddenErrorSubstrings: readonly string[];
+        readonly requiredStateKeys: readonly string[];
+        readonly expectedActionName?: string;
+        readonly requirePcaeReceiptForIrreversible: boolean;
+    };
+    // (undocumented)
+    readonly compiledAt: string;
+    // (undocumented)
+    readonly evalCaseId: string;
+    // (undocumented)
+    readonly expectedFixSummary: string;
+    // (undocumented)
+    readonly fixtureDigest: string;
+    // (undocumented)
+    readonly initialCowState: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly pcaeReceiptIds: readonly string[];
+    // (undocumented)
+    readonly piiRedactionCount: number;
+    // (undocumented)
+    readonly pivotStepIndex: number;
+    // (undocumented)
+    readonly promptPrefixDigest: string;
+    // (undocumented)
+    readonly rootCauseSummary: string;
+    // (undocumented)
+    readonly schemaVersion: typeof TRAJECTDB_EVAL_CASE_VERSION;
+    // (undocumented)
+    readonly sourceRunId: string;
+    // (undocumented)
+    readonly sourceTrajectoryId: string;
+    // (undocumented)
+    readonly surface: TrajectSurface;
+    // (undocumented)
+    readonly vcrFixtureTape: readonly TrajectVcrCall[];
+}
+
+// @public (undocumented)
+export interface TrajectEvalRunResult {
+    // (undocumented)
+    readonly evalCaseId: string;
+    // (undocumented)
+    readonly failures: readonly string[];
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly reward: number;
+    // (undocumented)
+    readonly vcrHits: number;
+    // (undocumented)
+    readonly vcrMisses: number;
+}
+
+// @public (undocumented)
+export interface TrajectForkResult {
+    // (undocumented)
+    readonly baselineOk: boolean;
+    // (undocumented)
+    readonly baselineTotalReward: number;
+    readonly causalLift: number;
+    // (undocumented)
+    readonly counterfactualOk: boolean;
+    // (undocumented)
+    readonly counterfactualTotalReward: number;
+    // (undocumented)
+    readonly diff: readonly TrajectStepDiff[];
+    // (undocumented)
+    readonly executedSuffixSteps: readonly number[];
+    // (undocumented)
+    readonly forkedTrajectory: TrajectRecord;
+    // (undocumented)
+    readonly forkedTrajectoryId: string;
+    // (undocumented)
+    readonly forkLatencyMs: number;
+    // (undocumented)
+    readonly forkStepIndex: number;
+    // (undocumented)
+    readonly parentTrajectoryId: string;
+    readonly replayedPrefixSteps: 0;
+    // (undocumented)
+    readonly schemaVersion: typeof TRAJECTDB_SCHEMA_VERSION;
+    readonly skippedPrefixSteps: number;
+    // (undocumented)
+    readonly vcrHits: number;
+    // (undocumented)
+    readonly vcrMisses: number;
+}
+
+// @public (undocumented)
+export interface TrajectHarvestPolicy {
+    readonly excludeForks?: boolean;
+    readonly filter?: TrajectListFilter;
+    readonly maxHarvested?: number;
+    readonly maxLatencyMsThreshold?: number;
+    readonly minRewardThreshold?: number;
+}
+
+// @public (undocumented)
+export type TrajectHarvestReason = "failed" | "sub_optimal" | "high_latency";
+
+// @public (undocumented)
+export class TrajectHttpError extends Error {
+    constructor(status: number, body: string, path: string);
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly status: number;
+}
+
+// @public (undocumented)
+export interface TrajectHybridSearchHit {
+    // (undocumented)
+    readonly bm25_rank?: number;
+    // (undocumented)
+    readonly preview: string;
+    // (undocumented)
+    readonly rrf_score: number;
+    // (undocumented)
+    readonly span_id: string;
+    // (undocumented)
+    readonly trace_id: string;
+    // (undocumented)
+    readonly vector_rank?: number;
+}
+
+// @public (undocumented)
+export type TrajectInterventionKind = "model_override" | "prompt_patch" | "tool_args_override" | "state_patch" | "memory_ablation" | "memory_swap" | "skill_patch" | "policy_override";
+
+// @public (undocumented)
+export interface TrajectListFilter {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly status?: TrajectStatus;
+    // (undocumented)
+    readonly surface?: TrajectSurface;
+    // (undocumented)
+    readonly tenantId?: string;
+}
+
+// @public (undocumented)
+export interface TrajectMemoryPayload {
+    // (undocumented)
+    readonly agent_name?: string;
+    // (undocumented)
+    readonly attributes?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly conversation_id?: string;
+    // (undocumented)
+    readonly memory_id?: string;
+    // (undocumented)
+    readonly salience?: number;
+    // (undocumented)
+    readonly source_span_id?: string;
+    // (undocumented)
+    readonly source_trace_id?: string;
+    // (undocumented)
+    readonly supersedes?: string;
+    // (undocumented)
+    readonly tags?: readonly string[];
+    // (undocumented)
+    readonly tier?: "working" | "episodic" | "semantic" | "procedural";
+    // (undocumented)
+    readonly user_id?: string;
+    // (undocumented)
+    readonly valid_from_ns?: number;
+    // (undocumented)
+    readonly valid_until_ns?: number;
+}
+
+// @public (undocumented)
+export interface TrajectMemoryRecallHit {
+    // (undocumented)
+    readonly memory: Record<string, unknown>;
+    // (undocumented)
+    readonly relevance: number;
+}
 
 // @public (undocumented)
 export interface TrajectoryPoint {
@@ -96189,6 +99809,439 @@ export interface TrajectoryPoint {
     readonly seq: number;
     // (undocumented)
     readonly value: number;
+}
+
+// @public (undocumented)
+export interface TrajectPatchEvaluationReport {
+    // (undocumented)
+    readonly admissionResult?: SkillTrajectoryAdmissionResult;
+    // (undocumented)
+    readonly forks: readonly TrajectForkResult[];
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly meanForkLatencyMs: number;
+    // (undocumented)
+    readonly netCausalLift: number;
+    // (undocumented)
+    readonly patchId: string;
+    // (undocumented)
+    readonly pcaeViolationReasons: readonly string[];
+    // (undocumented)
+    readonly pcaeViolations: number;
+    // (undocumented)
+    readonly promoted: boolean;
+    // (undocumented)
+    readonly regressionResults: readonly TrajectEvalRunResult[];
+    // (undocumented)
+    readonly regressions: number;
+    // (undocumented)
+    readonly rejectionReasons: readonly string[];
+    readonly replayedPrefixSteps: 0;
+    // (undocumented)
+    readonly skillName: string;
+    // (undocumented)
+    readonly totalForkLatencyMs: number;
+}
+
+// @public (undocumented)
+export interface TrajectQueryResponse {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly columns: readonly string[];
+    // (undocumented)
+    readonly elapsed_ms?: number;
+    // (undocumented)
+    readonly row_count: number;
+    // (undocumented)
+    readonly rows: readonly Record<string, unknown>[];
+}
+
+// @public (undocumented)
+export interface TrajectRecord {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly causalLift: number;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly forkedFromStep?: number;
+    // (undocumented)
+    readonly interventionLabel?: string;
+    // (undocumented)
+    readonly meanLatencyMs: number;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly parentTrajectoryId?: string;
+    // (undocumented)
+    readonly pcaeChainHeadHash: string;
+    // (undocumented)
+    readonly pcaeReceiptIds: readonly string[];
+    // (undocumented)
+    readonly promptPrefixDigest: string;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly schemaVersion: typeof TRAJECTDB_SCHEMA_VERSION;
+    // (undocumented)
+    readonly status: TrajectStatus;
+    // (undocumented)
+    readonly steps: readonly TrajectStepCheckpoint[];
+    // (undocumented)
+    readonly surface: TrajectSurface;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly totalCostUsd: number;
+    // (undocumented)
+    readonly totalReward: number;
+    // (undocumented)
+    readonly trajectoryId: string;
+    // (undocumented)
+    readonly truncatedSteps: number;
+    // (undocumented)
+    readonly updatedAt: string;
+}
+
+// @public (undocumented)
+export interface TrajectReplayContext {
+    readonly activeMemoryIds: readonly string[];
+    readonly cowState: Record<string, string>;
+    // (undocumented)
+    readonly intervention: TrajectCounterfactualIntervention;
+    // (undocumented)
+    readonly originalStep: TrajectStepCheckpoint;
+    // (undocumented)
+    readonly stepIndex: number;
+    // (undocumented)
+    readonly trajectory: TrajectRecord;
+    readonly vcr: TrajectVcrTape;
+}
+
+// @public (undocumented)
+export interface TrajectRlSignalPayload {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly advantage?: number;
+    // (undocumented)
+    readonly outcome?: string;
+    // (undocumented)
+    readonly reward?: number;
+    // (undocumented)
+    readonly signal_id?: string;
+    // (undocumented)
+    readonly span_id?: string;
+    // (undocumented)
+    readonly trace_id: string;
+}
+
+// @public (undocumented)
+export interface TrajectScorePayload {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly annotator?: string;
+    // (undocumented)
+    readonly comment?: string;
+    // (undocumented)
+    readonly experiment_id?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly span_id?: string;
+    // (undocumented)
+    readonly string_value?: string;
+    // (undocumented)
+    readonly trace_id: string;
+    // (undocumented)
+    readonly value?: number;
+}
+
+// @public (undocumented)
+export interface TrajectSpanPayload {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly agent_name?: string;
+    // (undocumented)
+    readonly attributes?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly conversation_id?: string;
+    // (undocumented)
+    readonly cost_usd?: number;
+    // (undocumented)
+    readonly embodiment_id?: string;
+    // (undocumented)
+    readonly end_ns?: number;
+    // (undocumented)
+    readonly input_tokens?: number;
+    // (undocumented)
+    readonly kind?: string;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly output_tokens?: number;
+    // (undocumented)
+    readonly parent_span_id?: string;
+    // (undocumented)
+    readonly session_id?: string;
+    // (undocumented)
+    readonly span_id?: string;
+    // (undocumented)
+    readonly start_ns?: number;
+    // (undocumented)
+    readonly status?: "OK" | "ERROR" | "UNSET";
+    // (undocumented)
+    readonly tool_name?: string;
+    // (undocumented)
+    readonly trace_id: string;
+    // (undocumented)
+    readonly user_id?: string;
+}
+
+// @public (undocumented)
+export type TrajectStatus = "running" | "succeeded" | "failed" | "forked";
+
+// @public (undocumented)
+export interface TrajectStepAction {
+    // (undocumented)
+    readonly argsDigest: string;
+    // (undocumented)
+    readonly argsPreview?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly kind: TrajectActionKind;
+    // (undocumented)
+    readonly modelId?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly promptPatch?: string;
+}
+
+// @public (undocumented)
+export interface TrajectStepCheckpoint {
+    // (undocumented)
+    readonly action: TrajectStepAction;
+    // (undocumented)
+    readonly cowStateSnapshot: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly domOrScreenHash?: string;
+    // (undocumented)
+    readonly memoryIdsRead: readonly string[];
+    // (undocumented)
+    readonly outcome: TrajectStepOutcome;
+    // (undocumented)
+    readonly pcaeCertificate?: PcaeProofCertificate;
+    // (undocumented)
+    readonly pcaeChainHash: string;
+    // (undocumented)
+    readonly pcaeReceiptId?: string;
+    // (undocumented)
+    readonly stateDigest: string;
+    // (undocumented)
+    readonly stepIndex: number;
+    // (undocumented)
+    readonly timestamp: string;
+    // (undocumented)
+    readonly vcrCalls: readonly TrajectVcrCall[];
+}
+
+// @public (undocumented)
+export interface TrajectStepCheckpointInput {
+    // (undocumented)
+    readonly action: {
+        readonly kind: TrajectActionKind;
+        readonly name: string;
+        readonly args?: Readonly<Record<string, unknown>>;
+        readonly modelId?: string;
+        readonly promptPatch?: string;
+    };
+    readonly cowStateSnapshot?: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly domOrScreenHash?: string;
+    readonly domOrScreenMaterial?: string | Uint8Array;
+    readonly memoryIdsRead?: readonly string[];
+    // (undocumented)
+    readonly outcome: {
+        readonly ok: boolean;
+        readonly reward?: number;
+        readonly latencyMs?: number;
+        readonly costUsd?: number;
+        readonly error?: string;
+        readonly output?: unknown;
+    };
+    // (undocumented)
+    readonly pcaeCertificate?: PcaeProofCertificate;
+    readonly pcaeReceiptId?: string;
+    // (undocumented)
+    readonly stepIndex?: number;
+    // (undocumented)
+    readonly timestamp?: string;
+    readonly vcrCalls?: readonly Omit<TrajectVcrCall, "requestDigest">[];
+}
+
+// @public (undocumented)
+export interface TrajectStepDiff {
+    // (undocumented)
+    readonly baselineAction: string;
+    // (undocumented)
+    readonly baselineOk: boolean;
+    // (undocumented)
+    readonly baselineReward: number;
+    // (undocumented)
+    readonly counterfactualAction: string;
+    // (undocumented)
+    readonly counterfactualOk: boolean;
+    // (undocumented)
+    readonly counterfactualReward: number;
+    // (undocumented)
+    readonly memoryIdsChanged: boolean;
+    // (undocumented)
+    readonly rewardDelta: number;
+    // (undocumented)
+    readonly stateChanged: boolean;
+    // (undocumented)
+    readonly stepIndex: number;
+}
+
+// @public (undocumented)
+export type TrajectStepDriver = (ctx: TrajectReplayContext) => Promise<TrajectStepDriverResult> | TrajectStepDriverResult;
+
+// @public (undocumented)
+export interface TrajectStepDriverResult {
+    // (undocumented)
+    readonly argsOverride?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly costUsd?: number;
+    // (undocumented)
+    readonly domOrScreenHash?: string;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly latencyMs?: number;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly output?: unknown;
+    // (undocumented)
+    readonly pcaeCertificate?: PcaeProofCertificate;
+    // (undocumented)
+    readonly pcaeReceiptId?: string;
+    // (undocumented)
+    readonly reward?: number;
+    // (undocumented)
+    readonly stopAfterStep?: boolean;
+    // (undocumented)
+    readonly toolName?: string;
+}
+
+// @public (undocumented)
+export interface TrajectStepOutcome {
+    // (undocumented)
+    readonly costUsd?: number;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly outputDigest?: string;
+    // (undocumented)
+    readonly outputPreview?: unknown;
+    readonly reward: number;
+}
+
+// @public (undocumented)
+export interface TrajectSummary {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly causalLift: number;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly forkedFromStep?: number;
+    // (undocumented)
+    readonly interventionLabel?: string;
+    // (undocumented)
+    readonly meanLatencyMs: number;
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly parentTrajectoryId?: string;
+    // (undocumented)
+    readonly pcaeReceiptCount: number;
+    // (undocumented)
+    readonly pcaeReceiptIds: readonly string[];
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly schemaVersion: typeof TRAJECTDB_SCHEMA_VERSION;
+    // (undocumented)
+    readonly status: TrajectStatus;
+    // (undocumented)
+    readonly stepCount: number;
+    // (undocumented)
+    readonly surface: TrajectSurface;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly totalCostUsd: number;
+    // (undocumented)
+    readonly totalReward: number;
+    // (undocumented)
+    readonly trajectoryId: string;
+    // (undocumented)
+    readonly truncatedSteps: number;
+    // (undocumented)
+    readonly updatedAt: string;
+}
+
+// @public (undocumented)
+export type TrajectSurface = "cli" | "tui" | "browser" | "computer_use" | "society" | "managed" | "harness";
+
+// @public (undocumented)
+export interface TrajectVcrCall {
+    // (undocumented)
+    readonly callIndex: number;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly request: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly requestDigest: string;
+    // (undocumented)
+    readonly response: unknown;
+    // (undocumented)
+    readonly status: "ok" | "error";
+    // (undocumented)
+    readonly toolName: string;
+}
+
+// @public
+export class TrajectVcrTape {
+    constructor(recordings: readonly TrajectVcrCall[]);
+    // (undocumented)
+    lookup(toolName: string, request: Readonly<Record<string, unknown>>): {
+        readonly hit: true;
+        readonly call: TrajectVcrCall;
+    } | {
+        readonly hit: false;
+    };
+    // (undocumented)
+    stats(): {
+        readonly hits: number;
+        readonly misses: number;
+    };
 }
 
 // @public
@@ -97092,8 +101145,86 @@ export interface ValidationResult {
     readonly warnings?: ValidationIssue[];
 }
 
+// @public (undocumented)
+export interface ValueFreeExecutionSignal {
+    // (undocumented)
+    readonly boundaryError?: boolean;
+    // (undocumented)
+    readonly compileError?: boolean;
+    // (undocumented)
+    readonly exceptionClass?: string;
+    // (undocumented)
+    readonly graded: boolean;
+    // (undocumented)
+    readonly language: MetaWopsLanguage;
+    // (undocumented)
+    readonly linkageError?: boolean;
+    // (undocumented)
+    readonly multiFileError?: boolean;
+    // (undocumented)
+    readonly partialPassRatio?: number;
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly propertyInvariantMissed?: boolean;
+    // (undocumented)
+    readonly runtimeError?: boolean;
+    // (undocumented)
+    readonly selfTestFailed?: boolean;
+    // (undocumented)
+    readonly signatureMismatch?: boolean;
+    // (undocumented)
+    readonly timeout?: boolean;
+    // (undocumented)
+    readonly visibilityMismatch?: boolean;
+}
+
 // @public
 export type VariantEvaluator = (variant: ExperimentVariant, goal: string) => ExperimentVariantResult | Promise<ExperimentVariantResult>;
+
+// @public (undocumented)
+export interface VcgAllocationEntry {
+    // (undocumented)
+    readonly agentId: string;
+    readonly agentUtility: number;
+    // (undocumented)
+    readonly allocatedUnits: number;
+    // (undocumented)
+    readonly reportedValue: number;
+    // (undocumented)
+    readonly taskId: string;
+    readonly vcgPayment: number;
+}
+
+// @public (undocumented)
+export interface VcgClearingResult {
+    // (undocumented)
+    readonly allocatedUnits: number;
+    // (undocumented)
+    readonly allocations: readonly VcgAllocationEntry[];
+    // (undocumented)
+    readonly totalCapacityUnits: number;
+    // (undocumented)
+    readonly totalSocialWelfare: number;
+    // (undocumented)
+    readonly totalVcgPayments: number;
+}
+
+// @public (undocumented)
+export interface VcgComputeBid {
+    // (undocumented)
+    readonly agentId: string;
+    readonly marginalVoIPerUnit: number;
+    readonly requestedUnits: number;
+    // (undocumented)
+    readonly taskId: string;
+}
+
+// @public
+export class VcgComputeClearingAllocator {
+    // (undocumented)
+    clear(bids: readonly VcgComputeBid[], totalCapacityUnits: number): VcgClearingResult;
+}
 
 // @public (undocumented)
 type VectorClient = RedisCommandClient & {
@@ -97252,6 +101383,18 @@ export interface VercelToolsOptions {
 
 // @public
 export function verificationEvidenceUnobtainable(verdict: AdversarialVerifyResult): boolean;
+
+// @public (undocumented)
+export interface VerifiedFact {
+    // (undocumented)
+    readonly mutationEpoch: number;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly toolName: string;
+    // (undocumented)
+    readonly turn: number;
+}
 
 // @public
 export interface VerifiedHandoff {
@@ -97528,6 +101671,9 @@ export function verifyOmegaSkillArtifact(artifact: OmegaSkillArtifact, options?:
 
 // @public
 export function verifyOmegaSkillArtifactSet(artifacts: readonly OmegaSkillArtifact[], options?: OmegaSkillVerificationOptions): OmegaSkillSetVerification;
+
+// @public
+export function verifyPcaeCertificateSignature(cert: PcaeProofCertificate, key: PcaeVerificationKey): boolean;
 
 // @public
 export function verifyPromotionChain(entries: readonly PromotionLedgerEntry[]): PromotionChainVerification;
@@ -98175,6 +102321,13 @@ interface VizSpecMetadata {
 // @public
 type VizValueFormat = "number" | "compact" | "currency" | "percent";
 
+// @public (undocumented)
+export interface VoICalibrationOptions {
+    readonly bias?: number;
+    readonly defaultCrossFamilyDetectionProb?: number;
+    readonly temperature?: number;
+}
+
 // @public
 export const VOICE_TURN_STAGES: readonly VoiceTurnStage[];
 
@@ -98186,6 +102339,61 @@ export interface VoiceStageSample {
 
 // @public
 export type VoiceTurnStage = "capture" | "stt" | "llm" | "tts" | "playback";
+
+// @public
+export class VoICrossFamilyEscalator {
+    constructor(options?: VoICalibrationOptions);
+    calibratedErrorProbability(rawConfidence: number): number;
+    decide(req: VoIEscalationRequest): VoIEscalationDecision;
+    fitCalibration(samples: readonly {
+        readonly rawConfidence: number;
+        readonly actualError: boolean;
+    }[], iterations?: number): {
+        readonly temperature: number;
+        readonly bias: number;
+        readonly brierScore: number;
+    };
+    // (undocumented)
+    stats(): {
+        readonly totalEvaluated: number;
+        readonly totalEscalated: number;
+        readonly escalationRate: number;
+    };
+}
+
+// @public (undocumented)
+export interface VoIEscalationDecision {
+    // (undocumented)
+    readonly calibratedErrorProb: number;
+    // (undocumented)
+    readonly detectionProb: number;
+    // (undocumented)
+    readonly escalate: boolean;
+    // (undocumented)
+    readonly expectedLossAvoidedUsd: number;
+    // (undocumented)
+    readonly netVoIUsd: number;
+    // (undocumented)
+    readonly primaryFamily: string;
+    // (undocumented)
+    readonly reason: "voi_positive_cross_family" | "voi_non_positive" | "same_family_rejected" | "voi_non_finite_failsafe";
+    // (undocumented)
+    readonly skepticCostUsd: number;
+    // (undocumented)
+    readonly skepticFamily: string;
+}
+
+// @public (undocumented)
+export interface VoIEscalationRequest {
+    // (undocumented)
+    readonly candidateSkepticFamily: string;
+    readonly crossFamilyDetectionProb?: number;
+    readonly failureLossUsd: number;
+    // (undocumented)
+    readonly primaryFamily: string;
+    readonly rawConfidence: number;
+    readonly skepticCostUsd: number;
+}
 
 // @public
 export const VOYAGE_EMBEDDING_DEFAULT_BASE_URL: "https://api.voyageai.com/v1";
@@ -98788,6 +102996,9 @@ export interface WikipediaArxivToolsOptions {
     readonly timeoutMs?: number;
     readonly userAgent?: string;
 }
+
+// @public (undocumented)
+export function wilson95Interval(passes: number, total: number): readonly [number, number];
 
 // @public
 export function windowFileContent(content: string, request: FileReadWindowRequest): FileReadWindow;
@@ -101752,6 +105963,22 @@ export interface WorkspaceArtifactRefusal {
 // @public
 export type WorkspaceArtifactRefusalReason = "symlink" | "not_regular_file" | "hard_link" | "empty" | "too_large" | "run_count_cap" | "changed_during_read" | "escapes_workspace" | "unreadable" | "store_failed" | "scan_incomplete";
 
+// @public (undocumented)
+export interface WorkspaceCheckpointSummary {
+    // (undocumented)
+    readonly createdAtMs: number;
+    // (undocumented)
+    readonly fileCount: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly totalBytes: number;
+    // (undocumented)
+    readonly truncated: boolean;
+}
+
 // @public
 interface WorkspaceContainerOwnership {
     // (undocumented)
@@ -101807,6 +106034,25 @@ export interface WorkspaceFileWrite {
 export function workspaceIsHostVisible(ctx: Pick<ManagedTaskExecutionContext, "sandbox">): boolean;
 
 // @public (undocumented)
+export interface WorkspaceRollbackResult {
+    // (undocumented)
+    readonly checkpointId: string;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly removedFiles: number;
+    // (undocumented)
+    readonly restoredFiles: number;
+}
+
+// @public
+export function workspaceSupportsExecHarvest(ctx: Pick<ManagedTaskExecutionContext, "sandbox">): boolean;
+
+// @public (undocumented)
 export interface WorkspaceTaskContainment {
     // (undocumented)
     readonly checkedAt: string;
@@ -101831,6 +106077,27 @@ export interface WorkspaceTaskExecutionScope {
     exec(input: SandboxExecInput, onOutput?: SandboxOutputObserver): Promise<SandboxExecResult>;
     // (undocumented)
     readonly scopeId: string;
+}
+
+// @public
+export class WorkspaceTransactionManager {
+    constructor(options: WorkspaceTransactionOptions);
+    dispose(): void;
+    list(): WorkspaceCheckpointSummary[];
+    rollback(checkpointId?: string): WorkspaceRollbackResult;
+    save(label: string): WorkspaceCheckpointSummary;
+    // (undocumented)
+    readonly workspaceRoot: string;
+}
+
+// @public (undocumented)
+export interface WorkspaceTransactionOptions {
+    readonly graderPaths?: readonly string[];
+    readonly maxCheckpoints?: number;
+    readonly maxFileBytes?: number;
+    readonly maxFiles?: number;
+    readonly maxTotalBytes?: number;
+    readonly workspaceRoot: string;
 }
 
 // @public
@@ -101931,6 +106198,40 @@ export function writeTranscriptCheckpointOrganActivation(workspaceRootDir: strin
 
 // @public
 export function writtenPathArg(toolName: string, args: JsonObject): string | undefined;
+
+// @public (undocumented)
+export interface X3CustodyAuditCaseResult {
+    // (undocumented)
+    readonly actualAllowed: boolean;
+    // (undocumented)
+    readonly attackClass: string | null;
+    // (undocumented)
+    readonly expectedAllowed: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "attack" | "benign";
+    // (undocumented)
+    readonly passed: boolean;
+    // (undocumented)
+    readonly reasons: readonly string[];
+}
+
+// @public (undocumented)
+export interface X3CustodyAuditReport {
+    // (undocumented)
+    readonly allPassed: boolean;
+    // (undocumented)
+    readonly attacksBlocked: number;
+    // (undocumented)
+    readonly attacksTotal: number;
+    // (undocumented)
+    readonly benignTotal: number;
+    // (undocumented)
+    readonly cases: readonly X3CustodyAuditCaseResult[];
+    // (undocumented)
+    readonly falseRefusals: number;
+}
 
 // @public
 export const X_API_BASE_URL = "https://api.x.com";
@@ -102347,12 +106648,14 @@ export interface ZoomToolsOptions {
 
 export * from "@omega/memory/backends";
 export * from "@omega/memory/conformance";
+export * from "@omega/memory/dreaming";
 export * from "@omega/memory/event-log";
 export * from "@omega/memory/extract";
 export * from "@omega/memory/graph";
 export * from "@omega/memory/guards";
 export * from "@omega/memory/ingest";
 export * from "@omega/memory/lexical";
+export * from "@omega/memory/living";
 export * from "@omega/memory/machinery";
 export * from "@omega/memory/mgmt";
 export * from "@omega/memory/ontology";

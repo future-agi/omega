@@ -11,6 +11,819 @@ import { RunRecordControl } from '@omega/core';
 import { RunRecordStatus } from '@omega/core';
 
 // @public
+interface FleetAgent {
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly markdown?: string;
+    // (undocumented)
+    readonly modelId?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly purpose?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly responsibilities?: readonly string[];
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly slug?: string;
+    // (undocumented)
+    readonly status: string;
+    // (undocumented)
+    readonly surface?: "os" | "workspace" | "studio";
+    // (undocumented)
+    readonly updatedAt?: string;
+    // (undocumented)
+    readonly version?: number | string;
+}
+
+// @public
+type FleetAgentCreateInput = FleetMarkdownAgentCreateInput | FleetWorkforceAgentCreateInput;
+
+// @public
+interface FleetAgentListOptions extends FleetRequestOptions {
+    // (undocumented)
+    readonly cursor?: string;
+    // (undocumented)
+    readonly includeArchived?: boolean;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly status?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+}
+
+// @public
+interface FleetApproval {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly arguments?: Record<string, unknown>;
+    // (undocumented)
+    readonly conversationId?: string;
+    // (undocumented)
+    readonly decidedAt?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly requestedAt?: string;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly status: string;
+    // (undocumented)
+    readonly title?: string;
+    // (undocumented)
+    readonly tool?: string;
+}
+
+// @public
+interface FleetApprovalDecision {
+    // (undocumented)
+    readonly approvalId: string;
+    // (undocumented)
+    readonly at?: string;
+    // (undocumented)
+    readonly decision: "approve" | "deny";
+    // (undocumented)
+    readonly duplicate?: boolean;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly status?: string;
+}
+
+// @public
+interface FleetApprovalQuery {
+    // (undocumented)
+    readonly conversationId?: string;
+    // (undocumented)
+    readonly cursor?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly state?: string;
+    // (undocumented)
+    readonly status?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+}
+
+// @public
+interface FleetApproveOptions extends FleetRequestOptions {
+    readonly arguments?: Record<string, unknown>;
+    // (undocumented)
+    readonly reason?: string;
+    readonly response?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+}
+
+// @public
+interface FleetBudget {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly alertThresholdPct?: number;
+    // (undocumented)
+    readonly caps?: readonly FleetBudgetCap[];
+    // (undocumented)
+    readonly dailyLimitUsd?: number | null;
+    // (undocumented)
+    readonly hardStop?: boolean;
+    // (undocumented)
+    readonly monthlyLimitUsd?: number | null;
+    // (undocumented)
+    readonly perRunLimitUsd?: number | null;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly revision?: string;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly spentMonthUsd?: number;
+    // (undocumented)
+    readonly spentTodayUsd?: number;
+    // (undocumented)
+    readonly updatedAt?: string;
+}
+
+// @public
+interface FleetBudgetCap {
+    // (undocumented)
+    readonly capId: string;
+    // (undocumented)
+    readonly label?: string;
+    readonly limit?: number | null;
+    // (undocumented)
+    readonly limitUsd?: number | null;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly scope?: string;
+    // (undocumented)
+    readonly spentMicros?: number;
+    // (undocumented)
+    readonly spentUsd?: number;
+}
+
+// @public
+interface FleetBudgetCapChange {
+    // (undocumented)
+    readonly capId: string;
+    readonly limit: number | null;
+}
+
+// @public
+interface FleetBudgetPatch {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly agentId?: string | null;
+    // (undocumented)
+    readonly alertThresholdPct?: number;
+    // (undocumented)
+    readonly changes?: readonly FleetBudgetCapChange[];
+    // (undocumented)
+    readonly dailyLimitUsd?: number | null;
+    // (undocumented)
+    readonly expectedRevision?: string;
+    // (undocumented)
+    readonly hardStop?: boolean;
+    // (undocumented)
+    readonly monthlyLimitUsd?: number | null;
+    // (undocumented)
+    readonly perRunLimitUsd?: number | null;
+    // (undocumented)
+    readonly runId?: string | null;
+    // (undocumented)
+    readonly schema?: "omega-ee/cost-caps-patch/v1";
+    // (undocumented)
+    readonly selection?: {
+        readonly agentId: string | null;
+        readonly runId: string | null;
+    };
+    // (undocumented)
+    readonly workspaceId?: string;
+}
+
+// @public
+interface FleetBudgetQuery {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly workspaceId?: string;
+}
+
+// @public
+interface FleetBudgetsClient {
+    // (undocumented)
+    get(query?: FleetBudgetQuery, options?: FleetRequestOptions): Promise<FleetBudget>;
+    // (undocumented)
+    set(patch: FleetBudgetPatch, options?: FleetRequestOptions): Promise<FleetBudget>;
+}
+
+// @public
+class FleetClient {
+    constructor(options?: FleetClientOptions);
+    approvals(query?: FleetApprovalQuery, options?: FleetRequestOptions): Promise<FleetApproval[]>;
+    approve(approvalId: string, options?: FleetApproveOptions): Promise<FleetApprovalDecision>;
+    // (undocumented)
+    readonly budgets: FleetBudgetsClient;
+    create(input: FleetAgentCreateInput, options?: FleetRequestOptions): Promise<FleetAgent>;
+    delete(agent: string, options?: FleetRequestOptions & {
+        readonly surface?: FleetSurface;
+    }): Promise<FleetDeleteResult>;
+    deploy(agent: string, options?: FleetRequestOptions & {
+        readonly surface?: FleetSurface;
+    }): Promise<FleetAgent>;
+    fork(runId: string, options?: FleetForkOptions): Promise<FleetForkResult>;
+    get(agent: string, options?: FleetRequestOptions & {
+        readonly surface?: FleetSurface;
+    }): Promise<FleetAgent>;
+    getRun(runId: string, agent?: string, options?: FleetRequestOptions & {
+        readonly surface?: FleetSurface;
+    }): Promise<FleetRun>;
+    invoke(agent: string, input: string | Record<string, unknown>, options?: FleetInvokeOptions): Promise<FleetRun>;
+    list(options?: FleetAgentListOptions): Promise<FleetAgent[]>;
+    logs(runId: string, options?: FleetLogsOptions): Promise<FleetLogEntry[]>;
+    // (undocumented)
+    readonly mode: FleetMode;
+    pause(target: string, options?: FleetControlOptions): Promise<FleetControlResult>;
+    reject(approvalId: string, options: FleetRejectOptions): Promise<FleetApprovalDecision>;
+    resume(target: string, options?: FleetControlOptions): Promise<FleetControlResult>;
+    rewind(runId: string, options: FleetRewindOptions): Promise<FleetForkResult>;
+    runs(agent?: string, query?: FleetRunListQuery, options?: FleetRequestOptions): Promise<FleetRun[]>;
+    // (undocumented)
+    readonly schedules: FleetSchedulesClient;
+    stream(agent: string, input: string | Record<string, unknown>, options?: FleetStreamOptions): FleetStream;
+    // (undocumented)
+    readonly triggers: FleetTriggersClient;
+    // (undocumented)
+    readonly url: string;
+}
+
+// @public
+interface FleetClientOptions {
+    readonly apiKey?: string;
+    readonly fetch?: typeof fetch;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly maxRetries?: number;
+    readonly mode?: FleetMode;
+    readonly retryBaseDelayMs?: number;
+    readonly timeoutMs?: number;
+    readonly token?: string;
+    readonly url?: string;
+}
+
+// @public
+interface FleetControlOptions extends FleetRequestOptions {
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+    // (undocumented)
+    readonly targetKind?: FleetControlTargetKind;
+}
+
+// @public
+interface FleetControlResult {
+    // (undocumented)
+    readonly action: "pause" | "resume";
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly status?: string;
+    // (undocumented)
+    readonly target: string;
+    // (undocumented)
+    readonly targetKind: FleetControlTargetKind;
+}
+
+// @public
+type FleetControlTargetKind = "agent" | "run" | "process";
+
+// @public
+interface FleetDeleteResult {
+    // (undocumented)
+    readonly deleted: boolean;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+}
+
+// @public
+type FleetForkOptions = FleetRewindOptions;
+
+// @public
+interface FleetForkResult {
+    // (undocumented)
+    readonly checkpointId?: string;
+    // (undocumented)
+    readonly conversationId?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly run?: FleetRun;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly sourceRunId: string;
+    // (undocumented)
+    readonly status?: string;
+    // (undocumented)
+    readonly upToMessageId?: string;
+}
+
+// @public
+interface FleetInvokeOptions extends FleetRequestOptions {
+    readonly async?: boolean;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly mode?: "agent" | "society";
+    // (undocumented)
+    readonly modelId?: string;
+    readonly pollIntervalMs?: number;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+    // (undocumented)
+    readonly title?: string;
+    readonly wait?: boolean;
+}
+
+// @public
+interface FleetLogEntry {
+    // (undocumented)
+    readonly data: unknown;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly level?: string;
+    // (undocumented)
+    readonly message?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly seq?: number;
+    // (undocumented)
+    readonly timestamp?: string;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+interface FleetLogsOptions extends FleetRequestOptions {
+    // (undocumented)
+    readonly agent?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly since?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+}
+
+// @public
+interface FleetMarkdownAgentCreateInput {
+    // (undocumented)
+    readonly deploy?: boolean;
+    // (undocumented)
+    readonly markdown: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly name?: string;
+}
+
+// @public
+type FleetMode = "auto" | "console" | "workspace" | "studio";
+
+// @public
+interface FleetRejectOptions extends FleetRequestOptions {
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+}
+
+// @public
+interface FleetRequestOptions {
+    // (undocumented)
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly idempotencyKey?: string | boolean;
+    // (undocumented)
+    readonly maxRetries?: number;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public
+interface FleetRewindOptions extends FleetRequestOptions {
+    readonly checkpointId?: string;
+    readonly input?: unknown;
+    readonly step?: number | string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+    readonly upToMessageId?: string;
+}
+
+// @public
+interface FleetRun {
+    // (undocumented)
+    readonly agent?: string;
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly checkpoints?: readonly Record<string, unknown>[];
+    // (undocumented)
+    readonly costUsd?: number;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly error?: unknown;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly messages?: readonly FleetRunMessage[];
+    // (undocumented)
+    readonly output?: unknown;
+    // (undocumented)
+    readonly phase?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly status: string;
+    // (undocumented)
+    readonly steps?: readonly Record<string, unknown>[];
+    // (undocumented)
+    readonly surface?: "os" | "workspace" | "studio";
+    // (undocumented)
+    readonly title?: string;
+    // (undocumented)
+    readonly tokens?: number;
+    // (undocumented)
+    readonly updatedAt?: string;
+}
+
+// @public
+interface FleetRunListQuery {
+    // (undocumented)
+    readonly cursor?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly offset?: number;
+    // (undocumented)
+    readonly status?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+}
+
+// @public
+interface FleetRunMessage {
+    // (undocumented)
+    readonly content?: unknown;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly step?: number;
+}
+
+// @public
+interface FleetSchedule {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly cadence?: FleetScheduleCadence | string;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly enabled: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly lastRunAt?: string;
+    // (undocumented)
+    readonly lastRunStatus?: string;
+    // (undocumented)
+    readonly nextRunAt?: string;
+    // (undocumented)
+    readonly prompt?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly runCount?: number;
+    // (undocumented)
+    readonly title?: string;
+    // (undocumented)
+    readonly updatedAt?: string;
+}
+
+// @public
+type FleetScheduleCadence = {
+    readonly kind: "interval";
+    readonly ms: number;
+} | {
+    readonly kind: "cron";
+    readonly expr: string;
+    readonly tz?: string;
+};
+
+// @public
+interface FleetScheduleCreateInput {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly cadence: FleetScheduleCadence | string;
+    // (undocumented)
+    readonly enabled?: boolean;
+    // (undocumented)
+    readonly entry?: string;
+    // (undocumented)
+    readonly kind?: string;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly prompt: string;
+    // (undocumented)
+    readonly timezone?: string;
+    // (undocumented)
+    readonly title?: string;
+}
+
+// @public
+interface FleetScheduleRun {
+    // (undocumented)
+    readonly conversationId?: string;
+    // (undocumented)
+    readonly firedAt?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly scheduleId: string;
+    // (undocumented)
+    readonly status: string;
+}
+
+// @public
+interface FleetScheduleRunResult {
+    // (undocumented)
+    readonly conversationId?: string;
+    // (undocumented)
+    readonly duplicate?: boolean;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly run?: FleetScheduleRun;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly schedule?: FleetSchedule;
+}
+
+// @public
+interface FleetSchedulesClient {
+    // (undocumented)
+    create(input: FleetScheduleCreateInput, options?: FleetRequestOptions): Promise<FleetSchedule>;
+    // (undocumented)
+    delete(id: string, options?: FleetRequestOptions): Promise<FleetDeleteResult>;
+    // (undocumented)
+    get(id: string, options?: FleetRequestOptions): Promise<FleetSchedule & {
+        readonly runs?: readonly FleetScheduleRun[];
+    }>;
+    // (undocumented)
+    list(options?: FleetRequestOptions): Promise<FleetSchedule[]>;
+    // (undocumented)
+    runNow(id: string, options?: FleetRequestOptions): Promise<FleetScheduleRunResult>;
+    // (undocumented)
+    update(id: string, patch: FleetScheduleUpdatePatch, options?: FleetRequestOptions): Promise<FleetSchedule>;
+}
+
+// @public
+interface FleetScheduleUpdatePatch {
+    // (undocumented)
+    readonly cadence?: FleetScheduleCadence | string;
+    // (undocumented)
+    readonly enabled?: boolean;
+    // (undocumented)
+    readonly kind?: string | null;
+    // (undocumented)
+    readonly prompt?: string;
+    // (undocumented)
+    readonly title?: string;
+}
+
+// @public
+interface FleetStream extends AsyncIterable<FleetStreamEvent> {
+    close(): void;
+    lastEventId(): string | undefined;
+    runId(): string | undefined;
+}
+
+// @public
+interface FleetStreamEvent {
+    // (undocumented)
+    readonly agent?: string;
+    // (undocumented)
+    readonly data: unknown;
+    // (undocumented)
+    readonly event: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly status?: string;
+    // (undocumented)
+    readonly terminal: boolean;
+    // (undocumented)
+    readonly text?: string;
+    // (undocumented)
+    readonly timestamp?: string;
+    // (undocumented)
+    readonly type: string;
+}
+
+// @public
+interface FleetStreamOptions extends FleetRequestOptions {
+    readonly lastEventId?: string;
+    readonly maxReconnects?: number;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly mode?: "agent" | "society";
+    // (undocumented)
+    readonly modelId?: string;
+    readonly reconnectDelayMs?: number;
+    readonly runId?: string;
+    // (undocumented)
+    readonly surface?: FleetSurface;
+    // (undocumented)
+    readonly title?: string;
+}
+
+// @public
+type FleetSurface = "auto" | "os" | "workspace" | "studio";
+
+// @public
+interface FleetTrigger {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly enabled?: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly name?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly secret?: string;
+    // (undocumented)
+    readonly updatedAt?: string;
+    // (undocumented)
+    readonly url?: string;
+    // (undocumented)
+    readonly webhookUrl?: string;
+}
+
+// @public
+type FleetTriggerCreateInput = string | {
+    readonly agentId: string;
+    readonly name?: string;
+    readonly description?: string;
+    readonly enabled?: boolean;
+    readonly events?: readonly string[];
+    readonly metadata?: Readonly<Record<string, unknown>>;
+};
+
+// @public
+interface FleetTriggerFireOptions extends FleetRequestOptions {
+    readonly eventId?: string;
+    readonly secret: string;
+    readonly timestamp?: number | string;
+}
+
+// @public
+interface FleetTriggerReceipt {
+    // (undocumented)
+    readonly conversationId?: string;
+    // (undocumented)
+    readonly duplicate?: boolean;
+    // (undocumented)
+    readonly eventId?: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly receivedAt?: string;
+    // (undocumented)
+    readonly runId?: string;
+    // (undocumented)
+    readonly status: string;
+    // (undocumented)
+    readonly triggerId: string;
+}
+
+// @public
+interface FleetTriggerRotateOptions extends FleetRequestOptions {
+    // (undocumented)
+    readonly previousSecretGraceSeconds?: number;
+}
+
+// @public
+interface FleetTriggerRotateResult {
+    // (undocumented)
+    readonly graceExpiresAt?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly raw: Record<string, unknown>;
+    // (undocumented)
+    readonly rotatedAt?: string;
+    // (undocumented)
+    readonly secret?: string;
+}
+
+// @public
+interface FleetTriggersClient {
+    // (undocumented)
+    create(input: FleetTriggerCreateInput, options?: FleetRequestOptions): Promise<FleetTrigger>;
+    // (undocumented)
+    delete(id: string, options?: FleetRequestOptions): Promise<FleetDeleteResult>;
+    // (undocumented)
+    deletePreviousSecret(id: string, options?: FleetRequestOptions): Promise<FleetDeleteResult>;
+    // (undocumented)
+    fire(id: string, payload: unknown, options: FleetTriggerFireOptions): Promise<FleetTriggerReceipt>;
+    // (undocumented)
+    get(id: string, options?: FleetRequestOptions): Promise<FleetTrigger>;
+    // (undocumented)
+    list(agentId?: string, options?: FleetRequestOptions): Promise<FleetTrigger[]>;
+    // (undocumented)
+    receipts(id: string, options?: FleetRequestOptions): Promise<FleetTriggerReceipt[]>;
+    // (undocumented)
+    rotate(id: string, options?: FleetTriggerRotateOptions): Promise<FleetTriggerRotateResult>;
+}
+
+// @public
+interface FleetWorkforceAgentCreateInput {
+    // (undocumented)
+    readonly connectorBindingIds?: readonly string[];
+    // (undocumented)
+    readonly markdown?: undefined;
+    // (undocumented)
+    readonly metadata?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly modelId?: string;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly purpose: string;
+    // (undocumented)
+    readonly responsibilities: readonly string[] | string;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly tools?: readonly string[];
+    // (undocumented)
+    readonly workMode?: string;
+}
+
+// @public
 export interface LangGraphRunStreamStore extends RunStreamStore {
     readonly client: RemoteAgentClient;
     joinStream(runId: string, lastEventId?: string): Promise<void>;
@@ -82,6 +895,7 @@ interface RemoteAgentClient<S extends JsonObject = JsonObject> {
     // (undocumented)
     readonly interrupts: RemoteInterrupts;
     listModels(entryId?: string): Promise<RemoteModelList>;
+    readonly memory: RemoteMemory;
     readonly prompts: RemotePrompts;
     readonly receipts: RemoteReceipts;
     request<T = unknown>(method: string, path: string, options?: RemoteRequestOptions): Promise<T>;
@@ -93,6 +907,12 @@ interface RemoteAgentClient<S extends JsonObject = JsonObject> {
     readonly threads: RemoteThreads<S>;
     readonly traces: RemoteTraces;
     readonly url: string;
+}
+
+// @public
+interface RemoteAgentClient<S extends JsonObject = JsonObject> {
+    // (undocumented)
+    readonly fleet: FleetClient;
 }
 
 // @public
@@ -961,6 +1781,199 @@ interface RemoteDeclaredSchema {
     readonly source: "manifest" | "agent" | "langgraph";
 }
 
+// @public (undocumented)
+interface RemoteDreamDiffEntry {
+    // (undocumented)
+    readonly action: "added" | "superseded" | "demoted" | "reweighted" | "pruned" | "flagged";
+    // (undocumented)
+    readonly afterImportance?: number;
+    // (undocumented)
+    readonly beforeImportance?: number;
+    // (undocumented)
+    readonly consolidatedFrom?: readonly string[];
+    // (undocumented)
+    readonly kind?: string;
+    // (undocumented)
+    readonly phase: 1 | 2 | 3 | 4;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly scope: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly supersededBy?: string;
+}
+
+// @public (undocumented)
+interface RemoteDreamHistory {
+    // (undocumented)
+    readonly items: readonly RemoteDreamReceipt[];
+    // (undocumented)
+    readonly latestReceipt?: RemoteDreamReceipt;
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public (undocumented)
+interface RemoteDreamMetrics {
+    // (undocumented)
+    readonly abstractionsCreated: number;
+    // (undocumented)
+    readonly afterRecordCount: number;
+    // (undocumented)
+    readonly afterTokenEstimate: number;
+    // (undocumented)
+    readonly beforeRecordCount: number;
+    // (undocumented)
+    readonly beforeTokenEstimate: number;
+    // (undocumented)
+    readonly conflictsDetected: number;
+    // (undocumented)
+    readonly conflictsFlagged: number;
+    // (undocumented)
+    readonly conflictsResolved: number;
+    // (undocumented)
+    readonly costUsd: number;
+    // (undocumented)
+    readonly decayedEvicted: number;
+    // (undocumented)
+    readonly echoesDemoted: number;
+    // (undocumented)
+    readonly episodesMerged: number;
+    // (undocumented)
+    readonly eventLogCompacted: number;
+    // (undocumented)
+    readonly expiredPurged: number;
+    // (undocumented)
+    readonly lessonsSynthesized: number;
+    // (undocumented)
+    readonly recordsPruned: number;
+    // (undocumented)
+    readonly reweightedRecords: number;
+    // (undocumented)
+    readonly tokensReclaimed: number;
+    // (undocumented)
+    readonly tokensUsed: number;
+}
+
+// @public (undocumented)
+interface RemoteDreamPhaseSummary {
+    // (undocumented)
+    readonly costUsd: number;
+    // (undocumented)
+    readonly detail: string;
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly phase: 1 | 2 | 3 | 4;
+    // (undocumented)
+    readonly status: "completed" | "budget_capped" | "skipped";
+    // (undocumented)
+    readonly tokensUsed: number;
+}
+
+// @public (undocumented)
+interface RemoteDreamReceipt {
+    // (undocumented)
+    readonly applied: boolean;
+    // (undocumented)
+    readonly budget: {
+        readonly maxCostUsd: number;
+        readonly maxTokens: number;
+        readonly exhausted: boolean;
+        readonly stoppedAtPhase?: 1 | 2 | 3 | 4;
+    };
+    // (undocumented)
+    readonly diff: readonly RemoteDreamDiffEntry[];
+    // (undocumented)
+    readonly dreamId: string;
+    // (undocumented)
+    readonly dryRun: boolean;
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly finishedAt: string;
+    // (undocumented)
+    readonly metrics: RemoteDreamMetrics;
+    // (undocumented)
+    readonly phases: readonly RemoteDreamPhaseSummary[];
+    // (undocumented)
+    readonly protocol: string;
+    // (undocumented)
+    readonly reversible: boolean;
+    // (undocumented)
+    readonly rolledBackAt?: string;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly status: "applied" | "dry_run" | "rolled_back";
+    // (undocumented)
+    readonly trigger: string;
+}
+
+// @public (undocumented)
+interface RemoteDreamRollbackResult {
+    // (undocumented)
+    readonly actualStateSha256: string;
+    // (undocumented)
+    readonly byteExact: boolean;
+    // (undocumented)
+    readonly dreamId: string;
+    // (undocumented)
+    readonly expectedStateSha256: string;
+    // (undocumented)
+    readonly protocol: string;
+    // (undocumented)
+    readonly restored: true;
+    // (undocumented)
+    readonly restoredAt: string;
+    // (undocumented)
+    readonly restoredRecordCount: number;
+}
+
+// @public (undocumented)
+interface RemoteDreamScheduleConfig {
+    // (undocumented)
+    readonly cron: string;
+    // (undocumented)
+    readonly dryRun?: boolean;
+    // (undocumented)
+    readonly enabled: boolean;
+    // (undocumented)
+    readonly idleAfterMs: number;
+    // (undocumented)
+    readonly maxCostUsd: number;
+    // (undocumented)
+    readonly maxTokens: number;
+    // (undocumented)
+    readonly protocol: string;
+    // (undocumented)
+    readonly updatedAt: string;
+}
+
+// @public (undocumented)
+interface RemoteDreamScheduleState {
+    // (undocumented)
+    readonly activeDreamId?: string;
+    // (undocumented)
+    readonly idleDue?: boolean;
+    // (undocumented)
+    readonly idleForMs?: number;
+    // (undocumented)
+    readonly lastActivityAt?: string;
+    // (undocumented)
+    readonly nextCronRunAt?: string;
+    // (undocumented)
+    readonly running: boolean;
+    // (undocumented)
+    readonly schedule: RemoteDreamScheduleConfig;
+    // (undocumented)
+    readonly totalDreams?: number;
+}
+
 // @public
 interface RemoteEntry {
     readonly default: boolean;
@@ -1781,6 +2794,14 @@ interface RemoteListedReceipt extends RemoteReceipt {
 }
 
 // @public
+interface RemoteMemory {
+    dream(options?: RemoteMemoryDreamOptions): Promise<RemoteDreamReceipt>;
+    dreamHistory(options?: RemoteMemoryDreamHistoryOptions): Promise<RemoteDreamHistory>;
+    rollbackDream(dreamId: string, options?: RemoteMemoryRequestOptions): Promise<RemoteDreamRollbackResult>;
+    scheduleDream(options?: RemoteMemoryDreamScheduleOptions): Promise<RemoteDreamScheduleState>;
+}
+
+// @public
 interface RemoteMemoryCreate {
     // (undocumented)
     readonly content: string;
@@ -1802,6 +2823,32 @@ interface RemoteMemoryDeleted {
     readonly deleted: true;
 }
 
+// @public (undocumented)
+interface RemoteMemoryDreamHistoryOptions extends RemoteMemoryRequestOptions {
+    readonly limit?: number;
+    readonly scope?: string;
+}
+
+// @public (undocumented)
+interface RemoteMemoryDreamOptions extends RemoteMemoryRequestOptions {
+    readonly actor?: string;
+    readonly conflictPolicy?: "auto-safe" | "flag-only";
+    readonly dryRun?: boolean;
+    readonly maxCostUsd?: number;
+    readonly maxTokens?: number;
+    readonly scope?: string;
+}
+
+// @public (undocumented)
+interface RemoteMemoryDreamScheduleOptions extends RemoteMemoryRequestOptions {
+    readonly cron?: string;
+    readonly dryRun?: boolean;
+    readonly enabled?: boolean;
+    readonly idleAfterMs?: number;
+    readonly maxCostUsd?: number;
+    readonly maxTokens?: number;
+}
+
 // @public
 interface RemoteMemoryRecord {
     // (undocumented)
@@ -1820,6 +2867,12 @@ interface RemoteMemoryRecord {
     readonly shared?: boolean;
     // (undocumented)
     readonly tags: readonly string[];
+}
+
+// @public (undocumented)
+interface RemoteMemoryRequestOptions {
+    // (undocumented)
+    readonly signal?: AbortSignal | undefined;
 }
 
 // @public

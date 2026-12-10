@@ -1931,6 +1931,48 @@ export function encodeRealtimeDataChannelCommand(command: RealtimeDataChannelCom
 export function encodeRealtimeDataChannelOutgoingMessage(message: RealtimeDataChannelOutgoingMessage): Uint8Array;
 
 // @public
+class EpistemicLedger {
+    consumePivotAdvisory(availableCheckpoints?: readonly {
+        readonly id: string;
+        readonly label: string;
+    }[]): EpistemicPivotAdvisory | undefined;
+    formatCompactionState(): string;
+    // (undocumented)
+    observeTurn(turn: number, items: readonly ObservedEpistemicOutcome[]): void;
+    // (undocumented)
+    snapshot(): EpistemicLedgerSnapshot;
+}
+
+// @public (undocumented)
+interface EpistemicLedgerSnapshot {
+    // (undocumented)
+    readonly consecutiveFailureTurns: number;
+    // (undocumented)
+    readonly falsifiedHypotheses: readonly {
+        readonly toolName: string;
+        readonly commandFamily: string;
+        readonly count: number;
+        readonly sampleError: string;
+    }[];
+    // (undocumented)
+    readonly modifiedFiles: readonly string[];
+    // (undocumented)
+    readonly mutationEpoch: number;
+    // (undocumented)
+    readonly verifiedFacts: readonly VerifiedFact[];
+}
+
+// @public (undocumented)
+interface EpistemicPivotAdvisory {
+    // (undocumented)
+    readonly falsifiedCount: number;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly reason: "repeated_falsified_hypothesis" | "alternating_limit_cycle" | "non_progress_error_streak" | "read_only_inspection_spin" | "repeated_stalled_command";
+}
+
+// @public
 export function evaluateRealtimeTurnSignal(signal: RealtimeTurnSignal, context?: RealtimeTurnSignalContext): RealtimeTurnSignalEvaluation;
 
 // @public
@@ -2826,6 +2868,11 @@ interface ModelLimits {
     readonly outputTokens?: LimitValue;
 }
 
+// @public
+interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
 // @public (undocumented)
 type ModelName = string;
 
@@ -3262,6 +3309,18 @@ interface NoOpReceipt {
     readonly action: "compact" | "continue" | "spawnSubAgent" | "escalate";
     // (undocumented)
     readonly protocol: typeof OMEGA_CONTEXT_EFFECT_EXECUTOR_PROTOCOL;
+}
+
+// @public (undocumented)
+interface ObservedEpistemicOutcome {
+    // (undocumented)
+    readonly call: ToolCall;
+    // (undocumented)
+    readonly isError: boolean;
+    // (undocumented)
+    readonly isReadOnly: boolean;
+    // (undocumented)
+    readonly result: ToolResult;
 }
 
 // @public
@@ -3713,6 +3772,7 @@ interface OmegaRuntimeOptions {
 interface OmegaRuntimeRunOptions {
     readonly actionFollowThrough?: ActionFollowThroughPolicy | false;
     readonly agents?: readonly AgentSpec[];
+    readonly budgetWarning?: boolean;
     // (undocumented)
     readonly cacheSafeOverflowTrim?: boolean;
     readonly completionAudit?: boolean;
@@ -3720,6 +3780,17 @@ interface OmegaRuntimeRunOptions {
     // (undocumented)
     readonly contextOverflowRefillFraction?: number;
     readonly continueOnOutputTruncation?: boolean;
+    readonly contractVerifier?: {
+        readonly provider: ModelProvider;
+        readonly workspaceRoot?: string;
+        readonly graderPaths?: readonly string[];
+        readonly allowShellProbes?: boolean;
+        readonly maxRepairCycles?: number;
+        readonly maxTurns?: number;
+        readonly maxOutputTokens?: number;
+        readonly timeoutMs?: number;
+    };
+    readonly epistemicLedger?: EpistemicLedger;
     readonly failOnOutputTruncation?: boolean;
     readonly initialReasoningEffort?: string;
     readonly initialToolChoice?: ModelToolChoice;
@@ -3740,9 +3811,12 @@ interface OmegaRuntimeRunOptions {
     readonly onTurnCommitted?: RuntimeTurnCommittedHandler;
     readonly parallelToolCalls?: boolean;
     readonly pendingToolTurn?: RuntimePendingToolTurn;
+    readonly pidBudgetController?: PidBudgetController;
     readonly preFinishCheck?: boolean;
     readonly priorToolOffers?: readonly string[];
+    readonly promptCacheKey?: string;
     readonly receiptCarry?: SocietyReceiptCarry;
+    readonly requestBodyLimitBytes?: number | false;
     readonly signal?: AbortSignal;
     readonly skipAdversarialVerify?: boolean;
     readonly strictToolAllowlist?: boolean;
@@ -3755,6 +3829,7 @@ interface OmegaRuntimeRunOptions {
     readonly toolRetry?: ToolRetryOptions;
     readonly verifyBeforeFinish?: VerifyBeforeFinishPolicy;
     readonly verifyGate?: VerifyGatePolicy;
+    readonly workspaceTransactions?: WorkspaceTransactionManager;
 }
 
 // @public (undocumented)
@@ -3933,6 +4008,128 @@ type OutputTruncation = {
     readonly originalBytes: number;
     readonly providerStopReason?: string;
 };
+
+// @public (undocumented)
+type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_recovery" | "incremental_checkpoint" | "final_verification" | "convergence" | "wrapup";
+
+// @public (undocumented)
+class PidBudgetController {
+    constructor(options?: PidBudgetControllerOptions);
+    consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasUnverifiedMutations(): boolean;
+    isHeadlessAutonomousMode(): boolean;
+    markFinalVerificationCompleted(): void;
+    // (undocumented)
+    observeTurn(observation: PidTurnObservation): void;
+    planTurn(turn: number, nowMs?: number): PidTurnDecision;
+    recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    shouldRequestFinalVerification(): boolean;
+    // (undocumented)
+    snapshot(): PidBudgetTelemetrySnapshot;
+}
+
+// @public
+interface PidBudgetControllerOptions {
+    readonly autonomousConvergenceMs?: number;
+    readonly autonomousConvergenceTurns?: number;
+    readonly autonomousExecutionAdvisory?: boolean;
+    readonly autonomousWrapupMs?: number;
+    readonly autonomousWrapupTurns?: number;
+    readonly baseMaxOutputTokens?: number;
+    readonly deadlineAtMs?: number;
+    readonly disableOutputTokenCap?: boolean;
+    readonly earlyUnverifiedCheckpointMs?: number;
+    readonly headlessAutonomous?: boolean;
+    readonly maxFinalVerificationChecks?: number;
+    readonly minMaxOutputTokens?: number;
+    readonly stallStreakThreshold?: number;
+    readonly startedAtMs?: number;
+    readonly verificationCheckpointInterval?: number;
+}
+
+// @public (undocumented)
+type PidBudgetPhase = "explore" | "converge" | "wrapup";
+
+// @public (undocumented)
+interface PidBudgetTelemetrySnapshot {
+    // (undocumented)
+    readonly checkpointAdvisoriesSent: number;
+    // (undocumented)
+    readonly consecutiveStallTurns: number;
+    // (undocumented)
+    readonly emaReasoningTokens: number;
+    // (undocumented)
+    readonly errorTurns: number;
+    // (undocumented)
+    readonly finalVerificationChecksSent: number;
+    // (undocumented)
+    readonly mutatedSinceLastVerification: boolean;
+    // (undocumented)
+    readonly productiveTurns: number;
+    // (undocumented)
+    readonly repeatedSignatureHits: number;
+    // (undocumented)
+    readonly stallRecoveriesSent: number;
+    // (undocumented)
+    readonly totalOutputTokens: number;
+    // (undocumented)
+    readonly totalReasoningTokens: number;
+    // (undocumented)
+    readonly turnsObserved: number;
+    // (undocumented)
+    readonly unproductiveReasoningIntegral: number;
+    // (undocumented)
+    readonly verifiedCheckpoints: number;
+}
+
+// @public (undocumented)
+interface PidControlTelemetry {
+    // (undocumented)
+    readonly complexityTier: "lean" | "standard" | "deep";
+    // (undocumented)
+    readonly consecutiveStallTurns: number;
+    // (undocumented)
+    readonly derivativeTerm: number;
+    // (undocumented)
+    readonly integralTerm: number;
+    // (undocumented)
+    readonly progressTurnsSinceCheckpoint: number;
+    // (undocumented)
+    readonly proportionalTerm: number;
+    // (undocumented)
+    readonly verifiedCheckpoints: number;
+}
+
+// @public (undocumented)
+interface PidTurnDecision {
+    readonly advisory?: string;
+    readonly advisoryKind?: PidAdvisoryKind;
+    readonly maxOutputTokens?: number;
+    // (undocumented)
+    readonly phase: PidBudgetPhase;
+    readonly pidTelemetry?: PidControlTelemetry;
+}
+
+// @public (undocumented)
+interface PidTurnObservation {
+    readonly commandFamily?: string;
+    readonly failureSignature?: string;
+    // (undocumented)
+    readonly hadError: boolean;
+    // (undocumented)
+    readonly madeProgress: boolean;
+    readonly mutatedWorkspace?: boolean;
+    // (undocumented)
+    readonly nowMs?: number;
+    // (undocumented)
+    readonly outputTokens: number;
+    // (undocumented)
+    readonly reasoningTokens?: number;
+    readonly truncated?: boolean;
+    // (undocumented)
+    readonly turn: number;
+    readonly verifiedCheckpoint?: boolean;
+}
 
 // @public (undocumented)
 interface PressureAssessment {
@@ -7091,7 +7288,13 @@ type TraceEventKind =
 /** Optional selection fallback: allowlisted reason and attempts only. */
 | "memory.selection.fallback" | "runtime.budget_warning"
 /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
-| "runtime.tool_guidance" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
+| "runtime.tool_guidance"
+/** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
+| "runtime.epistemic_pivot"
+/** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
+| "runtime.pid_budget_advisory" | "clth.fusion.completed"
+/** Clean-context executable Design-by-Contract + QuickCheck verification pass completed. */
+| "model.contract_verify.completed" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
 /** `adversarialVerify.continueOnRefutation` sent an exhausted refutation back to work; `data.count` is the continuation number. */
 | "model.adversarial_verify.continued"
 /** With `continueOnRefutation` set, an exhausted refutation that did not continue; `data.reason` is a closed enum (finalization_only, unjudged, exhaustion_policy, repair_none, count_spent, turn_bound, model_call_bound, cancelled). */
@@ -7114,7 +7317,7 @@ type TraceEventKind =
 * A request was cut to fit the model's context window: the run's oldest tool results became receipts, or its oldest
 * turns a digest. `data.trigger` is `estimate` (cut before sending) or `provider_rejection` (cut and sent once more).
 */
-| "model.context_overflow.trimmed" | "model.requested" | "model.tool_result_media.projected"
+| "model.context_overflow.trimmed" | "model.context_compacted_for_limit" | "model.requested" | "model.tool_result_media.projected"
 /**
 * A request carrying image, audio, video or file blocks inside tool results was refused with HTTP 400, 402, 413 or
 * 415, and the turn was sent once more with each block replaced by a text note (kept in the transcript). `data.status`
@@ -7170,6 +7373,18 @@ interface TurnOutcome {
         readonly outcome: "success" | "failure";
         readonly latencyMs?: number;
     };
+}
+
+// @public (undocumented)
+interface VerifiedFact {
+    // (undocumented)
+    readonly mutationEpoch: number;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly toolName: string;
+    // (undocumented)
+    readonly turn: number;
 }
 
 // @public
@@ -7321,6 +7536,59 @@ interface WorkflowStoreSearchOptions {
 interface WorkingMemoryPorts {
     readonly chunker?: ChunkerPort;
     readonly relevanceJudge?: RelevanceJudgePort;
+}
+
+// @public (undocumented)
+interface WorkspaceCheckpointSummary {
+    // (undocumented)
+    readonly createdAtMs: number;
+    // (undocumented)
+    readonly fileCount: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly totalBytes: number;
+    // (undocumented)
+    readonly truncated: boolean;
+}
+
+// @public (undocumented)
+interface WorkspaceRollbackResult {
+    // (undocumented)
+    readonly checkpointId: string;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly removedFiles: number;
+    // (undocumented)
+    readonly restoredFiles: number;
+}
+
+// @public
+class WorkspaceTransactionManager {
+    constructor(options: WorkspaceTransactionOptions);
+    dispose(): void;
+    list(): WorkspaceCheckpointSummary[];
+    rollback(checkpointId?: string): WorkspaceRollbackResult;
+    save(label: string): WorkspaceCheckpointSummary;
+    // (undocumented)
+    readonly workspaceRoot: string;
+}
+
+// @public (undocumented)
+interface WorkspaceTransactionOptions {
+    readonly graderPaths?: readonly string[];
+    readonly maxCheckpoints?: number;
+    readonly maxFileBytes?: number;
+    readonly maxFiles?: number;
+    readonly maxTotalBytes?: number;
+    readonly workspaceRoot: string;
 }
 
 // (No @packageDocumentation comment for this package)

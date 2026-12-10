@@ -90,6 +90,12 @@ after(async () => {
   }
 });
 
+function assertCancelled(result, expected, message) {
+  assert.deepEqual({ cancelled: result.cancelled, skipped: result.skipped }, expected, message);
+  assert.equal(result.control?.schema, "omega.run-control/v1", message);
+  assert.equal(result.control?.action, "cancel", message);
+}
+
 test("the JavaScript client lists a thread's runs by several statuses", { timeout: 120_000 }, async () => {
   // Every request is bounded, so a server that does not answer fails the test instead of holding it open.
   const client = connect(url, { token: TOKEN, fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(30_000) }) });
@@ -97,7 +103,7 @@ test("the JavaScript client lists a thread's runs by several statuses", { timeou
   const done = await client.runs.create({ entry: "support", input: "js question" }, { threadId: thread.id });
   assert.equal((await client.runs.join(done.id)).status, "succeeded", serveLog);
   const delayed = await client.runs.create({ entry: "support", input: "js later", afterSeconds: 120 }, { threadId: thread.id });
-  assert.deepEqual(await client.runs.cancelMany({ runIds: [delayed.id] }), { cancelled: [delayed.id], skipped: [] }, serveLog);
+  assertCancelled(await client.runs.cancelMany({ runIds: [delayed.id] }), { cancelled: [delayed.id], skipped: [] }, serveLog);
   assert.equal((await client.runs.get(delayed.id)).status, "cancelled");
 
   const ids = (page) => page.runs.map((run) => run.id).sort();
@@ -150,7 +156,7 @@ print(json.dumps({
   assert.equal(run.status, 0, `exit ${run.status}\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}\nserver:\n${serveLog}`);
   const out = JSON.parse(run.stdout.trim().split("\n").at(-1));
   assert.equal(out.done_status, "succeeded", serveLog);
-  assert.deepEqual(out.cancelled, { cancelled: [out.delayed], skipped: [] });
+  assertCancelled(out.cancelled, { cancelled: [out.delayed], skipped: [] });
   assert.deepEqual(out.both, [out.done, out.delayed].sort());
   assert.equal(out.total, 2);
   assert.deepEqual(out.tuple, out.both);

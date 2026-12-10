@@ -2,7 +2,7 @@
 
 ## Scope and posture
 
-Omega is pre-1.0 framework software; its first public npm version is `0.1.0`. It provides contracts and primitives that can help callers apply policy and collect evidence, but it does not make a deployment secure by itself. This repository does not claim a security audit, hostile multi-tenant readiness, safe autonomous operation, a hosted-service SLA, or production certification.
+Omega's first public npm version is `1.0.0`. It provides contracts and primitives that can help callers apply policy and collect evidence, but it does not make a deployment secure by itself. This repository does not claim a security audit, hostile multi-tenant readiness, safe autonomous operation, a hosted-service SLA, or production certification.
 
 This repository contains the local runtime, providers, CLI, schemas and client contracts. The managed servers, authentication, organization management, billing, deployment and other hosted implementations live in a separate, private repository that builds the hosted Future AGI product. You do not need access to it to report a problem: report anything you find in Omega, open source or hosted, the same way, and the maintainers will route it.
 
@@ -39,11 +39,11 @@ Reports to either channel are read by the Omega security maintainers at Future A
 
 ## Supported versions
 
-Omega's first public npm version is `0.1.0`. Security fixes land on the default branch, `main`; earlier commits are not patched. For a published package, check the release notes and [Versioning](docs/public-docs/help/versioning.md) for its release line.
+Omega's first public npm version is `1.0.0`. Security fixes land on the default branch, `main`; earlier commits are not patched. For a published package, check the release notes and [Versioning](docs/public-docs/help/versioning.md) for its release line.
 
 | Release line | Where security fixes land |
 | --- | --- |
-| 0.x (first public release: `0.1.0`) | On `main`, and in the next 0.x npm release |
+| 1.x (first public release: `1.0.0`) | On `main`, and in the next 1.x npm release |
 
 A fix on `main` does not establish that the fix has been published to npm. Check the release that contains it before upgrading a registry installation.
 

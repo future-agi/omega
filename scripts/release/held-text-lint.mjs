@@ -65,11 +65,13 @@ function isPublicRepositoryReference(text, match, repository) {
   else if (reference.startsWith(slug)) reference = `https://${repository.host}/${reference}`;
   try {
     const url = new URL(reference);
-    if (!["https:", "ssh:"].includes(url.protocol) || url.host !== repository.host || url.password) return false;
+    if (url.password) return false;
+    const isGitHubRaw = repository.host === "github.com" && url.protocol === "https:" && url.host === "raw.githubusercontent.com";
+    if (!isGitHubRaw && (!["https:", "ssh:"].includes(url.protocol) || url.host !== repository.host)) return false;
     if (url.username && !(url.protocol === "ssh:" && url.username === "git")) return false;
     // URL resolves dot segments (including percent-encoded ones) before identity is compared.
     const [, owner, name] = url.pathname.split("/");
-    return `${owner}/${name?.replace(/\.git$/, "")}` === slug;
+    return `${owner}/${isGitHubRaw ? name : name?.replace(/\.git$/, "")}` === slug;
   } catch {
     return false;
   }

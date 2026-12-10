@@ -1125,12 +1125,18 @@ export interface IngestResult {
     // (undocumented)
     readonly elapsedMs: number;
     readonly lost: readonly string[];
-    // (undocumented)
+    readonly refused: readonly {
+        id: string;
+        code: string;
+    }[];
     readonly written: number;
 }
 
 // @public
 export function isAbstention(answer: string): boolean;
+
+// @public
+export function isUsableJudgeResponse(raw: unknown, vocabulary?: "yes-no" | "either"): raw is string;
 
 // @public
 export const JSCORE_PRICE_TABLE: readonly ModelPrice[];
@@ -1258,7 +1264,7 @@ export interface JudgeDiscriminationCase {
     readonly questionType: string;
 }
 
-// @public
+// @public (undocumented)
 export interface JudgeDiscriminationResult {
     readonly acceptedCorrect: number;
     readonly acceptedNearMiss: number;
@@ -1276,6 +1282,13 @@ export interface JudgeDiscriminationResult {
 }
 
 // @public
+export interface JudgeMissingOutput {
+    // (undocumented)
+    readonly questionId: string;
+    readonly run: number;
+}
+
+// @public
 export interface JudgeModel {
     // (undocumented)
     complete(input: {
@@ -1287,6 +1300,19 @@ export interface JudgeModel {
 }
 
 // @public
+export class JudgeNoOutputError extends Error {
+    constructor(questionId: string, run: number);
+    // (undocumented)
+    readonly code: "OMEGA_JUDGE_NO_OUTPUT";
+    // (undocumented)
+    readonly questionId: string;
+    // (undocumented)
+    readonly run: number;
+    // (undocumented)
+    readonly stage: "judge";
+}
+
+// @public (undocumented)
 export interface JudgeRequest {
     // (undocumented)
     readonly abstention?: boolean;
@@ -1332,7 +1358,7 @@ export interface JudgeValidationPerCase {
     readonly meanVerdict: number;
     readonly rationale: string;
     readonly unstable: boolean;
-    readonly verdict: 0 | 1;
+    readonly verdict: 0 | 1 | null;
 }
 
 // @public
@@ -1341,7 +1367,7 @@ export function judgeValidationReport(validation: JudgeValidationResult, timing:
     readonly finishedAt: string;
 }): BenchmarkReport;
 
-// @public
+// @public (undocumented)
 export interface JudgeValidationResult {
     // (undocumented)
     readonly acceptCases: number;
@@ -1354,6 +1380,9 @@ export interface JudgeValidationResult {
     // (undocumented)
     readonly constantFloor: number;
     readonly inconclusive?: string;
+    // (undocumented)
+    readonly invalidCases?: number;
+    readonly invalidVotes?: number;
     // (undocumented)
     readonly judge: GraderProvenance;
     readonly kappa: number;
@@ -1371,7 +1400,13 @@ export interface JudgeValidationResult {
     readonly runs: number;
     readonly sensitivity: number;
     readonly specificity: number;
+    readonly status?: "CONCLUSIVE" | "INCONCLUSIVE";
     readonly unstable: number;
+    // (undocumented)
+    readonly validAcceptCases?: number;
+    readonly validCases?: number;
+    // (undocumented)
+    readonly validRejectCases?: number;
 }
 
 // @public
@@ -2604,6 +2639,18 @@ export function runChunkingLane(store: MemoryStore, options: ChunkingLaneOptions
 export function runJudge(model: JudgeModel, judge: JudgeDefinition, requests: readonly JudgeRequest[], options: {
     readonly runs: number;
     readonly concurrency?: number;
+    readonly onNoOutput: "omit";
+}): Promise<{
+    readonly graded: readonly GradedAnswer[];
+    readonly provenance: GraderProvenance;
+    readonly missing: readonly JudgeMissingOutput[];
+}>;
+
+// @public (undocumented)
+export function runJudge(model: JudgeModel, judge: JudgeDefinition, requests: readonly JudgeRequest[], options: {
+    readonly runs: number;
+    readonly concurrency?: number;
+    readonly onNoOutput?: "throw";
 }): Promise<{
     readonly graded: readonly GradedAnswer[];
     readonly provenance: GraderProvenance;

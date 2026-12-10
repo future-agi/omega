@@ -7,6 +7,9 @@
 // @public
 export function assertSafeOutboundUrl(rawUrl: string): URL;
 
+// @public (undocumented)
+export function calculateGatewayModelCost(modelId: string, usage: GatewayModelCostInput): GatewayModelCostBreakdown | undefined;
+
 // @public
 export interface CompiledHttpRequest {
     // (undocumented)
@@ -263,8 +266,107 @@ export class EnterpriseConnectorRegistry {
     readonly version: string;
 }
 
+// @public (undocumented)
+export const GATEWAY_FRONTIER_MODEL_CATALOG: readonly GatewayModelEntry[];
+
+// @public (undocumented)
+export const GATEWAY_MODEL_CATALOG_VERSION = "2026.12.03.1";
+
+// @public (undocumented)
+export interface GatewayModelCapabilities {
+    // (undocumented)
+    readonly promptCaching: boolean;
+    // (undocumented)
+    readonly reasoning: boolean;
+    // (undocumented)
+    readonly streaming: boolean;
+    // (undocumented)
+    readonly structuredOutputs: boolean;
+    // (undocumented)
+    readonly toolCalling: boolean;
+    // (undocumented)
+    readonly vision: boolean;
+}
+
+// @public (undocumented)
+export interface GatewayModelCostBreakdown {
+    // (undocumented)
+    readonly cachedInputUsd: number;
+    // (undocumented)
+    readonly inputUsd: number;
+    // (undocumented)
+    readonly modelId: string;
+    // (undocumented)
+    readonly outputUsd: number;
+    // (undocumented)
+    readonly provider: GatewayModelProvider;
+    // (undocumented)
+    readonly totalUsd: number;
+}
+
+// @public (undocumented)
+export interface GatewayModelCostInput {
+    // (undocumented)
+    readonly cachedInputTokens?: number;
+    // (undocumented)
+    readonly inputTokens: number;
+    // (undocumented)
+    readonly outputTokens: number;
+}
+
+// @public (undocumented)
+export interface GatewayModelEntry {
+    // (undocumented)
+    readonly aliases: readonly string[];
+    // (undocumented)
+    readonly capabilities: GatewayModelCapabilities;
+    // (undocumented)
+    readonly contextWindow: number;
+    // (undocumented)
+    readonly displayName: string;
+    // (undocumented)
+    readonly fallbackProviders: readonly GatewayModelProvider[];
+    // (undocumented)
+    readonly family: "openai" | "anthropic" | "google" | "deepseek" | "xai" | "open_weights";
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly maxOutputTokens: number;
+    // (undocumented)
+    readonly mode: "chat";
+    // (undocumented)
+    readonly pricing: GatewayModelPricing;
+    // (undocumented)
+    readonly provider: GatewayModelProvider;
+}
+
+// @public (undocumented)
+export interface GatewayModelPricing {
+    // (undocumented)
+    readonly cachedInputPerM?: number;
+    // (undocumented)
+    readonly inputPerM: number;
+    // (undocumented)
+    readonly outputPerM: number;
+}
+
+// @public
+export type GatewayModelProvider = "openai" | "anthropic" | "google" | "deepseek" | "xai" | "groq" | "together" | "fireworks" | "bedrock" | "vertex" | "azure" | "mistral" | "cohere" | "perplexity" | "openrouter";
+
 // @public
 export function getEnterpriseConnectorCatalog(): EnterpriseConnectorRegistry;
+
+// @public (undocumented)
+export function getGatewayModel(modelId: string): GatewayModelEntry | undefined;
+
+// @public (undocumented)
+export function listGatewayModels(filter?: {
+    readonly provider?: GatewayModelProvider;
+    readonly family?: GatewayModelEntry["family"];
+    readonly reasoning?: boolean;
+    readonly vision?: boolean;
+    readonly toolCalling?: boolean;
+}): readonly GatewayModelEntry[];
 
 // @public
 export interface McpToolSpec {
@@ -384,6 +486,9 @@ interface RawToolPayload {
     // (undocumented)
     readonly title?: string;
 }
+
+// @public (undocumented)
+export function resolveModelFallbackChain(modelId: string, availableProviders?: readonly GatewayModelProvider[]): readonly GatewayModelProvider[];
 
 // @public
 export interface RoutedToolMatch {

@@ -95,6 +95,8 @@ import type { ToolResult } from '@omega/core';
 import type { ToolRiskLevel } from '@omega/core';
 import type { TraceEvent } from '@omega/core';
 import { TraceSink } from '@omega/core';
+import { TrajectDB } from '@omega/core';
+import { TrajectSurface } from '@omega/core';
 import { unknownSurfaceFact } from '@omega/core';
 import { VerifyBeforeFinishPolicy } from '@omega/core';
 import type { VerifyGatePolicy } from '@omega/core';
@@ -1136,6 +1138,8 @@ export interface CreateHarnessAgentOptions {
     readonly provider?: ModelProvider;
     readonly sandboxFor?: (task: AgentTaskInput, workdir: string) => Sandbox;
     readonly traceSinks?: readonly TraceSink[];
+    readonly trajectDb?: TrajectDB;
+    readonly trajectSurface?: TrajectSurface;
     readonly workdirRoot?: string;
 }
 
@@ -1519,6 +1523,7 @@ export interface HarnessAgentHandle {
     // (undocumented)
     readonly profile: HarnessProfile;
     readonly runTask: AgentRunner;
+    readonly trajectDb?: TrajectDB;
 }
 
 // @public (undocumented)
@@ -3005,6 +3010,7 @@ export interface VerifyGateFs {
 
 // @public
 export interface VerifyGateOptions {
+    readonly allowCompoundVerification?: boolean;
     readonly extendedTestRunners?: boolean;
     readonly fs?: VerifyGateFs;
     readonly graderPaths?: readonly string[];

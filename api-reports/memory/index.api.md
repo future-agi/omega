@@ -4,6 +4,8 @@
 
 ```ts
 
+import http from 'node:http';
+
 // @public
 export const ABSTENTION_EVIDENCE_SUBSETS: Readonly<{
     DERIVABLE: "complete labelled evidence in context AND a memory in the prompt yields the gold answer";
@@ -127,6 +129,141 @@ export interface AccessibilityReport extends AccessibilityFeatures {
 
 // @public
 export function acronymOf(normalizedName: string): string | undefined;
+
+// @public
+export const ACTION_EPISODE_TAG: "omega:action-episode";
+
+// @public
+export interface ActionEpisode {
+    // (undocumented)
+    readonly actions: readonly NormalizedActionToolStep[];
+    // (undocumented)
+    readonly environmentContext?: string;
+    // (undocumented)
+    readonly episodeId: string;
+    // (undocumented)
+    readonly errors: readonly ActionErrorEvent[];
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly finishedAt: string;
+    // (undocumented)
+    readonly goal: string;
+    // (undocumented)
+    readonly outcome: ActionEpisodeOutcome;
+    // (undocumented)
+    readonly outcomeScore: number;
+    // (undocumented)
+    readonly recalledPlaybookIds: readonly string[];
+    // (undocumented)
+    readonly recordId?: string;
+    // (undocumented)
+    readonly resolution?: string;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly tenant: {
+        readonly scope: MemoryScope;
+        readonly orgId?: string;
+        readonly workspaceId?: string;
+        readonly agentId?: string;
+        readonly ownerId?: string;
+        readonly sessionId?: string;
+    };
+    // (undocumented)
+    readonly totalDurationMs: number;
+    // (undocumented)
+    readonly touchedFiles: readonly string[];
+}
+
+// @public
+export interface ActionEpisodeInput {
+    // (undocumented)
+    readonly actions: readonly ActionToolStep[];
+    // (undocumented)
+    readonly environmentContext?: string;
+    // (undocumented)
+    readonly episodeId?: string;
+    // (undocumented)
+    readonly errors?: readonly ActionErrorEvent[];
+    // (undocumented)
+    readonly finishedAt?: string;
+    // (undocumented)
+    readonly goal: string;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly outcome: ActionEpisodeOutcome;
+    // (undocumented)
+    readonly outcomeScore?: number;
+    // (undocumented)
+    readonly recalledPlaybookIds?: readonly string[];
+    // (undocumented)
+    readonly resolution?: string;
+    // (undocumented)
+    readonly sessionId?: string;
+    // (undocumented)
+    readonly startedAt?: string;
+    // (undocumented)
+    readonly tags?: readonly string[];
+}
+
+// @public
+export class ActionEpisodeLedger {
+    constructor(store: MemoryStore, tenant: LivingTenantBinding, options?: {
+        readonly now?: () => string;
+    });
+    eraseEpisode(recordOrEpisodeId: string): Promise<boolean>;
+    listEpisodes(options?: ListActionEpisodesOptions): Promise<ActionEpisode[]>;
+    recordEpisode(input: ActionEpisodeInput): Promise<RecordActionEpisodeResult>;
+    searchEpisodes(query: string, limit?: number): Promise<Array<{
+        readonly episode: ActionEpisode;
+        readonly score: number;
+    }>>;
+}
+
+// @public
+export type ActionEpisodeOutcome = "success" | "partial" | "failure" | "aborted";
+
+// @public
+export interface ActionErrorEvent {
+    // (undocumented)
+    readonly code?: string;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly recoveredByStepIndex?: number;
+    // (undocumented)
+    readonly stepIndex?: number;
+    // (undocumented)
+    readonly timestamp?: string;
+    // (undocumented)
+    readonly tool?: string;
+}
+
+// @public
+export interface ActionToolStep {
+    // (undocumented)
+    readonly argsSummary?: string;
+    // (undocumented)
+    readonly durationMs?: number;
+    // (undocumented)
+    readonly errorMessage?: string;
+    // (undocumented)
+    readonly outputSummary?: string;
+    // (undocumented)
+    readonly status: "ok" | "error" | "skipped";
+    // (undocumented)
+    readonly stepIndex?: number;
+    // (undocumented)
+    readonly timestamp?: string;
+    // (undocumented)
+    readonly tool: string;
+    // (undocumented)
+    readonly touchedFiles?: readonly string[];
+}
 
 // @public
 export const ACTR_ASSOCIATIVE_S = 2;
@@ -309,6 +446,9 @@ export interface AliasMerge {
 }
 
 // @public
+export function annotateBitemporalText(text: string, txDate: string): string;
+
+// @public
 export function answerAll(model: JudgeModel, work: readonly {
     readonly question: MemoryEvalQuestion;
     readonly rankedIds: readonly string[];
@@ -419,6 +559,9 @@ export function appendMemoryReviewReceipt(chain: readonly MemoryReviewReceipt[],
 }): MemoryReviewReceipt;
 
 // @public
+export function applyCausalQuarantineToRecord(record: MemoryRecord, estimate: CausalMemoryEstimate): MemoryRecord;
+
+// @public
 export function applyConsolidation(input: ConsolidationApplyInput): Promise<ConsolidationApplyReceipt>;
 
 // @public
@@ -450,6 +593,13 @@ export function applyMemoryConsolidationRollback(options: MemoryConsolidationRol
 
 // @public
 export function applyMemoryContradictionResolution(store: MemoryStore, result: ContradictionResolutionResult): Promise<ApplyContradictionResolutionResult>;
+
+// @public
+export function applyPlaybookLifecycleTransitions(store: MemoryStore, tenant: LivingTenantBinding, options?: {
+    readonly policy?: PlaybookLifecyclePolicy;
+    readonly now?: () => string;
+    readonly dryRun?: boolean;
+}): Promise<PlaybookLifecycleSweepResult>;
 
 // @public
 export function applyRetentionPolicy(log: MemoryEventLog, policy: MemoryRetentionPolicy, options?: RetentionRunOptions): MemoryRetentionReport;
@@ -648,6 +798,50 @@ export interface AtomicStatementSpan {
 }
 
 // @public
+export interface AudioTranscribeInput {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly filename?: string;
+    // (undocumented)
+    readonly languageHint?: string;
+    // (undocumented)
+    readonly mediaType: string;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly uri?: string;
+}
+
+// @public
+export interface AudioTranscribeResult {
+    // (undocumented)
+    readonly durationMs?: number;
+    // (undocumented)
+    readonly language?: string;
+    // (undocumented)
+    readonly segments: readonly AudioTranscriptSegment[];
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly warnings?: readonly string[];
+}
+
+// @public
+export interface AudioTranscriptSegment {
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly endMs: number;
+    // (undocumented)
+    readonly speaker?: string;
+    // (undocumented)
+    readonly startMs: number;
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
 export const AWS_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 // @public
@@ -794,6 +988,292 @@ interface BackendEntry {
 }
 
 // @public
+export interface BarMemAssemblyOptions {
+    readonly compactVerifiedContext?: boolean;
+    readonly currentDate?: string;
+    readonly enabled?: boolean;
+    readonly enableEntityHubs?: boolean;
+    readonly episodicBufferShare?: number;
+    readonly focusedDigests?: boolean;
+    readonly maxFollowUpHops?: number;
+    readonly maxZoomSessions?: number;
+    readonly maxZoomTurns?: number;
+    readonly onDiagnostics?: (diagnostics: BarMemDiagnostics) => void;
+    readonly scoutComplete?: BarMemScoutCompletion;
+    readonly scoutTimeoutMs?: number;
+    readonly verifierComplete?: BarMemScoutCompletion;
+    readonly verifyEvidence?: boolean;
+    readonly zoomNeighborRadius?: number;
+}
+
+// @public
+export type BarMemAttributionCheck = "confirmed" | "mismatch" | "absent";
+
+// @public
+export interface BarMemDiagnostics {
+    // (undocumented)
+    readonly attributionCheck: BarMemAttributionCheck;
+    // (undocumented)
+    readonly candidateRefsCount: number;
+    // (undocumented)
+    readonly chronologyEventsCount: number;
+    // (undocumented)
+    readonly evidenceStatus: BarMemEvidenceStatus;
+    // (undocumented)
+    readonly followUpTriggered: boolean;
+    // (undocumented)
+    readonly gateMode: EntailmentGateVerdict["mode"];
+    // (undocumented)
+    readonly intent: BarMemIntent;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly profileEntriesCount: number;
+    // (undocumented)
+    readonly scoutCalled: boolean;
+    // (undocumented)
+    readonly verifiedEvidenceCount: number;
+    // (undocumented)
+    readonly verifierCalled: boolean;
+    // (undocumented)
+    readonly zoomedSessionsCount: number;
+    // (undocumented)
+    readonly zoomedTurnsCount: number;
+}
+
+// @public
+export interface BarMemEntityHubIndex {
+    findBridgeNeighbors(seedEntity: string, targetTerms: readonly string[], options?: {
+        readonly maxNeighbors?: number;
+    }): readonly {
+        readonly hub: EntityHubSummary;
+        readonly bridgeWeight: number;
+        readonly targetScore: number;
+    }[];
+    // (undocumented)
+    readonly hubs: ReadonlyMap<string, EntityHubSummary>;
+    renderTimelines(entities: readonly string[], options?: {
+        readonly maxHubs?: number;
+        readonly maxMentionsPerHub?: number;
+        readonly maxChars?: number;
+    }): string | undefined;
+    resolveHub(entityPhrase: string): EntityHubSummary | undefined;
+}
+
+// @public
+export type BarMemEntityMatchTier = "exact" | "alias" | "all-token";
+
+// @public
+export interface BarMemEntityPostingHit {
+    // (undocumented)
+    readonly matchedVariant: string;
+    // (undocumented)
+    readonly matchTier: BarMemEntityMatchTier;
+    // (undocumented)
+    readonly record: MemoryRecord;
+}
+
+// @public
+export type BarMemEvidenceStatus = "found" | "partial" | "absent";
+
+// @public
+export type BarMemFactValidityStatus = "current" | "superseded" | "contradicted";
+
+// @public
+export type BarMemIntent = "fact" | "temporal" | "update" | "aggregate" | "preference" | "open-inference" | "multi-hop";
+
+// @public
+export interface BarMemMultiHopDiagnostics {
+    // (undocumented)
+    readonly aliasRetries: number;
+    // (undocumented)
+    readonly graphFallbacks: number;
+    // (undocumented)
+    readonly hopsExecuted: number;
+    // (undocumented)
+    readonly hopsPlanned: number;
+    // (undocumented)
+    readonly hopsResolved: number;
+    // (undocumented)
+    readonly isMultiHop: boolean;
+    // (undocumented)
+    readonly latencyMs: number;
+    // (undocumented)
+    readonly llmCalls: number;
+    // (undocumented)
+    readonly stopReason: "resolved" | "max-hops" | "cycle" | "no-candidates" | "ungrounded" | "timeout" | "aborted";
+    // (undocumented)
+    readonly supersededCount: number;
+}
+
+// @public
+export interface BarMemMultiHopOptions {
+    readonly complete: BarMemScoutCompletion;
+    readonly entityHubIndex?: BarMemEntityHubIndex;
+    readonly erasedRecordIds?: ReadonlySet<string>;
+    readonly maxCandidatesPerHop?: number;
+    readonly maxContextChars?: number;
+    readonly maxHops?: number;
+    readonly postingIndex?: BarMemPostingIndex;
+    readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
+}
+
+// @public
+export interface BarMemMultiHopPlan {
+    // (undocumented)
+    readonly estimatedHops: number;
+    // (undocumented)
+    readonly hops: readonly BarMemPlannedHop[];
+    // (undocumented)
+    readonly isMultiHop: boolean;
+    // (undocumented)
+    readonly searchKeywords: readonly string[];
+    // (undocumented)
+    readonly seedEntities: readonly string[];
+    // (undocumented)
+    readonly temporalOrUpdate: boolean;
+}
+
+// @public
+export interface BarMemMultiHopResult {
+    // (undocumented)
+    readonly contextText: string;
+    // (undocumented)
+    readonly diagnostics: BarMemMultiHopDiagnostics;
+    // (undocumented)
+    readonly entityHubText?: string;
+    // (undocumented)
+    readonly estimatedTokens: number;
+    // (undocumented)
+    readonly finalAnswerCandidate?: string;
+    // (undocumented)
+    readonly hops: readonly BarMemResolvedBridgeHop[];
+    // (undocumented)
+    readonly plan: BarMemMultiHopPlan;
+    // (undocumented)
+    readonly supportingRecords: readonly MemoryRecord[];
+}
+
+// @public
+export interface BarMemPlannedHop {
+    // (undocumented)
+    readonly expectedEntityType?: string;
+    // (undocumented)
+    readonly hop: number;
+    // (undocumented)
+    readonly targetRelation: string;
+}
+
+// @public
+export interface BarMemPostingIndex {
+    expandEntityAliases?(entityPhrase: string): readonly string[];
+    lookupCalendarRange(fromIso?: string, toIso?: string, maxRecords?: number): readonly MemoryRecord[];
+    lookupEntityRecords(entityPhrase: string, options?: {
+        readonly maxRecords?: number;
+    }): readonly MemoryRecord[];
+    lookupEntityRecordsWithAliases?(entityPhrase: string, options?: {
+        readonly maxRecords?: number;
+        readonly includeAllTokenFallback?: boolean;
+    }): readonly BarMemEntityPostingHit[];
+    // (undocumented)
+    readonly observations: readonly IndexedDigestObservation[];
+    // (undocumented)
+    readonly observationsByRef: ReadonlyMap<number, IndexedDigestObservation>;
+    // (undocumented)
+    readonly rawTurns: readonly MemoryRecord[];
+    // (undocumented)
+    readonly recordsById: ReadonlyMap<string, MemoryRecord>;
+    searchObservations(queries: readonly string[], options?: {
+        readonly maxSessions?: number;
+        readonly maxPerSession?: number;
+        readonly maxTotal?: number;
+    }): readonly {
+        readonly observation: IndexedDigestObservation;
+        readonly score: number;
+    }[];
+    searchRawTurns(queries: readonly string[], options?: {
+        readonly maxSessions?: number;
+        readonly maxPerSession?: number;
+        readonly maxTotal?: number;
+        readonly dateRange?: {
+            readonly from?: string;
+            readonly to?: string;
+        };
+    }): readonly {
+        readonly record: MemoryRecord;
+        readonly score: number;
+    }[];
+    // (undocumented)
+    readonly sessionTurns: ReadonlyMap<string, readonly MemoryRecord[]>;
+    zoomAtomicChunkNeighbors(recordId: string, before?: number, after?: number): readonly MemoryRecord[];
+    zoomHippocampalTurn(sourceId: string, radius?: number): readonly MemoryRecord[];
+}
+
+// @public
+export interface BarMemReconstructedBuffer {
+    // (undocumented)
+    readonly chronology?: BitemporalChronologyTable;
+    // (undocumented)
+    readonly clusters: readonly HippocampalZoomCluster[];
+    // (undocumented)
+    readonly diagnostics: BarMemDiagnostics;
+    // (undocumented)
+    readonly estimatedTokens: number;
+    // (undocumented)
+    readonly gate: EntailmentGateVerdict;
+    // (undocumented)
+    readonly plan: ReconstructiveScoutPlan;
+    // (undocumented)
+    readonly profile?: ParticipantProfileSchema;
+    readonly text: string;
+    // (undocumented)
+    readonly verification?: ReconstructiveVerificationResult;
+    readonly zoomedRecordIds: readonly string[];
+}
+
+// @public
+export interface BarMemResolvedBridgeHop {
+    // (undocumented)
+    readonly aliasRetryUsed: boolean;
+    // (undocumented)
+    readonly candidateCount: number;
+    // (undocumented)
+    readonly confidence: "high" | "medium" | "low";
+    // (undocumented)
+    readonly entity: string;
+    // (undocumented)
+    readonly hop: number;
+    // (undocumented)
+    readonly relation: string;
+    // (undocumented)
+    readonly resolvedValue: string;
+    // (undocumented)
+    readonly supersededValues: readonly BarMemSupersededValue[];
+    // (undocumented)
+    readonly winningDate?: string;
+    // (undocumented)
+    readonly winningRecordId: string;
+    // (undocumented)
+    readonly winningSeq: number;
+    // (undocumented)
+    readonly winningSnippet: string;
+}
+
+// @public
+export type BarMemScoutCompletion = (prompt: string, signal?: AbortSignal) => Promise<string> | string;
+
+// @public
+export interface BarMemSupersededValue {
+    // (undocumented)
+    readonly date?: string;
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly value: string;
+}
+
+// @public
 abstract class BaseInMemoryBackend implements OmegaMemoryBackend {
     // (undocumented)
     abstract readonly backend: string;
@@ -864,6 +1344,16 @@ export function binarise(score: number, rule: Binarisation): number;
 export function bindPayload(sql: string, payload: unknown): string;
 
 // @public
+export interface BitemporalChronologyTable {
+    // (undocumented)
+    readonly events: readonly BitemporalEventEntry[];
+    // (undocumented)
+    readonly intervals: readonly BitemporalIntervalDelta[];
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
 export interface BitemporalEnvelope {
     readonly coverage: TemporalCoverage;
     readonly invalidatedAt?: string;
@@ -889,6 +1379,42 @@ export interface BitemporalEnvelopeInput {
     readonly validFrom: string;
     readonly validFromPrecision?: "month" | "year";
     readonly validTo?: string;
+}
+
+// @public
+export interface BitemporalEventEntry {
+    // (undocumented)
+    readonly ingestSeq: number;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly sourceId: string;
+    // (undocumented)
+    readonly speaker?: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly txDate: string;
+    // (undocumented)
+    readonly validDate: string;
+    // (undocumented)
+    readonly validGranularity: "day" | "month" | "year";
+}
+
+// @public
+export interface BitemporalIntervalDelta {
+    // (undocumented)
+    readonly days: number;
+    // (undocumented)
+    readonly fromDate: string;
+    // (undocumented)
+    readonly fromIndex: number;
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly toDate: string;
+    // (undocumented)
+    readonly toIndex: number;
 }
 
 // @public
@@ -1102,6 +1628,31 @@ export function buildAnswerPrompt(question: MemoryEvalQuestion, rankedIds: reado
 };
 
 // @public
+export function buildBarMemEntityHubs(index: BarMemPostingIndex, options?: {
+    readonly maxMentionsPerHub?: number;
+    readonly maxNeighborsPerHub?: number;
+}): BarMemEntityHubIndex;
+
+// @public
+export function buildBarMemPostingIndex(admittedRecords: readonly MemoryRecord[], options?: {
+    readonly erasedRecordIds?: ReadonlySet<string>;
+}): BarMemPostingIndex;
+
+// @public
+export function buildBitemporalChronologyTable(input: {
+    readonly entries: readonly {
+        readonly text: string;
+        readonly txDate: string;
+        readonly sessionId: string;
+        readonly sourceId: string;
+        readonly speaker?: string;
+        readonly ingestSeq: number;
+    }[];
+    readonly currentDate?: string;
+    readonly maxEvents?: number;
+}): BitemporalChronologyTable | undefined;
+
+// @public
 export function buildCandidatePrompt(input: CandidatePassInput, maxEntities?: number): string;
 
 // @public
@@ -1142,6 +1693,26 @@ export function buildFairComparison(input: FairComparisonInput): FairComparison;
 export function buildJScoreReport(input: JScoreArmInput): BenchmarkReport;
 
 // @public
+export function buildLivingProfile(store: MemoryStore, tenant: LivingTenantBinding, options?: BuildLivingProfileOptions): Promise<LivingProfile>;
+
+// @public
+export interface BuildLivingProfileOptions {
+    readonly dynamicWindowMs?: number;
+    // (undocumented)
+    readonly maxAvoidRules?: number;
+    // (undocumented)
+    readonly maxDecisions?: number;
+    // (undocumented)
+    readonly maxDynamicItems?: number;
+    // (undocumented)
+    readonly maxStaticItems?: number;
+    // (undocumented)
+    readonly now?: () => string;
+    // (undocumented)
+    readonly query?: string;
+}
+
+// @public
 export function buildLocomoDatasets(samples: readonly LocomoRawSample[], options: {
     readonly source: string;
 }): readonly MemoryEvalDataset[];
@@ -1173,6 +1744,13 @@ export function buildMemorySelectionPrompt(request: MemorySelectionRequest): str
 export function buildMemoryTermSpecificity(documents: Iterable<ReadonlySet<string>>): MemoryTermSpecificity;
 
 // @public
+export function buildParticipantProfileSchema(index: BarMemPostingIndex, options?: {
+    readonly query?: string;
+    readonly maxEntries?: number;
+    readonly maxChars?: number;
+}): ParticipantProfileSchema | undefined;
+
+// @public
 export function buildPreferenceProfile(records: readonly Pick<MemoryRecord, "id" | "kind" | "metadata">[], skip?: ReadonlySet<string>): DerivedNotes | undefined;
 
 // @public
@@ -1198,6 +1776,15 @@ export interface BuildReportInput {
 
 // @public
 export function buildTypingPrompt(input: TypingPassInput): string;
+
+// @public
+export function buildVerifiedBitemporalTable(input: {
+    readonly datedEvents: readonly VerifiedDatedEvent[];
+    readonly currentDate?: string;
+}): BitemporalChronologyTable | undefined;
+
+// @public
+export function buildVisualSupersessionGraph(records: readonly MemoryRecord[], providedAssertions?: readonly VisualStateAssertion[]): VisualSupersessionGraph;
 
 // @public
 export interface BundleImportOptions {
@@ -1303,6 +1890,107 @@ export interface CassandraStoreOptions extends MemoryStoreEmbeddingOptions {
     readonly client?: CassandraCqlClient;
     readonly keyPrefix?: string;
     readonly keyspace?: string;
+}
+
+// @public (undocumented)
+export interface CausalCreditOptions {
+    readonly confidenceDelta?: number;
+    readonly minControlObservations?: number;
+    readonly minNegativePointEstimate?: number;
+    readonly minPropensity?: number;
+    readonly minTreatedObservations?: number;
+    readonly now?: () => string;
+    readonly quarantineEpsilon?: number;
+    // (undocumented)
+    readonly rewardMax?: number;
+    readonly rewardMin?: number;
+}
+
+// @public
+export class CausalMemoryCreditEngine {
+    constructor(options?: CausalCreditOptions);
+    filterRecallable(memoryIds: readonly string[]): readonly string[];
+    // (undocumented)
+    getEstimate(memoryId: string): CausalMemoryEstimate | undefined;
+    getMemoryRecord(memoryId: string): MemoryRecord | undefined;
+    isEligibleForRecall(memoryId: string): boolean;
+    // (undocumented)
+    listEstimates(): readonly CausalMemoryEstimate[];
+    observe(obs: CausalMemoryObservation): CausalObservationOutcome;
+    // (undocumented)
+    quarantinedIds(): readonly string[];
+    registerMemory(record: MemoryRecord, prePoisonAncestor?: MemoryRecord): void;
+    // (undocumented)
+    rollbackHistory(): readonly CausalQuarantineRollbackEvent[];
+}
+
+// @public (undocumented)
+export interface CausalMemoryEstimate {
+    readonly bernsteinRadius: number;
+    // (undocumented)
+    readonly controlCount: number;
+    readonly drTauHat: number;
+    readonly empiricalVariance: number;
+    readonly ipwTauHat: number;
+    readonly lcb: number;
+    // (undocumented)
+    readonly memoryId: string;
+    // (undocumented)
+    readonly observations: number;
+    // (undocumented)
+    readonly quarantined: boolean;
+    // (undocumented)
+    readonly quarantinedAt?: string;
+    // (undocumented)
+    readonly quarantineReason?: string;
+    readonly tauHat: number;
+    // (undocumented)
+    readonly treatedCount: number;
+    readonly ucb: number;
+}
+
+// @public (undocumented)
+export interface CausalMemoryObservation {
+    // (undocumented)
+    readonly episodeId: string;
+    // (undocumented)
+    readonly memoryId: string;
+    readonly observedAt?: string;
+    readonly predictedRewardIfControl?: number;
+    readonly predictedRewardIfTreated?: number;
+    readonly propensity: number;
+    readonly reward: number;
+    readonly treated: boolean;
+}
+
+// @public (undocumented)
+export interface CausalObservationOutcome {
+    // (undocumented)
+    readonly estimate: CausalMemoryEstimate;
+    // (undocumented)
+    readonly newlyQuarantined: boolean;
+    // (undocumented)
+    readonly rollbackEvent?: CausalQuarantineRollbackEvent;
+}
+
+// @public (undocumented)
+export interface CausalQuarantineRollbackEvent {
+    // (undocumented)
+    readonly episodeId: string;
+    // (undocumented)
+    readonly epsilon: number;
+    // (undocumented)
+    readonly lcb: number;
+    // (undocumented)
+    readonly memoryId: string;
+    // (undocumented)
+    readonly quarantinedRecord?: MemoryRecord;
+    // (undocumented)
+    readonly restoredPrePoisonVersion: boolean;
+    // (undocumented)
+    readonly tauHat: number;
+    // (undocumented)
+    readonly triggeredAt: string;
 }
 
 // @public
@@ -1542,7 +2230,7 @@ export function chunkProseDocument(document: MemoryDocument, options?: MemoryChu
 // @public
 export function chunkTabularDocument(document: MemoryDocument, config: TabularChunkConfig): MemoryChunk[];
 
-// @public
+// @public (undocumented)
 export const CITED_RECHECK_PROMPT: string;
 
 // @public
@@ -1554,22 +2242,24 @@ export interface CitedRecheckModel {
     complete(input: {
         readonly system?: string;
         readonly prompt: string;
+        readonly signal?: AbortSignal;
+        readonly maxOutputTokens?: number;
     }): Promise<string>;
     // (undocumented)
     readonly id?: string;
 }
 
-// @public
+// @public (undocumented)
 export interface CitedRecheckRequest {
-    readonly memories: string;
+    readonly memories: string | readonly string[];
     // (undocumented)
     readonly question: string;
 }
 
-// @public
+// @public (undocumented)
 export interface CitedRecheckResult {
     readonly answer?: string;
-    readonly kept?: "none" | "no-quote" | "quote-not-in-context" | "no-answer-line" | "error";
+    readonly kept?: "none" | "no-quote" | "quote-not-in-context" | "no-answer-line" | "answer-not-in-quotes" | "bounds" | "timeout" | "error";
     // (undocumented)
     readonly quotes: readonly string[];
     // (undocumented)
@@ -1587,6 +2277,9 @@ export function clampMemorySelectionTimeout(timeoutMs: number): number;
 
 // @public
 export function clampQuarantinedImportance(importance: number): number;
+
+// @public
+export function classifyBarMemIntentDeterministic(query: string): BarMemIntent;
 
 // @public
 export function classifyEvidence(event: MemoryEvent, tier: MemoryTruthTier): MemoryEvidenceClass;
@@ -1682,6 +2375,169 @@ export interface CodeChunkConfig {
 }
 
 // @public
+export interface CogneeAddOptions {
+    // (undocumented)
+    readonly datasetName?: string;
+    // (undocumented)
+    readonly tags?: readonly string[];
+    // (undocumented)
+    readonly tenant?: LivingTenantBinding;
+}
+
+// @public
+export interface CogneeAddResult {
+    // (undocumented)
+    readonly addedCount: number;
+    // (undocumented)
+    readonly datasetName: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+    // (undocumented)
+    readonly recordIds: readonly string[];
+    // (undocumented)
+    readonly redactedFindingCount: number;
+}
+
+// @public
+export interface CogneeCognifyResult {
+    // (undocumented)
+    readonly abstractionProposals: number;
+    // (undocumented)
+    readonly contradictionProposals: number;
+    // (undocumented)
+    readonly datasetName: string;
+    // (undocumented)
+    readonly entityCount: number;
+    // (undocumented)
+    readonly indexedRecords: number;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+    // (undocumented)
+    readonly reconciliation: ReconciliationResult;
+    // (undocumented)
+    readonly relationCount: number;
+    // (undocumented)
+    readonly resolvedLexemeCount: number;
+}
+
+// @public
+export class CogneeCompat {
+    constructor(store: MemoryStore, options: CogneeCompatOptions);
+    add(data: string | readonly string[], options?: CogneeAddOptions): Promise<CogneeAddResult>;
+    cognify(options?: {
+        readonly datasetName?: string;
+        readonly tenant?: LivingTenantBinding;
+    }): Promise<CogneeCognifyResult>;
+    memify(options?: {
+        readonly datasetName?: string;
+        readonly tenant?: LivingTenantBinding;
+        readonly dryRun?: boolean;
+    }): Promise<LivingReconciliationReport>;
+    prune(options?: {
+        readonly datasetName?: string;
+        readonly tenant?: LivingTenantBinding;
+    }): Promise<CogneePruneResult>;
+    search(options: CogneeSearchOptions): Promise<CogneeSearchResultItem[]>;
+}
+
+// @public
+export interface CogneeCompatOptions {
+    readonly defaultTenant: LivingTenantBinding;
+    // (undocumented)
+    readonly now?: () => string;
+}
+
+// @public
+export interface CogneePruneResult {
+    // (undocumented)
+    readonly cryptographicErasure: true;
+    // (undocumented)
+    readonly datasetName: string;
+    // (undocumented)
+    readonly erasedCount: number;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COGNEE_COMPAT_PROTOCOL;
+}
+
+// @public
+export type CogneeQueryType = "GRAPH_COMPLETION" | "CHUNKS" | "SUMMARIES" | "PROCEDURAL";
+
+// @public
+export interface CogneeSearchOptions {
+    // (undocumented)
+    readonly datasetName?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly queryText: string;
+    // (undocumented)
+    readonly queryType: CogneeQueryType;
+    // (undocumented)
+    readonly tenant?: LivingTenantBinding;
+}
+
+// @public
+export interface CogneeSearchResultItem {
+    // (undocumented)
+    readonly datasetName: string;
+    // (undocumented)
+    readonly entities?: readonly string[];
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly metadata?: Record<string, unknown>;
+    // (undocumented)
+    readonly queryType: CogneeQueryType;
+    // (undocumented)
+    readonly score: number;
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
+export class ColVisionStage1Adapter {
+    constructor(options: ColVisionStage1AdapterOptions);
+    // (undocumented)
+    readonly encoder: LateInteractionVisualEncoder;
+    // (undocumented)
+    readonly index: LateInteractionVisualIndex;
+    // (undocumented)
+    indexDocument(input: {
+        readonly recordId: string;
+        readonly tenant: MediaVaultTenant;
+        readonly bytes: Uint8Array;
+        readonly mediaType?: string;
+        readonly textFallback?: string;
+        readonly modality?: MemorySourceModality;
+    }): Promise<MultiVectorMatrix>;
+    // (undocumented)
+    readonly normalizeByQueryLength: boolean;
+    // (undocumented)
+    readonly prefixDim?: number;
+    // (undocumented)
+    retrieve(input: LateInteractionEncodeQueryInput, options: {
+        readonly tenant: MediaVaultTenant;
+        readonly allowedRecordIds?: ReadonlySet<string>;
+        readonly modalities?: readonly MemorySourceModality[];
+        readonly limit?: number;
+        readonly minScore?: number;
+        readonly precomputedQueryMatrix?: MultiVectorMatrix;
+    }): Promise<LateInteractionSearchHit[]>;
+}
+
+// @public
+export interface ColVisionStage1AdapterOptions {
+    // (undocumented)
+    readonly encoder: LateInteractionVisualEncoder;
+    // (undocumented)
+    readonly index?: LateInteractionVisualIndex;
+    // (undocumented)
+    readonly normalizeByQueryLength?: boolean;
+    // (undocumented)
+    readonly prefixDim?: number;
+}
+
+// @public
 export type CommitmentDecision = {
     readonly kind: "stand";
     readonly reason: "no-support" | "unverifiable-citation";
@@ -1694,6 +2550,63 @@ export type CommitmentDecision = {
 
 // @public
 export function compactLowValueMemories(log: MemoryEventLog, policy: MemoryCompactionPolicy, options?: MemoryCompactionRunOptions): MemoryCompactionReport;
+
+// @public
+export interface ComparativeHydratedVisualRecall {
+    // (undocumented)
+    readonly comparativePairs: readonly ComparativeVisualPair[];
+    // (undocumented)
+    readonly conflictAnnotations: readonly string[];
+    // (undocumented)
+    readonly expandedRecordCount: number;
+    // (undocumented)
+    readonly geminiParts: readonly GeminiMultimodalContentPart[];
+    // (undocumented)
+    readonly hydrated: HydratedMultimodalRecall;
+    // (undocumented)
+    readonly hydratedVisualCount: number;
+    // (undocumented)
+    readonly openAiParts: readonly OpenAiMultimodalContentPart[];
+    // (undocumented)
+    readonly orderedResults: readonly MemorySearchResult[];
+}
+
+// @public
+export interface ComparativeVisualPair {
+    // (undocumented)
+    readonly annotation: string;
+    // (undocumented)
+    readonly attribute: string;
+    // (undocumented)
+    readonly earlierAssertion: VisualStateAssertion;
+    // (undocumented)
+    readonly earlierRecord: MemoryRecord;
+    // (undocumented)
+    readonly kind: "supersedes" | "contradicts";
+    // (undocumented)
+    readonly laterAssertion: VisualStateAssertion;
+    // (undocumented)
+    readonly laterRecord: MemoryRecord;
+    // (undocumented)
+    readonly subject: string;
+}
+
+// @public
+export interface ComparativeVisualRecallOptions {
+    readonly graph?: VisualSupersessionGraph;
+    readonly hydrateExtraRecordImages?: boolean;
+    readonly maxExpandedRecords?: number;
+    readonly maxHydratedBytes?: number;
+    readonly maxHydratedItems?: number;
+    // (undocumented)
+    readonly query: string;
+    // (undocumented)
+    readonly supportsMultimodalInput: boolean;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+    // (undocumented)
+    readonly vault?: MediaVault;
+}
 
 // @public
 export function compareMemoryRecordTie(left: MemoryTieRecord, right: MemoryTieRecord, options?: MemoryTieBreakOptions): number;
@@ -1717,6 +2630,71 @@ export interface ComparisonSide {
     // (undocumented)
     readonly side: string;
 }
+
+// @public
+export interface CompiledEntityPage {
+    // (undocumented)
+    readonly aliases: readonly string[];
+    // (undocumented)
+    readonly backlinks: readonly CompiledPageLink[];
+    // (undocumented)
+    readonly compiledTruth: readonly string[];
+    // (undocumented)
+    readonly entityType: string;
+    // (undocumented)
+    readonly outboundLinks: readonly CompiledPageLink[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COMPILED_PAGES_PROTOCOL;
+    // (undocumented)
+    readonly slug: string;
+    // (undocumented)
+    readonly sourceRecordIds: readonly string[];
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly tenantScope: string;
+    // (undocumented)
+    readonly timeline: readonly CompiledTimelineEntry[];
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly updatedAt: string;
+}
+
+// @public
+export interface CompiledPageLink {
+    // (undocumented)
+    readonly displayText: string;
+    // (undocumented)
+    readonly relation: "wikilink" | "co_occurrence" | "backlink" | "alias";
+    // (undocumented)
+    readonly targetSlug: string;
+}
+
+// @public
+export interface CompiledTimelineEntry {
+    // (undocumented)
+    readonly entryKind: "fact" | "episode" | "playbook" | "decision";
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly superseded: boolean;
+    // (undocumented)
+    readonly timestamp: string;
+}
+
+// @public
+export function compileEntityPage(store: MemoryStore, tenant: LivingTenantBinding, slugOrName: string, options?: {
+    readonly now?: () => string;
+}): Promise<CompiledEntityPage | undefined>;
+
+// @public
+export function compileEntityPages(store: MemoryStore, tenant: LivingTenantBinding, options?: {
+    readonly now?: () => string;
+    readonly minSupport?: number;
+}): Promise<CompiledEntityPage[]>;
 
 // @public
 export function compileMemoryOntology(spec: MemoryOntologySpec): MemoryOntology;
@@ -1744,7 +2722,35 @@ export interface ComputeCachedOptions<T> {
 }
 
 // @public
+export function computeEpisodeFingerprint(input: {
+    readonly goal: string;
+    readonly actions: readonly NormalizedActionToolStep[];
+    readonly resolution?: string;
+    readonly outcome: ActionEpisodeOutcome;
+    readonly errors: readonly ActionErrorEvent[];
+}): string;
+
+// @public
+export function computeMaxSim(query: MultiVectorMatrix, doc: MultiVectorMatrix, options?: {
+    readonly prefixDim?: number;
+    readonly normalizeByQueryLength?: boolean;
+}): number;
+
+// @public
 export function computeMemoryReviewReceiptHash(receipt: MemoryReviewReceipt): string;
+
+// @public
+export function computePlaybookFingerprint(input: {
+    readonly triggerConditions: readonly string[];
+    readonly steps: readonly string[];
+    readonly pitfallsToAvoid: readonly string[];
+}): string;
+
+// @public
+export function computeRecordsStateSha256(records: readonly MemoryRecord[]): string;
+
+// @public
+export function computeWilsonLowerBound(successes: number, total: number, z?: number): number;
 
 // @public
 export interface ConfigurationDraw {
@@ -2704,6 +3710,9 @@ export function createChromaFetchClient(options?: ChromaFetchClientOptions): Chr
 // @public
 export function createClusterIndexVectorSource(options: ClusterIndexVectorSourceOptions): ClusterIndexVectorSource;
 
+// @public (undocumented)
+export function createColVisionStage1Adapter(options: ColVisionStage1AdapterOptions): ColVisionStage1Adapter;
+
 // @public
 export function createContextPackVersion(pack: Omit<ContextPack, "version">): ContextPackVersion;
 
@@ -2719,16 +3728,48 @@ export function createDatabricksVectorSearchFetchClient(options: DatabricksVecto
 export function createDeterministicGraphExtractor(): MemoryGraphExtractor;
 
 // @public
+export function createDeterministicLateInteractionEncoder(options?: {
+    readonly id?: string;
+    readonly dimensions?: number;
+    readonly activeDim?: number;
+}): LateInteractionVisualEncoder;
+
+// @public
+export function createDeterministicMultimodalEmbedder(options?: {
+    readonly dimensions?: number;
+    readonly id?: string;
+    readonly conceptClusters?: ReadonlyArray<readonly string[]>;
+}): MultimodalEmbedder;
+
+// @public
+export function createDeterministicVisualListwiseScorer(options?: {
+    readonly id?: string;
+    readonly scoreOverrides?: ReadonlyMap<string, number>;
+}): VisualListwiseScorer;
+
+// @public
 export function createElasticFetchClient(options?: ElasticFetchClientOptions): ElasticHttpClient;
 
 // @public
 export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S>;
 
 // @public
+export function createGeminiMultimodalAdapters(options: GeminiAdapterOptions): MultimodalAdapterBundle;
+
+// @public
+export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedderOptions): MultimodalEmbedder;
+
+// @public
+export function createGeminiVisualListwiseScorer(options: GeminiVisualRerankerOptions): VisualListwiseScorer;
+
+// @public
 export function createGroundTruthContract(input: GroundTruthContractInput): GroundTruthContract;
 
 // @public
 export function createGroundTruthReceipt(input: GroundTruthReceiptInput): GroundTruthReceipt;
+
+// @public
+export function createHttpLateInteractionEncoder(options: HttpLateInteractionEncoderOptions): LateInteractionVisualEncoder;
 
 // @public
 export function createInMemorySelectionCache(): MemorySelectionCache;
@@ -2820,6 +3861,9 @@ export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt"
 export function createMemoryRestCyclePressureFromBundle(bundle: MemorySnapshotBundle, options?: MemoryRestCyclePressureOptions): MemoryRestCyclePressure;
 
 // @public
+export function createMemoryRouterProxy(options: MemoryRouterProxyOptions): MemoryRouterProxy;
+
+// @public
 export function createMemoryScopeRef(input: OmegaMemoryScopeRefInput): OmegaMemoryScopeRef;
 
 // @public
@@ -2907,6 +3951,12 @@ export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetch
 export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport;
 
 // @public
+export function createOpenRouterMultimodalAdapters(options: OpenRouterAdapterOptions): MultimodalAdapterBundle;
+
+// @public
+export function createOpenRouterVisualListwiseScorer(options: OpenRouterVisualRerankerOptions): VisualListwiseScorer;
+
+// @public
 export function createOpenSearchFetchClient(options?: OpenSearchFetchClientOptions): ElasticHttpClient;
 
 // @public
@@ -2938,6 +3988,9 @@ export function createS3VectorsFetchClient(options: S3VectorsFetchClientOptions)
 
 // @public
 export function createTenantScopedMemoryStore(store: MemoryStore, identity: MemoryScopeIdentity, options?: MemoryTenancyOptions): MemoryStore;
+
+// @public (undocumented)
+export function createTrajectMemoryBridge(options: TrajectMemoryBridgeOptions): TrajectMemoryBridge;
 
 // @public
 export function createTurbopufferFetchClient(options: TurbopufferFetchClientOptions): TurbopufferTransport;
@@ -3095,6 +4148,20 @@ export function decodePdfLiteral(body: string): string;
 export function decodePdfStream(object: PdfObject, context?: PdfDecodeContext): Uint8Array | undefined;
 
 // @public
+export interface DecomposedVideoTracks {
+    // (undocumented)
+    readonly audioWavBytes?: Uint8Array;
+    // (undocumented)
+    readonly keyframes: readonly {
+        readonly timestampMs: number;
+        readonly bytes: Uint8Array;
+        readonly mediaType: "image/jpeg";
+    }[];
+    // (undocumented)
+    readonly warnings: readonly string[];
+}
+
+// @public
 export const DEFAULT_ACCESS_BOOST_WEIGHT = 0.25;
 
 // @public
@@ -3133,6 +4200,24 @@ export const DEFAULT_CRAWL_USER_AGENT = "omega-memory-crawler";
 // @public
 export const DEFAULT_CROWDING_PENALTY = 0.001;
 
+// @public (undocumented)
+export const DEFAULT_DREAM_COST_PER_1K_TOKENS_USD = 0.0005;
+
+// @public (undocumented)
+export const DEFAULT_DREAM_CRON = "0 3 * * *";
+
+// @public (undocumented)
+export const DEFAULT_DREAM_IDLE_AFTER_MS: number;
+
+// @public (undocumented)
+export const DEFAULT_DREAM_LOCK_TTL_MS: number;
+
+// @public
+export const DEFAULT_DREAM_MAX_COST_USD = 0.25;
+
+// @public (undocumented)
+export const DEFAULT_DREAM_MAX_TOKENS = 64000;
+
 // @public
 export const DEFAULT_DURABLE_HALF_LIFE_MS: number;
 
@@ -3150,6 +4235,15 @@ export const DEFAULT_FEED_MAX_DOCUMENTS = 500;
 
 // @public
 export const DEFAULT_FUSION_TIES: FusionTieRule;
+
+// @public
+export const DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
+
+// @public
+export const DEFAULT_GEMINI_MULTIMODAL_MODEL = "gemini-2.5-flash";
+
+// @public
+export const DEFAULT_GEMINI_VISUAL_RERANK_MODEL = "gemini-2.5-flash";
 
 // @public
 export const DEFAULT_GRAPH_DEPTH = 2;
@@ -3179,6 +4273,9 @@ export const DEFAULT_JACCARD_THRESHOLD = 0.9;
 export const DEFAULT_LEXICAL_WEIGHT = 4;
 
 // @public
+export const DEFAULT_LIVING_BRIEF_MAX_TOKENS = 1200;
+
+// @public
 export const DEFAULT_MAX_ENTITIES_PER_EVENT = 24;
 
 // @public
@@ -3192,6 +4289,15 @@ export const DEFAULT_MAX_UNUSED_DAYS = 30;
 
 // @public
 export const DEFAULT_MAX_VECTOR_ENTRIES = 10000;
+
+// @public
+export const DEFAULT_MCP_MAX_CONTENT_BYTES: number;
+
+// @public
+export const DEFAULT_MCP_MAX_HTTP_BODY_BYTES: number;
+
+// @public
+export const DEFAULT_MEDIA_MAX_BYTES: Readonly<Record<MemorySourceModality, number>>;
 
 // @public
 export const DEFAULT_MEMORY_ANSWER_TIME_SELECTION = false;
@@ -3290,6 +4396,12 @@ export const DEFAULT_MULTIHOP_CANDIDATE_LIMIT: 24;
 export const DEFAULT_MULTIHOP_RESOLVE_TIMEOUT_MS: 8000;
 
 // @public
+export const DEFAULT_OPENROUTER_MULTIMODAL_MODEL = "google/gemini-3-flash-preview";
+
+// @public
+export const DEFAULT_OPENROUTER_VISUAL_RERANK_MODEL = "google/gemini-3-flash-preview";
+
+// @public
 export const DEFAULT_OUTPUT_TOKENS_PER_VERDICT = 64;
 
 // @public
@@ -3323,7 +4435,17 @@ export const DEFAULT_TYPED_RESOLUTION_BEFORE_REFUSAL = true;
 export const DEFAULT_UNVERIFIED_HALF_LIFE_MS: number;
 
 // @public
-export function defaultMemoryConnectors(): MemorySourceConnector[];
+export const DEFAULT_WILSON_Z = 1.96;
+
+// @public
+export function defaultMemoryConnectors(options?: {
+    readonly includeOoxml?: boolean;
+}): MemorySourceConnector[];
+
+// @public
+export interface DefaultMemoryConnectorsOptions {
+    readonly includeOoxml?: boolean;
+}
 
 // @public
 export function defaultMemoryEmbedderSourceInstalled(): boolean;
@@ -3389,6 +4511,25 @@ export function detectContradictions(candidate: ContradictionCheckInput, priorEv
 export function detectDocumentFormat(document: MemoryDocument, override?: MemoryDocumentFormat): FormatDetection;
 
 // @public
+export interface DetectedMediaFormat {
+    // (undocumented)
+    readonly extension: string;
+    // (undocumented)
+    readonly format: MediaFormat;
+    readonly magicVerified: true;
+    // (undocumented)
+    readonly mediaType: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+}
+
+// @public
+export function detectMediaMagic(bytes: Uint8Array, hints?: {
+    readonly filename?: string;
+    readonly mediaType?: string;
+}): DetectedMediaFormat | undefined;
+
+// @public
 export function detectRetrievedConflicts(items: readonly RetrievedFact[]): readonly RetrievedConflict[];
 
 // @public
@@ -3400,6 +4541,16 @@ export interface DeterministicConsolidationOptions extends ConsolidationCycleOpt
     readonly linkage?: ConsolidationLinkage;
     readonly similarityThreshold?: number;
     readonly summaryContent?: ConsolidationSummaryContent;
+}
+
+// @public
+export interface DeterministicValidDate {
+    // (undocumented)
+    readonly granularity: "day" | "month" | "year";
+    // (undocumented)
+    readonly iso: string;
+    // (undocumented)
+    readonly phrase: string;
 }
 
 // @public
@@ -3448,7 +4599,505 @@ export const DIRECT_ANSWERER_PROMPT_STAMPED: string;
 export const DISPOSITION_QUERY_SHAPE: RegExp;
 
 // @public
+export interface DistillPlaybookOptions {
+    readonly minOutcomeScore?: number;
+    readonly minSteps?: number;
+    readonly now?: () => string;
+    readonly slug?: string;
+    readonly tags?: readonly string[];
+}
+
+// @public
+export function distillProceduralPlaybook(episodes: readonly ActionEpisode[], options?: DistillPlaybookOptions): ProceduralPlaybook | undefined;
+
+// @public
 export function dollarQuote(value: string): string;
+
+// @public
+export type DreamConflictPolicy = "auto-safe" | "flag-only";
+
+// @public
+export class DreamCycleLockedError extends DreamingError {
+    constructor(storeKey: string, holderDreamId?: string);
+    // (undocumented)
+    readonly holderDreamId?: string;
+    // (undocumented)
+    readonly storeKey: string;
+}
+
+// @public
+export interface DreamCycleOptions {
+    readonly actorId?: string;
+    readonly ambiguousRecencyWindowMs?: number;
+    readonly autoResolveReliabilityMargin?: number;
+    readonly clusterer?: MemoryClusterer;
+    readonly conflictPolicy?: DreamConflictPolicy;
+    readonly costPer1kTokensUsd?: number;
+    readonly decayConfig?: TemporalDecayConfig;
+    readonly decayEviction?: boolean;
+    readonly dryRun?: boolean;
+    readonly echoDemotionDelta?: number;
+    readonly eventLog?: MemoryEventLog;
+    readonly eventLogCompactionDecayAgeMs?: number;
+    readonly highStakesImportance?: number;
+    readonly idFactory?: (prefix: string, index?: number) => string;
+    readonly lockTtlMs?: number;
+    readonly maxCostUsd?: number;
+    readonly maxEvictions?: number;
+    readonly maxPurges?: number;
+    readonly maxTokens?: number;
+    readonly minClusterSize?: number;
+    readonly minSessionsForLesson?: number;
+    readonly now?: () => string;
+    readonly scope?: MemoryScope;
+    readonly signals?: ReadonlyMap<string, ReconciliationSignal>;
+    readonly stateDir?: string;
+    readonly storeFilePath?: string;
+    readonly synthesizer?: DreamSynthesizer;
+    readonly tagSimilarityThreshold?: number;
+    readonly trigger?: "manual" | "cron" | "idle" | "api" | "cli" | "tui";
+}
+
+// @public
+export interface DreamDemotedEcho {
+    // (undocumented)
+    readonly echoOfId: string;
+    // (undocumented)
+    readonly newImportance: number;
+    // (undocumented)
+    readonly previousImportance: number;
+    // (undocumented)
+    readonly recordId: string;
+}
+
+// @public
+export interface DreamDiffEntry {
+    // (undocumented)
+    readonly action: "added" | "superseded" | "demoted" | "reweighted" | "pruned" | "flagged";
+    // (undocumented)
+    readonly afterImportance?: number;
+    // (undocumented)
+    readonly beforeImportance?: number;
+    // (undocumented)
+    readonly consolidatedFrom?: readonly string[];
+    // (undocumented)
+    readonly kind?: MemoryKind;
+    // (undocumented)
+    readonly phase: 1 | 2 | 3 | 4;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly scope: MemoryScope;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly supersededBy?: string;
+}
+
+// @public
+export interface DreamFlaggedConflict {
+    // (undocumented)
+    readonly decisionId: string;
+    // (undocumented)
+    readonly flaggedAt: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly recordAContent: string;
+    // (undocumented)
+    readonly recordAId: string;
+    // (undocumented)
+    readonly recordBContent: string;
+    // (undocumented)
+    readonly recordBId: string;
+    // (undocumented)
+    readonly subject: string;
+}
+
+// @public
+export class DreamingEngine {
+    constructor(options: DreamingEngineOptions);
+    activeDreamId(): string | undefined;
+    getReceipt(dreamId: string): Promise<DreamReceipt | undefined>;
+    history(options?: {
+        readonly limit?: number;
+        readonly includeUndo?: boolean;
+    }): Promise<readonly DreamReceipt[]>;
+    // (undocumented)
+    readonly receiptStore: DreamReceiptStore;
+    rollbackDreamCycle(dreamId: string, options?: {
+        readonly now?: () => string;
+        readonly actorId?: string;
+    }): Promise<DreamRollbackResult>;
+    runDreamCycle(options?: DreamCycleOptions): Promise<DreamReceipt>;
+    // (undocumented)
+    readonly stateDir?: string;
+    // (undocumented)
+    readonly store: MemoryStore;
+    // (undocumented)
+    readonly storeFilePath?: string;
+}
+
+// @public (undocumented)
+export interface DreamingEngineOptions {
+    // (undocumented)
+    readonly receiptStore?: DreamReceiptStore;
+    // (undocumented)
+    readonly stateDir?: string;
+    // (undocumented)
+    readonly store: MemoryStore;
+    // (undocumented)
+    readonly storeFilePath?: string;
+}
+
+// @public
+export class DreamingError extends Error {
+    constructor(code: DreamingErrorCode, message: string, details?: JsonObject);
+    // (undocumented)
+    readonly code: DreamingErrorCode;
+    // (undocumented)
+    readonly details?: JsonObject;
+}
+
+// @public
+export type DreamingErrorCode = "DREAM_LOCKED" | "DREAM_RECEIPT_NOT_FOUND" | "DREAM_ALREADY_ROLLED_BACK" | "DREAM_NOT_REVERSIBLE" | "DREAM_INVALID_SCHEDULE" | "DREAM_INVALID_OPTIONS" | "DREAM_ROLLBACK_FAILED";
+
+// @public
+export interface DreamMetrics {
+    // (undocumented)
+    readonly abstractionsCreated: number;
+    // (undocumented)
+    readonly afterRecordCount: number;
+    // (undocumented)
+    readonly afterTokenEstimate: number;
+    // (undocumented)
+    readonly beforeRecordCount: number;
+    // (undocumented)
+    readonly beforeTokenEstimate: number;
+    // (undocumented)
+    readonly conflictsDetected: number;
+    // (undocumented)
+    readonly conflictsFlagged: number;
+    // (undocumented)
+    readonly conflictsResolved: number;
+    // (undocumented)
+    readonly costUsd: number;
+    // (undocumented)
+    readonly decayedEvicted: number;
+    // (undocumented)
+    readonly echoesDemoted: number;
+    // (undocumented)
+    readonly episodesMerged: number;
+    // (undocumented)
+    readonly eventLogCompacted: number;
+    // (undocumented)
+    readonly expiredPurged: number;
+    // (undocumented)
+    readonly lessonsSynthesized: number;
+    // (undocumented)
+    readonly recordsPruned: number;
+    // (undocumented)
+    readonly reweightedRecords: number;
+    // (undocumented)
+    readonly tokensReclaimed: number;
+    // (undocumented)
+    readonly tokensUsed: number;
+}
+
+// @public
+export interface DreamPhaseSummary {
+    // (undocumented)
+    readonly costUsd: number;
+    // (undocumented)
+    readonly detail: string;
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly phase: 1 | 2 | 3 | 4;
+    // (undocumented)
+    readonly status: "completed" | "budget_capped" | "skipped";
+    // (undocumented)
+    readonly tokensUsed: number;
+}
+
+// @public
+export interface DreamReceipt {
+    // (undocumented)
+    readonly abstractions: readonly {
+        readonly summaryRecordId: string;
+        readonly content: string;
+        readonly consolidatedFrom: readonly string[];
+        readonly tags: readonly string[];
+    }[];
+    // (undocumented)
+    readonly actorId?: string;
+    // (undocumented)
+    readonly applied: boolean;
+    // (undocumented)
+    readonly budget: {
+        readonly maxCostUsd: number;
+        readonly maxTokens: number;
+        readonly exhausted: boolean;
+        readonly stoppedAtPhase?: 1 | 2 | 3 | 4;
+    };
+    // (undocumented)
+    readonly demotedEchoes: readonly DreamDemotedEcho[];
+    // (undocumented)
+    readonly diff: readonly DreamDiffEntry[];
+    // (undocumented)
+    readonly dreamId: string;
+    // (undocumented)
+    readonly dryRun: boolean;
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly eventLogCompaction?: MemoryCompactionReport;
+    // (undocumented)
+    readonly eventLogConsolidation?: readonly ConsolidationCycleReport[];
+    // (undocumented)
+    readonly finishedAt: string;
+    // (undocumented)
+    readonly flaggedConflicts: readonly DreamFlaggedConflict[];
+    // (undocumented)
+    readonly lessons: readonly DreamSynthesizedLesson[];
+    // (undocumented)
+    readonly metrics: DreamMetrics;
+    // (undocumented)
+    readonly phases: readonly DreamPhaseSummary[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_MEMORY_DREAMING_PROTOCOL;
+    // (undocumented)
+    readonly resolvedConflicts: readonly DreamResolvedConflict[];
+    // (undocumented)
+    readonly reversible: boolean;
+    // (undocumented)
+    readonly rollbackSha256?: string;
+    // (undocumented)
+    readonly rolledBackAt?: string;
+    // (undocumented)
+    readonly scope?: MemoryScope;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly status: DreamReceiptStatus;
+    // (undocumented)
+    readonly trigger: "manual" | "cron" | "idle" | "api" | "cli" | "tui";
+    // (undocumented)
+    readonly undo?: DreamUndoSnapshot;
+}
+
+// @public
+export type DreamReceiptStatus = "applied" | "dry_run" | "rolled_back";
+
+// @public
+export interface DreamReceiptStore {
+    // (undocumented)
+    get(dreamId: string): Promise<DreamReceipt | undefined>;
+    // (undocumented)
+    list(limit?: number): Promise<readonly DreamReceipt[]>;
+    // (undocumented)
+    save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface DreamResolvedConflict {
+    // (undocumented)
+    readonly invalidatedAt: string;
+    // (undocumented)
+    readonly keepId: string;
+    // (undocumented)
+    readonly proposalId: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly resolution: "prefer_recent" | "prefer_reliable" | "prefer_reliable_then_recent";
+    // (undocumented)
+    readonly subject: string;
+    // (undocumented)
+    readonly supersededId: string;
+    // (undocumented)
+    readonly validTo: string;
+}
+
+// @public
+export interface DreamRollbackResult {
+    // (undocumented)
+    readonly actualFileSha256?: string;
+    // (undocumented)
+    readonly actualStateSha256: string;
+    // (undocumented)
+    readonly byteExact: boolean;
+    // (undocumented)
+    readonly dreamId: string;
+    // (undocumented)
+    readonly expectedFileSha256?: string;
+    // (undocumented)
+    readonly expectedStateSha256: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_MEMORY_DREAMING_PROTOCOL;
+    // (undocumented)
+    readonly restored: true;
+    // (undocumented)
+    readonly restoredAt: string;
+    // (undocumented)
+    readonly restoredRecordCount: number;
+}
+
+// @public
+export interface DreamScheduleConfig {
+    readonly cron: string;
+    readonly dryRun?: boolean;
+    // (undocumented)
+    readonly enabled: boolean;
+    readonly idleAfterMs: number;
+    readonly maxCostUsd: number;
+    readonly maxTokens: number;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_MEMORY_DREAMING_PROTOCOL;
+    readonly updatedAt: string;
+}
+
+// @public (undocumented)
+export interface DreamSchedulePatch {
+    // (undocumented)
+    readonly cron?: string;
+    // (undocumented)
+    readonly dryRun?: boolean;
+    // (undocumented)
+    readonly enabled?: boolean;
+    // (undocumented)
+    readonly idleAfterMs?: number;
+    // (undocumented)
+    readonly maxCostUsd?: number;
+    // (undocumented)
+    readonly maxTokens?: number;
+}
+
+// @public
+export class DreamScheduler {
+    constructor(options: DreamSchedulerOptions);
+    checkAndRun(nowIsoValue?: string): Promise<DreamTickResult>;
+    // (undocumented)
+    readonly configPath?: string;
+    configure(patch: DreamSchedulePatch): Promise<DreamScheduleConfig>;
+    // (undocumented)
+    readonly engine: DreamingEngine;
+    getConfig(): DreamScheduleConfig;
+    isIdleDue(nowIsoValue?: string): boolean;
+    loadConfig(): Promise<DreamScheduleConfig>;
+    recordActivity(atIso?: string): void;
+    saveConfig(): Promise<void>;
+    start(): void;
+    status(nowIsoValue?: string): Promise<DreamStatus>;
+    stop(): void;
+}
+
+// @public (undocumented)
+export interface DreamSchedulerOptions {
+    readonly configPath?: string;
+    // (undocumented)
+    readonly engine: DreamingEngine;
+    readonly initialConfig?: Partial<Omit<DreamScheduleConfig, "protocol" | "updatedAt">>;
+    readonly now?: () => string;
+    readonly pollIntervalMs?: number;
+    readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
+}
+
+// @public
+export interface DreamStatus {
+    // (undocumented)
+    readonly activeDreamId?: string;
+    // (undocumented)
+    readonly idleDue: boolean;
+    // (undocumented)
+    readonly idleForMs?: number;
+    // (undocumented)
+    readonly lastActivityAt?: string;
+    // (undocumented)
+    readonly lastReceipt?: Omit<DreamReceipt, "undo">;
+    // (undocumented)
+    readonly nextCronRunAt?: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_MEMORY_DREAMING_PROTOCOL;
+    // (undocumented)
+    readonly running: boolean;
+    // (undocumented)
+    readonly schedule: DreamScheduleConfig;
+    // (undocumented)
+    readonly totalDreams: number;
+}
+
+// @public
+export interface DreamSynthesizedLesson {
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly kind: "preference" | "procedural" | "semantic";
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly sessionIds: readonly string[];
+    // (undocumented)
+    readonly sourceIds: readonly string[];
+    // (undocumented)
+    readonly topic: string;
+}
+
+// @public
+export interface DreamSynthesizer {
+    // (undocumented)
+    synthesizeAbstraction?(input: {
+        readonly records: readonly MemoryRecord[];
+        readonly defaultSummary: string;
+        readonly tags: readonly string[];
+    }): Promise<{
+        readonly content: string;
+        readonly tokensUsed?: number;
+        readonly costUsd?: number;
+    }>;
+    // (undocumented)
+    synthesizeLesson?(input: {
+        readonly records: readonly MemoryRecord[];
+        readonly sessionIds: readonly string[];
+        readonly topic: string;
+        readonly kind: "preference" | "procedural" | "semantic";
+        readonly defaultLesson: string;
+    }): Promise<{
+        readonly content: string;
+        readonly tokensUsed?: number;
+        readonly costUsd?: number;
+    }>;
+}
+
+// @public (undocumented)
+export type DreamTickResult = {
+    readonly triggered: true;
+    readonly reason: "cron" | "idle";
+    readonly receipt: DreamReceipt;
+} | {
+    readonly triggered: false;
+    readonly reason: "disabled" | "not_due" | "locked";
+};
+
+// @public
+export interface DreamUndoSnapshot {
+    readonly addedRecordIds: readonly string[];
+    // (undocumented)
+    readonly capturedAt: string;
+    readonly priorBundle?: MemorySnapshotBundle;
+    readonly priorFileBytesBase64?: string;
+    readonly priorFileSha256?: string;
+    readonly priorRecords: readonly MemoryRecord[];
+    readonly priorStateSha256: string;
+    readonly purgedRecordIds: readonly string[];
+    readonly storeFilePath?: string;
+    readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordIds: readonly string[];
+}
 
 // @public
 export interface DurableMemoryReadBack {
@@ -3550,7 +5199,103 @@ export function encodeOpMsg(requestId: number, database: string, command: Readon
 export function encodeRespCommand(args: readonly string[]): Buffer;
 
 // @public
+export interface EntailmentGateVerdict {
+    // (undocumented)
+    readonly intent: BarMemIntent;
+    // (undocumented)
+    readonly mode: "preference" | "open-inference" | "factual-verified" | "factual-cautious";
+    // (undocumented)
+    readonly policyAddendum: string;
+    // (undocumented)
+    readonly predicateCoOccurs: boolean;
+    // (undocumented)
+    readonly subjectAnchored: boolean;
+}
+
+// @public
+export interface EntityHubMention {
+    // (undocumented)
+    readonly ingestSeq: number;
+    // (undocumented)
+    readonly isLatestForEntity: boolean;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly snippet: string;
+    // (undocumented)
+    readonly speaker: string;
+    // (undocumented)
+    readonly txDate: string;
+    // (undocumented)
+    readonly validDates: readonly string[];
+}
+
+// @public
+export interface EntityHubPreferenceAssertion {
+    // (undocumented)
+    readonly category: "preference" | "constraint" | "habit";
+    // (undocumented)
+    readonly ingestSeq: number;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly snippet: string;
+    // (undocumented)
+    readonly speaker: string;
+    // (undocumented)
+    readonly txDate: string;
+}
+
+// @public
+export interface EntityHubSummary {
+    // (undocumented)
+    readonly aliases: readonly string[];
+    // (undocumented)
+    readonly canonicalKey: string;
+    // (undocumented)
+    readonly displayName: string;
+    // (undocumented)
+    readonly earliestDate: string;
+    // (undocumented)
+    readonly hasMultipleStates: boolean;
+    // (undocumented)
+    readonly latestDate: string;
+    // (undocumented)
+    readonly latestIngestSeq: number;
+    // (undocumented)
+    readonly mentionCount: number;
+    // (undocumented)
+    readonly mentions: readonly EntityHubMention[];
+    readonly preferenceAssertions?: readonly EntityHubPreferenceAssertion[];
+    // (undocumented)
+    readonly sessionCount: number;
+    // (undocumented)
+    readonly topNeighbors: readonly {
+        readonly canonicalKey: string;
+        readonly displayName: string;
+        readonly weight: number;
+    }[];
+}
+
+// @public
 export function erasedRecordPlace(store: unknown, id: string): ErasureIdentity | undefined;
+
+// @public
+export function eraseRegisteredRemoteMirrors(store: MemoryStore, input: {
+    readonly recordId: string;
+    readonly tenantId?: string;
+    readonly contentSample?: string;
+    readonly hadEpisodeMeta?: boolean;
+}): Promise<{
+    readonly mirrorCount: number;
+    readonly allVerified: boolean;
+    readonly remoteResidual: boolean;
+    readonly detail?: string;
+}>;
 
 // @public
 interface ErasureCopyScope {
@@ -3624,7 +5369,20 @@ export function evalItemIdOf(record: MemoryRecord): string | undefined;
 export function evalSourceIdsOf(record: MemoryRecord, rawRecords: readonly MemoryRecord[]): readonly string[];
 
 // @public
+export function evaluateBarMemEntailmentGate(input: {
+    readonly query: string;
+    readonly intent: BarMemIntent;
+    readonly clusters: readonly HippocampalZoomCluster[];
+    readonly searchTerms?: readonly string[];
+    readonly scoutEvidenceStatus?: BarMemEvidenceStatus;
+    readonly verification?: ReconstructiveVerificationResult;
+}): EntailmentGateVerdict;
+
+// @public
 export function evaluateMemorySnapshotMigrationApply(review: MemorySnapshotMigrationReview): MemorySnapshotMigrationApplyDecision;
+
+// @public
+export function evaluatePlaybookLifecycle(metrics: PlaybookUtilityMetrics, policy?: PlaybookLifecyclePolicy): PlaybookLifecycleStatus;
 
 // @public
 export function evaluateRetrieval(rankings: readonly number[], correctDocs: ReadonlySet<string>, corpusIds: readonly string[], k: number): RetrievalMetricsAtK;
@@ -3660,10 +5418,16 @@ export function evictDecayedMemories(store: MemoryStore, options?: DecayEviction
 export type EvidenceGate = "evidence" | "grounded-no-support";
 
 // @public
+export function exactDaysBetween(fromIso: string, toIso: string): number | undefined;
+
+// @public
 export function exactMatchScore(prediction: string, groundTruth: string): number;
 
 // @public
 export function exactMcNemar(outcomes: readonly PairedOutcome[]): McNemarResult;
+
+// @public
+export function expandEntityAliases(entityPhrase: string): readonly string[];
 
 // @public
 export function expandObjectStreams(objects: Map<number, PdfObject>, context?: PdfDecodeContext): void;
@@ -3733,6 +5497,28 @@ export interface ExplainMemoryRecallOptions {
 export function explainMemoryRetrievalPlan(plan: MemoryRetrievalPlan): string;
 
 // @public
+export interface ExportCompiledPagesResult {
+    // (undocumented)
+    readonly briefPath: string;
+    // (undocumented)
+    readonly exportedPages: number;
+    // (undocumented)
+    readonly files: readonly string[];
+    // (undocumented)
+    readonly indexPath: string;
+    // (undocumented)
+    readonly outputDir: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COMPILED_PAGES_PROTOCOL;
+}
+
+// @public
+export function exportCompiledPagesToMarkdown(store: MemoryStore, tenant: LivingTenantBinding, outputDir: string, options?: {
+    readonly now?: () => string;
+    readonly briefMaxTokens?: number;
+}): Promise<ExportCompiledPagesResult>;
+
+// @public
 export function exportPortableMemoryBundle(records: readonly MemoryRecord[], options: ExportPortableMemoryOptions): PortableMemoryBundle;
 
 // @public
@@ -3757,6 +5543,9 @@ export function exportScope(log: MemoryEventLog, scope: OmegaMemoryScopeRef, opt
 
 // @public
 export function extensionOf(document: MemoryDocument): string | undefined;
+
+// @public
+export function extractActionEpisodeFromRecord(record: MemoryRecord): ActionEpisode | undefined;
 
 // @public
 export function extractContentStreamText(stream: string, options?: ExtractContentStreamTextOptions): string;
@@ -3908,6 +5697,9 @@ export interface ExtractionPromptInput {
 export type ExtractionUnderTest = (text: string) => Promise<MemoryGraphExtraction> | MemoryGraphExtraction;
 
 // @public
+export function extractIsoDatesFromText(text: string): readonly string[];
+
+// @public
 export const extractiveSessionDigester: SessionDigester;
 
 // @public
@@ -3920,6 +5712,15 @@ export function extractMemoryGraph(text: string, hints?: MemoryGraphExtractHints
 export function extractNounPhraseCandidates(text: string): readonly NounPhraseCandidate[];
 
 // @public
+export function extractOoxmlEmbeddedMedia(bytes: Uint8Array, options?: OoxmlConnectorOptions): OoxmlEmbeddedMedia[];
+
+// @public
+export function extractPlaybookFromRecord(record: MemoryRecord): ProceduralPlaybook | undefined;
+
+// @public
+export function extractPostingTerms(text: string): Set<string>;
+
+// @public
 export function extractSlotAssertions(record: TypedFact): SlotExtractionOutcome;
 
 // @public
@@ -3930,7 +5731,35 @@ export function extractSlotAssertionSet(records: readonly TypedFact[]): {
 };
 
 // @public
+export function extractStrictTenantFromHeaders(headers: http.IncomingHttpHeaders): {
+    readonly ok: true;
+    readonly tenant: LivingTenantBinding;
+} | {
+    readonly ok: false;
+    readonly missing: readonly string[];
+};
+
+// @public
 export function extractSurfaceRelations(text: string, spans: readonly RelationSpan[]): readonly SurfaceRelationPair[];
+
+// @public
+export function extractUtilityMetrics(record: MemoryRecord): PlaybookUtilityMetrics;
+
+// @public
+export interface ExtractVisualAssertionsOptions {
+    readonly enableHeuristicExtraction?: boolean;
+    readonly metadataKey?: string;
+}
+
+// @public
+export function extractVisualStateAssertions(records: readonly MemoryRecord[], options?: ExtractVisualAssertionsOptions): VisualStateAssertion[];
+
+// @public
+export function extractWikilinks(text: string): Array<{
+    readonly rawTarget: string;
+    readonly slug: string;
+    readonly display: string;
+}>;
 
 // @public
 export const FACT_RESOLVE_PROTOCOL: "omega-memory-fact-resolve/v1";
@@ -4163,6 +5992,9 @@ export function feedDocumentId(feedId: string, key: string): string;
 export function fencedJsonString(text: string): string;
 
 // @public (undocumented)
+export function fenceUntrustedMemoryData(text: string): string;
+
+// @public (undocumented)
 type FetchLike = (url: string, init?: {
     method?: string;
     headers?: Record<string, string>;
@@ -4173,6 +6005,43 @@ type FetchLike = (url: string, init?: {
     json(): Promise<unknown>;
     text(): Promise<string>;
 }>;
+
+// @public
+export class FfmpegVideoDecomposer {
+    constructor(options?: FfmpegVideoDecomposerOptions);
+    createVideoAnalyzer(deps: {
+        readonly visionExtractor?: MultimodalVisionExtractor;
+        readonly audioTranscriber?: MultimodalAudioTranscriber;
+        readonly fallbackAnalyzer?: MultimodalVideoAnalyzer;
+    }): MultimodalVideoAnalyzer;
+    decompose(input: VideoAnalyzeInput): Promise<DecomposedVideoTracks>;
+    isAvailable(): Promise<boolean>;
+}
+
+// @public
+export interface FfmpegVideoDecomposerOptions {
+    // (undocumented)
+    readonly defaultIntervalMs?: number;
+    // (undocumented)
+    readonly defaultMaxKeyframes?: number;
+    // (undocumented)
+    readonly ffmpegPath?: string;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public
+export class FileDreamReceiptStore implements DreamReceiptStore {
+    constructor(filePath: string);
+    // (undocumented)
+    readonly filePath: string;
+    // (undocumented)
+    get(dreamId: string): Promise<DreamReceipt | undefined>;
+    // (undocumented)
+    list(limit?: number): Promise<readonly DreamReceipt[]>;
+    // (undocumented)
+    save(receipt: DreamReceipt): Promise<void>;
+}
 
 // @public
 export class FileMemoryConsolidationReceiptStore implements MemoryConsolidationReceiptStore {
@@ -4211,7 +6080,7 @@ export interface FileMemoryEncryptionKeySource {
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     constructor(filePath: string, options?: FileMemoryStoreOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord>;
-    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions): Promise<MemoryRecord | undefined>;
+    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: FileMemoryStoreWriteOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
     // (undocumented)
     attachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
@@ -4300,6 +6169,32 @@ export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions {
 export interface FileMemoryStoreWriteOptions extends MemoryStoreMutationOptions {
     readonly lockTimeoutMs?: number;
     readonly signal?: AbortSignal;
+}
+
+// @public
+export class FileSystemMediaVault implements MediaVault {
+    constructor(rootDir: string);
+    // (undocumented)
+    attachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<MediaArtifactMeta>;
+    // (undocumented)
+    detachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<{
+        readonly remainingRefs: number;
+        readonly erased: boolean;
+    }>;
+    // (undocumented)
+    eraseArtifact(artifactRef: string, tenant: MediaVaultTenant): Promise<boolean>;
+    // (undocumented)
+    eraseForRecords(recordIds: readonly string[], tenant: MediaVaultTenant): Promise<MediaVaultCascadeEraseResult>;
+    // (undocumented)
+    get(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaVaultReadResult>;
+    // (undocumented)
+    head(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaArtifactMeta | undefined>;
+    // (undocumented)
+    list(tenant: MediaVaultTenant): Promise<readonly MediaArtifactMeta[]>;
+    // (undocumented)
+    put(input: MediaVaultPutInput): Promise<MediaArtifactMeta>;
+    // (undocumented)
+    readonly rootDir: string;
 }
 
 // @public
@@ -4395,6 +6290,12 @@ export const FORMAT_QUESTIONS: readonly FormatQuestion[];
 export const FORMAT_SOURCES: readonly FormatSource[];
 
 // @public
+export function formatCalendarDelta(fromIso: string, toIso: string): {
+    readonly days: number;
+    readonly label: string;
+} | undefined;
+
+// @public
 export function formatChromeAt(scores: readonly FormatQuestionScore[], k: number): number;
 
 // @public
@@ -4411,6 +6312,12 @@ export interface FormatDetection {
 }
 
 // @public
+export function formatIsoDate(date: CalendarDate): string;
+
+// @public
+export function formatIsoWithWeekday(iso: string): string;
+
+// @public
 export function formatMcNemar(result: McNemarResult): string;
 
 // @public
@@ -4418,6 +6325,9 @@ export function formatMemoryPromotionQueue(candidates: readonly MemoryPromotionC
 
 // @public
 export function formatMemoryRecallExplanation(explanation: MemoryRecallExplanation): string;
+
+// @public
+export function formatMultimodalCitation(sourceUriOrName: string, unit: MemorySourceUnit | undefined): string;
 
 // @public
 export function formatPortableMemoryVerification(verification: PortableMemoryVerification): string;
@@ -4477,6 +6387,9 @@ export interface FormatStoredRecord {
 export function formatSurvivalRate(scores: readonly FormatQuestionScore[]): number;
 
 // @public
+export function formatTimestampMs(ms: number): string;
+
+// @public
 export function fuseConversationFactSources(rows: readonly MemorySearchResult[], options?: FactSourceFusionOptions): MemorySearchResult[];
 
 // @public
@@ -4505,6 +6418,151 @@ export interface FusionOptions {
 
 // @public
 export type FusionTieRule = "position" | "competition" | "average";
+
+// @public
+export const GBRAIN_IMPORT_TAG: "omega:gbrain-import";
+
+// @public
+export class GBrainCompat {
+    constructor(store: MemoryStore, options: GBrainCompatOptions);
+    doctor(options?: {
+        readonly autoFix?: boolean;
+    }): Promise<MemoryDoctorReport>;
+    exportMarkdown(outputDir: string, options?: {
+        readonly briefMaxTokens?: number;
+    }): Promise<ExportCompiledPagesResult>;
+    init(options?: {
+        readonly resolverRules?: readonly ParsedResolverRule[];
+    }): Promise<GBrainInitResult>;
+    query(q: string, options?: GBrainQueryOptions): Promise<GBrainQueryResponse>;
+    sync(inputDir: string): Promise<ImportGBrainResult>;
+}
+
+// @public
+export interface GBrainCompatOptions {
+    // (undocumented)
+    readonly brainName?: string;
+    // (undocumented)
+    readonly now?: () => string;
+    // (undocumented)
+    readonly tenant: LivingTenantBinding;
+}
+
+// @public
+export interface GBrainInitResult {
+    // (undocumented)
+    readonly brainName: string;
+    // (undocumented)
+    readonly initializedAt: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_GBRAIN_COMPAT_PROTOCOL;
+    // (undocumented)
+    readonly resolverRuleCount: number;
+    // (undocumented)
+    readonly tenantScope: string;
+}
+
+// @public
+export interface GBrainQueryHit {
+    // (undocumented)
+    readonly backlinks: readonly string[];
+    // (undocumented)
+    readonly compiledTruth: readonly string[];
+    // (undocumented)
+    readonly entityType: string;
+    // (undocumented)
+    readonly latestTimelineEntry?: string;
+    // (undocumented)
+    readonly legsMatched: readonly ("bm25" | "store" | "graph" | "resolver")[];
+    // (undocumented)
+    readonly rrfScore: number;
+    // (undocumented)
+    readonly slug: string;
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly wikilinks: readonly string[];
+}
+
+// @public
+export interface GBrainQueryOptions {
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly rrfK?: number;
+}
+
+// @public
+export interface GBrainQueryResponse {
+    // (undocumented)
+    readonly hits: readonly GBrainQueryHit[];
+    // (undocumented)
+    readonly matchedResolverRules: readonly ParsedResolverRule[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_GBRAIN_COMPAT_PROTOCOL;
+    // (undocumented)
+    readonly query: string;
+}
+
+// @public
+export interface GeminiAdapterOptions {
+    // (undocumented)
+    readonly apiKey: string;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly fetch?: MultimodalFetch;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public
+export type GeminiMultimodalContentPart = {
+    readonly text: string;
+} | {
+    readonly inline_data: {
+        readonly mime_type: string;
+        readonly data: string;
+    };
+};
+
+// @public
+export interface GeminiMultimodalEmbedderOptions {
+    // (undocumented)
+    readonly apiKey: string;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly fetch?: MultimodalFetch;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly outputDimensionality?: number;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public
+export interface GeminiVisualRerankerOptions {
+    // (undocumented)
+    readonly apiKey: string;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly fetch?: MultimodalFetch;
+    // (undocumented)
+    readonly mediaResolution?: "MEDIA_RESOLUTION_LOW" | "MEDIA_RESOLUTION_MEDIUM" | "MEDIA_RESOLUTION_HIGH";
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly thinkingBudget?: number;
+    // (undocumented)
+    readonly thinkingLevel?: "minimal" | "low" | "medium" | "high";
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
 
 // @public
 export function goldTokenOverlap(response: string, goldAnswer: string): number;
@@ -4799,6 +6857,40 @@ export function hasMemorySourceMetadata(record: MemoryRecord): boolean;
 export function hexLiteral(value: string): string;
 
 // @public
+export interface HippocampalZoomCluster {
+    // (undocumented)
+    readonly earliestTimeMs: number;
+    // (undocumented)
+    readonly matchedRefs: readonly number[];
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly turns: readonly HippocampalZoomTurn[];
+    // (undocumented)
+    readonly txDate: string;
+}
+
+// @public
+export interface HippocampalZoomTurn {
+    readonly annotatedContent: string;
+    // (undocumented)
+    readonly ingestSeq: number;
+    readonly isPrimary: boolean;
+    // (undocumented)
+    readonly record: MemoryRecord;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly speaker: string;
+    // (undocumented)
+    readonly turnIndex: number;
+    // (undocumented)
+    readonly txDate: string;
+}
+
+// @public
 export const HOLDOUT_ITEMS: readonly HoldoutItem[];
 
 // @public
@@ -4941,7 +7033,111 @@ export function httpCrawlFetch(init?: {
 }): MemoryCrawlFetch;
 
 // @public
+export interface HttpLateInteractionEncoderOptions {
+    // (undocumented)
+    readonly activeDim?: number;
+    // (undocumented)
+    readonly apiKey?: string;
+    // (undocumented)
+    readonly baseUrl: string;
+    // (undocumented)
+    readonly embeddingDim: number;
+    // (undocumented)
+    readonly fetch?: MultimodalFetch;
+    // (undocumented)
+    readonly modelId: string;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public
+export interface HydratedMultimodalItem {
+    // (undocumented)
+    readonly base64Data?: string;
+    // (undocumented)
+    readonly citation: string;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly dataUri?: string;
+    // (undocumented)
+    readonly hydratedByteLength?: number;
+    // (undocumented)
+    readonly hydratedMediaType?: string;
+    // (undocumented)
+    readonly hydratedRef?: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly score: number;
+    // (undocumented)
+    readonly sourceUnit?: MemorySourceUnit;
+}
+
+// @public
+export interface HydratedMultimodalRecall {
+    // (undocumented)
+    readonly citations: readonly string[];
+    // (undocumented)
+    readonly geminiParts: readonly GeminiMultimodalContentPart[];
+    // (undocumented)
+    readonly hydratedTotalBytes: number;
+    // (undocumented)
+    readonly hydratedVisualCount: number;
+    // (undocumented)
+    readonly items: readonly HydratedMultimodalItem[];
+    // (undocumented)
+    readonly openAiParts: readonly OpenAiMultimodalContentPart[];
+    // (undocumented)
+    readonly truncatedVisualCount: number;
+    // (undocumented)
+    readonly warnings: readonly string[];
+}
+
+// @public
+export function hydrateMultimodalRecall(results: readonly (MemorySearchResult | MemoryRecord)[], options: HydrateMultimodalRecallOptions): Promise<HydratedMultimodalRecall>;
+
+// @public
+export interface HydrateMultimodalRecallOptions {
+    readonly failOnMissingArtifact?: boolean;
+    readonly maxHydratedBytes?: number;
+    readonly maxHydratedItems?: number;
+    readonly supportsMultimodalInput: boolean;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+    // (undocumented)
+    readonly vault?: MediaVault;
+}
+
+// @public
 export function importBundle(sink: MemoryEventSink, bundle: MemoryExportBundle, options: BundleImportOptions): MemoryImportReport;
+
+// @public
+export function importGBrainMarkdownDirectory(store: MemoryStore, tenant: LivingTenantBinding, inputDir: string, options?: {
+    readonly now?: () => string;
+}): Promise<ImportGBrainResult>;
+
+// @public
+export interface ImportGBrainResult {
+    // (undocumented)
+    readonly importedPages: number;
+    // (undocumented)
+    readonly importedSkills: number;
+    // (undocumented)
+    readonly importedTimelineEntries: number;
+    // (undocumented)
+    readonly inputDir: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COMPILED_PAGES_PROTOCOL;
+    // (undocumented)
+    readonly recordIds: readonly string[];
+    // (undocumented)
+    readonly redactedFindingCount: number;
+    // (undocumented)
+    readonly resolverRules: readonly ParsedResolverRule[];
+}
 
 // @public
 export function importPortableMemoryBundle(bundle: unknown, store: MemoryStore, options?: ImportPortableMemoryOptions): Promise<ImportPortableMemoryResult>;
@@ -4978,6 +7174,23 @@ export function inCrawlScope(url: string, scope: CrawlScope, seedHosts: readonly
 export function indexableText(record: MemoryRecord): string;
 
 // @public
+export interface IndexedDigestObservation {
+    readonly date: string;
+    // (undocumented)
+    readonly digestRecordId: string;
+    readonly ref: number;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly sourceId: string;
+    // (undocumented)
+    readonly stemmedTerms: ReadonlySet<string>;
+    // (undocumented)
+    readonly text: string;
+    readonly validDates: readonly string[];
+}
+
+// @public
 export function ingestAtomicChunk(store: AtomicChunkStore, input: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, options?: AtomicChunkIngestOptions): Promise<AtomicChunkIngestResult>;
 
 // @public
@@ -5005,6 +7218,9 @@ export function ingestMemoryFeed(puller: MemorySourcePuller, spec: MemoryFeedSpe
 export function ingestMemorySource(source: MemoryConnectorSource, spec: MemorySourceIngestSpec, options: MemorySourceIngestOptions): Promise<MemorySourceIngestReceipt>;
 
 // @public
+export function ingestMultimodalSource(source: MultimodalIngestSource, spec: MultimodalIngestSpec, options: MultimodalIngestOptions): Promise<MultimodalIngestReceipt>;
+
+// @public
 export interface IngestOptions {
     readonly ownerId?: string;
     readonly runId: string;
@@ -5029,8 +7245,44 @@ export interface IngestResult {
     // (undocumented)
     readonly elapsedMs: number;
     readonly lost: readonly string[];
-    // (undocumented)
+    readonly refused: readonly {
+        id: string;
+        code: string;
+    }[];
     readonly written: number;
+}
+
+// @public
+export class InMemoryDreamReceiptStore implements DreamReceiptStore {
+    // (undocumented)
+    get(dreamId: string): Promise<DreamReceipt | undefined>;
+    // (undocumented)
+    list(limit?: number): Promise<readonly DreamReceipt[]>;
+    // (undocumented)
+    save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export class InMemoryMediaVault implements MediaVault {
+    // (undocumented)
+    attachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<MediaArtifactMeta>;
+    // (undocumented)
+    detachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<{
+        readonly remainingRefs: number;
+        readonly erased: boolean;
+    }>;
+    // (undocumented)
+    eraseArtifact(artifactRef: string, tenant: MediaVaultTenant): Promise<boolean>;
+    // (undocumented)
+    eraseForRecords(recordIds: readonly string[], tenant: MediaVaultTenant): Promise<MediaVaultCascadeEraseResult>;
+    // (undocumented)
+    get(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaVaultReadResult>;
+    // (undocumented)
+    head(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaArtifactMeta | undefined>;
+    // (undocumented)
+    list(tenant: MediaVaultTenant): Promise<readonly MediaArtifactMeta[]>;
+    // (undocumented)
+    put(input: MediaVaultPutInput): Promise<MediaArtifactMeta>;
 }
 
 // @public
@@ -5061,7 +7313,7 @@ export class InMemoryMemoryConsolidationRollbackApplyStore implements MemoryCons
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     constructor(options?: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions);
     applyConsolidationWrite(given: MemoryConsolidationRecordWrite, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
-    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord | undefined>;
+    applyTemporalEnvelope(id: string, envelope: BitemporalEnvelope, opts?: MemoryStoreMutationOptions & TemporalEnvelopeApplyOptions): Promise<MemoryRecord | undefined>;
     // (undocumented)
     attachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
@@ -5170,6 +7422,12 @@ export function interleaveRankings<T>(primary: readonly T[], secondary: readonly
 export function isAbstention(answer: string): boolean;
 
 // @public
+export function isBarMemOpenInferenceQuery(query: string): boolean;
+
+// @public
+export function isBarMemPreferenceQuery(query: string): boolean;
+
+// @public
 export function isBoltStructure(value: unknown): value is BoltStructure;
 
 // @public
@@ -5203,6 +7461,12 @@ export function isMemoryRecord(value: unknown): value is MemoryRecord;
 export function isMemoryVectorSource(value: unknown): value is MemoryVectorSource;
 
 // @public
+export function isMultimodalEmbedder(embedder: MemoryEmbedder | undefined): embedder is MultimodalEmbedder;
+
+// @public
+export function isoToUtcDayNumber(iso: string): number | undefined;
+
+// @public
 export function isPlanCapableFactResolveExtractor(extractor: FactResolveExtractor): boolean;
 
 // @public
@@ -5224,7 +7488,16 @@ export function isSealedMemoryFile(raw: string): boolean;
 export function isSessionDigestQuestion(text: string): boolean;
 
 // @public
+export function isTemporalOrUpdateQuery(query: string): boolean;
+
+// @public
 export function isTombstoneAuditEntry(entry: unknown, tombstoneAuditEntryIds: ReadonlySet<string>): boolean;
+
+// @public
+export function isUsableJudgeResponse(raw: unknown, vocabulary?: "yes-no" | "either"): raw is string;
+
+// @public
+export function isVisualImageFormat(format: MediaFormat): boolean;
 
 // @public
 export function joinCompleteRanking<T extends MemoryJoinCandidate>(candidates: readonly T[], queryTokens: ReadonlySet<string>, weightOf: (token: string) => number, policy?: MemoryJoinCompletionPolicy): MemoryJoinCompletionResult<T>;
@@ -5329,6 +7602,34 @@ export type JsonObject = {
 export type JsonPrimitive = string | number | boolean | null;
 
 // @public
+export interface JsonRpcRequest {
+    // (undocumented)
+    readonly id?: string | number | null;
+    // (undocumented)
+    readonly jsonrpc: "2.0";
+    // (undocumented)
+    readonly method: string;
+    // (undocumented)
+    readonly params?: Record<string, unknown>;
+}
+
+// @public
+export interface JsonRpcResponse {
+    // (undocumented)
+    readonly error?: {
+        readonly code: number;
+        readonly message: string;
+        readonly data?: unknown;
+    };
+    // (undocumented)
+    readonly id: string | number | null;
+    // (undocumented)
+    readonly jsonrpc: "2.0";
+    // (undocumented)
+    readonly result?: unknown;
+}
+
+// @public
 export type JsonValue = JsonPrimitive | JsonValue[] | {
     [key: string]: JsonValue;
 };
@@ -5371,7 +7672,7 @@ export interface JudgeDiscriminationCase {
     readonly questionType: string;
 }
 
-// @public
+// @public (undocumented)
 export interface JudgeDiscriminationResult {
     readonly acceptedCorrect: number;
     readonly acceptedNearMiss: number;
@@ -5389,6 +7690,13 @@ export interface JudgeDiscriminationResult {
 }
 
 // @public
+export interface JudgeMissingOutput {
+    // (undocumented)
+    readonly questionId: string;
+    readonly run: number;
+}
+
+// @public
 export interface JudgeModel {
     // (undocumented)
     complete(input: {
@@ -5400,6 +7708,19 @@ export interface JudgeModel {
 }
 
 // @public
+export class JudgeNoOutputError extends Error {
+    constructor(questionId: string, run: number);
+    // (undocumented)
+    readonly code: "OMEGA_JUDGE_NO_OUTPUT";
+    // (undocumented)
+    readonly questionId: string;
+    // (undocumented)
+    readonly run: number;
+    // (undocumented)
+    readonly stage: "judge";
+}
+
+// @public (undocumented)
 export interface JudgeRequest {
     // (undocumented)
     readonly abstention?: boolean;
@@ -5445,7 +7766,7 @@ export interface JudgeValidationPerCase {
     readonly meanVerdict: number;
     readonly rationale: string;
     readonly unstable: boolean;
-    readonly verdict: 0 | 1;
+    readonly verdict: 0 | 1 | null;
 }
 
 // @public
@@ -5454,7 +7775,7 @@ export function judgeValidationReport(validation: JudgeValidationResult, timing:
     readonly finishedAt: string;
 }): BenchmarkReport;
 
-// @public
+// @public (undocumented)
 export interface JudgeValidationResult {
     // (undocumented)
     readonly acceptCases: number;
@@ -5467,6 +7788,9 @@ export interface JudgeValidationResult {
     // (undocumented)
     readonly constantFloor: number;
     readonly inconclusive?: string;
+    // (undocumented)
+    readonly invalidCases?: number;
+    readonly invalidVotes?: number;
     // (undocumented)
     readonly judge: GraderProvenance;
     readonly kappa: number;
@@ -5484,7 +7808,13 @@ export interface JudgeValidationResult {
     readonly runs: number;
     readonly sensitivity: number;
     readonly specificity: number;
+    readonly status?: "CONCLUSIVE" | "INCONCLUSIVE";
     readonly unstable: number;
+    // (undocumented)
+    readonly validAcceptCases?: number;
+    readonly validCases?: number;
+    // (undocumented)
+    readonly validRejectCases?: number;
 }
 
 // @public
@@ -5719,6 +8049,110 @@ export function lanceDbTablePrefix(prefix: string): string;
 export function lanceDbVectorKey(space: string, recordId: string): string;
 
 // @public
+export interface LateInteractionEncodeDocumentInput {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly mediaType?: string;
+    // (undocumented)
+    readonly textFallback?: string;
+}
+
+// @public
+export interface LateInteractionEncodeQueryInput {
+    // (undocumented)
+    readonly query: string;
+    // (undocumented)
+    readonly queryBytes?: Uint8Array;
+    // (undocumented)
+    readonly queryMediaType?: string;
+}
+
+// @public
+export interface LateInteractionSearchHit {
+    // (undocumented)
+    readonly maxSim: number;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly recordId: string;
+}
+
+// @public
+export interface LateInteractionSearchOptions {
+    // (undocumented)
+    readonly allowedRecordIds?: ReadonlySet<string>;
+    // (undocumented)
+    readonly encoderId: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly minScore?: number;
+    // (undocumented)
+    readonly modalities?: readonly MemorySourceModality[];
+    readonly normalizeByQueryLength?: boolean;
+    readonly prefixDim?: number;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+}
+
+// @public
+export interface LateInteractionUpsertInput {
+    // (undocumented)
+    readonly encoderId: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    readonly normalizeRows?: boolean;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+    // (undocumented)
+    readonly vectors: MultiVectorInput;
+}
+
+// @public
+export interface LateInteractionVisualEncoder {
+    readonly activeDim?: number;
+    // (undocumented)
+    readonly embeddingDim: number;
+    // (undocumented)
+    encodeDocument(input: LateInteractionEncodeDocumentInput): Promise<MultiVectorMatrix>;
+    // (undocumented)
+    encodeDocumentBatch?(inputs: readonly LateInteractionEncodeDocumentInput[]): Promise<readonly MultiVectorMatrix[]>;
+    // (undocumented)
+    encodeQuery(input: LateInteractionEncodeQueryInput): Promise<MultiVectorMatrix>;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+export interface LateInteractionVisualEntry {
+    // (undocumented)
+    readonly encoderId: string;
+    // (undocumented)
+    readonly matrix: MultiVectorMatrix;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly tenantKey: string;
+}
+
+// @public
+export class LateInteractionVisualIndex {
+    // (undocumented)
+    remove(recordIds: readonly string[], tenant: MediaVaultTenant): number;
+    // (undocumented)
+    search(queryVectors: MultiVectorInput, options: LateInteractionSearchOptions): LateInteractionSearchHit[];
+    // (undocumented)
+    size(tenant?: MediaVaultTenant): number;
+    // (undocumented)
+    upsert(input: LateInteractionUpsertInput): void;
+}
+
+// @public
 export function latin1(bytes: Uint8Array): string;
 
 // @public
@@ -5773,6 +8207,31 @@ export function lexicalTokens(value: string): string[];
 
 // @public
 export function lexicalWords(value: string): string[];
+
+// @public
+export function listActionEpisodes(store: MemoryStore, tenant: LivingTenantBinding, options?: ListActionEpisodesOptions): Promise<ActionEpisode[]>;
+
+// @public
+export interface ListActionEpisodesOptions {
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly outcome?: ActionEpisodeOutcome;
+    // (undocumented)
+    readonly sessionId?: string;
+    // (undocumented)
+    readonly since?: string;
+    // (undocumented)
+    readonly tag?: string;
+    // (undocumented)
+    readonly until?: string;
+}
+
+// @public
+export function listProceduralPlaybooks(store: MemoryStore, tenant: LivingTenantBinding): Promise<Array<{
+    readonly record: MemoryRecord;
+    readonly playbook: ProceduralPlaybook;
+}>>;
 
 // @public
 export const LIVESOURCE_CHROME_MARKERS: readonly string[];
@@ -5918,6 +8377,113 @@ export interface LiveSourceVendorRow {
     readonly vendor_id: string;
     // (undocumented)
     readonly vendor_name: string;
+}
+
+// @public
+export interface LivingMemoryBrief {
+    // (undocumented)
+    readonly estimatedTokens: number;
+    // (undocumented)
+    readonly generatedAt: string;
+    // (undocumented)
+    readonly markdown: string;
+    // (undocumented)
+    readonly maxTokens: number;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_LIVING_BRIEF_PROTOCOL;
+    // (undocumented)
+    readonly sectionCounts: {
+        readonly staticProfile: number;
+        readonly dynamicWorkingState: number;
+        readonly activeDecisions: number;
+        readonly recentTimeline: number;
+        readonly verifiedProcedures: number;
+        readonly avoidRules: number;
+    };
+    // (undocumented)
+    readonly truncated: boolean;
+}
+
+// @public
+export interface LivingProfile {
+    readonly activeDecisions: readonly string[];
+    readonly avoidRules: readonly string[];
+    readonly dynamic: readonly string[];
+    // (undocumented)
+    readonly generatedAt: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_LIVING_BRIEF_PROTOCOL;
+    readonly sourceRecordIds: readonly string[];
+    readonly static: readonly string[];
+}
+
+// @public
+export interface LivingReconciliationOptions {
+    // (undocumented)
+    readonly briefMaxTokens?: number;
+    readonly distillMinSteps?: number;
+    // (undocumented)
+    readonly dreamOptions?: DreamCycleOptions & {
+        readonly receiptStore?: DreamReceiptStore;
+    };
+    // (undocumented)
+    readonly dryRun?: boolean;
+    // (undocumented)
+    readonly now?: () => string;
+    // (undocumented)
+    readonly policy?: PlaybookLifecyclePolicy;
+}
+
+// @public
+export interface LivingReconciliationReport {
+    // (undocumented)
+    readonly archivedPlaybookIds: readonly string[];
+    // (undocumented)
+    readonly brief: LivingMemoryBrief;
+    // (undocumented)
+    readonly demotedPlaybookIds: readonly string[];
+    // (undocumented)
+    readonly distilledPlaybooks: readonly ProceduralPlaybook[];
+    // (undocumented)
+    readonly dreamReceipt: DreamReceipt;
+    // (undocumented)
+    readonly dryRun: boolean;
+    // (undocumented)
+    readonly profile: LivingProfile;
+    // (undocumented)
+    readonly promotedPlaybookIds: readonly string[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_LIVING_BRIEF_PROTOCOL;
+    // (undocumented)
+    readonly ranAt: string;
+    // (undocumented)
+    readonly reconciliation: ReconciliationResult;
+    // (undocumented)
+    readonly utilityMetrics: readonly PlaybookUtilityMetrics[];
+}
+
+// @public
+export interface LivingTenantBinding {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly ownerId?: string;
+    // (undocumented)
+    readonly scope?: MemoryScope;
+    // (undocumented)
+    readonly sessionId?: string;
+    readonly strict?: boolean;
+    // (undocumented)
+    readonly workspaceId?: string;
+}
+
+// @public
+export class LivingTenantError extends Error {
+    constructor(message: string);
+    // (undocumented)
+    readonly code: "LIVING_TENANT_REQUIRED";
 }
 
 // @public
@@ -6259,7 +8825,150 @@ export interface McNemarResult {
 }
 
 // @public
+export interface McpRemoteErasureAdapter {
+    // (undocumented)
+    eraseRecord(input: {
+        readonly recordId: string;
+        readonly tenantId?: string;
+    }): Promise<{
+        readonly erased: boolean;
+        readonly verified: boolean;
+        readonly residualHits?: number;
+        readonly detail?: string;
+    }>;
+}
+
+// @public
+export class McpTenantForbiddenError extends Error {
+    constructor(message: string);
+    // (undocumented)
+    readonly code: -32003;
+    // (undocumented)
+    readonly httpStatus: 403;
+}
+
+// @public
+export interface McpToolDescriptor {
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly inputSchema: JsonObject;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
 export function mean(values: readonly number[]): number;
+
+// @public
+export const MEDIA_TYPE_BY_FORMAT: ReadonlyMap<MediaFormat, string>;
+
+// @public
+export const MEDIA_VAULT_REF_PREFIX: "mmv1";
+
+// @public
+export interface MediaArtifactMeta {
+    // (undocumented)
+    readonly artifactRef: string;
+    // (undocumented)
+    readonly byteLength: number;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly filename?: string;
+    // (undocumented)
+    readonly format: MediaFormat;
+    // (undocumented)
+    readonly mediaType: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly recordIds: readonly string[];
+    // (undocumented)
+    readonly refCount: number;
+    // (undocumented)
+    readonly sha256: string;
+    // (undocumented)
+    readonly tenantKey: string;
+}
+
+// @public
+export type MediaFormat = "png" | "jpeg" | "webp" | "gif" | "pdf" | "docx" | "pptx" | "xlsx" | "mp3" | "wav" | "m4a" | "ogg" | "mp4" | "webm" | "mov";
+
+// @public
+export interface MediaVault {
+    // (undocumented)
+    attachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<MediaArtifactMeta>;
+    // (undocumented)
+    detachRecords(artifactRef: string, tenant: MediaVaultTenant, recordIds: readonly string[]): Promise<{
+        readonly remainingRefs: number;
+        readonly erased: boolean;
+    }>;
+    // (undocumented)
+    eraseArtifact(artifactRef: string, tenant: MediaVaultTenant): Promise<boolean>;
+    // (undocumented)
+    eraseForRecords(recordIds: readonly string[], tenant: MediaVaultTenant): Promise<MediaVaultCascadeEraseResult>;
+    // (undocumented)
+    get(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaVaultReadResult>;
+    // (undocumented)
+    head(artifactRef: string, tenant: MediaVaultTenant): Promise<MediaArtifactMeta | undefined>;
+    // (undocumented)
+    list(tenant: MediaVaultTenant): Promise<readonly MediaArtifactMeta[]>;
+    // (undocumented)
+    put(input: MediaVaultPutInput): Promise<MediaArtifactMeta>;
+}
+
+// @public
+export interface MediaVaultCascadeEraseResult {
+    // (undocumented)
+    readonly detachedRecordIds: readonly string[];
+    // (undocumented)
+    readonly erasedArtifactRefs: readonly string[];
+    // (undocumented)
+    readonly retainedArtifactRefs: readonly string[];
+}
+
+// @public
+export interface MediaVaultPutInput {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly claimedMediaType?: string;
+    // (undocumented)
+    readonly filename?: string;
+    // (undocumented)
+    readonly maxBytes?: number;
+    readonly now?: () => string;
+    readonly recordIds?: readonly string[];
+    // (undocumented)
+    readonly strictClaimMatch?: boolean;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+}
+
+// @public
+export interface MediaVaultReadResult {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly meta: MediaArtifactMeta;
+}
+
+// @public
+export interface MediaVaultTenant {
+    // (undocumented)
+    readonly agentId?: string;
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly ownerId?: string;
+    // (undocumented)
+    readonly scope: MemoryScope;
+    // (undocumented)
+    readonly sessionId?: string;
+    // (undocumented)
+    readonly workspaceId?: string;
+}
 
 // @public
 export interface Mem0AddOptions extends Mem0Filters {
@@ -8550,10 +11259,14 @@ export interface MemoryDeletionReceipt {
     readonly reason?: string;
     // (undocumented)
     readonly recordId: string;
+    readonly remoteResidual?: boolean;
+    readonly remoteResidualDetail?: string;
     // (undocumented)
     readonly requestedBy?: string;
     // (undocumented)
     readonly scope?: MemoryScope;
+    readonly sessionDigestsRefreshed?: number;
+    readonly sessionDigestsRemoved?: number;
     // (undocumented)
     readonly tombstonesErased?: number;
     readonly verified: boolean;
@@ -8622,6 +11335,63 @@ export interface MemoryDialogueSurface {
 
 // @public
 export function memoryDialogueUnits<T>(rows: readonly T[], idOf: (row: T) => string, membersOf: (row: T) => readonly string[] | undefined): T[][];
+
+// @public
+export interface MemoryDoctorIssue {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: MemoryDoctorIssueKind;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly recordIds: readonly string[];
+    // (undocumented)
+    readonly remediable: boolean;
+    // (undocumented)
+    readonly severity: MemoryDoctorSeverity;
+    // (undocumented)
+    readonly subject: string;
+}
+
+// @public
+export type MemoryDoctorIssueKind = "broken_wikilink" | "orphan_entity" | "unresolved_contradiction" | "expired_operational_lesson" | "low_utility_playbook" | "missing_provenance";
+
+// @public
+export interface MemoryDoctorRemediation {
+    // (undocumented)
+    readonly action: string;
+    // (undocumented)
+    readonly issueId: string;
+    // (undocumented)
+    readonly kind: MemoryDoctorIssueKind;
+    // (undocumented)
+    readonly recordIds: readonly string[];
+}
+
+// @public
+export interface MemoryDoctorReport {
+    // (undocumented)
+    readonly checkedAt: string;
+    // (undocumented)
+    readonly countsByKind: Readonly<Record<MemoryDoctorIssueKind, number>>;
+    // (undocumented)
+    readonly healthy: boolean;
+    // (undocumented)
+    readonly issues: readonly MemoryDoctorIssue[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_COMPILED_PAGES_PROTOCOL;
+    // (undocumented)
+    readonly remediated: readonly MemoryDoctorRemediation[];
+    readonly score: number;
+    // (undocumented)
+    readonly totalCompiledPages: number;
+    // (undocumented)
+    readonly totalRecords: number;
+}
+
+// @public
+export type MemoryDoctorSeverity = "info" | "warning" | "error";
 
 // @public
 export interface MemoryDocument {
@@ -9868,6 +12638,7 @@ export interface MemoryIngestOptions {
 export interface MemoryIngestReceipt {
     // (undocumented)
     readonly chunkCount: number;
+    readonly contributingStages: readonly string[];
     readonly demotedRelationCount: number;
     // (undocumented)
     readonly documentId: string;
@@ -9902,6 +12673,48 @@ export interface MemoryIngestStore {
     list(scope?: MemoryRecord["scope"]): Promise<MemoryRecord[]>;
     // (undocumented)
     put(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">): Promise<MemoryRecord>;
+}
+
+// @public (undocumented)
+export interface MemoryInterventionCreditResult {
+    // (undocumented)
+    readonly action: "boosted" | "quarantined" | "neutral";
+    // (undocumented)
+    readonly controlOutcome: CausalObservationOutcome;
+    // (undocumented)
+    readonly estimate: CausalMemoryEstimate;
+    // (undocumented)
+    readonly forkedTrajectoryId: string;
+    // (undocumented)
+    readonly forkLatencyMs: number;
+    readonly interventionalDelta: number;
+    // (undocumented)
+    readonly memoryId: string;
+    // (undocumented)
+    readonly replayedPrefixSteps: 0;
+    readonly rewardWithMemory: number;
+    readonly rewardWithoutMemory: number;
+    // (undocumented)
+    readonly stepIndex: number;
+    // (undocumented)
+    readonly trajectoryId: string;
+    // (undocumented)
+    readonly treatedOutcome: CausalObservationOutcome;
+    // (undocumented)
+    readonly updatedRecord?: MemoryRecord;
+}
+
+// @public (undocumented)
+export interface MemoryInterventionEvalInput {
+    readonly driver?: (ctx: any) => any;
+    readonly maxPossibleReward?: number;
+    // (undocumented)
+    readonly memoryId: string;
+    // (undocumented)
+    readonly stepIndex: number;
+    readonly swapMemoryId?: string;
+    // (undocumented)
+    readonly trajectoryId: string;
 }
 
 // @public
@@ -11026,7 +13839,7 @@ export function memoryRecordVisibleToScopeIdentity(record: MemoryRecord, identit
 export function memoryRecordWithConsolidation(existing: MemoryRecord, proposed: MemoryConsolidationRecordWrite): MemoryRecord;
 
 // @public
-export function memoryRecordWithTemporalEnvelope(record: MemoryRecord, envelope: BitemporalEnvelope): MemoryRecord;
+export function memoryRecordWithTemporalEnvelope(record: MemoryRecord, envelope: BitemporalEnvelope, options?: TemporalEnvelopeApplyOptions): MemoryRecord;
 
 // @public
 export interface MemoryRelationalRankOptions {
@@ -11440,6 +14253,30 @@ export class MemoryReviewUnauthenticatedError extends Error {
 
 // @public
 export type MemoryRight = "read" | "write" | "consolidate" | "delete";
+
+// @public
+export interface MemoryRouterProxy {
+    drainPendingWrites(): Promise<void>;
+    readonly handler: (req: http.IncomingMessage, res: http.ServerResponse) => void;
+    listen(port?: number, host?: string): Promise<{
+        readonly server: http.Server;
+        readonly url: string;
+        readonly port: number;
+        close(): Promise<void>;
+    }>;
+}
+
+// @public
+export interface MemoryRouterProxyOptions {
+    readonly briefMaxTokens?: number;
+    readonly fetchImpl?: typeof fetch;
+    readonly maxBodyBytes?: number;
+    readonly now?: () => string;
+    readonly recallLimit?: number;
+    // (undocumented)
+    readonly store: MemoryStore;
+    readonly upstreamBaseUrl: string;
+}
 
 // @public
 export function memoryRowReadable(row: unknown): row is MemoryRecord;
@@ -12214,6 +15051,9 @@ export interface MemorySourceIngestSpec {
 }
 
 // @public
+export type MemorySourceModality = "text" | "image" | "audio" | "video" | "document";
+
+// @public
 export interface MemorySourcePuller {
     // (undocumented)
     readonly id: string;
@@ -12234,26 +15074,41 @@ export interface MemorySourceSegment {
 
 // @public
 export interface MemorySourceUnit {
+    readonly artifactRef?: string;
+    readonly endMs?: number;
     readonly key?: string;
+    readonly keyframeRef?: string;
     readonly label?: string;
+    readonly mediaType?: string;
+    readonly modality?: MemorySourceModality;
     readonly ordinal: number;
     // (undocumented)
     readonly sourceEnd?: number;
     readonly sourceStart?: number;
+    readonly speaker?: string;
+    readonly startMs?: number;
     // (undocumented)
     readonly type: MemorySourceUnitType;
 }
 
 // @public
 export type MemorySourceUnitType =
-/** One record of a tabular source: a CSV row, a result-set row. */
+/** One record of a tabular source: a CSV row, a result-set row, a spreadsheet row. */
 "row"
 /** One page of a paginated source: a PDF page. */
 | "page"
-/** One heading-delimited section of a structured document: an HTML `<section>`, a chapter. */
+/** One heading-delimited section of a structured document: an HTML `<section>`, a DOCX section, a chapter. */
 | "section"
 /** One whole document that has no finer structure — the honest unit for a plain text file. */
-| "document";
+| "document"
+/** One visual image or figure (standalone PNG/JPEG/WebP/GIF or extracted embedded graphic). */
+| "image"
+/** One timestamped, optionally speaker-diarized segment of an audio recording. */
+| "audio_segment"
+/** One synchronized visual + audio scene window of a video recording. */
+| "video_scene"
+/** One presentation slide (e.g., a `.pptx` slide). */
+| "slide";
 
 // @public
 export interface MemorySqliteEventStoreOptions {
@@ -13059,6 +15914,9 @@ export interface MochowTransport {
 export function mochowVectorRowId(embedderId: string, recordId: string): string;
 
 // @public
+export const MODALITY_BY_FORMAT: ReadonlyMap<MediaFormat, MemorySourceModality>;
+
+// @public
 export interface ModelExtractionStageOptions {
     readonly complete: MemoryExtractionCompletion;
     readonly id: string;
@@ -13232,6 +16090,286 @@ export interface MultiHopFactResolveDiagnostics {
 
 // @public
 export type MultiHopSupersededCompaction = "none" | "bridge-only" | "all-current";
+
+// @public
+export interface MultimodalAdapterBundle {
+    // (undocumented)
+    readonly audioTranscriber: MultimodalAudioTranscriber;
+    // (undocumented)
+    readonly videoAnalyzer: MultimodalVideoAnalyzer;
+    // (undocumented)
+    readonly visionExtractor: MultimodalVisionExtractor;
+}
+
+// @public
+export interface MultimodalAudioTranscriber {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    transcribeAudio(input: AudioTranscribeInput): Promise<AudioTranscribeResult>;
+}
+
+// @public
+export interface MultimodalEmbedder extends MemoryEmbedder {
+    embedMultimodal(input: MultimodalEmbeddingInput): number[] | Promise<number[]>;
+    embedMultimodalMany?(inputs: readonly MultimodalEmbeddingInput[]): Promise<readonly MemoryEmbedding[]>;
+}
+
+// @public
+export interface MultimodalEmbeddingInput {
+    readonly bytes?: Uint8Array;
+    readonly kind?: MemoryEmbeddingKind;
+    readonly mediaType?: string;
+    readonly text?: string;
+}
+
+// @public
+export interface MultimodalErasureReceipt {
+    // (undocumented)
+    readonly allVerified: boolean;
+    // (undocumented)
+    readonly deletionReceipts: readonly MemoryDeletionReceipt[];
+    // (undocumented)
+    readonly vaultErasure: MediaVaultCascadeEraseResult;
+}
+
+// @public
+export type MultimodalErrorCode = "MM_EMPTY_PAYLOAD" | "MM_PAYLOAD_TOO_LARGE" | "MM_UNSUPPORTED_MEDIA" | "MM_MAGIC_MISMATCH" | "MM_TENANT_FORBIDDEN" | "MM_ARTIFACT_NOT_FOUND" | "MM_INVALID_TENANT" | "MM_TRANSCODER_MISSING" | "MM_TRANSCODER_FAILED" | "MM_ZIP_BOMB" | "MM_INVALID_REFERENCE";
+
+// @public
+export type MultimodalFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+// @public
+export interface MultimodalIngestOptions extends MemoryIngestOptions {
+    // (undocumented)
+    readonly audioTranscriber?: MultimodalAudioTranscriber;
+    // (undocumented)
+    readonly ffmpegDecomposer?: FfmpegVideoDecomposer;
+    readonly indexEmbeddedOfficeMedia?: boolean;
+    readonly maxMediaBytes?: number;
+    // (undocumented)
+    readonly multimodalEmbedder?: MultimodalEmbedder;
+    readonly now?: () => string;
+    readonly strictMagicMatch?: boolean;
+    // (undocumented)
+    readonly vault?: MediaVault;
+    // (undocumented)
+    readonly vectorIndex?: MultimodalVectorIndex;
+    // (undocumented)
+    readonly videoAnalyzer?: MultimodalVideoAnalyzer;
+    readonly videoKeyframeIntervalMs?: number;
+    readonly videoMaxKeyframes?: number;
+    // (undocumented)
+    readonly visionExtractor?: MultimodalVisionExtractor;
+}
+
+// @public
+export interface MultimodalIngestReceipt extends MemoryIngestReceipt {
+    // (undocumented)
+    readonly artifactRef?: string;
+    // (undocumented)
+    readonly connectorId: string;
+    // (undocumented)
+    readonly droppedCount: number;
+    // (undocumented)
+    readonly embeddedArtifactRefs: readonly string[];
+    // (undocumented)
+    readonly indexedMultimodalVectors: number;
+    // (undocumented)
+    readonly keyframeRefs: readonly string[];
+    // (undocumented)
+    readonly mediaType?: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly ocrFallbackUsed: boolean;
+    // (undocumented)
+    readonly segmentCount: number;
+    // (undocumented)
+    readonly sourceFormat: string;
+    // (undocumented)
+    readonly supersededRecordIds: readonly string[];
+    // (undocumented)
+    readonly warnings: readonly string[];
+}
+
+// @public
+export interface MultimodalIngestSource {
+    // (undocumented)
+    readonly bytes?: Uint8Array;
+    // (undocumented)
+    readonly filename?: string;
+    // (undocumented)
+    readonly mediaType?: string;
+    // (undocumented)
+    readonly text?: string;
+    // (undocumented)
+    readonly uri: string;
+}
+
+// @public
+export interface MultimodalIngestSpec extends MemorySourceIngestSpec {
+    readonly supersedesDocumentId?: string;
+    readonly supersedesRecordIds?: readonly string[];
+}
+
+// @public
+export class MultimodalMediaError extends Error {
+    constructor(code: MultimodalErrorCode, message: string, options?: {
+        readonly httpStatus?: number;
+        readonly details?: JsonObject;
+    });
+    // (undocumented)
+    readonly code: MultimodalErrorCode;
+    // (undocumented)
+    readonly details?: JsonObject;
+    // (undocumented)
+    readonly httpStatus: number;
+}
+
+// @public
+export interface MultimodalSearchOptions {
+    // (undocumented)
+    readonly embedder?: MultimodalEmbedder;
+    readonly fusionMethod?: FusionMethod;
+    readonly lateInteraction?: {
+        readonly adapter?: ColVisionStage1Adapter;
+        readonly index?: LateInteractionVisualIndex;
+        readonly encoder?: LateInteractionVisualEncoder;
+        readonly encoderId?: string;
+        readonly precomputedQueryMatrix?: MultiVectorMatrix;
+        readonly weight?: number;
+        readonly prefixDim?: number;
+        readonly normalizeByQueryLength?: boolean;
+        readonly minScore?: number;
+    };
+    readonly limit?: number;
+    readonly modalities?: readonly MemorySourceModality[];
+    readonly multimodalLegWeight?: number;
+    readonly queryBytes?: Uint8Array;
+    // (undocumented)
+    readonly queryMediaType?: string;
+    readonly rrfK?: number;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+    readonly textLegWeight?: number;
+    // (undocumented)
+    readonly vectorIndex?: MultimodalVectorIndex;
+    readonly visualReranker?: {
+        readonly scorer: VisualListwiseScorer;
+        readonly vault?: MediaVault;
+        readonly maxCandidates?: number;
+        readonly batchSize?: number;
+        readonly visualWeight?: number;
+        readonly maxTotalVisualBytes?: number;
+        readonly failOpenOnScorerError?: boolean;
+    };
+}
+
+// @public
+export interface MultimodalSearchResult extends MemorySearchResult {
+    // (undocumented)
+    readonly citation: string;
+    // (undocumented)
+    readonly fusedScore: number;
+    // (undocumented)
+    readonly lateInteractionRank?: number;
+    // (undocumented)
+    readonly lateInteractionScore?: number;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly multimodalCosine?: number;
+    // (undocumented)
+    readonly multimodalRank?: number;
+    // (undocumented)
+    readonly retrievalMode?: "mode-a-serverless" | "mode-b-late-interaction";
+    // (undocumented)
+    readonly sourceUnit?: MemorySourceUnit;
+    // (undocumented)
+    readonly textRank?: number;
+}
+
+// @public
+export interface MultimodalVectorEntry {
+    // (undocumented)
+    readonly embedderId: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly tenantKey: string;
+    // (undocumented)
+    readonly vector: readonly number[];
+}
+
+// @public
+export class MultimodalVectorIndex {
+    // (undocumented)
+    remove(recordIds: readonly string[], tenant: MediaVaultTenant): number;
+    search(queryVector: readonly number[], options: {
+        readonly tenant: MediaVaultTenant;
+        readonly embedderId: string;
+        readonly allowedRecordIds?: ReadonlySet<string>;
+        readonly modalities?: readonly MemorySourceModality[];
+        readonly limit?: number;
+        readonly minCosine?: number;
+    }): Array<{
+        readonly recordId: string;
+        readonly cosine: number;
+        readonly modality: MemorySourceModality;
+    }>;
+    // (undocumented)
+    size(tenant?: MediaVaultTenant): number;
+    // (undocumented)
+    upsert(input: MultimodalVectorUpsertInput): void;
+}
+
+// @public
+export interface MultimodalVectorUpsertInput {
+    // (undocumented)
+    readonly embedderId: string;
+    // (undocumented)
+    readonly modality: MemorySourceModality;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly tenant: MediaVaultTenant;
+    // (undocumented)
+    readonly vector: readonly number[];
+}
+
+// @public
+export interface MultimodalVideoAnalyzer {
+    // (undocumented)
+    analyzeVideo(input: VideoAnalyzeInput): Promise<VideoAnalyzeResult>;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+export interface MultimodalVisionExtractor {
+    // (undocumented)
+    extractImage(input: VisionExtractInput): Promise<VisionExtractResult>;
+    // (undocumented)
+    extractPdfPages?(input: PdfOcrExtractInput): Promise<readonly PdfOcrPageResult[]>;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+export type MultiVectorInput = MultiVectorMatrix | ReadonlyArray<readonly number[] | Float32Array>;
+
+// @public
+export interface MultiVectorMatrix {
+    // (undocumented)
+    readonly data: Float32Array;
+    // (undocumented)
+    readonly dims: number;
+    // (undocumented)
+    readonly rows: number;
+}
 
 // @public
 export interface MutableEntity {
@@ -13576,6 +16714,9 @@ export interface NeptuneTransport {
 }
 
 // @public
+export function nextCronRunAt(expr: string, fromIso: string): string;
+
+// @public
 type Node_2 = {
     readonly kind: "text";
     readonly text: string;
@@ -13634,15 +16775,48 @@ export function normalizeAnswer(value: string): string;
 export function normalizeCrawlUrl(raw: string, base?: string): string | undefined;
 
 // @public
+export interface NormalizedActionToolStep {
+    // (undocumented)
+    readonly argsSummary?: string;
+    // (undocumented)
+    readonly durationMs: number;
+    // (undocumented)
+    readonly errorMessage?: string;
+    // (undocumented)
+    readonly outputSummary?: string;
+    // (undocumented)
+    readonly status: "ok" | "error" | "skipped";
+    // (undocumented)
+    readonly stepIndex: number;
+    // (undocumented)
+    readonly timestamp?: string;
+    // (undocumented)
+    readonly tool: string;
+    // (undocumented)
+    readonly touchedFiles: readonly string[];
+}
+
+// @public
 export function normalizeEntityName(value: string): string;
 
 // @public
 export const normalizeForLookup: typeof normalizeEntityName;
 
 // @public
+export function normalizeForPosting(text: string): string;
+
+// @public
 export function normalizeForScan(text: string): {
     readonly clean: string;
     readonly origin: readonly number[];
+};
+
+// @public
+export function normalizeMediaVaultTenant(tenant: MediaVaultTenant | MemoryDocumentBinding): {
+    readonly tenantKey: string;
+    readonly tenantHash: string;
+    readonly orgPartition: string;
+    readonly workspacePartition: string;
 };
 
 // @public
@@ -13661,11 +16835,20 @@ export interface NounPhraseCandidate {
     readonly name: string;
 }
 
+// @public
+export const OMEGA_COGNEE_COMPAT_PROTOCOL: "omega-compat-cognee/v1";
+
+// @public
+export const OMEGA_COMPILED_PAGES_PROTOCOL: "omega-compiled-pages/v1";
+
 // @public (undocumented)
 const OMEGA_EVIDENCE_PROOF_RECEIPT_PROTOCOL = "omega-evidence-proof/v0";
 
 // @public
 export const OMEGA_EXPIRED_PURGE_PROTOCOL: "omega-expired-purge/v1";
+
+// @public
+export const OMEGA_GBRAIN_COMPAT_PROTOCOL: "omega-compat-gbrain/v1";
 
 // @public
 export const OMEGA_GROUND_TRUTH_CONTRACT_PROTOCOL = "omega-ground-truth-contract/v0";
@@ -13674,7 +16857,25 @@ export const OMEGA_GROUND_TRUTH_CONTRACT_PROTOCOL = "omega-ground-truth-contract
 export const OMEGA_GROUND_TRUTH_RECEIPT_PROTOCOL = "omega-ground-truth-receipt/v0";
 
 // @public
+export const OMEGA_LIVING_ACTION_LEDGER_PROTOCOL: "omega-living-action-ledger/v1";
+
+// @public
+export const OMEGA_LIVING_BRIEF_PROTOCOL: "omega-living-brief/v1";
+
+// @public
+export const OMEGA_LIVING_OUTCOME_FEEDBACK_PROTOCOL: "omega-living-outcome-feedback/v1";
+
+// @public
+export const OMEGA_LIVING_SKILL_DISTILLER_PROTOCOL: "omega-living-skill-distiller/v1";
+
+// @public
 export const OMEGA_MANAGED_MEMORY_PROTOCOL: "omega-managed-memory/v0";
+
+// @public
+export const OMEGA_MCP_PROTOCOL_VERSION: "2024-11-05";
+
+// @public
+export const OMEGA_MCP_TOOLS: readonly McpToolDescriptor[];
 
 // @public
 export const OMEGA_MEMORY_ADMIN_OP_PROTOCOL: "omega-memory-admin-op/v0";
@@ -13693,6 +16894,9 @@ export const OMEGA_MEMORY_CONTRADICTION_REVIEW_PROTOCOL: "omega-memory-contradic
 
 // @public
 export const OMEGA_MEMORY_DELETION_PROTOCOL: "omega-memory-deletion/v0";
+
+// @public
+export const OMEGA_MEMORY_DREAMING_PROTOCOL: "omega-memory-dreaming/v1";
 
 // @public
 export const OMEGA_MEMORY_EVENT_GENESIS_HASH: string;
@@ -13719,6 +16923,12 @@ export const OMEGA_MEMORY_GUARD_PROTOCOL: "omega-memory-guard/v0";
 export const OMEGA_MEMORY_INGEST_PROTOCOL: "omega-memory-ingest/v0";
 
 // @public
+export const OMEGA_MEMORY_MCP_SERVER_INFO: {
+    readonly name: "omega-living-memory-mcp";
+    readonly version: "1.0.0";
+};
+
+// @public
 export const OMEGA_MEMORY_ONTOLOGY_PROTOCOL: "omega-memory-ontology/v0";
 
 // @public
@@ -13741,6 +16951,9 @@ export const OMEGA_MEMORY_REVIEW_GENESIS_HASH: string;
 
 // @public
 export const OMEGA_MEMORY_REVIEW_PROTOCOL: "omega-memory-review/v1";
+
+// @public
+export const OMEGA_MEMORY_ROUTER_PROXY_PROTOCOL: "omega-memory-router-proxy/v1";
 
 // @public
 export const OMEGA_MEMORY_SCOPE_REF_PROTOCOL = "omega-memory-scope-ref/v0";
@@ -13768,6 +16981,9 @@ export const OMEGA_PROMOTION_DECISION_PROTOCOL = "omega-promotion-decision/v0";
 
 // @public
 export const OMEGA_REMOTE_MEMORY_PROTOCOL: "omega-remote-memory/v0";
+
+// @public
+export const OMEGA_SUPERMEMORY_COMPAT_PROTOCOL: "omega-compat-supermemory/v1";
 
 // @public
 export const OMEGA_TEMPORAL_DECISION_STORE_PROTOCOL: "omega-temporal-decision-store/v1";
@@ -13834,6 +17050,26 @@ export interface OmegaMemoryBackend {
     retrieve(query: string, k: number): Promise<MemoryBackendHit[]>;
     stats(): Promise<MemoryBackendStats>;
     store(item: MemoryBackendItem): Promise<MemoryRecord>;
+}
+
+// @public
+export class OmegaMemoryMcpServer {
+    constructor(options: OmegaMemoryMcpServerOptions);
+    createHttpHandler(): (req: http.IncomingMessage, res: http.ServerResponse) => void;
+    handleRequest(request: JsonRpcRequest): Promise<JsonRpcResponse | null>;
+}
+
+// @public
+export interface OmegaMemoryMcpServerOptions {
+    readonly defaultTenant?: LivingTenantBinding;
+    readonly maxContentBytes?: number;
+    readonly maxHttpBodyBytes?: number;
+    // (undocumented)
+    readonly now?: () => string;
+    readonly remoteErasure?: McpRemoteErasureAdapter;
+    // (undocumented)
+    readonly store: MemoryStore;
+    readonly strictTenancy?: boolean;
 }
 
 // @public
@@ -13931,6 +17167,61 @@ export const ONTOLOGY_CUE_WINDOW = 64;
 export const ONTOLOGY_EVIDENCE_CONFIDENCE: Readonly<Record<MemoryOntologyEvidenceKind, number>>;
 
 // @public
+export const OOXML_MAX_COMPRESSION_RATIO = 100;
+
+// @public
+export const OOXML_MAX_ENTRY_UNCOMPRESSED_BYTES: number;
+
+// @public
+export const OOXML_MAX_SOURCE_BYTES: number;
+
+// @public
+export const OOXML_MAX_TOTAL_UNCOMPRESSED_BYTES: number;
+
+// @public
+export const OOXML_MAX_ZIP_ENTRIES = 2048;
+
+// @public
+export function ooxmlConnector(options?: OoxmlConnectorOptions): MemorySourceConnector;
+
+// @public
+export interface OoxmlConnectorOptions {
+    // (undocumented)
+    readonly maxCompressionRatio?: number;
+    // (undocumented)
+    readonly maxEntries?: number;
+    // (undocumented)
+    readonly maxEntryUncompressedBytes?: number;
+    // (undocumented)
+    readonly maxSourceBytes?: number;
+    // (undocumented)
+    readonly maxTotalUncompressedBytes?: number;
+}
+
+// @public
+export interface OoxmlEmbeddedMedia {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly detected: DetectedMediaFormat;
+    // (undocumented)
+    readonly entryPath: string;
+    // (undocumented)
+    readonly filename: string;
+}
+
+// @public
+export type OpenAiMultimodalContentPart = {
+    readonly type: "text";
+    readonly text: string;
+} | {
+    readonly type: "image_url";
+    readonly image_url: {
+        readonly url: string;
+    };
+};
+
+// @public
 export function openKuzuLocalConnection(databasePath: string, options?: {
     readonly loadModule?: MemoryStoreOptionalModuleLoader;
     readonly bufferPoolSize?: number;
@@ -13948,6 +17239,48 @@ export function openKuzuLocalDatabase(databasePath: string, options?: {
 export function openLanceDbConnection(uri: string, options?: {
     readonly loadModule?: MemoryStoreOptionalModuleLoader;
 }): Promise<LanceDbConnection>;
+
+// @public
+export interface OpenRouterAdapterOptions {
+    // (undocumented)
+    readonly apiKey: string;
+    // (undocumented)
+    readonly appTitle?: string;
+    // (undocumented)
+    readonly appUrl?: string;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly fetch?: MultimodalFetch;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    // (undocumented)
+    readonly whisperApiKey?: string;
+    readonly whisperEndpoint?: string;
+    // (undocumented)
+    readonly whisperModel?: string;
+}
+
+// @public
+export interface OpenRouterVisualRerankerOptions {
+    // (undocumented)
+    readonly apiKey: string;
+    // (undocumented)
+    readonly appTitle?: string;
+    // (undocumented)
+    readonly appUrl?: string;
+    // (undocumented)
+    readonly baseUrl?: string;
+    // (undocumented)
+    readonly fetch?: MultimodalFetch;
+    // (undocumented)
+    readonly model?: string;
+    // (undocumented)
+    readonly timeoutMs?: number;
+    readonly useResponseFormat?: boolean;
+}
 
 // @public
 export interface OpenSearchFetchClientOptions {
@@ -14123,6 +17456,20 @@ export function orderChronologically<T extends {
 }>(items: readonly T[], ordering?: MemoryOrdering): ChronologicalOrder<T>;
 
 // @public
+export interface OutcomeFeedbackEvent {
+    // (undocumented)
+    readonly episodeId?: string;
+    // (undocumented)
+    readonly outcome: "helped" | "failed" | "neutral";
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly timestamp?: string;
+}
+
+// @public
 export function packContext(candidates: readonly MemoryEvent[], options: PackContextOptions): MemoryPackedContext;
 
 // @public
@@ -14151,6 +17498,12 @@ export interface PackContextRecallOptions extends Omit<PackContextOptions, "sema
 
 // @public
 export function packContextWithRecall(candidates: readonly MemoryEvent[], options: PackContextRecallOptions): Promise<MemoryPackedContext>;
+
+// @public
+export function packMultiVectorMatrix(input: MultiVectorInput, options?: {
+    readonly normalizeRows?: boolean;
+    readonly prefixDim?: number;
+}): MultiVectorMatrix;
 
 // @public
 export function packstreamEncode(value: unknown): Buffer;
@@ -14190,10 +17543,37 @@ export function parseCalendarDate(raw: string | undefined): CalendarDate | undef
 export function parseCandidates(raw: string): readonly ProposedEntity[];
 
 // @public
-export function parseCitedRecheck(reply: string, memories: string): CitedRecheckResult;
+export function parseCitedRecheck(reply: string, memories: string | readonly string[]): CitedRecheckResult;
+
+// @public
+export function parseCronExpression(expr: string): ParsedCron;
 
 // @public
 export function parseDatabaseRows(rows: MemoryDatabaseRows, spec: MemoryDatabaseQuerySpec, dialect: string): MemoryDatabaseParseResult;
+
+// @public (undocumented)
+interface ParsedCron {
+    // (undocumented)
+    readonly daysOfMonth: ReadonlySet<number>;
+    // (undocumented)
+    readonly daysOfWeek: ReadonlySet<number>;
+    // (undocumented)
+    readonly hours: ReadonlySet<number>;
+    // (undocumented)
+    readonly minutes: ReadonlySet<number>;
+    // (undocumented)
+    readonly months: ReadonlySet<number>;
+}
+
+// @public
+export interface ParsedDigestBundle {
+    // (undocumented)
+    readonly parsed: SessionDigestMetadata;
+    // (undocumented)
+    readonly record: MemoryRecord;
+    // (undocumented)
+    readonly sentences: readonly SessionDigestSentence[];
+}
 
 // @public
 export function parseDelimited(text: string, delimiter: string): readonly {
@@ -14215,6 +17595,56 @@ export interface ParsedFactResolveReply {
 }
 
 // @public
+export interface ParsedGBrainPage {
+    // (undocumented)
+    readonly aliases: readonly string[];
+    // (undocumented)
+    readonly compiledTruth: string;
+    // (undocumented)
+    readonly filePath: string;
+    // (undocumented)
+    readonly rawBody: string;
+    // (undocumented)
+    readonly slug: string;
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly timelineEntries: readonly {
+        readonly date?: string;
+        readonly text: string;
+    }[];
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly type: string;
+    // (undocumented)
+    readonly wikilinks: readonly string[];
+}
+
+// @public
+export interface ParsedPlaybookSkillMarkdown {
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly fields: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly name: string;
+}
+
+// @public
+export function parseDreamDurationMs(raw: string | number): number;
+
+// @public
+export interface ParsedResolverRule {
+    // (undocumented)
+    readonly pattern: string;
+    // (undocumented)
+    readonly target: string;
+}
+
+// @public
 export function parseExtractionProposal(raw: string): MemoryExtractionProposal;
 
 // @public
@@ -14224,10 +17654,19 @@ export function parseFactResolveReply(raw: unknown, admittedRecordIds: ReadonlyS
 export function parseFactResolveResponse(raw: unknown, admittedRecordIds: ReadonlySet<string>): ExtractedFactClaim[];
 
 // @public
+export function parseGBrainMarkdown(markdown: string, filePath?: string): ParsedGBrainPage;
+
+// @public
 export function parseGroundTruthReceipt(value: unknown): GroundTruthReceipt;
 
 // @public
 export function parseJScoreVerdict(raw: string): number;
+
+// @public
+export function parseMediaArtifactRef(artifactRef: string): {
+    readonly tenantHash: string;
+    readonly sha256: string;
+};
 
 // @public
 export function parseMemorySelection(text: string, poolIds: readonly string[], limit: number, options?: {
@@ -14240,6 +17679,12 @@ export function parseMemorySelection(text: string, poolIds: readonly string[], l
 export function parseMemoryTimestamp(raw: string | undefined): number | undefined;
 
 // @public
+export function parseMultiHopPlan(raw: string | undefined, query: string, maxHops: number): BarMemMultiHopPlan;
+
+// @public
+export function parsePlaybookSkillMarkdown(markdown: string): ParsedPlaybookSkillMarkdown;
+
+// @public
 export function parsePortableMemoryBundle(text: string): {
     readonly bundle?: PortableMemoryBundle;
     readonly verification: PortableMemoryVerification;
@@ -14250,6 +17695,9 @@ export function parsePsqlJson(stdout: string): unknown;
 
 // @public
 export function parseRelations(raw: string): readonly ProposedRelation[];
+
+// @public
+export function parseResolverMarkdown(markdown: string): ParsedResolverRule[];
 
 // @public
 export function parseRobots(text: string, userAgent: string): RobotsPolicy;
@@ -14271,6 +17719,26 @@ export function parseTypes(raw: string): readonly ProposedType[];
 
 // @public
 export function parseYesNoVerdict(raw: string): number;
+
+// @public
+export interface ParticipantProfileEntry {
+    // (undocumented)
+    readonly category: "preference" | "constraint" | "equipment" | "background" | "directive";
+    // (undocumented)
+    readonly date: string;
+    // (undocumented)
+    readonly sourceId: string;
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
+export interface ParticipantProfileSchema {
+    // (undocumented)
+    readonly entries: readonly ParticipantProfileEntry[];
+    // (undocumented)
+    readonly text: string;
+}
 
 // @public
 export function partitionByTemporalVisibility<T extends TemporallyEnvelopedItem>(items: readonly T[], asOf: MemoryAsOf): {
@@ -14355,6 +17823,25 @@ export interface PdfObject {
 }
 
 // @public
+export interface PdfOcrExtractInput {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly filename?: string;
+    readonly missingPages?: readonly number[];
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly uri?: string;
+}
+
+// @public
+export interface PdfOcrPageResult extends VisionExtractResult {
+    // (undocumented)
+    readonly pageNumber: number;
+}
+
+// @public
 export function pdfPageContents(objects: Map<number, PdfObject>): number[][];
 
 // @public
@@ -14367,6 +17854,18 @@ export interface PdfPageDescriptor {
 
 // @public
 export function pdfPageDescriptors(objects: Map<number, PdfObject>): PdfPageDescriptor[];
+
+// @public (undocumented)
+export interface PersistedTrajectoryEpisode {
+    // (undocumented)
+    readonly piiRedactionCount: number;
+    // (undocumented)
+    readonly record: MemoryRecord;
+    // (undocumented)
+    readonly stepPointers: readonly TrajectoryCausalStepPointer[];
+    // (undocumented)
+    readonly trajectoryId: string;
+}
 
 // @public
 export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
@@ -14517,6 +18016,64 @@ export function planOperationalLessonSweep(store: MemoryStore): Promise<Operatio
 
 // @public
 export function planSupersession(held: TemporalFactSide, incoming: TemporalFactSide): SupersessionPlan;
+
+// @public
+export const PLAYBOOK_SKILL_MAX_BODY_CHARS = 16000;
+
+// @public
+export interface PlaybookLifecyclePolicy {
+    readonly minFailuresForArchive?: number;
+    readonly minFailuresForDemotion?: number;
+    readonly minHelpedForPromotion?: number;
+    readonly minWilsonForPromotion?: number;
+}
+
+// @public
+export type PlaybookLifecycleStatus = "candidate" | "verified" | "promoted" | "demoted" | "archived";
+
+// @public
+export interface PlaybookLifecycleSweepResult {
+    // (undocumented)
+    readonly archivedIds: readonly string[];
+    // (undocumented)
+    readonly demotedIds: readonly string[];
+    // (undocumented)
+    readonly evaluatedCount: number;
+    // (undocumented)
+    readonly metrics: readonly PlaybookUtilityMetrics[];
+    // (undocumented)
+    readonly promotedIds: readonly string[];
+    // (undocumented)
+    readonly protocol: typeof OMEGA_LIVING_OUTCOME_FEEDBACK_PROTOCOL;
+}
+
+// @public
+export interface PlaybookUtilityMetrics {
+    readonly empiricalSuccessRate: number;
+    // (undocumented)
+    readonly failedAfterRecallCount: number;
+    // (undocumented)
+    readonly helpedCount: number;
+    // (undocumented)
+    readonly lastFailedAt?: string;
+    // (undocumented)
+    readonly lastRecalledAt?: string;
+    // (undocumented)
+    readonly lastVerifiedAt?: string;
+    // (undocumented)
+    readonly neutralCount: number;
+    // (undocumented)
+    readonly playbookId?: string;
+    // (undocumented)
+    readonly playbookSlug?: string;
+    // (undocumented)
+    readonly recalledCount: number;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly status: PlaybookLifecycleStatus;
+    readonly utilityScore: number;
+}
 
 // @public
 export const POISON_DETECTOR: GuardDetector;
@@ -14677,6 +18234,45 @@ export function priceFor(model: string, override?: Partial<ModelPrice>): ModelPr
 export type PrincipalLike = string | MemoryPrincipal;
 
 // @public
+export const PROCEDURAL_PLAYBOOK_TAG: "omega:procedural-playbook";
+
+// @public
+export interface ProceduralPlaybook {
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly pitfallsToAvoid: readonly string[];
+    // (undocumented)
+    readonly provenanceEpisodeIds: readonly string[];
+    // (undocumented)
+    readonly recordId?: string;
+    // (undocumented)
+    readonly slug: string;
+    // (undocumented)
+    readonly status: PlaybookLifecycleStatus;
+    // (undocumented)
+    readonly steps: readonly string[];
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly title: string;
+    // (undocumented)
+    readonly triggerConditions: readonly string[];
+    // (undocumented)
+    readonly updatedAt: string;
+    // (undocumented)
+    readonly verificationChecks: readonly string[];
+}
+
+// @public
 export function promoteGistRescueRanking<T extends MemoryGistCandidate>(candidates: readonly T[], gistScoreOf: (id: string) => number | undefined, policy?: MemoryGistRescuePolicy): MemoryGistRescueResult<T>;
 
 // @public
@@ -14822,6 +18418,16 @@ export function proposeEventTimeEnvelope(text: string, recordedAt: string, optio
 export function provenanceViolations(assertions: readonly SlotAssertion[], sources: readonly TypedFact[]): readonly SlotAssertion[];
 
 // @public
+export function pruneSessionDigestsForErasedRecord(store: MemoryStore, erasedRecordId: string, options?: {
+    readonly redactContent?: boolean;
+    readonly redactOperations?: (digestRecordId: string) => Promise<number>;
+}): Promise<{
+    readonly refreshed: number;
+    readonly removed: number;
+    readonly auditEntriesRedacted: number;
+}>;
+
+// @public
 export interface PsqlBridgeOptions {
     readonly command?: string;
     readonly commandArgs?: readonly string[];
@@ -14929,6 +18535,18 @@ export interface RankedLeg {
 }
 
 // @public
+export interface RankedPlaybook {
+    // (undocumented)
+    readonly combinedScore: number;
+    // (undocumented)
+    readonly metrics: PlaybookUtilityMetrics;
+    // (undocumented)
+    readonly playbook: ProceduralPlaybook;
+    // (undocumented)
+    readonly record: MemoryRecord;
+}
+
+// @public
 export interface Ranker {
     // (undocumented)
     readonly label: string;
@@ -14936,10 +18554,20 @@ export interface Ranker {
 }
 
 // @public
+export function rankPlaybooksByUtility(records: readonly MemoryRecord[], options?: {
+    readonly query?: string;
+    readonly includeArchived?: boolean;
+    readonly limit?: number;
+}): RankedPlaybook[];
+
+// @public
 export interface RankTieOptions<T> {
     resolutionOf(): (value: T) => number;
     scoreOf(value: T): number;
 }
+
+// @public
+export function rawTurnSessionId(record: MemoryRecord): string;
 
 // @public
 export function readAssociation(signals: JsonObject): MemoryAssociationExplanation | undefined;
@@ -14969,7 +18597,16 @@ export function readPdfObjects(bytes: Uint8Array, context?: PdfDecodeContext, ma
 };
 
 // @public
+export function readRecordSourceUnit(record: MemoryRecord): MemorySourceUnit | undefined;
+
+// @public
+export function readRecordSourceUri(record: MemoryRecord): string | undefined;
+
+// @public
 export function readRetentionClass(metadata?: JsonObject): MemoryRetentionClass;
+
+// @public
+export function readZipEntries(bytes: Uint8Array, options?: OoxmlConnectorOptions): Map<string, ZipEntry>;
 
 // @public
 export interface RealtimeSessionRef extends Required<Pick<RealtimeSessionRefInput, "protocol" | "id">> {
@@ -15029,6 +18666,34 @@ export interface RealtimeSessionRefInput {
 
 // @public
 export type RealtimeSessionStatusRef = "starting" | "active" | "idle" | "responding" | "interrupted" | "closing" | "closed" | "failed";
+
+// @public (undocumented)
+export interface RecalledTrajectoryEpisode {
+    // (undocumented)
+    readonly actionSequence: readonly string[];
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly causalLift: number;
+    // (undocumented)
+    readonly causalTauHat?: number;
+    // (undocumented)
+    readonly memoryId: string;
+    // (undocumented)
+    readonly pcaeReceiptIds: readonly string[];
+    // (undocumented)
+    readonly score: number;
+    // (undocumented)
+    readonly stepPointers: readonly TrajectoryCausalStepPointer[];
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly surface: string;
+    // (undocumented)
+    readonly totalReward: number;
+    // (undocumented)
+    readonly trajectoryId: string;
+}
 
 // @public
 export function recheckMemoryDeletionReceipt(store: MemoryStore, receipt: MemoryDeletionReceiptRecheckInput): Promise<MemoryDeletionReceiptRecheck>;
@@ -15093,6 +18758,70 @@ export interface ReconciliationSignal {
 export function reconstructContributions(signals: JsonObject): MemoryScoreContribution[];
 
 // @public
+export interface ReconstructiveScoutPlan {
+    // (undocumented)
+    readonly candidateRefs: readonly number[];
+    // (undocumented)
+    readonly dateFilter?: {
+        readonly from?: string;
+        readonly to?: string;
+    };
+    // (undocumented)
+    readonly entities: readonly string[];
+    // (undocumented)
+    readonly evidenceNote?: string;
+    // (undocumented)
+    readonly evidenceStatus?: BarMemEvidenceStatus;
+    // (undocumented)
+    readonly intent: BarMemIntent;
+    // (undocumented)
+    readonly scoutCalled: boolean;
+    // (undocumented)
+    readonly searchTerms: readonly string[];
+}
+
+// @public
+export interface ReconstructiveVerificationResult {
+    // (undocumented)
+    readonly attributionCheck: BarMemAttributionCheck;
+    readonly bridgeEntities?: readonly string[];
+    // (undocumented)
+    readonly datedEvents: readonly VerifiedDatedEvent[];
+    // (undocumented)
+    readonly evidenceItems: readonly VerifiedEvidenceItem[];
+    // (undocumented)
+    readonly evidenceStatus: BarMemEvidenceStatus;
+    // (undocumented)
+    readonly followUpSearchTerms: readonly string[];
+    readonly missingRefs?: readonly number[];
+    // (undocumented)
+    readonly notes?: string;
+    // (undocumented)
+    readonly sufficient: boolean;
+    // (undocumented)
+    readonly updateChain: readonly VerifiedUpdateTransition[];
+}
+
+// @public
+export function recordActionEpisode(store: MemoryStore, tenant: LivingTenantBinding, input: ActionEpisodeInput, options?: {
+    readonly now?: () => string;
+}): Promise<RecordActionEpisodeResult>;
+
+// @public
+export interface RecordActionEpisodeResult {
+    // (undocumented)
+    readonly deduplicated: boolean;
+    // (undocumented)
+    readonly episode: ActionEpisode;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_LIVING_ACTION_LEDGER_PROTOCOL;
+    // (undocumented)
+    readonly record: MemoryRecord;
+    // (undocumented)
+    readonly redactedFindingCount: number;
+}
+
+// @public
 export function recordHoldsSpans(text: string, spans: readonly string[]): boolean;
 
 // @public
@@ -15108,10 +18837,36 @@ export function recordIsChrome(text: string): boolean;
 export function recordOperationalLesson(store: MemoryStore, input: OperationalLessonInput): Promise<OperationalLessonResult>;
 
 // @public
+export function recordPlaybookOutcome(store: MemoryStore, tenant: LivingTenantBinding, event: OutcomeFeedbackEvent, options?: {
+    readonly policy?: PlaybookLifecyclePolicy;
+    readonly now?: () => string;
+}): Promise<PlaybookUtilityMetrics | undefined>;
+
+// @public
+export function recordPlaybookRecall(store: MemoryStore, tenant: LivingTenantBinding, recordId: string, options?: {
+    readonly now?: () => string;
+}): Promise<PlaybookUtilityMetrics | undefined>;
+
+// @public
+export function recordTxDate(record: MemoryRecord): string;
+
+// @public
 export function redactedPreviewOf(value: string): string;
 
 // @public
 export function redactFindings(text: string, findings: readonly GuardFinding[]): string;
+
+// @public
+export function redactJsonValue(value: JsonValue): {
+    readonly value: JsonValue;
+    readonly findingsCount: number;
+};
+
+// @public
+export function redactLivingText(text: string): {
+    readonly text: string;
+    readonly findingsCount: number;
+};
 
 // @public
 export function redactMemoryOperationContent<T extends {
@@ -15232,6 +18987,9 @@ export function refuseBlockedMemoryWrites(options: unknown, records: Iterable<{
 }>, beforeImages?: ReadonlyMap<string, string> | ((refusedId: string) => ReadonlyMap<string, string> | undefined)): void;
 
 // @public
+export function registerRemoteMemoryMirror(store: MemoryStore, mirror: RemoteMemoryMirror): void;
+
+// @public
 export function rehearseMemoryConsolidationApply(receipt: MemoryConsolidationReceipt, options?: MemoryConsolidationApplyRehearsalOptions): MemoryConsolidationApplyRehearsal;
 
 // @public
@@ -15282,10 +19040,76 @@ export interface RemoteMemoryBackendOptions {
 }
 
 // @public
+export interface RemoteMemoryMirror {
+    // (undocumented)
+    eraseAndVerify(input: {
+        readonly recordId: string;
+        readonly tenantId?: string;
+        readonly contentSample?: string;
+        readonly hadEpisodeMeta?: boolean;
+    }): Promise<RemoteMemoryMirrorErasureResult>;
+    // (undocumented)
+    readonly label: string;
+}
+
+// @public
+export interface RemoteMemoryMirrorErasureResult {
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly erased: boolean;
+    // (undocumented)
+    readonly residualHits?: number;
+    // (undocumented)
+    readonly verified: boolean;
+}
+
+// @public (undocumented)
+export interface RemoteTrajectMemoryRecord {
+    // (undocumented)
+    readonly agent_name?: string;
+    // (undocumented)
+    readonly attributes?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly memory_id?: string;
+    // (undocumented)
+    readonly salience?: number;
+    // (undocumented)
+    readonly source_trace_id?: string;
+    // (undocumented)
+    readonly supersedes?: string;
+    // (undocumented)
+    readonly tags?: readonly string[];
+    // (undocumented)
+    readonly tier?: "working" | "episodic" | "semantic" | "procedural";
+    // (undocumented)
+    readonly user_id?: string;
+    // (undocumented)
+    readonly valid_from_ns?: number;
+    // (undocumented)
+    readonly valid_until_ns?: number;
+}
+
+// @public (undocumented)
+export interface RemoteTrajectRecallHit {
+    // (undocumented)
+    readonly memory: Record<string, unknown>;
+    // (undocumented)
+    readonly relevance: number;
+}
+
+// @public
 export function renderCitation(citation: MemoryCitation): string;
 
 // @public
 export function renderCitations(citations: readonly MemoryCitation[]): string;
+
+// @public
+export function renderCompiledPageMarkdown(page: CompiledEntityPage): string;
 
 // @public
 export function renderConflictNote(resolutions: readonly ConflictResolution[]): string;
@@ -15303,6 +19127,9 @@ export function renderCostEstimate(label: string, estimate: JScoreCostEstimate):
 export function renderDatabaseValue(value: MemoryDatabaseValue): string | undefined;
 
 // @public
+export function renderEpisodeSummaryText(episode: ActionEpisode): string;
+
+// @public
 export function renderEventTimeAnnotation(resolutions: readonly ResolvedEventTime[]): string;
 
 // @public
@@ -15310,6 +19137,26 @@ export function renderExtractionReport(report: ExtractionEvalReport): string;
 
 // @public
 export function renderFairComparisonMarkdown(comparison: FairComparison): string;
+
+// @public
+export function renderFencedContextPack(pack: ContextPack): string;
+
+// @public
+export interface RenderLivingBriefOptions {
+    // (undocumented)
+    readonly maxProcedures?: number;
+    // (undocumented)
+    readonly maxTimelineEntries?: number;
+    // (undocumented)
+    readonly maxTokens?: number;
+    // (undocumented)
+    readonly now?: () => string;
+    // (undocumented)
+    readonly query?: string;
+}
+
+// @public
+export function renderLivingMemoryBrief(store: MemoryStore, tenant: LivingTenantBinding, options?: RenderLivingBriefOptions): Promise<LivingMemoryBrief>;
 
 // @public
 export function renderMemoryContext(results: MemorySearchResult[]): string;
@@ -15321,7 +19168,21 @@ export function renderMultiHopResolvedFacts(steps: readonly ResolvedFactStep[], 
 }): ResolvedFactsResult | undefined;
 
 // @public
+export function renderMultiHopSynthesisContext(input: {
+    readonly hops: readonly BarMemResolvedBridgeHop[];
+    readonly supportingRecords: readonly MemoryRecord[];
+    readonly entityHubText?: string;
+    readonly maxChars: number;
+}): string;
+
+// @public
 export function renderPhraseOnlyAnnotation(resolutions: readonly ResolvedEventTime[]): string;
+
+// @public
+export function renderPlaybookAsSkillMarkdown(playbook: ProceduralPlaybook): string;
+
+// @public
+export function renderPlaybookRecordContent(playbook: ProceduralPlaybook): string;
 
 // @public
 export function renderReportMarkdown(report: BenchmarkReport): string;
@@ -15415,10 +19276,16 @@ export interface ReprojectMultiHopResolvedFactsOptions {
 }
 
 // @public
+export const REQUIRED_TENANT_HEADERS: readonly ["x-omega-org-id", "x-omega-user-id", "x-omega-agent-id", "x-omega-workspace-id"];
+
+// @public
 export function requireDocumentBinding(binding: MemoryDocumentBinding | undefined, documentId: string): MemoryDocumentBinding;
 
 // @public
 export function requireOptionalExport<T>(spec: MemoryStoreOptionalDependency, namespace: Record<string, unknown>, exportName: string): T;
+
+// @public
+export function rerankVisualCandidates(results: readonly MultimodalSearchResult[], options: VisualRerankOptions): Promise<VisualRerankOutput>;
 
 // @public
 export interface ResolvableName {
@@ -15441,10 +19308,23 @@ export function resolveAsOf(asOf: MemoryAsOf): {
 };
 
 // @public
+export function resolveBarMemMultiHop(input: {
+    readonly query: string;
+    readonly admittedRecords: readonly MemoryRecord[];
+    readonly options: BarMemMultiHopOptions;
+}): Promise<BarMemMultiHopResult>;
+
+// @public
+export function resolveComparativeVisualRecall(results: readonly MemorySearchResult[], allTenantRecords: readonly MemoryRecord[], options: ComparativeVisualRecallOptions): Promise<ComparativeHydratedVisualRecall>;
+
+// @public
 export function resolveDefaultMemoryEmbedder(): MemoryEmbedder | undefined;
 
 // @public
 export function resolveDefaultMemorySelector(): MemorySelector | undefined;
+
+// @public
+export function resolveDeterministicValidDates(text: string, txDate: string): readonly DeterministicValidDate[];
 
 // @public
 export interface ResolvedEventTime {
@@ -15582,7 +19462,18 @@ export function resolveExtractedFactClaims(options: {
     readonly claims: readonly ExtractedFactClaim[];
     readonly model?: string;
     readonly asOf?: MemoryAsOf;
+    readonly unifySubjectAttribute?: {
+        readonly subject: string;
+        readonly attribute: string;
+    };
 }): ResolvedFactsResult | undefined;
+
+// @public
+export function resolveLivingTenant(binding: LivingTenantBinding): {
+    readonly scope: MemoryScope;
+    readonly identity: MemoryScopeIdentity;
+    readonly recordFields: Pick<MemoryRecord, "scope" | "orgId" | "workspaceId" | "agentId" | "ownerId" | "sessionId">;
+};
 
 // @public
 export function resolveMemoryConnector(source: MemoryConnectorSource, connectors?: readonly MemorySourceConnector[]): MemorySourceConnector;
@@ -15644,7 +19535,7 @@ export interface ResolveMultiHopFactsOptions {
     // (undocumented)
     readonly signal?: AbortSignal;
     // (undocumented)
-    readonly store: Pick<MemoryStore, "search">;
+    readonly store: Pick<MemoryStore, "search"> & Partial<Pick<MemoryStore, "list">>;
     readonly timeoutMs?: number;
     readonly verifyBridge?: boolean;
 }
@@ -15827,6 +19718,9 @@ export interface ReweightingProposal {
 }
 
 // @public
+export function richMemoryConnectors(): MemorySourceConnector[];
+
+// @public
 export function robotsAllows(policy: RobotsPolicy, url: string): boolean;
 
 // @public
@@ -15851,6 +19745,15 @@ export function rollbackConsolidation(receipt: ConsolidationApplyReceipt, port: 
 }>;
 
 // @public
+export function rollbackDreamCycle(store: MemoryStore, dreamId: string, options?: {
+    readonly receiptStore?: DreamReceiptStore;
+    readonly storeFilePath?: string;
+    readonly stateDir?: string;
+    readonly now?: () => string;
+    readonly actorId?: string;
+}): Promise<DreamRollbackResult>;
+
+// @public
 export function rollbackFileMemoryConsolidationBatch(store: FileMemoryStore, rollback: MemoryConsolidationBatchRollback): Promise<MemoryVersionSnapshot>;
 
 // @public
@@ -15860,10 +19763,25 @@ export function round(value: number): number;
 export const RUBRIC_AMBIGUITY_CASES: readonly JudgeValidationCase[];
 
 // @public
+export function runBarMemReconstructiveRetrieval(input: {
+    readonly query: string;
+    readonly admittedRecords: readonly MemoryRecord[];
+    readonly erasedRecordIds?: ReadonlySet<string>;
+    readonly tokenBudget: number;
+    readonly options?: BarMemAssemblyOptions;
+    readonly signal?: AbortSignal;
+}): Promise<BarMemReconstructedBuffer | undefined>;
+
+// @public
 export function runChunkingLane(store: MemoryStore, options: ChunkingLaneOptions): Promise<ChunkingLaneOutcome>;
 
 // @public
 export function runConsolidationCycle(log: MemoryEventLog, options: DeterministicConsolidationOptions): ConsolidationCycleReport;
+
+// @public
+export function runDreamCycle(store: MemoryStore, options?: DreamCycleOptions & {
+    readonly receiptStore?: DreamReceiptStore;
+}): Promise<DreamReceipt>;
 
 // @public
 export function runHostedLiveConformance(options?: HostedLiveConformanceOptions): Promise<HostedLiveConformanceSummary>;
@@ -15875,6 +19793,18 @@ export function runHostedLiveConformanceCommand(argv: readonly string[], options
 export function runJudge(model: JudgeModel, judge: JudgeDefinition, requests: readonly JudgeRequest[], options: {
     readonly runs: number;
     readonly concurrency?: number;
+    readonly onNoOutput: "omit";
+}): Promise<{
+    readonly graded: readonly GradedAnswer[];
+    readonly provenance: GraderProvenance;
+    readonly missing: readonly JudgeMissingOutput[];
+}>;
+
+// @public (undocumented)
+export function runJudge(model: JudgeModel, judge: JudgeDefinition, requests: readonly JudgeRequest[], options: {
+    readonly runs: number;
+    readonly concurrency?: number;
+    readonly onNoOutput?: "throw";
 }): Promise<{
     readonly graded: readonly GradedAnswer[];
     readonly provenance: GraderProvenance;
@@ -15895,7 +19825,16 @@ export function runJudgeValidation(model: JudgeModel, judge: JudgeDefinition, op
 }): Promise<JudgeValidationResult>;
 
 // @public
+export function runLivingReconciliation(store: MemoryStore, tenant: LivingTenantBinding, options?: LivingReconciliationOptions): Promise<LivingReconciliationReport>;
+
+// @public
 export function runMemoryConsolidationCycle(options: MemoryConsolidationCycleOptions): Promise<MemoryConsolidationCycleResult>;
+
+// @public
+export function runMemoryDoctor(store: MemoryStore, tenant: LivingTenantBinding, options?: {
+    readonly autoFix?: boolean;
+    readonly now?: () => string;
+}): Promise<MemoryDoctorReport>;
 
 // @public
 export function runMemoryMaintenance(store: MemoryStore, options?: MemoryMaintenanceOptions): Promise<MemoryMaintenanceResult>;
@@ -16016,6 +19955,27 @@ export interface SanitizeResult {
 export function saveMemoryPromotionQueueState(filePath: string, queue: MemoryPromotionQueue): Promise<void>;
 
 // @public
+export interface SavePlaybookResult {
+    // (undocumented)
+    readonly deduplicated: boolean;
+    // (undocumented)
+    readonly mergedProvenance: boolean;
+    // (undocumented)
+    readonly playbook: ProceduralPlaybook;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_LIVING_SKILL_DISTILLER_PROTOCOL;
+    // (undocumented)
+    readonly record: MemoryRecord;
+    // (undocumented)
+    readonly redactedFindingCount: number;
+}
+
+// @public
+export function saveProceduralPlaybook(store: MemoryStore, tenant: LivingTenantBinding, playbook: ProceduralPlaybook, options?: {
+    readonly now?: () => string;
+}): Promise<SavePlaybookResult>;
+
+// @public
 export function scanPdfObjects(bytes: Uint8Array): Map<number, PdfObject>;
 
 // @public
@@ -16098,6 +20058,11 @@ export function searchAdmittedMemory(records: MemoryRecord[], admitted: readonly
 
 // @public
 export function searchMemoryRecords(records: MemoryRecord[], query: MemoryQuery, embedding?: MemoryEmbeddingSearchOptions, graph?: MemoryGraphSearchOptions, lexical?: MemoryLexicalSearchOptions, gist?: MemoryGistSearchOptions): MemorySearchResult[];
+
+// @public
+export function searchMultimodalMemory(store: MemoryStore, query: Omit<MemoryQuery, "scopes"> & {
+    readonly scopes?: readonly MemoryScope[];
+}, options: MultimodalSearchOptions): Promise<MultimodalSearchResult[]>;
 
 // @public
 export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[];
@@ -16634,6 +20599,159 @@ export interface SupabasePgVectorStoreOptions extends Omit<PgVectorStoreOptions,
 }
 
 // @public
+export const SUPERMEMORY_CONTAINER_TAG_PREFIX: "supermemory:container:";
+
+// @public
+export interface SupermemoryAddInput {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly customId?: string;
+    // (undocumented)
+    readonly importance?: number;
+    // (undocumented)
+    readonly kind?: MemoryKind;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly tags?: readonly string[];
+}
+
+// @public
+export interface SupermemoryAddResult {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly customId?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly redactedFindingCount: number;
+    // (undocumented)
+    readonly status: "stored";
+}
+
+// @public
+export class SupermemoryCompat {
+    constructor(store: MemoryStore, options?: SupermemoryCompatOptions);
+    add(input: SupermemoryAddInput): Promise<SupermemoryAddResult>;
+    forget(input: SupermemoryForgetInput): Promise<SupermemoryForgetResult>;
+    forgetAll(input: {
+        readonly containerTag: string;
+    }): Promise<SupermemoryForgetResult>;
+    profile(input: SupermemoryProfileInput): Promise<SupermemoryProfileResponse>;
+    search(input: SupermemorySearchInput): Promise<SupermemorySearchResponse>;
+}
+
+// @public
+export interface SupermemoryCompatOptions {
+    readonly agentId?: string;
+    readonly now?: () => string;
+    readonly orgId?: string;
+}
+
+// @public
+export function supermemoryContainerToTenant(containerTag: string, options?: {
+    readonly orgId?: string;
+    readonly agentId?: string;
+}): LivingTenantBinding;
+
+// @public
+export interface SupermemoryForgetInput {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
+export interface SupermemoryForgetResult {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly cryptographicErasure: true;
+    // (undocumented)
+    readonly erased: boolean;
+    // (undocumented)
+    readonly erasedCount: number;
+}
+
+// @public
+export interface SupermemoryProfileInput {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly q?: string;
+    // (undocumented)
+    readonly threshold?: number;
+}
+
+// @public
+export interface SupermemoryProfileResponse {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly profile: {
+        readonly static: readonly string[];
+        readonly dynamic: readonly string[];
+    };
+    // (undocumented)
+    readonly searchResults: readonly SupermemorySearchResult[];
+}
+
+// @public
+export interface SupermemorySearchInput {
+    // (undocumented)
+    readonly containerTag?: string;
+    // (undocumented)
+    readonly containerTags?: readonly string[];
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly q: string;
+    // (undocumented)
+    readonly retrieval?: MemoryRetrievalPolicy;
+    // (undocumented)
+    readonly threshold?: number;
+}
+
+// @public
+export interface SupermemorySearchResponse {
+    // (undocumented)
+    readonly containerTags: readonly string[];
+    // (undocumented)
+    readonly results: readonly SupermemorySearchResult[];
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public
+export interface SupermemorySearchResult {
+    // (undocumented)
+    readonly containerTag: string;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly memory: string;
+    // (undocumented)
+    readonly metadata: JsonObject;
+    // (undocumented)
+    readonly score: number;
+    // (undocumented)
+    readonly updatedAt: string;
+}
+
+// @public
 export function supersededMemoryIds(visible: readonly MemoryRecord[]): Set<string>;
 
 // @public
@@ -16888,6 +21006,27 @@ export interface TemporalDecisionStore {
 export type TemporalDecisionVerdict = "accept-incoming" | "keep-held" | "both-valid" | "reject-incoming";
 
 // @public
+export interface TemporalEnvelopeApplyOptions {
+    readonly expectedCurrentEnvelope?: BitemporalEnvelope | null;
+    readonly onStale?: "ignore" | "reject";
+}
+
+// @public
+export class TemporalEnvelopeStaleError extends Error {
+    constructor(recordId: string, heldTransactionTime: string | undefined, incomingTransactionTime: string, reason: "older-transaction" | "reopens-closed-interval" | "precondition-mismatch");
+    // (undocumented)
+    readonly code: "MTEMP_STALE_ENVELOPE";
+    // (undocumented)
+    readonly heldTransactionTime: string | undefined;
+    // (undocumented)
+    readonly incomingTransactionTime: string;
+    // (undocumented)
+    readonly reason: "older-transaction" | "reopens-closed-interval" | "precondition-mismatch";
+    // (undocumented)
+    readonly recordId: string;
+}
+
+// @public
 export interface TemporalFactSide {
     readonly authority?: TemporalSourceAuthority;
     readonly envelope: BitemporalEnvelope;
@@ -16974,7 +21113,252 @@ export function tokenF1(prediction: string, groundTruth: string): number;
 export function tombstoneAuditEntryFields(entry: MemoryOperation): MemoryOperation;
 
 // @public
+export function toPageSlug(name: string): string;
+
+// @public
+export function toSkillSlug(input: string): string;
+
+// @public
 export function totalCost(estimates: readonly JScoreCostEstimate[]): JScoreCostEstimate;
+
+// @public (undocumented)
+export const TRAJECT_EPISODE_METADATA_KEY: "trajectEpisode";
+
+// @public (undocumented)
+export const TRAJECT_EPISODE_TAG: "trajectdb:episode";
+
+// @public (undocumented)
+export interface TrajectDBLike {
+    // (undocumented)
+    forkAtStep(trajectoryId: string, stepIndex: number, intervention: TrajectInterventionLike, driver?: (ctx: any) => any): Promise<TrajectForkResultLike>;
+    // (undocumented)
+    getTrajectory(trajectoryId: string): TrajectRecordLike | undefined;
+}
+
+// @public
+export class TrajectDbMemoryBackend {
+    constructor(options: TrajectDbMemoryBackendOptions);
+    // (undocumented)
+    readonly baseUrl: string;
+    eraseMemory(params: {
+        readonly memoryId: string;
+        readonly userId: string;
+        readonly verifyQuery?: string;
+    }): Promise<RemoteMemoryMirrorErasureResult>;
+    // (undocumented)
+    putMemory(record: RemoteTrajectMemoryRecord): Promise<Record<string, unknown>>;
+    // (undocumented)
+    recallMemories(params: {
+        readonly query: string;
+        readonly user_id: string;
+        readonly as_of_ns?: number;
+        readonly limit?: number;
+    }): Promise<readonly RemoteTrajectRecallHit[]>;
+    // (undocumented)
+    searchHybrid(query: string, limit?: number): Promise<readonly Record<string, unknown>[]>;
+    // (undocumented)
+    writeCausalCreditScore(params: {
+        readonly trajectoryId: string;
+        readonly memoryId: string;
+        readonly tauHat: number;
+        readonly lcb: number;
+        readonly interventionalDelta: number;
+        readonly quarantined: boolean;
+    }): Promise<Record<string, unknown>>;
+}
+
+// @public (undocumented)
+export interface TrajectDbMemoryBackendOptions {
+    // (undocumented)
+    readonly apiKey?: string;
+    // (undocumented)
+    readonly baseUrl: string;
+    // (undocumented)
+    readonly timeoutMs?: number;
+}
+
+// @public (undocumented)
+export interface TrajectForkResultLike {
+    // (undocumented)
+    readonly baselineOk: boolean;
+    // (undocumented)
+    readonly baselineTotalReward: number;
+    // (undocumented)
+    readonly causalLift: number;
+    // (undocumented)
+    readonly counterfactualOk: boolean;
+    // (undocumented)
+    readonly counterfactualTotalReward: number;
+    // (undocumented)
+    readonly executedSuffixSteps: readonly number[];
+    // (undocumented)
+    readonly forkedTrajectoryId: string;
+    // (undocumented)
+    readonly forkLatencyMs: number;
+    // (undocumented)
+    readonly forkStepIndex: number;
+    // (undocumented)
+    readonly parentTrajectoryId: string;
+    // (undocumented)
+    readonly replayedPrefixSteps: 0;
+    // (undocumented)
+    readonly skippedPrefixSteps: number;
+}
+
+// @public (undocumented)
+export interface TrajectInterventionLike {
+    // (undocumented)
+    readonly ablatedMemoryIds?: readonly string[];
+    // (undocumented)
+    readonly injectedMemoryIds?: readonly string[];
+    // (undocumented)
+    readonly interventionId?: string;
+    // (undocumented)
+    readonly kind: "model_override" | "prompt_patch" | "tool_args_override" | "state_patch" | "memory_ablation" | "memory_swap" | "skill_patch" | "policy_override";
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly statePatch?: Readonly<Record<string, string>>;
+}
+
+// @public (undocumented)
+export class TrajectMemoryBridge {
+    constructor(options: TrajectMemoryBridgeOptions);
+    // (undocumented)
+    readonly creditEngine: CausalMemoryCreditEngine;
+    evaluateMemoryIntervention(input: MemoryInterventionEvalInput): Promise<MemoryInterventionCreditResult>;
+    evaluateTrajectoryMemories(trajectoryId: string, driver?: (ctx: any) => any, options?: {
+        readonly maxPossibleReward?: number;
+    }): Promise<readonly MemoryInterventionCreditResult[]>;
+    filterRecallable(memoryIds: readonly string[]): readonly string[];
+    isEligibleForRecall(memoryId: string): boolean;
+    // (undocumented)
+    readonly memoryStore: MemoryStore | undefined;
+    persistTrajectoryEpisode(trajectoryOrId: string | TrajectRecordLike, options?: {
+        readonly scope?: MemoryScope;
+        readonly summaryPrefix?: string;
+        readonly customSensitiveStrings?: readonly string[];
+        readonly tags?: readonly string[];
+        readonly importance?: number;
+    }): Promise<PersistedTrajectoryEpisode>;
+    recallTrajectoryEpisodes(query: Omit<MemoryQuery, "tags" | "scopes"> & {
+        readonly scopes?: readonly MemoryScope[];
+        readonly tags?: readonly string[];
+        readonly minReward?: number;
+    }): Promise<readonly RecalledTrajectoryEpisode[]>;
+    registerMemory(record: MemoryRecord, prePoisonAncestor?: MemoryRecord): void;
+    // (undocumented)
+    readonly remoteBackend: TrajectDbMemoryBackend | undefined;
+    // (undocumented)
+    readonly trajectDb: TrajectDBLike;
+}
+
+// @public (undocumented)
+export interface TrajectMemoryBridgeOptions {
+    // (undocumented)
+    readonly creditEngine?: CausalMemoryCreditEngine;
+    // (undocumented)
+    readonly creditOptions?: CausalCreditOptions;
+    readonly importanceBoostStep?: number;
+    readonly instantQuarantineDelta?: number;
+    // (undocumented)
+    readonly memoryStore?: MemoryStore;
+    // (undocumented)
+    readonly now?: () => string;
+    readonly positiveBoostThreshold?: number;
+    // (undocumented)
+    readonly remoteApiKey?: string;
+    readonly remoteBackend?: TrajectDbMemoryBackend;
+    readonly remoteUrl?: string;
+    // (undocumented)
+    readonly trajectDb: TrajectDBLike;
+}
+
+// @public (undocumented)
+export interface TrajectoryCausalStepPointer {
+    // (undocumented)
+    readonly actionKind: string;
+    // (undocumented)
+    readonly actionName: string;
+    // (undocumented)
+    readonly domOrScreenHash?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly pcaeReceiptId?: string;
+    // (undocumented)
+    readonly reward: number;
+    // (undocumented)
+    readonly stateDigest: string;
+    // (undocumented)
+    readonly stepIndex: number;
+}
+
+// @public (undocumented)
+export interface TrajectRecordLike {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly causalLift: number;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly meanLatencyMs: number;
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly pcaeReceiptIds: readonly string[];
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly schemaVersion: string;
+    // (undocumented)
+    readonly status: string;
+    // (undocumented)
+    readonly steps: readonly TrajectStepCheckpointLike[];
+    // (undocumented)
+    readonly surface: string;
+    // (undocumented)
+    readonly tenantId: string;
+    // (undocumented)
+    readonly totalReward: number;
+    // (undocumented)
+    readonly trajectoryId: string;
+    // (undocumented)
+    readonly updatedAt: string;
+}
+
+// @public (undocumented)
+export interface TrajectStepCheckpointLike {
+    // (undocumented)
+    readonly action: {
+        readonly kind: string;
+        readonly name: string;
+        readonly argsDigest: string;
+        readonly argsPreview?: Readonly<Record<string, unknown>>;
+    };
+    // (undocumented)
+    readonly cowStateSnapshot: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly domOrScreenHash?: string;
+    // (undocumented)
+    readonly memoryIdsRead: readonly string[];
+    // (undocumented)
+    readonly outcome: {
+        readonly ok: boolean;
+        readonly reward: number;
+        readonly latencyMs: number;
+        readonly error?: string;
+    };
+    // (undocumented)
+    readonly pcaeReceiptId?: string;
+    // (undocumented)
+    readonly stateDigest: string;
+    // (undocumented)
+    readonly stepIndex: number;
+    // (undocumented)
+    readonly timestamp: string;
+}
 
 // @public
 export function trimResolvedFacts(options: {
@@ -17169,6 +21553,9 @@ export interface TypingPassInput {
 }
 
 // @public
+export function unregisterRemoteMemoryMirror(store: MemoryStore, mirror: RemoteMemoryMirror): void;
+
+// @public
 export function updateMemoryBlock(block: MemoryBlock, patch: MemoryBlockUpdateInput): MemoryBlock;
 
 // @public
@@ -17288,6 +21675,7 @@ export interface VerifiableDeleteOptions {
     readonly now?: () => string;
     readonly reason?: string;
     readonly redactAuditContent?: boolean;
+    readonly remoteMirrors?: readonly RemoteMemoryMirror[];
     readonly requestedBy?: string;
     readonly verifyAttempts?: number;
     readonly verifyRetryDelayMs?: number;
@@ -17301,6 +21689,72 @@ export function verifiablyDeleteMemory(store: MemoryStore, recordId: string, opt
 
 // @public
 export function verifiablyEraseMemoryBlock(store: MemoryStore, blockId: string, options?: VerifiableBlockEraseOptions): Promise<MemoryBlockErasureReceipt>;
+
+// @public
+export function verifiablyEraseMultimodalMemory(store: MemoryStore, vault: MediaVault, tenant: MediaVaultTenant, recordIds: readonly string[], options?: VerifiableDeleteOptions): Promise<MultimodalErasureReceipt>;
+
+// @public
+export interface VerifiedDatedEvent {
+    // (undocumented)
+    readonly label: string;
+    // (undocumented)
+    readonly txDate?: string;
+    // (undocumented)
+    readonly validDate: string;
+}
+
+// @public
+export interface VerifiedEvidenceItem {
+    // (undocumented)
+    readonly date: string;
+    // (undocumented)
+    readonly fact: string;
+    // (undocumented)
+    readonly quote?: string;
+    // (undocumented)
+    readonly speaker: string;
+    // (undocumented)
+    readonly status?: BarMemFactValidityStatus;
+    // (undocumented)
+    readonly supersededBy?: string;
+    // (undocumented)
+    readonly validDate?: string;
+}
+
+// @public
+export interface VerifiedUpdateTransition {
+    // (undocumented)
+    readonly attribute: string;
+    // (undocumented)
+    readonly contradiction?: boolean;
+    // (undocumented)
+    readonly earlierDate?: string;
+    // (undocumented)
+    readonly earlierValue: string;
+    // (undocumented)
+    readonly entity?: string;
+    // (undocumented)
+    readonly latestDate?: string;
+    // (undocumented)
+    readonly latestValue: string;
+    // (undocumented)
+    readonly superseded?: boolean;
+}
+
+// @public
+export function verifyMediaBytes(bytes: Uint8Array, options?: VerifyMediaBytesOptions): DetectedMediaFormat;
+
+// @public
+export interface VerifyMediaBytesOptions {
+    // (undocumented)
+    readonly claimedMediaType?: string;
+    // (undocumented)
+    readonly filename?: string;
+    readonly maxBytes?: number;
+    readonly strictClaimMatch?: boolean;
+    // (undocumented)
+    readonly uri?: string;
+}
 
 // @public
 export function verifyMemoryChainAcrossReanchors(operations: readonly MemoryOperation[], chain: MemoryOperationChain, verifier: MemoryChainReanchorVerifier): MemoryOperationChainVerdict;
@@ -17321,6 +21775,249 @@ export interface VerifyPortableMemoryOptions {
 
 // @public
 export function verifyPortableMemoryRecall(bundle: PortableMemoryBundle, store: MemoryStore): Promise<PortableMemoryRecallVerification>;
+
+// @public
+export interface VideoAnalyzeInput {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly filename?: string;
+    readonly keyframeIntervalMs?: number;
+    // (undocumented)
+    readonly maxKeyframes?: number;
+    // (undocumented)
+    readonly mediaType: string;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly uri?: string;
+}
+
+// @public
+export interface VideoAnalyzeResult {
+    // (undocumented)
+    readonly durationMs?: number;
+    // (undocumented)
+    readonly scenes: readonly VideoSceneSegment[];
+    // (undocumented)
+    readonly summary?: string;
+    // (undocumented)
+    readonly warnings?: readonly string[];
+}
+
+// @public
+export interface VideoSceneSegment {
+    // (undocumented)
+    readonly endMs: number;
+    // (undocumented)
+    readonly entities?: readonly string[];
+    // (undocumented)
+    readonly keyframeBytes?: Uint8Array;
+    // (undocumented)
+    readonly keyframeMediaType?: string;
+    // (undocumented)
+    readonly speaker?: string;
+    // (undocumented)
+    readonly startMs: number;
+    // (undocumented)
+    readonly transcript?: string;
+    // (undocumented)
+    readonly visualSummary: string;
+}
+
+// @public
+export interface VisionExtractInput {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly filename?: string;
+    // (undocumented)
+    readonly mediaType: string;
+    readonly pageNumber?: number;
+    readonly promptHint?: string;
+    // (undocumented)
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly uri?: string;
+}
+
+// @public
+export interface VisionExtractResult {
+    readonly entities?: readonly string[];
+    readonly extractedText: string;
+    readonly layoutCaption?: string;
+    readonly ocrConfidence?: number;
+    readonly tablesMarkdown?: readonly string[];
+    readonly visualDescription: string;
+    // (undocumented)
+    readonly warnings?: readonly string[];
+}
+
+// @public
+export interface VisualListwiseScoreInput {
+    // (undocumented)
+    readonly candidates: readonly VisualRerankCandidate[];
+    // (undocumented)
+    readonly query: string;
+    // (undocumented)
+    readonly queryImageBytes?: Uint8Array;
+    // (undocumented)
+    readonly queryImageMediaType?: string;
+    // (undocumented)
+    readonly topK?: number;
+}
+
+// @public
+export interface VisualListwiseScorer {
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    scoreBatch(input: VisualListwiseScoreInput): Promise<readonly VisualRerankScore[]>;
+}
+
+// @public
+export interface VisualRerankCandidate {
+    // (undocumented)
+    readonly artifactRef?: string;
+    // (undocumented)
+    readonly citation: string;
+    // (undocumented)
+    readonly imageBytes?: Uint8Array;
+    // (undocumented)
+    readonly mediaType?: string;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly stage1Rank: number;
+    // (undocumented)
+    readonly stage1Score: number;
+    // (undocumented)
+    readonly textPreview: string;
+}
+
+// @public
+export interface VisualRerankedResult extends MultimodalSearchResult {
+    // (undocumented)
+    readonly rerankApplied: boolean;
+    // (undocumented)
+    readonly stage1Rank: number;
+    // (undocumented)
+    readonly stage1Score: number;
+    // (undocumented)
+    readonly visualRerankRationale?: string;
+    // (undocumented)
+    readonly visualRerankScore?: number;
+}
+
+// @public
+export interface VisualRerankOptions {
+    readonly batchSize?: number;
+    readonly failOpenOnScorerError?: boolean;
+    readonly limit?: number;
+    readonly maxBytesPerCandidate?: number;
+    readonly maxCandidates?: number;
+    readonly maxTotalVisualBytes?: number;
+    // (undocumented)
+    readonly query: string;
+    readonly queryImageBytes?: Uint8Array;
+    // (undocumented)
+    readonly queryImageMediaType?: string;
+    // (undocumented)
+    readonly scorer: VisualListwiseScorer;
+    // (undocumented)
+    readonly tenant?: MediaVaultTenant;
+    readonly textPreviewChars?: number;
+    // (undocumented)
+    readonly vault?: MediaVault;
+    readonly visualWeight?: number;
+}
+
+// @public
+export interface VisualRerankOutput {
+    // (undocumented)
+    readonly hydratedCandidateCount: number;
+    // (undocumented)
+    readonly rerankedCount: number;
+    // (undocumented)
+    readonly results: readonly VisualRerankedResult[];
+    // (undocumented)
+    readonly warnings: readonly string[];
+}
+
+// @public
+export interface VisualRerankScore {
+    // (undocumented)
+    readonly rationale?: string;
+    // (undocumented)
+    readonly recordId: string;
+    readonly visualScore: number;
+}
+
+// @public
+export interface VisualStateAssertion {
+    // (undocumented)
+    readonly artifactRef?: string;
+    // (undocumented)
+    readonly attribute: string;
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly evidence: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly observedAt: string;
+    // (undocumented)
+    readonly polarity: VisualStatePolarity;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly sessionOrdinal: number;
+    // (undocumented)
+    readonly subject: string;
+    // (undocumented)
+    readonly turnOrdinal: number;
+    // (undocumented)
+    readonly value: string;
+}
+
+// @public
+export type VisualStatePolarity = "affirmed" | "negated" | "changed" | "uncertain";
+
+// @public
+export interface VisualSupersessionEdge {
+    // (undocumented)
+    readonly attribute: string;
+    // (undocumented)
+    readonly fromAssertionId: string;
+    // (undocumented)
+    readonly fromRecordId: string;
+    // (undocumented)
+    readonly kind: VisualSupersessionEdgeKind;
+    // (undocumented)
+    readonly subject: string;
+    // (undocumented)
+    readonly summary: string;
+    // (undocumented)
+    readonly toAssertionId: string;
+    // (undocumented)
+    readonly toRecordId: string;
+}
+
+// @public
+export type VisualSupersessionEdgeKind = "supersedes" | "contradicts" | "corroborates";
+
+// @public
+export interface VisualSupersessionGraph {
+    // (undocumented)
+    readonly assertions: readonly VisualStateAssertion[];
+    // (undocumented)
+    readonly assertionsByRecordId: ReadonlyMap<string, readonly VisualStateAssertion[]>;
+    // (undocumented)
+    readonly edges: readonly VisualSupersessionEdge[];
+    // (undocumented)
+    readonly edgesByRecordId: ReadonlyMap<string, readonly VisualSupersessionEdge[]>;
+}
 
 // @public
 export function weaviateClassPrefix(prefix: string): string;
@@ -17447,6 +22144,20 @@ export interface WriteInstitutionalMemoryOptions {
 
 // @public
 export function writeSessionDigests(store: Pick<MemoryStore, "list" | "put" | "delete">, request: SessionDigestRequest): Promise<MemoryRecord[]>;
+
+// @public
+export interface ZipEntry {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly compressedSize: number;
+    // (undocumented)
+    readonly compressionMethod: number;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly uncompressedSize: number;
+}
 
 // (No @packageDocumentation comment for this package)
 

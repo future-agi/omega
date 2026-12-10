@@ -226,10 +226,19 @@ print(json.dumps({"interrupts": state["interrupts"], "rows": rows, "first": firs
   assert.deepEqual([...out.resumed.output.log].sort(), ["first:one", "second:two"]);
 });
 
-test("native approvals: each entry has its run:approval:<approvalId> row id; resolve by id, and command.resume by ids", { timeout: 180_000 }, () => {
+test("native approvals: each entry has its bound approval row id; resolve by id, and command.resume by ids", { timeout: 180_000 }, () => {
   const out = python(native, `
 thread, run, state, rows = waiting("approval-pair", {"input": {"order": 1}})
-decided = [client.interrupts.resolve(entry["id"], {"decision": "approve"})["interrupt"]["status"] for entry in state["interrupts"]]
+first_entry, second_entry = state["interrupts"]
+decided_first = client.interrupts.resolve(first_entry["id"], {"decision": "approve"})["interrupt"]["status"]
+mid_state = client.threads.get_state(thread["id"])
+mid_rows = pending(thread)
+try:
+    client.interrupts.resolve(second_entry["id"], {"decision": "approve"})
+    stale_status = None
+except RemoteAgentError as error:
+    stale_status = error.status
+decided_second = client.interrupts.resolve(mid_state["interrupts"][0]["id"], {"decision": "approve"})["interrupt"]["status"]
 finished = client.runs.get(run["id"])
 left = pending(thread)
 thread2, run2, state2, rows2 = waiting("approval-pair", {"input": {"order": 2}})
@@ -241,13 +250,20 @@ try:
     refused = None
 except RemoteAgentError as error:
     refused = [error.code, error.status]
-print(json.dumps({"run": run["id"], "interrupts": state["interrupts"], "rows": rows, "decided": decided, "finished": finished["status"], "left": left,
+print(json.dumps({"run": run["id"], "interrupts": state["interrupts"], "rows": rows, "mid": mid_state["interrupts"], "midRows": mid_rows,
+                  "staleStatus": stale_status, "decided": [decided_first, decided_second], "finished": finished["status"], "left": left,
                   "again": state2["interrupts"], "againRows": rows2, "resumed": resumed["status"], "refused": refused, "kept": len(pending(thread3))}))
 `);
   assert.equal(out.rows.length, 2);
   assertRowIds(out.interrupts, out.rows);
-  assert.deepEqual(out.interrupts.map((entry) => entry.id).sort(), [`${out.run}:approval:discount`, `${out.run}:approval:refund`]);
+  for (const entry of out.interrupts) assert.match(entry.id, /^approval:v1:[0-9a-f]{64}$/);
+  assert.equal(new Set(out.interrupts.map((entry) => entry.id)).size, 2);
   assert.deepEqual(out.interrupts.map((entry) => entry.value.approvalId).sort(), ["discount", "refund"]);
+  assert.equal(out.midRows.length, 1);
+  assertRowIds(out.mid, out.midRows);
+  assert.notEqual(out.mid[0].id, out.interrupts[1].id);
+  assert.equal(out.mid[0].value.approvalId, out.interrupts[1].value.approvalId);
+  assert.equal(out.staleStatus, 409);
   assert.deepEqual(out.decided, ["resolved", "resolved"]);
   assert.equal(out.finished, "succeeded", native.log);
   assert.deepEqual(out.left, []);

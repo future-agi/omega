@@ -353,6 +353,9 @@ export function asJsonObject(value: unknown, path: string): JsonObject;
 // @public
 export function assembleStudioOpenApi(fragments: Readonly<Record<string, StudioOpenApiFragment>>, names?: string[]): Json;
 
+// @public
+export function assertJsonDepth(value: unknown, maxDepth?: number): void;
+
 // @public (undocumented)
 export function assertJsonValue(value: unknown, path?: string): asserts value is JsonValue;
 
@@ -2409,6 +2412,9 @@ export const STUDIO_LOOP_COMPONENT_SCHEMAS: Readonly<Record<string, Schema_2>>;
 export const STUDIO_MAX_AFTER_SECONDS = 3155760000;
 
 // @public
+export const STUDIO_MAX_JSON_DEPTH = 64;
+
+// @public
 export const STUDIO_MAX_PRICE_PER_MILLION_USD = 10000;
 
 // @public
@@ -3904,6 +3910,7 @@ export class StudioClient {
         readonly wait?: boolean;
         readonly reason?: string;
     }): Promise<StudioRunControlAnswer>;
+    cancelExperiment(experimentId: string): Promise<StudioExperiment>;
     cancelRuns(selection: StudioBulkCancelSelection): Promise<StudioBulkCancelControlResult>;
     chat(threadId: string, leaf?: string): Promise<StudioChatView>;
     // (undocumented)
@@ -3945,6 +3952,7 @@ export class StudioClient {
     deleteDataset(name: string): Promise<StudioDatasetDeleted>;
     // (undocumented)
     deleteDatasetRow(name: string, rowId: string): Promise<StudioDatasetRowDeleted>;
+    deleteExperiment(experimentId: string): Promise<StudioExperimentDeleted>;
     deletePreset(presetId: string, options?: {
         readonly deleteThreads?: boolean;
     }): Promise<StudioPresetDeleted>;
@@ -5071,7 +5079,7 @@ export interface StudioErrorBody {
 // @public (undocumented)
 export type StudioErrorCode = "invalid_request" | "deploy_unavailable" | "invalid_manifest" | "invalid_graph" | "invalid_run" | "run_failed" | "storage_unavailable" | "memory_unavailable" | "memory_store_not_configured" | "deployment_stopped" | "erase_incomplete" | "server_closing" | "not_found" | "origin_forbidden" | "host_forbidden" | "body_too_large" | "method_not_allowed" | "invalid_breakpoint" | "entry_not_found" | "entry_unavailable" | "agent_not_found" | "subgraph_not_found" | "unauthorized" | "forbidden" | "thread_not_found" | "thread_exists" | "thread_busy" | "values_scan_too_large" | "idempotency_conflict" | "idempotency_in_flight" | "run_not_cancellable" | "run_not_steerable" | "run_not_deletable" | "run_file_not_served" | "worker_unavailable"
 /** A run that nests workflows needs a store the worker can write their history to, and has none. */
-| "child_store_unreachable" | "worker_exited" | "invalid_preset" | "invalid_context" | "preset_not_found" | "preset_exists" | "preset_moved" | "preset_replaced" | "dataset_not_found" | "invalid_dataset" | "invalid_rows" | "unsupported_media_type" | "experiment_not_found" | "experiment_running" | "invalid_experiment" | "feedback_limit" | "feedback_not_owned" | "queue_exists" | "queue_not_found" | "queue_not_empty" | "item_not_found" | "item_claimed" | "item_reviewed" | "share_exists" | "share_disabled" | "run_not_terminal" | "share_not_permitted" | "rate_limited" | "actor_required" | "project_exists" | "project_not_found" | "interrupt_not_found" | "no_waiting_interrupt" | "interrupt_already_resolved" | "invalid_interrupt_batch" | "invalid_decision" | "invalid_answer" | "breakpoint_before_entry" | "breakpoint_after_terminal" | "breakpoint_unknown_node" | "invalid_tool_arguments" | "checkpoint_not_found" | "checkpoint_not_replayable" | "patch_requires_after_step_checkpoint" | "patch_unknown_node" | "patch_forbidden_node_kind" | "patch_out_of_scope" | "patch_invalid_pointer" | "fork_child_level" | "checkpoint_not_forkable" | "subgraph_replay_unsupported" | "drift_not_acknowledged" | "thread_has_no_state" | "as_node_required" | "agent_messages_before_answer" | "key_refused" | "provider_unreachable" | "prices_file_invalid" | "sample_not_here" | "content_lane_off" | "content_not_kept" | "call_not_found" | "unknown_tool" | "model_unavailable" | "model_unknown" | "subagent_model_invalid" | "subagent_model_not_allowed" | "call_try_failed" | "source_edit_unavailable" | "source_outside_project" | "source_not_editable" | "source_too_large" | "source_changed" | "webhook_unavailable" | "invalid_prompt" | "prompt_not_found" | "version_not_found" | "version_conflict" | "secret_in_prompt" | "provider_file_id_not_allowed" | "mcp_servers_not_allowed" | "approval_not_found" | "approval_not_allowed" | "approval_already_decided" | "approval_subject_changed" | "approval_expired"
+| "child_store_unreachable" | "worker_exited" | "invalid_preset" | "invalid_context" | "preset_not_found" | "preset_exists" | "preset_moved" | "preset_replaced" | "dataset_not_found" | "invalid_dataset" | "invalid_rows" | "unsupported_media_type" | "experiment_not_found" | "experiment_running" | "experiment_not_cancellable" | "invalid_experiment" | "feedback_limit" | "feedback_not_owned" | "queue_exists" | "queue_not_found" | "queue_not_empty" | "item_not_found" | "item_claimed" | "item_reviewed" | "share_exists" | "share_disabled" | "run_not_terminal" | "share_not_permitted" | "rate_limited" | "actor_required" | "project_exists" | "project_not_found" | "interrupt_not_found" | "no_waiting_interrupt" | "interrupt_already_resolved" | "invalid_interrupt_batch" | "invalid_decision" | "invalid_answer" | "breakpoint_before_entry" | "breakpoint_after_terminal" | "breakpoint_unknown_node" | "invalid_tool_arguments" | "checkpoint_not_found" | "checkpoint_not_replayable" | "patch_requires_after_step_checkpoint" | "patch_unknown_node" | "patch_forbidden_node_kind" | "patch_out_of_scope" | "patch_invalid_pointer" | "fork_child_level" | "checkpoint_not_forkable" | "subgraph_replay_unsupported" | "drift_not_acknowledged" | "thread_has_no_state" | "as_node_required" | "agent_messages_before_answer" | "key_refused" | "provider_unreachable" | "prices_file_invalid" | "sample_not_here" | "content_lane_off" | "content_not_kept" | "call_not_found" | "unknown_tool" | "model_unavailable" | "model_unknown" | "subagent_model_invalid" | "subagent_model_not_allowed" | "call_try_failed" | "source_edit_unavailable" | "source_outside_project" | "source_not_editable" | "source_too_large" | "source_changed" | "webhook_unavailable" | "invalid_prompt" | "prompt_not_found" | "version_not_found" | "version_conflict" | "secret_in_prompt" | "provider_file_id_not_allowed" | "mcp_servers_not_allowed" | "approval_not_found" | "approval_not_allowed" | "approval_already_decided" | "approval_subject_changed" | "approval_expired"
 /** The request conflicts with the stored resource, such as an ended orchestration-script run put back to running. */
 | "conflict";
 
@@ -5241,6 +5249,16 @@ export interface StudioExperimentCreateRequest {
 }
 
 // @public
+export interface StudioExperimentDeleted {
+    // (undocumented)
+    readonly deleted: true;
+    // (undocumented)
+    readonly experimentId: string;
+    // (undocumented)
+    readonly protocol: typeof STUDIO_EXPERIMENTS_PROTOCOL;
+}
+
+// @public
 export interface StudioExperimentEvaluator {
     readonly id?: string;
     // (undocumented)
@@ -5346,7 +5364,7 @@ export interface StudioExperimentRunTag {
 }
 
 // @public
-export type StudioExperimentStatus = "running" | "completed" | "interrupted";
+export type StudioExperimentStatus = "running" | "completed" | "interrupted" | "cancelled";
 
 // @public (undocumented)
 export interface StudioExperimentSummary {

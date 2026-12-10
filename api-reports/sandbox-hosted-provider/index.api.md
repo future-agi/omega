@@ -17,6 +17,18 @@ import { SandboxPolicy } from '@omega/core';
 import type { SandboxProvider } from '@omega/core';
 import type { SandboxWorkspace } from '@omega/core';
 import type { SandboxWorkspaceSpec } from '@omega/core';
+import type { SpeculativeBranchFactory } from '@omega/core';
+import type { SpeculativeCoWBranch } from '@omega/core';
+import type { SpeculativeToolOp } from '@omega/core';
+
+// @public
+export function assertSafeBaseUrl(service: string, raw: string, label?: string): string;
+
+// @public
+export function assertSafeHostedEgressAllowlist(service: string, entries: readonly string[] | undefined): void;
+
+// @public
+export function buildDockerCliEnv(extraEnv?: Readonly<Record<string, string>>, hostEnv?: Readonly<Record<string, string | undefined>>): NodeJS.ProcessEnv;
 
 // @public
 export interface BuiltSandboxImage {
@@ -29,13 +41,82 @@ export interface BuiltSandboxImage {
     // (undocumented)
     readonly exposedPorts: readonly number[];
     // (undocumented)
+    readonly gpuRequired?: boolean;
+    // (undocumented)
     readonly steps: readonly SandboxImageStep[];
+    // (undocumented)
+    readonly templateId?: FrontierTemplateId;
+}
+
+// @public (undocumented)
+export interface CheckedOutSandbox {
+    // (undocumented)
+    readonly checkedOutAtMs: number;
+    // (undocumented)
+    readonly checkoutLatencyMs: number;
+    // (undocumented)
+    lastActivityMs: number;
+    // (undocumented)
+    readonly ledger: SandboxMeteringLedger;
+    // (undocumented)
+    readonly sandboxId: string;
+    // (undocumented)
+    readonly source: "warm_pool" | "cold_boot";
+    // (undocumented)
+    state: "active" | "paused" | "terminated";
 }
 
 // @public
 export function connectManagedHostedSandbox(backend: HostedBackend, sandboxId: string, options?: {
     readonly deleteOnClose?: boolean;
+    readonly workspaceRoot?: string;
 }): ManagedHostedSandbox;
+
+// @public
+const COW_TOMBSTONE: unique symbol;
+
+// @public
+export class CoWBranchView {
+    constructor(baseSnapshot: ReadonlyMap<string, string>, baseStateDigest: string);
+    // (undocumented)
+    readonly baseStateDigest: string;
+    // (undocumented)
+    delete(path: string): void;
+    // (undocumented)
+    getDelta(): ReadonlyMap<string, string | typeof COW_TOMBSTONE>;
+    // (undocumented)
+    isCommitted(): boolean;
+    // (undocumented)
+    isDiscarded(): boolean;
+    // (undocumented)
+    listPaths(): readonly string[];
+    // (undocumented)
+    markCommitted(): void;
+    // (undocumented)
+    markDiscarded(): void;
+    // (undocumented)
+    read(path: string): string | undefined;
+    // (undocumented)
+    write(path: string, content: string): void;
+}
+
+// @public
+export class CoWWorkspaceOverlay {
+    constructor(initialFiles?: Readonly<Record<string, string>>);
+    applyDelta(delta: ReadonlyMap<string, string | typeof COW_TOMBSTONE>): string;
+    // (undocumented)
+    delete(path: string): void;
+    forkView(): CoWBranchView;
+    // (undocumented)
+    listPaths(): readonly string[];
+    // (undocumented)
+    read(path: string): string | undefined;
+    // (undocumented)
+    snapshotRecord(): Readonly<Record<string, string>>;
+    stateDigest(): string;
+    // (undocumented)
+    write(path: string, content: string): void;
+}
 
 // @public
 export function createDaytonaBackend(options?: DaytonaOptions): HostedBackend;
@@ -45,6 +126,9 @@ export function createDaytonaSandbox(options?: DaytonaOptions & Omit<HostedSandb
 
 // @public
 export function createDaytonaSandboxProvider(options?: DaytonaOptions & Omit<HostedSandboxProviderOptions, "backend">): HostedSandboxProvider;
+
+// @public
+export function createDockerBackend(options?: DockerBackendOptions): HostedBackend;
 
 // @public
 export function createE2BBackend(options?: E2BOptions): HostedBackend;
@@ -64,6 +148,7 @@ export function createHostedSandboxProvider(options: HostedSandboxProviderOption
 // @public
 export function createManagedHostedSandbox(backend: HostedBackend, options?: {
     readonly deleteOnClose?: boolean;
+    readonly workspaceRoot?: string;
 }): Promise<ManagedHostedSandbox>;
 
 // @public
@@ -83,6 +168,9 @@ export function createOmegaHostedSandbox(options?: OmegaHostedOptions & Omit<Hos
 
 // @public
 export function createOmegaHostedSandboxProvider(options?: OmegaHostedOptions & Omit<HostedSandboxProviderOptions, "backend">): HostedSandboxProvider;
+
+// @public
+export function createSandbox(options?: UnifiedSandboxOptions): Promise<ManagedHostedSandbox>;
 
 // @public (undocumented)
 export const DAYTONA_API_KEY_VARIABLE = "DAYTONA_API_KEY";
@@ -118,6 +206,40 @@ export interface DaytonaOptions {
 
 // @public
 export function daytonaOptionsFromPolicy(policy: SandboxPolicy): DaytonaOptions;
+
+// @public (undocumented)
+export const DEFAULT_TRANSFER_CHUNK_BYTES: number;
+
+// @public (undocumented)
+export interface DockerBackendOptions {
+    readonly cpus?: number;
+    readonly dockerBin?: string;
+    readonly execDocker?: (args: readonly string[], input?: Buffer | string, timeoutMs?: number, options?: {
+        readonly signal?: AbortSignal;
+        readonly onOutput?: HostedStreamingRunRequest["onOutput"];
+        readonly env?: Readonly<Record<string, string>>;
+    }) => Promise<DockerExecResult>;
+    readonly image?: string;
+    readonly memoryMb?: number;
+    readonly network?: "none" | "bridge";
+    readonly nofileLimit?: string;
+    readonly pidsLimit?: number;
+}
+
+// @public (undocumented)
+interface DockerExecResult {
+    // (undocumented)
+    readonly exitCode: number;
+    // (undocumented)
+    readonly stderr: string;
+    // (undocumented)
+    readonly stdout: string;
+    // (undocumented)
+    readonly timedOut?: boolean;
+}
+
+// @public
+export function downloadFileVerified(backend: HostedBackend, sandboxId: string, remotePath: string, options?: VerifiedDownloadOptions): Promise<VerifiedDownloadResult>;
 
 // @public (undocumented)
 export const E2B_API_KEY_VARIABLE = "E2B_API_KEY";
@@ -157,24 +279,139 @@ export interface ExtendedHostedRegistrationOptions extends HostedRegistrationOpt
 // @public
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+// @public (undocumented)
+export const FRONTIER_SANDBOX_TEMPLATES: readonly FrontierSandboxTemplate[];
+
+// @public (undocumented)
+export interface FrontierSandboxTemplate {
+    // (undocumented)
+    readonly baseImage: string;
+    // (undocumented)
+    readonly contentDigest: string;
+    // (undocumented)
+    readonly description: string;
+    // (undocumented)
+    readonly dockerfile: string;
+    // (undocumented)
+    readonly exposedPorts: readonly number[];
+    // (undocumented)
+    readonly gpuProfile?: "T4" | "L4" | "A10G" | "L40S" | "A100" | "H100";
+    // (undocumented)
+    readonly gpuRequired: boolean;
+    // (undocumented)
+    readonly id: FrontierTemplateId;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly packages: readonly string[];
+    // (undocumented)
+    readonly recommendedSize: "small" | "medium" | "large" | "xl";
+}
+
+// @public (undocumented)
+export type FrontierTemplateId = "python-ml" | "node-fullstack" | "rust-systems" | "go-cloud" | "browser-playwright" | "gpu-cuda";
+
+// @public (undocumented)
+export function getFrontierTemplate(id: FrontierTemplateId): FrontierSandboxTemplate;
+
+// @public (undocumented)
+export const HOSTED_CLOUD_METADATA_HOSTNAMES: ReadonlySet<string>;
+
+// @public
+export interface HostedAuthProxyResponse {
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly headers: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly host: string;
+    // (undocumented)
+    readonly injectedRuleId?: string;
+    // (undocumented)
+    readonly status: number;
+}
+
+// @public
+export interface HostedAuthProxyRule {
+    // (undocumented)
+    readonly allowedMethods?: readonly string[];
+    // (undocumented)
+    readonly authScheme: "bearer" | "header" | "aws_sigv4";
+    // (undocumented)
+    readonly awsRegion?: string;
+    // (undocumented)
+    readonly awsService?: string;
+    // (undocumented)
+    readonly headerName?: string;
+    // (undocumented)
+    readonly hostPattern: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly pathPrefixes?: readonly string[];
+    // (undocumented)
+    readonly secretRef: string;
+}
+
 // @public
 export interface HostedBackend {
+    authProxyRequest?(sandboxId: string, request: {
+        readonly url: string;
+        readonly method?: string;
+        readonly headers?: Readonly<Record<string, string>>;
+        readonly body?: string;
+    }): Promise<HostedAuthProxyResponse>;
+    buildImage?(input: {
+        readonly name: string;
+        readonly tag?: string;
+        readonly dockerfile: string;
+        readonly baseImage?: string;
+        readonly exposedPorts?: readonly number[];
+        readonly gpuRequired?: boolean;
+        readonly warmPoolTarget?: number;
+        readonly onLog?: (line: string) => void;
+    }): Promise<HostedImageRecord>;
+    configureWarmPoolAutoscaler?(policy: HostedWarmPoolAutoscalerPolicy): Promise<HostedWarmPoolAutoscalerPolicy>;
     create(): Promise<string>;
+    deleteImage?(imageId: string): Promise<void>;
+    exposePort?(sandboxId: string, port: number, options?: {
+        readonly name?: string;
+        readonly command?: string;
+        readonly protocol?: "http" | "https" | "tcp";
+        readonly hmr?: boolean;
+    }): Promise<HostedPreviewUrl>;
     fork?(sandboxId: string, options?: {
         readonly snapshotId?: string;
         readonly name?: string;
         readonly count?: number;
     }): Promise<readonly string[]>;
+    generateDownloadUrl?(sandboxId: string, path: string, options?: {
+        readonly ttlSeconds?: number;
+    }): Promise<{
+        readonly url: string;
+        readonly expiresAt?: string;
+    }>;
+    getAuthProxyRules?(sandboxId: string): Promise<readonly HostedAuthProxyRule[]>;
+    getImage?(imageId: string): Promise<HostedImageRecord>;
     getInfo?(sandboxId: string): Promise<HostedSandboxInfo>;
     getMetrics?(sandboxId: string): Promise<HostedSandboxMetrics>;
     getPreviewUrl?(sandboxId: string, port: number): Promise<HostedPreviewUrl>;
+    getProcessLogs?(sandboxId: string, processId: string, options?: {
+        readonly tail?: number;
+        readonly offset?: number;
+    }): Promise<string>;
+    getWarmPoolStatus?(): Promise<HostedWarmPoolStatus>;
     hibernate?(sandboxId: string): Promise<void>;
+    listImages?(): Promise<readonly HostedImageRecord[]>;
+    listPorts?(sandboxId: string): Promise<readonly HostedPortInfo[]>;
+    listProcesses?(sandboxId: string): Promise<readonly HostedProcessInfo[]>;
     listSandboxes?(): Promise<readonly HostedSandboxInfo[]>;
     listSnapshots?(sandboxId: string): Promise<readonly HostedSnapshotInfo[]>;
     readonly networkBlocked: boolean;
     pause?(sandboxId: string): Promise<void>;
     readFile(sandboxId: string, path: string): Promise<Uint8Array>;
     remove(sandboxId: string): Promise<void>;
+    resize?(sandboxId: string, input: HostedSandboxResizeInput): Promise<HostedSandboxResizeResult>;
     restoreSnapshot?(sandboxId: string, snapshotId: string): Promise<string>;
     resume?(sandboxId: string): Promise<void>;
     run(sandboxId: string, request: HostedRunRequest): Promise<HostedRunResult>;
@@ -185,18 +422,44 @@ export interface HostedBackend {
     }): Promise<HostedCodeResult>;
     runStreaming?(sandboxId: string, request: HostedStreamingRunRequest): Promise<HostedRunResult>;
     readonly service: string;
+    setAuthProxyRules?(sandboxId: string, rules: readonly HostedAuthProxyRule[]): Promise<readonly HostedAuthProxyRule[]>;
     snapshot?(sandboxId: string, options?: {
         readonly name?: string;
     }): Promise<HostedSnapshotInfo>;
+    startProcess?(sandboxId: string, command: string, options?: {
+        readonly cwd?: string;
+        readonly env?: Readonly<Record<string, string>>;
+        readonly stdinOpen?: boolean;
+    }): Promise<HostedProcessInfo>;
+    stopProcess?(sandboxId: string, processId: string, signal?: string): Promise<void>;
+    tagImage?(imageId: string, tag: string): Promise<HostedImageRecord>;
+    warmImage?(imageId: string, targetCount: number): Promise<HostedWarmPoolBucket>;
     writeFile(sandboxId: string, path: string, bytes: Uint8Array): Promise<void>;
+    writeProcessStdin?(sandboxId: string, processId: string, data: string, close?: boolean): Promise<void>;
+}
+
+// @public
+export interface HostedCodeArtifact {
+    // (undocumented)
+    readonly data: string;
+    // (undocumented)
+    readonly encoding?: "utf8" | "base64";
+    // (undocumented)
+    readonly mimeType: string;
+    // (undocumented)
+    readonly title?: string;
 }
 
 // @public
 export interface HostedCodeResult {
     // (undocumented)
+    readonly artifacts?: readonly HostedCodeArtifact[];
+    // (undocumented)
     readonly contextId?: string;
     // (undocumented)
     readonly error?: string;
+    // (undocumented)
+    readonly executionCount?: number;
     // (undocumented)
     readonly ok: boolean;
     // (undocumented)
@@ -205,6 +468,102 @@ export interface HostedCodeResult {
     readonly stderr: string;
     // (undocumented)
     readonly stdout: string;
+    // (undocumented)
+    readonly traceback?: string;
+}
+
+// @public
+export interface HostedFileEntry {
+    // (undocumented)
+    readonly isDir: boolean;
+    // (undocumented)
+    readonly modifiedAt?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly sizeBytes?: number;
+}
+
+// @public
+export interface HostedGrepMatch {
+    // (undocumented)
+    readonly line: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
+export interface HostedImageLayer {
+    // (undocumented)
+    readonly cached: boolean;
+    // (undocumented)
+    readonly digest: string;
+    // (undocumented)
+    readonly durationMs?: number;
+    // (undocumented)
+    readonly index: number;
+    // (undocumented)
+    readonly instruction: string;
+    // (undocumented)
+    readonly sizeBytes?: number;
+}
+
+// @public
+export interface HostedImageRecord {
+    // (undocumented)
+    readonly baseImage: string;
+    // (undocumented)
+    readonly buildLogs?: readonly string[];
+    // (undocumented)
+    readonly contentDigest: string;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly description?: string;
+    // (undocumented)
+    readonly dockerfile: string;
+    // (undocumented)
+    readonly exposedPorts?: readonly number[];
+    // (undocumented)
+    readonly gpuRequired?: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly layers?: readonly HostedImageLayer[];
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly packages?: readonly string[];
+    // (undocumented)
+    readonly recommendedSize?: string;
+    // (undocumented)
+    readonly source: "frontier" | "custom";
+    // (undocumented)
+    readonly status: "building" | "ready" | "failed";
+    // (undocumented)
+    readonly tag: string;
+    // (undocumented)
+    readonly warmPoolReady?: number;
+    // (undocumented)
+    readonly warmPoolTarget?: number;
+}
+
+// @public
+export interface HostedPortInfo {
+    // (undocumented)
+    readonly hmr?: boolean;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly port: number;
+    // (undocumented)
+    readonly previewUrl?: string;
+    // (undocumented)
+    readonly protocol: string;
+    // (undocumented)
+    readonly status: string;
 }
 
 // @public
@@ -217,6 +576,26 @@ export interface HostedPreviewUrl {
     readonly sandboxId: string;
     // (undocumented)
     readonly url: string;
+}
+
+// @public
+export interface HostedProcessInfo {
+    // (undocumented)
+    readonly command: string;
+    // (undocumented)
+    readonly endedAt?: string;
+    // (undocumented)
+    readonly exitCode?: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly pid?: number;
+    // (undocumented)
+    readonly startedAt?: string;
+    // (undocumented)
+    readonly status: "running" | "exited" | "stopped" | "failed" | string;
+    // (undocumented)
+    readonly stdinOpen?: boolean;
 }
 
 // @public
@@ -352,6 +731,45 @@ export interface HostedSandboxProviderOptions {
 }
 
 // @public
+export interface HostedSandboxResizeInput {
+    // (undocumented)
+    readonly cpu?: number;
+    readonly gpu?: string | null;
+    // (undocumented)
+    readonly memoryMb?: number;
+}
+
+// @public
+export interface HostedSandboxResizeResult {
+    // (undocumented)
+    readonly current: HostedSandboxResourceProfile;
+    // (undocumented)
+    readonly direction: "upscale" | "downscale" | "unchanged";
+    // (undocumented)
+    readonly hourlyRateUsd?: number;
+    // (undocumented)
+    readonly previous: HostedSandboxResourceProfile;
+    // (undocumented)
+    readonly resizeDurationMs: number;
+    // (undocumented)
+    readonly sandboxId: string;
+    // (undocumented)
+    readonly statePreserved: boolean;
+    // (undocumented)
+    readonly transitionEpochSec: number;
+}
+
+// @public
+export interface HostedSandboxResourceProfile {
+    // (undocumented)
+    readonly cpu: number;
+    // (undocumented)
+    readonly gpu?: string | null;
+    // (undocumented)
+    readonly memoryMb: number;
+}
+
+// @public
 export interface HostedSnapshotInfo {
     // (undocumented)
     readonly createdAt?: string;
@@ -368,6 +786,210 @@ export interface HostedSnapshotInfo {
 // @public
 export interface HostedStreamingRunRequest extends HostedRunRequest {
     readonly onOutput?: (chunk: HostedRunOutputChunk) => void;
+}
+
+// @public
+export class HostedWarmPool {
+    constructor(backend: HostedBackend, options?: WarmPoolOptions);
+    checkout(): Promise<CheckedOutSandbox>;
+    close(): Promise<void>;
+    fill(count?: number): Promise<number>;
+    // (undocumented)
+    metrics(): WarmPoolMetrics;
+    release(sandboxId: string): Promise<void>;
+    startAutoReaper(intervalMs?: number): void;
+    sweep(): Promise<{
+        readonly paused: readonly string[];
+        readonly reaped: readonly string[];
+    }>;
+    touch(sandboxId: string): Promise<void>;
+}
+
+// @public
+export interface HostedWarmPoolAutoscalerPolicy {
+    // (undocumented)
+    readonly idlePauseSec: number;
+    // (undocumented)
+    readonly imageOrTemplate?: string;
+    // (undocumented)
+    readonly maxActive: number;
+    // (undocumented)
+    readonly minWarm: number;
+    // (undocumented)
+    readonly scaleDownCooldownSec: number;
+    // (undocumented)
+    readonly targetHeadroom: number;
+}
+
+// @public
+export interface HostedWarmPoolBucket {
+    // (undocumented)
+    readonly claims: number;
+    // (undocumented)
+    readonly imageOrTemplate: string;
+    // (undocumented)
+    readonly misses: number;
+    // (undocumented)
+    readonly p50ClaimMs?: number;
+    // (undocumented)
+    readonly p95ClaimMs?: number;
+    // (undocumented)
+    readonly ready: number;
+    // (undocumented)
+    readonly target: number;
+}
+
+// @public
+export interface HostedWarmPoolStatus {
+    // (undocumented)
+    readonly buckets: readonly HostedWarmPoolBucket[];
+    // (undocumented)
+    readonly hitRate: number;
+    // (undocumented)
+    readonly p50ClaimMs: number;
+    // (undocumented)
+    readonly p95ClaimMs: number;
+    // (undocumented)
+    readonly totalReady: number;
+    // (undocumented)
+    readonly totalTarget: number;
+    // (undocumented)
+    readonly updatedAt?: string;
+}
+
+// @public
+export function hourlyComputeRateUsd(profile: SandboxMeteringProfile): number;
+
+// @public
+export function isDangerousEnvKey(key: string): boolean;
+
+// @public
+export function isForbiddenMetadataAllowlistEntry(rawEntry: string): boolean;
+
+// @public
+export function isSensitiveHostCredentialEnvName(key: string): boolean;
+
+// @public (undocumented)
+export interface LangChainEditResult {
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly occurrences?: number;
+    // (undocumented)
+    readonly path?: string;
+}
+
+// @public (undocumented)
+export interface LangChainExecuteResponse {
+    // (undocumented)
+    readonly exitCode: number | null;
+    // (undocumented)
+    readonly output: string;
+    // (undocumented)
+    readonly truncated: boolean;
+}
+
+// @public (undocumented)
+export interface LangChainFileDownloadResponse {
+    // (undocumented)
+    readonly content: Uint8Array | null;
+    // (undocumented)
+    readonly error: string | null;
+    // (undocumented)
+    readonly path: string;
+}
+
+// @public (undocumented)
+export interface LangChainFileInfo {
+    // (undocumented)
+    readonly is_dir: boolean;
+    // (undocumented)
+    readonly modified_at?: string;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly size?: number;
+}
+
+// @public (undocumented)
+export interface LangChainFileUploadResponse {
+    // (undocumented)
+    readonly error: string | null;
+    // (undocumented)
+    readonly path: string;
+}
+
+// @public (undocumented)
+export interface LangChainGrepMatch {
+    // (undocumented)
+    readonly line: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly text: string;
+}
+
+// @public
+export interface LangChainSandboxBackendProtocol {
+    // (undocumented)
+    downloadFiles(paths: readonly string[]): Promise<readonly LangChainFileDownloadResponse[]>;
+    // (undocumented)
+    edit(filePath: string, oldString: string, newString: string, replaceAll?: boolean): Promise<LangChainEditResult>;
+    // (undocumented)
+    execute(command: string, options?: {
+        readonly timeout?: number;
+        readonly cwd?: string;
+    }): Promise<LangChainExecuteResponse>;
+    // (undocumented)
+    globInfo(pattern: string, basePath?: string): Promise<readonly LangChainFileInfo[]>;
+    // (undocumented)
+    grepRaw(pattern: string, path?: string, glob?: string): Promise<readonly LangChainGrepMatch[]>;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    lsInfo(dirPath?: string): Promise<readonly LangChainFileInfo[]>;
+    // (undocumented)
+    read(filePath: string, offset?: number, limit?: number): Promise<string>;
+    // (undocumented)
+    uploadFiles(files: readonly (readonly [string, Uint8Array | string])[]): Promise<readonly LangChainFileUploadResponse[]>;
+    // (undocumented)
+    write(filePath: string, content: string): Promise<LangChainWriteResult>;
+}
+
+// @public (undocumented)
+export interface LangChainWriteResult {
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly path?: string;
+}
+
+// @public
+export interface ManagedFileDownloadResult {
+    // (undocumented)
+    readonly content?: Uint8Array;
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly path: string;
+}
+
+// @public
+export interface ManagedFileEditResult {
+    // (undocumented)
+    readonly occurrences: number;
+    // (undocumented)
+    readonly path: string;
+}
+
+// @public
+export interface ManagedFileUploadResult {
+    // (undocumented)
+    readonly error?: string;
+    // (undocumented)
+    readonly ok: boolean;
+    // (undocumented)
+    readonly path: string;
 }
 
 // @public
@@ -403,9 +1025,13 @@ export interface ManagedHostedExecResult {
 export class ManagedHostedSandbox {
     // (undocumented)
     [Symbol.asyncDispose](): Promise<void>;
-    constructor(backend: HostedBackend, sandboxId: string, deleteOnClose: boolean);
+    constructor(backend: HostedBackend, sandboxId: string, deleteOnClose: boolean, workspaceRoot?: string);
+    // (undocumented)
+    readonly authProxy: ManagedHostedSandboxAuthProxy;
     // (undocumented)
     close(): Promise<void>;
+    // (undocumented)
+    readonly code: ManagedHostedSandboxCode;
     exec(command: string, options?: ManagedHostedExecOptions): Promise<ManagedHostedExecResult>;
     // (undocumented)
     readonly files: ManagedHostedSandboxFiles;
@@ -422,6 +1048,8 @@ export class ManagedHostedSandbox {
     // (undocumented)
     getPreviewUrl(port: number): Promise<HostedPreviewUrl>;
     // (undocumented)
+    readonly git: ManagedHostedSandboxGit;
+    // (undocumented)
     hibernate(): Promise<void>;
     // (undocumented)
     readonly id: string;
@@ -429,6 +1057,11 @@ export class ManagedHostedSandbox {
     listSnapshots(): Promise<readonly HostedSnapshotInfo[]>;
     // (undocumented)
     pause(): Promise<void>;
+    // (undocumented)
+    readonly ports: ManagedHostedSandboxPorts;
+    // (undocumented)
+    readonly processes: ManagedHostedSandboxProcesses;
+    resize(input: HostedSandboxResizeInput): Promise<HostedSandboxResizeResult>;
     // (undocumented)
     restoreSnapshot(snapshotId: string): Promise<ManagedHostedSandbox>;
     // (undocumented)
@@ -445,12 +1078,75 @@ export class ManagedHostedSandbox {
     snapshot(options?: {
         readonly name?: string;
     }): Promise<HostedSnapshotInfo>;
+    // (undocumented)
+    readonly workspaceRoot: string;
+}
+
+// @public
+export interface ManagedHostedSandboxAuthProxy {
+    // (undocumented)
+    getRules(): Promise<readonly HostedAuthProxyRule[]>;
+    // (undocumented)
+    request(input: {
+        readonly url: string;
+        readonly method?: string;
+        readonly headers?: Readonly<Record<string, string>>;
+        readonly body?: string;
+    }): Promise<HostedAuthProxyResponse>;
+    // (undocumented)
+    setRules(rules: readonly HostedAuthProxyRule[]): Promise<readonly HostedAuthProxyRule[]>;
+}
+
+// @public
+export interface ManagedHostedSandboxCode {
+    // (undocumented)
+    run(code: string, options?: {
+        readonly language?: string;
+        readonly contextId?: string;
+        readonly timeoutSec?: number;
+    }): Promise<HostedCodeResult>;
 }
 
 // @public
 export interface ManagedHostedSandboxFiles {
     // (undocumented)
+    diff(pathA?: string, pathB?: string): Promise<string>;
+    // (undocumented)
+    download(remotePath: string): Promise<Uint8Array>;
+    // (undocumented)
+    downloadFiles(paths: readonly string[]): Promise<readonly ManagedFileDownloadResult[]>;
+    // (undocumented)
+    downloadVerified(remotePath: string, options?: VerifiedDownloadOptions): Promise<VerifiedDownloadResult>;
+    // (undocumented)
+    edit(path: string, oldString: string, newString: string, options?: {
+        readonly replaceAll?: boolean;
+    }): Promise<ManagedFileEditResult>;
+    // (undocumented)
+    generateDownloadUrl(path: string, options?: {
+        readonly ttlSeconds?: number;
+    }): Promise<{
+        readonly url: string;
+        readonly expiresAt?: string;
+    }>;
+    // (undocumented)
+    glob(pattern: string, basePath?: string): Promise<readonly HostedFileEntry[]>;
+    // (undocumented)
+    grep(pattern: string, options?: {
+        readonly path?: string;
+        readonly glob?: string;
+        readonly maxMatches?: number;
+    }): Promise<readonly HostedGrepMatch[]>;
+    // (undocumented)
     list(path?: string): Promise<string[]>;
+    // (undocumented)
+    lsInfo(path?: string): Promise<readonly HostedFileEntry[]>;
+    // (undocumented)
+    patch(unifiedDiff: string, options?: {
+        readonly cwd?: string;
+    }): Promise<{
+        readonly ok: boolean;
+        readonly output: string;
+    }>;
     // (undocumented)
     read(path: string): Promise<Uint8Array>;
     // (undocumented)
@@ -458,7 +1154,62 @@ export interface ManagedHostedSandboxFiles {
     // (undocumented)
     remove(path: string): Promise<void>;
     // (undocumented)
+    upload(remotePath: string, content: string | Uint8Array): Promise<void>;
+    // (undocumented)
+    uploadFiles(entries: readonly (readonly [string, string | Uint8Array])[]): Promise<readonly ManagedFileUploadResult[]>;
+    // (undocumented)
+    uploadVerified(remotePath: string, content: string | Uint8Array, options?: VerifiedUploadOptions): Promise<VerifiedUploadReceipt>;
+    // (undocumented)
     write(path: string, content: string | Uint8Array): Promise<void>;
+}
+
+// @public
+export interface ManagedHostedSandboxGit {
+    // (undocumented)
+    branch(name?: string, cwd?: string): Promise<string>;
+    // (undocumented)
+    clone(repoUrl: string, destDir?: string, options?: {
+        readonly branch?: string;
+        readonly depth?: number;
+    }): Promise<ManagedHostedExecResult>;
+    // (undocumented)
+    diff(cwd?: string): Promise<string>;
+    // (undocumented)
+    status(cwd?: string): Promise<string>;
+}
+
+// @public
+export interface ManagedHostedSandboxPorts {
+    // (undocumented)
+    expose(port: number, options?: {
+        readonly name?: string;
+        readonly protocol?: "http" | "https";
+        readonly hmr?: boolean;
+    }): Promise<HostedPreviewUrl>;
+    // (undocumented)
+    list(): Promise<readonly HostedPortInfo[]>;
+    // (undocumented)
+    previewUrl(port: number): Promise<HostedPreviewUrl>;
+}
+
+// @public
+export interface ManagedHostedSandboxProcesses {
+    // (undocumented)
+    list(): Promise<readonly HostedProcessInfo[]>;
+    // (undocumented)
+    logs(processId: string, options?: {
+        readonly tail?: number;
+    }): Promise<string>;
+    // (undocumented)
+    start(command: string, options?: {
+        readonly cwd?: string;
+        readonly env?: Readonly<Record<string, string>>;
+        readonly stdinOpen?: boolean;
+    }): Promise<HostedProcessInfo>;
+    // (undocumented)
+    stop(processId: string, signal?: string): Promise<void>;
+    // (undocumented)
+    writeStdin(processId: string, data: string, close?: boolean): Promise<void>;
 }
 
 // @public (undocumented)
@@ -510,26 +1261,57 @@ export const OMEGA_SANDBOX_BASE_URL_VARIABLE = "OMEGA_BASE_URL";
 
 // @public
 export interface OmegaHostedOptions {
+    readonly agentId?: string;
     readonly allowHosts?: readonly string[];
     readonly apiKey?: string;
     readonly apiUrl?: string;
+    readonly authProxy?: readonly HostedAuthProxyRule[];
+    readonly cpu?: number;
     readonly env?: Readonly<Record<string, string>>;
     readonly fetch?: FetchLike;
     readonly fiApiKey?: string;
     // (undocumented)
     readonly fiSecretKey?: string;
+    readonly gpu?: "T4" | "L4" | "A10G" | "L40S" | "A100" | "H100";
+    readonly hardTtlSeconds?: number;
     readonly idleTtlSeconds?: number;
     readonly image?: string;
+    readonly memoryMb?: number;
     readonly name?: string;
     readonly network?: "none" | "egress" | "open";
     readonly organizationId?: string;
+    readonly secrets?: readonly string[];
     readonly size?: "small" | "medium" | "large" | "xl";
     readonly template?: string;
+    readonly threadId?: string;
+    readonly volumes?: readonly {
+        readonly volumeId: string;
+        readonly mountPath: string;
+        readonly readOnly?: boolean;
+    }[];
+    readonly warmPool?: boolean;
     readonly workspaceId?: string;
 }
 
 // @public
 export function omegaOptionsFromPolicy(policy: SandboxPolicy): OmegaHostedOptions;
+
+// @public (undocumented)
+export interface ParsedDockerfileSpec {
+    // (undocumented)
+    readonly baseImage: string;
+    // (undocumented)
+    readonly contentDigest: string;
+    // (undocumented)
+    readonly dockerfile: string;
+    // (undocumented)
+    readonly exposedPorts: readonly number[];
+    // (undocumented)
+    readonly instructions: readonly string[];
+}
+
+// @public
+export function parseDockerfileSpec(rawDockerfile: string): ParsedDockerfileSpec;
 
 // @public
 export function registerExtendedHostedSandboxProviders(options?: ExtendedHostedRegistrationOptions): () => void;
@@ -543,20 +1325,68 @@ export function registerModalSandboxProvider(options?: Pick<ExtendedHostedRegist
 // @public
 export function registerOmegaHostedSandboxProvider(options?: Pick<ExtendedHostedRegistrationOptions, "fetch" | "omegaApiUrl">): () => void;
 
+// @public (undocumented)
+export type SandboxBillingState = "booting" | "active" | "paused" | "terminated" | "boot_failed";
+
+// @public
+export const SandboxImage: typeof SandboxImageBuilder;
+
 // @public
 export class SandboxImageBuilder {
     aptInstall(...packages: readonly string[]): SandboxImageBuilder;
+    static browserPlaywright(): SandboxImageBuilder;
     build(): BuiltSandboxImage;
+    cargoInstall(...packages: readonly string[]): SandboxImageBuilder;
     copy(source: string, destination: string): SandboxImageBuilder;
     static debianSlim(pythonVersion?: string): SandboxImageBuilder;
     env(variables: Readonly<Record<string, string>>): SandboxImageBuilder;
     expose(...ports: readonly number[]): SandboxImageBuilder;
     static from(baseImage: string): SandboxImageBuilder;
+    static fromBase(baseImage: string): SandboxImageBuilder;
+    static fromDockerfile(dockerfileOrPath: string, options?: {
+        readonly isFilePath?: boolean;
+    }): SandboxImageBuilder;
+    static fromTemplate(templateId: FrontierTemplateId): SandboxImageBuilder;
+    static goCloud(): SandboxImageBuilder;
+    goInstall(...packages: readonly string[]): SandboxImageBuilder;
+    static gpuCuda(): SandboxImageBuilder;
+    static nodeFullstack(): SandboxImageBuilder;
     static nodeSlim(nodeVersion?: string): SandboxImageBuilder;
     npmInstall(...packages: readonly string[]): SandboxImageBuilder;
     pipInstall(...packages: readonly string[]): SandboxImageBuilder;
+    static pythonMl(): SandboxImageBuilder;
     runCommands(...commands: readonly string[]): SandboxImageBuilder;
+    static rustSystems(): SandboxImageBuilder;
+    uvInstall(...packages: readonly string[]): SandboxImageBuilder;
     workdir(dir: string): SandboxImageBuilder;
+}
+
+// @public
+export class SandboxImageManager {
+    constructor(backend: HostedBackend);
+    // (undocumented)
+    build(imageOrDockerfile: SandboxImageBuilder | BuiltSandboxImage | string, options: {
+        readonly name: string;
+        readonly tag?: string;
+        readonly warmPoolTarget?: number;
+        readonly gpuRequired?: boolean;
+        readonly onLog?: (line: string) => void;
+    }): Promise<HostedImageRecord>;
+    // (undocumented)
+    configureAutoscaler(policy: HostedWarmPoolAutoscalerPolicy): Promise<HostedWarmPoolAutoscalerPolicy>;
+    // (undocumented)
+    delete(imageId: string): Promise<void>;
+    frontierTemplates(): readonly FrontierSandboxTemplate[];
+    // (undocumented)
+    get(imageId: string): Promise<HostedImageRecord>;
+    // (undocumented)
+    list(): Promise<readonly HostedImageRecord[]>;
+    // (undocumented)
+    tag(imageId: string, tag: string): Promise<HostedImageRecord>;
+    // (undocumented)
+    warm(imageId: string, targetCount: number): Promise<HostedWarmPoolBucket>;
+    // (undocumented)
+    warmPoolStatus(): Promise<HostedWarmPoolStatus>;
 }
 
 // @public
@@ -567,7 +1397,16 @@ export type SandboxImageStep = {
     readonly kind: "pip";
     readonly packages: readonly string[];
 } | {
+    readonly kind: "uv";
+    readonly packages: readonly string[];
+} | {
     readonly kind: "npm";
+    readonly packages: readonly string[];
+} | {
+    readonly kind: "cargo";
+    readonly packages: readonly string[];
+} | {
+    readonly kind: "go";
     readonly packages: readonly string[];
 } | {
     readonly kind: "workdir";
@@ -586,6 +1425,321 @@ export type SandboxImageStep = {
     readonly kind: "expose";
     readonly ports: readonly number[];
 };
+
+// @public
+export class SandboxMeteringLedger {
+    constructor(sandboxId: string, initialProfile: SandboxMeteringProfile);
+    markBootFailed(): void;
+    markBootSucceeded(epochSec: number): void;
+    pause(epochSec: number): void;
+    recordEgressBytes(bytes: number): void;
+    recordStorageGbMonths(gbMonths: number): void;
+    resize(epochSec: number, nextProfile: SandboxMeteringProfile): void;
+    resume(epochSec: number): void;
+    // (undocumented)
+    readonly sandboxId: string;
+    summary(asOfEpochSec?: number): SandboxMeteringSummary;
+    terminate(epochSec: number): void;
+}
+
+// @public (undocumented)
+export interface SandboxMeteringProfile {
+    // (undocumented)
+    readonly gpu?: string | null;
+    // (undocumented)
+    readonly memoryGib: number;
+    // (undocumented)
+    readonly vcpu: number;
+}
+
+// @public (undocumented)
+export interface SandboxMeteringSegment {
+    // (undocumented)
+    readonly costUsd: number;
+    // (undocumented)
+    readonly durationSec: number;
+    // (undocumented)
+    readonly endEpochSec: number;
+    // (undocumented)
+    readonly hourlyRateUsd: number;
+    // (undocumented)
+    readonly profile: SandboxMeteringProfile;
+    // (undocumented)
+    readonly startEpochSec: number;
+    // (undocumented)
+    readonly state: "active" | "paused";
+}
+
+// @public (undocumented)
+export interface SandboxMeteringSummary {
+    // (undocumented)
+    readonly activeSeconds: number;
+    // (undocumented)
+    readonly computeCostUsd: number;
+    // (undocumented)
+    readonly egressBillableGb: number;
+    // (undocumented)
+    readonly egressBytes: number;
+    // (undocumented)
+    readonly egressCostUsd: number;
+    // (undocumented)
+    readonly overlapViolations: number;
+    // (undocumented)
+    readonly pausedSeconds: number;
+    // (undocumented)
+    readonly sandboxId: string;
+    // (undocumented)
+    readonly segments: readonly SandboxMeteringSegment[];
+    // (undocumented)
+    readonly state: SandboxBillingState;
+    // (undocumented)
+    readonly storageBillableGbMonths: number;
+    // (undocumented)
+    readonly storageCostUsd: number;
+    // (undocumented)
+    readonly storageGbMonths: number;
+    // (undocumented)
+    readonly totalCostUsd: number;
+}
+
+// @public
+export class SandboxSnapshotStateMachine {
+    constructor(backend: HostedBackend, options?: SnapshotStateMachineOptions);
+    // (undocumented)
+    capture(sandboxId: string, options?: {
+        readonly name?: string;
+    }): Promise<VerifiedSnapshotRecord>;
+    fork(sandboxId: string, options?: {
+        readonly snapshotId?: string;
+        readonly count?: number;
+        readonly name?: string;
+    }): Promise<readonly string[]>;
+    // (undocumented)
+    get(snapshotId: string): VerifiedSnapshotRecord | undefined;
+    lineage(snapshotId: string): readonly VerifiedSnapshotRecord[];
+    // (undocumented)
+    list(sandboxId?: string): readonly VerifiedSnapshotRecord[];
+    markCorrupted(snapshotId: string): void;
+    restore(snapshotId: string, expectedSha256?: string): Promise<string>;
+}
+
+// @public
+export const SEALED_SANDBOX_PRICING: Readonly<{
+    cpuPerVcpuHourUsd: 0.048;
+    ramPerGibHourUsd: 0.015;
+    egressPerGbUsd: 0.16;
+    egressFreeAllowanceGb: 1;
+    storagePerGbMonthUsd: 0.13;
+    storageFreeAllowanceGb: 5;
+    pausedComputePerHourUsd: 0;
+    gpuPerHourUsd: Readonly<Readonly<Record<string, number>>>;
+}>;
+
+// @public (undocumented)
+export type SnapshotLifecycleState = "capturing" | "ready" | "corrupted" | "deleted";
+
+// @public (undocumented)
+export interface SnapshotStateMachineOptions {
+    readonly computeChecksum?: (backend: HostedBackend, sandboxId: string, snapshotInfo: HostedSnapshotInfo) => Promise<{
+        sha256: string;
+        sizeBytes: number;
+    }>;
+    readonly verifyRestored?: (backend: HostedBackend, restoredSandboxId: string, expectedSha256: string) => Promise<boolean>;
+}
+
+// @public
+export class SpeculativeCoWForkRunner<TResult = unknown> implements SpeculativeBranchFactory<TResult> {
+    constructor(options: SpeculativeCoWForkRunnerOptions<TResult>);
+    // (undocumented)
+    currentStateDigest(): string;
+    executeDirect(op: SpeculativeToolOp): Promise<{
+        readonly result: TResult;
+        readonly stateDigest: string;
+    }>;
+    launchBranch(op: SpeculativeToolOp): Promise<SpeculativeCoWBranch<TResult>>;
+    // (undocumented)
+    metrics(): SpeculativeForkMetrics;
+}
+
+// @public (undocumented)
+export interface SpeculativeCoWForkRunnerOptions<TResult = unknown> {
+    readonly executor: SpeculativeToolExecutor<TResult>;
+    readonly hosted?: {
+        readonly backend: HostedBackend;
+        readonly parentSandboxId: string;
+        readonly snapshots?: SandboxSnapshotStateMachine;
+    };
+    readonly maxConcurrentBranches?: number;
+    readonly workspace: CoWWorkspaceOverlay;
+}
+
+// @public (undocumented)
+export interface SpeculativeForkMetrics {
+    // (undocumented)
+    readonly activeBranches: number;
+    // (undocumented)
+    readonly committedBranches: number;
+    // (undocumented)
+    readonly dirtyStateLeakChecks: number;
+    // (undocumented)
+    readonly dirtyStateLeaksDetected: number;
+    // (undocumented)
+    readonly discardedBranches: number;
+    // (undocumented)
+    readonly launchedBranches: number;
+    // (undocumented)
+    readonly maxDiscardLatencyMs: number;
+    // (undocumented)
+    readonly p99DiscardLatencyMs: number;
+}
+
+// @public
+export type SpeculativeToolExecutor<TResult = unknown> = (op: SpeculativeToolOp, view: CoWBranchView, context: {
+    readonly branchId: string;
+    readonly speculative: boolean;
+    readonly signal: AbortSignal;
+    readonly hostedForkSandboxId?: string;
+}) => Promise<TResult>;
+
+// @public
+export function toLangChainSandboxBackend(sandbox: ManagedHostedSandbox): LangChainSandboxBackendProtocol;
+
+// @public
+export function truncateUtf8Bytes(text: string, maxBytes: number): string;
+
+// @public (undocumented)
+export type UnifiedSandboxOptions = ({
+    readonly provider?: "omega";
+    readonly deleteOnClose?: boolean;
+} & OmegaHostedOptions) | ({
+    readonly provider: "modal";
+    readonly deleteOnClose?: boolean;
+} & ModalOptions) | ({
+    readonly provider: "e2b";
+    readonly deleteOnClose?: boolean;
+} & E2BOptions) | ({
+    readonly provider: "daytona";
+    readonly deleteOnClose?: boolean;
+} & DaytonaOptions) | ({
+    readonly provider: "docker";
+    readonly deleteOnClose?: boolean;
+} & DockerBackendOptions);
+
+// @public (undocumented)
+export type UnifiedSandboxProviderName = "omega" | "modal" | "e2b" | "daytona" | "docker";
+
+// @public
+export function uploadFileVerified(backend: HostedBackend, sandboxId: string, remotePath: string, content: Uint8Array | string, options?: VerifiedUploadOptions): Promise<VerifiedUploadReceipt>;
+
+// @public (undocumented)
+export interface VerifiedDownloadOptions {
+    readonly chunkBytes?: number;
+    readonly expectedSha256?: string;
+    readonly signal?: AbortSignal;
+    readonly workspaceRoot?: string;
+}
+
+// @public (undocumented)
+export interface VerifiedDownloadResult {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly chunks: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly sha256: string;
+    // (undocumented)
+    readonly sizeBytes: number;
+    // (undocumented)
+    readonly verified: true;
+}
+
+// @public (undocumented)
+export interface VerifiedSnapshotRecord {
+    // (undocumented)
+    readonly contentSha256: string;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly depth: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly immutable: true;
+    // (undocumented)
+    readonly name?: string;
+    // (undocumented)
+    readonly parentSnapshotId?: string;
+    // (undocumented)
+    readonly sandboxId: string;
+    // (undocumented)
+    readonly sizeBytes: number;
+    // (undocumented)
+    readonly state: SnapshotLifecycleState;
+}
+
+// @public (undocumented)
+export interface VerifiedUploadOptions {
+    readonly chunkBytes?: number;
+    readonly signal?: AbortSignal;
+    readonly workspaceRoot?: string;
+}
+
+// @public (undocumented)
+export interface VerifiedUploadReceipt {
+    // (undocumented)
+    readonly chunks: number;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly sha256: string;
+    // (undocumented)
+    readonly sizeBytes: number;
+    // (undocumented)
+    readonly verified: true;
+}
+
+// @public (undocumented)
+export interface WarmPoolMetrics {
+    // (undocumented)
+    readonly active: number;
+    // (undocumented)
+    readonly bootRollbacks: number;
+    // (undocumented)
+    readonly coldBoots: number;
+    // (undocumented)
+    readonly dirtyEvictions: number;
+    // (undocumented)
+    readonly p50CheckoutMs: number;
+    // (undocumented)
+    readonly p95CheckoutMs: number;
+    // (undocumented)
+    readonly paused: number;
+    // (undocumented)
+    readonly ready: number;
+    // (undocumented)
+    readonly reapedExpired: number;
+    // (undocumented)
+    readonly reapedIdlePaused: number;
+    // (undocumented)
+    readonly warmHits: number;
+}
+
+// @public (undocumented)
+export interface WarmPoolOptions {
+    readonly hardTtlMs?: number;
+    readonly healthProbe?: (backend: HostedBackend, sandboxId: string) => Promise<{
+        readonly healthy: boolean;
+        readonly dirty?: boolean;
+    }>;
+    readonly idlePauseMs?: number;
+    readonly maxTotal?: number;
+    readonly maxWarmAgeMs?: number;
+    readonly now?: () => number;
+    readonly resourceProfile?: SandboxMeteringProfile;
+    readonly targetReady?: number;
+}
 
 // (No @packageDocumentation comment for this package)
 

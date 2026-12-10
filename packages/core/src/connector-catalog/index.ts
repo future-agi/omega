@@ -969,7 +969,7 @@ export class TenantAuthVault {
     const key = this.storageKey(input.tenantId, input.connectorSlug);
     const derived = this.deriveTenantKey(input.tenantId);
     const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", derived, iv);
+    const cipher = createCipheriv("aes-256-gcm", derived, iv, { authTagLength: 16 });
     const aad = Buffer.from(key, "utf8");
     cipher.setAAD(aad);
     const plaintext = Buffer.from(JSON.stringify(input.material), "utf8");
@@ -1013,7 +1013,7 @@ export class TenantAuthVault {
     if (!meta || meta.status !== "connected" || !env) return null;
 
     const derived = this.deriveTenantKey(tenantId);
-    const decipher = createDecipheriv("aes-256-gcm", derived, Buffer.from(env.ivHex, "hex"));
+    const decipher = createDecipheriv("aes-256-gcm", derived, Buffer.from(env.ivHex, "hex"), { authTagLength: 16 });
     decipher.setAAD(Buffer.from(key, "utf8"));
     decipher.setAuthTag(Buffer.from(env.tagHex, "hex"));
     const plaintext = Buffer.concat([

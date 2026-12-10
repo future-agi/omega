@@ -1018,6 +1018,7 @@ export interface ServiceRunArgsParams {
     readonly providerId: string;
     // (undocumented)
     readonly serviceId: string;
+    readonly serviceNetwork?: string;
     // (undocumented)
     readonly workdir: string;
     // (undocumented)

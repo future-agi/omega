@@ -41,7 +41,7 @@ import { OMEGA_BROWSER_CONTENT_SCREEN_VERSION } from '@omega/core';
 import { OmegaPreActionAuthorizer } from '@omega/core';
 import { OmegaRunValue } from '@omega/core';
 import { OpenBrowserSessionInput } from '@omega/core';
-import { Page } from 'playwright';
+import type { Page } from 'playwright';
 import { PermissionController } from '@omega/core';
 import { runAgent } from '@omega/core';
 import { RunAgentOptions } from '@omega/core';
@@ -50,6 +50,8 @@ import { ToolApprovalHandler } from '@omega/core';
 import { ToolDefinition } from '@omega/core';
 import { ToolPermissionEnforcementOptions } from '@omega/core';
 import { ToolRegistry } from '@omega/core';
+import { TrajectDB } from '@omega/core';
+import { TrajectStepCheckpoint } from '@omega/core';
 
 // @public (undocumented)
 export function aggregateBrowserTable(snapshot: BrowserTableAggregateSnapshot, input: OmegaBrowserTableAggregateInput): OmegaBrowserTableAggregateResult;
@@ -552,6 +554,20 @@ export interface BrowserTargetFacts {
 
 // @public (undocumented)
 type BrowserToolSource = Pick<OmegaPlaywrightBrowserToolsProvider, "open" | "click" | "type" | "snapshot" | "scroll" | "pressKey" | "hover" | "selectOption" | "waitFor" | "navigate"> & Partial<Pick<OmegaPlaywrightBrowserToolsProvider, "drag" | "handleDialog" | "uploadFile" | "downloadsEnabled" | "waitForDownload" | "aggregateTable" | "domQuery" | "fillForm" | "readRecord" | "siteLinks" | "consoleMessages" | "networkRequests" | "listTabs" | "activateTab" | "closeTab" | "closeTabForModel" | "interactionRecoveryContext" | "contentScreenPage" | "contentScreenScope" | "modelPixelGeneration" | "assertModelPixelPublication" | "typeSecret" | "secretsEnabled">>;
+
+// @public (undocumented)
+export interface BrowserTrajectHookOptions {
+    readonly readMemoryIds?: () => readonly string[];
+    readonly readPageState?: () => {
+        readonly url?: string;
+        readonly domText?: string;
+        readonly title?: string;
+    };
+    readonly readPcaeReceiptId?: () => string | undefined;
+    // (undocumented)
+    readonly trajectDb: TrajectDB;
+    readonly trajectoryId: string | (() => string);
+}
 
 // @public
 export interface BrowserWorkspaceBinding {
@@ -2233,6 +2249,22 @@ export interface PlaywrightBrowserSessionProviderOptions {
 }
 
 // @public
+export function recordBrowserActionCheckpoint(db: TrajectDB, trajectoryId: string, params: {
+    readonly toolName: string;
+    readonly args?: Readonly<Record<string, unknown>>;
+    readonly url?: string;
+    readonly domSnapshot?: string;
+    readonly title?: string;
+    readonly memoryIdsRead?: readonly string[];
+    readonly pcaeReceiptId?: string;
+    readonly ok: boolean;
+    readonly reward?: number;
+    readonly latencyMs: number;
+    readonly error?: string;
+    readonly output?: unknown;
+}): TrajectStepCheckpoint | undefined;
+
+// @public
 export function registerOmegaBrowserTools(registry?: ToolRegistry, options?: OmegaBrowserToolsProviderOptions): ToolRegistry;
 
 // @public
@@ -2506,6 +2538,9 @@ interface VisibleTablesSummary {
     // (undocumented)
     readonly truncated: boolean;
 }
+
+// @public
+export function wrapBrowserToolsWithTrajectDB<T extends ToolDefinition>(tools: readonly T[], options: BrowserTrajectHookOptions): readonly T[];
 
 // (No @packageDocumentation comment for this package)
 

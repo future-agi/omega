@@ -152,22 +152,22 @@ describe("docs/memory citations against what a clone would contain", () => {
   });
 
   it("fails a link to an untracked page and to a missing one, and passes a tracked one", () => {
-    const [link] = linksIn("[report](../programs/memory-eval/VERDICT.md)\n");
+    const [link] = linksIn("[report](../programs/memory-representation/README.md)\n");
     expect(checker.verifyLink(link, { isTracked: () => false }).code).toBe("untracked-link");
     expect(checker.verifyLink(link, { isTracked: () => true }).severity).toBe("ok");
-    const [gone] = linksIn("[report](../programs/memory-eval/NO-SUCH-PAGE.md)\n");
+    const [gone] = linksIn("[report](../programs/memory-representation/NO-SUCH-PAGE.md)\n");
     expect(checker.verifyLink(gone, { isTracked: () => true }).code).toBe("missing-link");
   });
 
   it("does not treat a link inside a fence as a promise — a fence is a transcript", () => {
-    expect(linksIn("```\n[report](../programs/memory-eval/NO-SUCH-PAGE.md)\n```\n")).toEqual([]);
+    expect(linksIn("```\n[report](../programs/memory-representation/NO-SUCH-PAGE.md)\n```\n")).toEqual([]);
   });
 
   it("counts a directory as tracked when git tracks anything under it", () => {
     const isTracked = scanner.createTrackedPredicate(checker.REPOSITORY_ROOT);
     expect(isTracked).not.toBeNull();
-    expect(isTracked?.("docs/programs/memory-eval/probes")).toBe(true);
-    expect(isTracked?.("docs/programs/memory-eval/probes/there-is-no-such-probe.mjs")).toBe(false);
+    expect(isTracked?.("docs/programs/memory-representation")).toBe(true);
+    expect(isTracked?.("docs/programs/memory-representation/there-is-no-such-file.md")).toBe(false);
   });
 
   /**

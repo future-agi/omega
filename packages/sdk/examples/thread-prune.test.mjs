@@ -188,7 +188,17 @@ test("the JavaScript client prunes with keep_latest: the thread keeps its newest
     removedCheckpoints: result.pruned[0].removedCheckpoints, keptCheckpoints: 1 }, serveLog);
   assert.ok(result.pruned[0].removedCheckpoints > 0);
   assert.equal((await client.threads.get(thread.id)).id, thread.id, "the thread stays");
-  assert.deepEqual(await client.threads.getState(thread.id), before, "its state is unchanged");
+  // The conversation reflects the retained run's turns; every other field of the state stays unchanged.
+  const after = await client.threads.getState(thread.id);
+  assert.equal(before.values.messages.length, 4);
+  assert.deepEqual(after.values.messages, before.values.messages.slice(2));
+  assert.deepEqual(after.state.values.messages, before.state.values.messages.slice(2));
+  const withoutTurns = (snapshot) => ({
+    ...snapshot,
+    values: { ...snapshot.values, messages: undefined },
+    state: { ...snapshot.state, values: { ...snapshot.state.values, messages: undefined } }
+  });
+  assert.deepEqual(withoutTurns(after), withoutTurns(before), "every non-message field of state is unchanged");
   const history = await client.threads.getHistory(thread.id);
   assert.equal(history.items.length, 1, "history holds the one kept checkpoint");
   await assert.rejects(client.runs.get(first.id), (error) => error.status === 404);
@@ -217,8 +227,16 @@ try:
     first_after = "found"
 except RemoteAgentError as error:
     first_after = error.status
+def without_turns(snapshot):
+    copy = json.loads(json.dumps(snapshot))
+    if isinstance(copy.get("values"), dict):
+        copy["values"].pop("messages", None)
+    if isinstance(copy.get("state"), dict) and isinstance(copy["state"].get("values"), dict):
+        copy["state"]["values"].pop("messages", None)
+    return copy
 print(json.dumps({"thread": thread["id"], "first": first["id"], "last_checkpoint": ended["checkpoints"][-1]["id"], "result": result,
-                  "same_state": before == after, "history": len(history), "history_is_list": isinstance(history, list),
+                  "before_messages": before["values"]["messages"], "after_messages": after["values"]["messages"],
+                  "same_other_state": without_turns(before) == without_turns(after), "history": len(history), "history_is_list": isinstance(history, list),
                   "history_checkpoint": [(item.get("checkpoint") or {}).get("checkpoint_id") for item in history], "first_after": first_after}))
 `;
   const run = spawnSync("python3", ["-I", "-c", program], {
@@ -231,7 +249,9 @@ print(json.dumps({"thread": thread["id"], "first": first["id"], "last_checkpoint
   assert.equal(out.result.prunedCount, 1);
   assert.deepEqual(out.result.pruned.map((item) => [item.threadId, item.checkpointId, item.deletedRunIds, item.keptCheckpoints]),
     [[out.thread, out.last_checkpoint, [out.first], 1]]);
-  assert.equal(out.same_state, true);
+  assert.equal(out.before_messages.length, 4);
+  assert.deepEqual(out.after_messages, out.before_messages.slice(2));
+  assert.equal(out.same_other_state, true);
   // get_history is LangGraph's form: a list of ThreadState items, here the one kept checkpoint.
   assert.equal(out.history_is_list, true);
   assert.equal(out.history, 1, "history holds the one kept checkpoint");

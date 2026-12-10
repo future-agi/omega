@@ -9,7 +9,7 @@
  *              optional compactLowValueMemories + snapshot-backed 1-click rollbackDreamCycle)
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
@@ -317,7 +317,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
 
   private async writeAll(receipts: readonly DreamReceipt[]): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
     const body = JSON.stringify(
       { protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts },
       null,
@@ -1894,7 +1894,7 @@ export class DreamingEngine {
       let actualFileSha256: string | undefined;
       if (storeFilePath !== undefined && undo.priorFileBytesBase64 !== undefined) {
         const expectedBytes = Buffer.from(undo.priorFileBytesBase64, "base64");
-        const tmpFile = `${storeFilePath}.rollback.${process.pid}.${Date.now()}.tmp`;
+        const tmpFile = `${storeFilePath}.rollback.${process.pid}.${randomUUID()}.tmp`;
         await writeFile(tmpFile, expectedBytes, { mode: 0o600 });
         await rename(tmpFile, storeFilePath);
         const diskBytes = await readFile(storeFilePath);

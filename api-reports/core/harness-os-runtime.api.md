@@ -2280,6 +2280,11 @@ interface ModelLimits {
     readonly outputTokens?: LimitValue;
 }
 
+// @public
+interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
 // @public (undocumented)
 type ModelName = string;
 

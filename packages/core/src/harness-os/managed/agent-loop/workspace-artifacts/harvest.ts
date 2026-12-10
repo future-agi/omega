@@ -461,14 +461,7 @@ export function createWorkspaceArtifactHarvest(
           });
           const stepIndex = index;
           index += 1;
-          let receipt: Awaited<ReturnType<typeof verifyAndPromoteWorkspaceArtifact>> | undefined;
-          let failureReason: string | undefined;
-          try {
-            receipt = await verifyAndPromoteWorkspaceArtifact({ ctx, stepIndex, producer: WORKSPACE_ARTIFACT_STEP, relativePath, ref });
-            failureReason = receipt.failureReason;
-          } catch (error) {
-            failureReason = `verification could not run: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500);
-          }
+          const { receipt, failureReason } = await verifyHarvestedArtifact(ctx, stepIndex, relativePath, ref);
           const step = keptFileStep({
             ctx,
             index: stepIndex,
@@ -550,14 +543,7 @@ export function createWorkspaceArtifactHarvest(
         }
         const stepIndex = index;
         index += 1;
-        let receipt: Awaited<ReturnType<typeof verifyAndPromoteWorkspaceArtifact>> | undefined;
-        let failureReason: string | undefined;
-        try {
-          receipt = await verifyAndPromoteWorkspaceArtifact({ ctx, stepIndex, producer: WORKSPACE_ARTIFACT_STEP, relativePath, ref });
-          failureReason = receipt.failureReason;
-        } catch (error) {
-          failureReason = `verification could not run: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500);
-        }
+        const { receipt, failureReason } = await verifyHarvestedArtifact(ctx, stepIndex, relativePath, ref);
         const step = keptFileStep({
           ctx,
           index: stepIndex,
@@ -583,6 +569,26 @@ export function createWorkspaceArtifactHarvest(
       return { committed, nextIndex: index };
     }
   };
+}
+
+async function verifyHarvestedArtifact(
+  ctx: ManagedTaskExecutionContext,
+  stepIndex: number,
+  relativePath: string,
+  ref: ArtifactRef
+): Promise<{
+  readonly receipt?: Awaited<ReturnType<typeof verifyAndPromoteWorkspaceArtifact>>;
+  readonly failureReason?: string;
+}> {
+  let receipt: Awaited<ReturnType<typeof verifyAndPromoteWorkspaceArtifact>> | undefined;
+  let failureReason: string | undefined;
+  try {
+    receipt = await verifyAndPromoteWorkspaceArtifact({ ctx, stepIndex, producer: WORKSPACE_ARTIFACT_STEP, relativePath, ref });
+    failureReason = receipt.failureReason;
+  } catch (error) {
+    failureReason = `verification could not run: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500);
+  }
+  return { ...(receipt !== undefined ? { receipt } : {}), ...(failureReason !== undefined ? { failureReason } : {}) };
 }
 
 // PPOLL-SANDBOX: the provider's capability flag counts only as the provider holds it (itself or through its own class or

@@ -5,11 +5,13 @@
 ```ts
 
 import { ArtifactRef } from '@omega/memory';
+import { BarMemAssemblyOptions } from '@omega/memory';
 import { ContextPack } from '@omega/memory/stores';
 import { ContextPackOptions } from '@omega/memory/stores';
 import { ContextPackVersion } from '@omega/memory/stores';
 import { ContextPackVersionDiff } from '@omega/memory/stores';
 import { FactResolveExtractor } from '@omega/memory/machinery';
+import { fenceUntrustedMemoryData } from '@omega/memory/stores';
 import { MemoryAnswerMode } from '@omega/memory/machinery';
 import { MemoryKind } from '@omega/memory';
 import type { MemoryPolicy } from '@omega/memory';
@@ -22,6 +24,7 @@ import { MemoryStore } from '@omega/memory/stores';
 import type { MemoryWriteConflictPolicy } from '@omega/memory';
 import { MultiHopFactResolveDiagnostics } from '@omega/memory/machinery';
 import { PREFERENCE_CONTRACT_LINE } from '@omega/memory/strategy';
+import { renderFencedContextPack } from '@omega/memory/stores';
 
 // @public
 interface AgentAskPolicy {
@@ -204,6 +207,7 @@ export interface ContextAssemblyOptions {
     readonly factResolveAuto?: boolean;
     readonly factResolveCompressionThreshold?: number;
     readonly reasoningMode?: "hidden" | "brief-grounded";
+    readonly reconstructive?: boolean | BarMemAssemblyOptions;
     readonly sessionDigestMode?: "question-gated" | "always";
     readonly sessionDigestReflector?: boolean;
     readonly sessionDigestShare?: number;
@@ -1418,6 +1422,11 @@ interface EventPart extends ContentPartBase {
     readonly type: "event";
 }
 
+export { fenceUntrustedMemoryData }
+
+// @public
+export function fenceUntrustedMemorySection(text: string): string;
+
 // @public (undocumented)
 export class FileContextRepairPolicyStore implements ContextRepairPolicyStore {
     constructor(filePath: string);
@@ -1871,6 +1880,11 @@ interface ModelLimits {
     readonly outputTokens?: LimitValue;
 }
 
+// @public
+interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
 // @public (undocumented)
 type ModelName = string;
 
@@ -2108,6 +2122,7 @@ export interface ObservationalMemoryPresetInput {
     readonly lexicalWhenUnembedded?: boolean;
     readonly onFactResolveDiagnostics?: (diagnostics: MultiHopFactResolveDiagnostics) => void;
     readonly reasoningMode?: "hidden" | "brief-grounded";
+    readonly reconstructive?: boolean | BarMemAssemblyOptions;
     readonly sessionDigestMode?: "question-gated" | "always";
     readonly sessionDigestReflector?: boolean;
     readonly sessionDigests?: boolean;
@@ -2188,6 +2203,8 @@ export const REASON_OVER_MEMORIES_LINE: string;
 
 // @public (undocumented)
 export function rehearseContextVersionRepairOptimizationPlan(plan: ContextVersionRepairOptimizationPlan, options?: ContextVersionRepairRehearsalOptions): ContextVersionRepairRehearsal;
+
+export { renderFencedContextPack }
 
 // @public
 export interface RepairedContextPack {
