@@ -30,7 +30,16 @@ import {
   type ApprovalDetailRow,
   type ApprovalDetailTone
 } from "./approval-card-text.js";
-import { APPROVAL_FULL_VIEW_HINT, approvalCardRowBudget, approvalFooterHint, approvalTightFooterHint, planApprovalCard, wrappedRows } from "./approval-card-layout.js";
+import {
+  APPROVAL_FULL_VIEW_HINT,
+  APPROVAL_REVIEW_REQUIRED_HINT,
+  APPROVAL_UNREVIEWABLE_HINT,
+  approvalCardRowBudget,
+  approvalFooterHint,
+  approvalTightFooterHint,
+  planApprovalCard,
+  wrappedRows
+} from "./approval-card-layout.js";
 import { omegaCommandTruncation } from "@omega/core";
 
 // The approval card's key model lives in approval-keys.ts; its public names stay importable from here.
@@ -395,8 +404,13 @@ export function ApprovalOverlay({
     strayText: strayHint,
     arrivalBarrier: arrivalHint
   });
+  const [reviewAllowed, setReviewAllowed] = useState(true);
   const isScriptCard = cardKind === "orchestration-script";
-  const tipText = browserLoginTakeover ? undefined : approvalTip(cardKind, opts.includes("always"), shortcutsArmed && opts.includes("session"), strayHint);
+  const tipText = browserLoginTakeover
+    ? undefined
+    : !reviewAllowed && isEdit
+      ? "tip: press v and page through hidden lines with Space to unlock approve"
+      : approvalTip(cardKind, opts.includes("always"), shortcutsArmed && reviewAllowed && opts.includes("session"), strayHint);
   const pillOf = (opt: TuiApprovalDecision, shown: { readonly digits: boolean; readonly esc: boolean }): string => {
     const optionKey = approvalOptionKey(opt, shown);
     return optionKey !== undefined ? ` ${optionKey} ${labelOf(opt)} ` : ` ${labelOf(opt)} `;
@@ -716,11 +730,13 @@ export function ApprovalOverlay({
     if ((action.kind === "decide" || action.kind === "confirm") && action.decision !== SAFE_DECISION
       && (!warningVisibleRef.current || !paintFitsRef.current || !editReviewRef.current.allowed)) {
       // Digits, arrows+Enter, Shift-Tab and persisted confirmations share the same visibility floor.
+      // M10K-003 — never render pager-only `v, q or esc back to the choice` copy on the choice screen,
+      // where `esc` actually denies. Tell the user how to review hidden lines instead.
       awaitingConfirmRef.current = undefined;
       setConfirmHint(undefined);
       selRef.current = approvalDefaultIndex(opts);
       setSel(selRef.current);
-      setRefusal(APPROVAL_FULL_VIEW_HINT);
+      setRefusal(fullViewAvailableRef.current && !browserLoginTakeover ? APPROVAL_REVIEW_REQUIRED_HINT : APPROVAL_UNREVIEWABLE_HINT);
       return;
     }
     if (action.kind === "decide" || action.kind === "confirm") {
@@ -820,8 +836,8 @@ export function ApprovalOverlay({
     // is worse than showing none. F24 — each pill names the key that answers with it (`esc deny`,
     // `1 once`, `2 session`, `3 always`), in every layout, but only while that key works: no key
     // behind the arrival barrier (but Esc once its window has passed, D4), and no digit once stray
-    // text has reached the card.
-    digits: shortcutsArmed,
+    // text has reached the card or while hidden diff/command lines still require review (M10K-003).
+    digits: shortcutsArmed && reviewAllowed,
     esc: !arrivalHint || strayHint || escBeforeHandover
   }));
   // No error excerpt: the same complete sanitized notice is measured and painted.
@@ -936,6 +952,7 @@ export function ApprovalOverlay({
     }
     review.allowed = browserLoginTakeover ? plan.paintFits : plan.reviewable && plan.notPreviewed === 0
       && requiredRows.every((index) => review.seen.has(index));
+    setReviewAllowed((prev) => (prev === review.allowed ? prev : review.allowed));
     if (!review.allowed && opts[selRef.current] !== SAFE_DECISION) {
       selRef.current = approvalDefaultIndex(opts);
       setSel(selRef.current);

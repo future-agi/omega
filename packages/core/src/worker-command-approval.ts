@@ -71,10 +71,112 @@ export interface OmegaCommandRiskAssessment {
 }
 
 /**
- * Classify a command's risk using the built-in heuristic rules. Pure + deterministic. The rules read
- * the line as written; `createOmegaWorkerCommandApproval` also classifies each simple command of it.
+ * Strip literal quoted heredoc bodies fed strictly into plain file writers (`cat` / `tee` without
+ * piping into a shell or interpreter) so static code/string literals inside a file being written
+ * (e.g. `cat > gen_log.py <<'EOF'` containing `"curl/8.4.0"` or `"/api/v1/checkout"`) are not
+ * misclassified as live shell network commands or host filesystem targets (M10K-007).
+ *
+ * Security invariants (fail-closed):
+ * - Only strips when every heredoc delimiter on the header line is quoted (`'EOF'`, `"EOF"`, `\EOF`),
+ *   which prevents bash parameter expansion and command substitution inside the body.
+ * - Only strips when the simple command receiving the heredoc is `cat` or `tee` (optionally `/bin/` or
+ *   `/usr/bin/` qualified) and does NOT pipe (`|`) or run command substitution (`$(`, backticks).
+ * - Preserves the header line itself (so `cat > /etc/passwd <<'EOF'` still flags `/etc/passwd`) and
+ *   every line after the closing delimiter (so chained commands after `EOF` are still scanned).
+ * - If any heredoc lacks a matching closing delimiter line, returns the original command untouched.
  */
-export function classifyOmegaCommandRisk(command: string): OmegaCommandRiskAssessment {
+const QUOTED_HEREDOC_TOKEN_RE = /<<(-?)\s*(?:'([A-Za-z0-9_.-]+)'|"([A-Za-z0-9_.-]+)"|\\([A-Za-z0-9_.-]+))/g;
+const ANY_HEREDOC_TOKEN_RE = /<<-?(?!<)/g;
+const DATA_HEREDOC_WRITER_RE = /^(?:\/(?:usr\/)?bin\/)?(?:cat|tee)$/i;
+
+function firstCommandWordForHeredocSegment(segment: string): string | undefined {
+  const tokens = segment.trim().split(/\s+/).filter((t) => t.length > 0);
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i]!;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) continue; // env assignment
+    if (/^(?:\d*>+>|>>|>|<\d*|<<-?)/.test(tok)) {
+      // Skip redirection operator and its separate target token if any
+      if (/^(?:\d*>+|>>|>|<|<<-?)$/.test(tok)) i += 1;
+      continue;
+    }
+    return tok;
+  }
+  return undefined;
+}
+
+export function stripQuotedDataHeredocBodies(command: string): string {
+  if (!command.includes("<<") || !command.includes("\n")) {
+    return command;
+  }
+  const lines = command.split("\n");
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    out.push(line);
+    const totalHeredocs = line.match(ANY_HEREDOC_TOKEN_RE)?.length ?? 0;
+    if (totalHeredocs === 0) continue;
+
+    // Inspect every quoted heredoc descriptor on this line; fail closed if any heredoc is unquoted.
+    const descriptors: Array<{ readonly stripTabs: boolean; readonly delim: string }> = [];
+    QUOTED_HEREDOC_TOKEN_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = QUOTED_HEREDOC_TOKEN_RE.exec(line)) !== null) {
+      const delim = match[2] ?? match[3] ?? match[4];
+      if (delim !== undefined) {
+        descriptors.push({ stripTabs: match[1] === "-", delim });
+      }
+    }
+    if (descriptors.length !== totalHeredocs) {
+      return command;
+    }
+
+    // Verify every segment containing `<<` is a plain `cat`/`tee` without pipe or command substitution.
+    const segments = line.split(/&&|\|\||;/);
+    const heredocSegments = segments.filter((seg) => seg.includes("<<"));
+    const safeDataOnly = heredocSegments.length > 0 && heredocSegments.every((seg) => {
+      if (seg.includes("|") || seg.includes("$(") || seg.includes("`")) return false;
+      const verb = firstCommandWordForHeredocSegment(seg);
+      return verb !== undefined && DATA_HEREDOC_WRITER_RE.test(verb);
+    });
+    if (!safeDataOnly) {
+      continue;
+    }
+
+    // Advance past each heredoc's body lines up through its closing delimiter line.
+    let cursor = i + 1;
+    let allClosed = true;
+    for (const desc of descriptors) {
+      let found = false;
+      while (cursor < lines.length) {
+        const raw = lines[cursor]!.replace(/\r$/, "");
+        const candidate = desc.stripTabs ? raw.replace(/^\t+/, "") : raw;
+        cursor += 1;
+        if (candidate === desc.delim) {
+          out.push(lines[cursor - 1]!);
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        allClosed = false;
+        break;
+      }
+    }
+    if (!allClosed) {
+      return command;
+    }
+    i = cursor - 1;
+  }
+  return out.join("\n");
+}
+
+/**
+ * Classify a command's risk using the built-in heuristic rules. Pure + deterministic. The rules read
+ * the line as written (with quoted data-only heredoc bodies stripped so file contents don't masquerade
+ * as shell commands); `createOmegaWorkerCommandApproval` also classifies each simple command of it.
+ */
+export function classifyOmegaCommandRisk(rawCommand: string): OmegaCommandRiskAssessment {
+  const command = stripQuotedDataHeredocBodies(rawCommand);
   const factors: string[] = [];
   let level: OmegaCommandRiskLevel = "low";
   for (const rule of BUILTIN_RISK_RULES) {

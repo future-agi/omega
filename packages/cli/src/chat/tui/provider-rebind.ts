@@ -22,6 +22,8 @@ import {
   type ResolveVertexChatBackendOptions,
   type VertexChatBackendResolution,
 } from "../vertex-backend.js";
+import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
+import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -145,6 +147,26 @@ export async function resolveTuiProviderRebind(
   if (options.vendor === "echo") {
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
+  }
+  // SC-004 — in-session `/model` switching on `--backend gateway` (OMEGA_MODEL_BASE_URL or stored gateway auth).
+  if (options.vendor === "gateway") {
+    const gatewayEnv = options.env ?? process.env;
+    const storedGateway = !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() ? loadGatewayAuth(gatewayEnv) : undefined;
+    if (!gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined) {
+      return { ok: false, reason: "The gateway backend needs OMEGA_MODEL_BASE_URL or a signed-in gateway session." };
+    }
+    const effectiveEnv: NodeJS.ProcessEnv = storedGateway !== undefined
+      ? {
+          ...gatewayEnv,
+          OMEGA_MODEL_BASE_URL: gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
+          OMEGA_MODEL_API_KEY: storedGateway.accessToken,
+        }
+      : gatewayEnv;
+    const resolvedModel = resolveGatewayModelId(effectiveEnv, options.model.trim().replace(/^gateway[/:]/iu, ""));
+    const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    });
+    return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin" } };
   }
   if (isTuiConnectVendor(options.vendor)) {
     return await resolveTuiConnectProviderRebind(options);

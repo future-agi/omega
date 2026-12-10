@@ -45,6 +45,9 @@ const MIN_HEX_LENGTH = 32;
 /** A protocol / version identifier — `omega-profiles/v1`, `omega-chat-agent-inventory/v0`. */
 const PROTOCOL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\/v?\d[\w.-]*$/u;
 
+/** A semver / OCI container image tag with optional sha256 digest — `1.4.2`, `1.4.2@sha256:<64hex>`, `latest@sha256:...` (M10K-011). */
+const OCI_IMAGE_TAG_RE = /^(?:v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9._-]+)?|latest|stable|alpine|slim)(?:@sha256:[0-9a-f]{64})?$/iu;
+
 /** An ISO-8601 timestamp or plain date. */
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/u;
 
@@ -113,6 +116,7 @@ export function isNotSecretValue(value: string): boolean {
   if (/^(?:PATH_TO|path\/to|your[_-])/iu.test(v)) return true; // PATH_TO_KEY, your-key.json
   if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(v) && !/^[^/]*\/\/[^/@]*@/u.test(v)) return true; // a URL with no userinfo
   if (PROTOCOL_ID_RE.test(v)) return true;
+  if (OCI_IMAGE_TAG_RE.test(v)) return true;
   if (TIMESTAMP_RE.test(v)) return true;
   // An argument-free Omega CLI TEMPLATE is harmless: <=120 characters, exactly `omega`, one or
   // more lowercase ASCII subcommand words, then one or more long flags (letters/hyphens only).

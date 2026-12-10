@@ -2375,7 +2375,12 @@ const DETERMINISTIC_SYNTHESIS_TASK_PATTERNS: readonly RegExp[] = [
   /\bwhat percent(?:age)?\b/iu,
   /\b(?:difference|delta)\s+(?:in|between|of)\b/iu,
   /\brounded?\s+(?:to|up|down)\b/iu,
-  /\b(?:maximum|minimum|median|average|sum|total)\b/iu,
+  // M10K-004 — do NOT match bare `total`/`sum`/`maximum`/`minimum`/`median`/`average`, which appear
+  // routinely in normal coding & refactoring prompts ("total cents/dollars", "maximum retries",
+  // "minimum length"). Require statistical/aggregation query phrasing, matching the `mean` rule below.
+  /\b(?:what(?:'s|\s+is|\s+was|\s+are|\s+were)|compute|calculate|find|determine|report|return|give)\s+(?:the\s+)?(?:maximum|minimum|median|average|sum|total)\b/iu,
+  /\b(?:maximum|minimum|median|average|sum|total)\s+(?:of|across|over|between|from)\b/iu,
+  /\b(?:median|average)\s*(?:,|\/|\s(?:and|or))\s*(?:mean|median|mode|standard|std|variance|max(?:imum)?|min(?:imum)?|range)\b/iu,
   // `mean` is also a VERB, and "what does this mean?" is one of the commonest questions in chat: read
   // bare, it forced a conversational answer through the exact-answer evidence pass and then withheld
   // it. Only the statistic counts — a determiner, statistic adjective or compute verb before it, or a statistic continuation after it.
@@ -3957,7 +3962,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let liveMcpSmartRoutingFn: () => McpSmartRoutingPlan | undefined = () => undefined;
   let refreshLiveSelfAwareness: (() => void) | undefined;
   let lastLiveSelfAwarenessKey = "";
-  const liveSelfAwarenessSnapshot = (modelId = activeProviderId): OmegaTuiSelfAwarenessInput => {
+  const liveSelfAwarenessSnapshot = (modelId = model || activeProviderId): OmegaTuiSelfAwarenessInput => {
     const mcp = liveSelfAwarenessMcpFn();
     const smartRouting = liveMcpSmartRoutingFn();
     const vtStats = liveVerifyTree?.getStats();
@@ -4030,7 +4035,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     };
   };
   const liveChatEnvironment = (
-    modelId = activeProviderId,
+    modelId = model || activeProviderId,
     tuiSelfAwarenessDetail?: "compact" | "detailed",
   ): ChatOperatingEnvironment => ({
     cwd: options.workspaceRoot,
@@ -4686,8 +4691,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // accumulate this turn's diffs, snapshot them as one undo entry at settle, and reverse-apply with `git apply -R`
   // on /undo (forward-apply on /redo). No tool-layer threading — purely controller-side, git-backed (codex-style).
   let turnDiffs: string[] = [];
-  const undoStack: string[][] = [];
-  const redoStack: string[][] = [];
+  const undoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
+  const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
@@ -5170,9 +5175,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
   // Built-in vendors + any user-declared providers from ~/.omega/providers.json (one merged registry). A
   // local server (Ollama, LM Studio) the last probe found running with models counts as configured (TUI-B06).
-  const modelOptions = (): readonly TuiModelOption[] =>
-    [...withProbedLocalServers(detectAllProviderOptions(options.io.env ?? process.env)),
-      { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }];
+  // SC-004 — include `gateway` whenever an OpenAI-compatible gateway endpoint is configured or active so
+  // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
+  const modelOptions = (): readonly TuiModelOption[] => {
+    const effectiveEnv = options.io.env ?? process.env;
+    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv));
+    const gatewayConfigured =
+      activeProvider === "gateway" ||
+      activeProviderId === "gateway" ||
+      Boolean(effectiveEnv["OMEGA_MODEL_BASE_URL"]?.trim());
+    const gatewayOpt: readonly TuiModelOption[] = gatewayConfigured && !base.some((o) => o.vendor === "gateway")
+      ? [{ vendor: "gateway", label: "gateway", defaultModel: model || effectiveEnv["OMEGA_MODEL"]?.trim() || "claude-sonnet-5-5", configured: true, via: "env" }]
+      : [];
+    return [
+      ...gatewayOpt,
+      ...base,
+      { vendor: "echo", label: "echo", defaultModel: "echo", configured: true, via: "local" }
+    ];
+  };
   // TUI-B06 (FR-02): ask a keyless local server whether it is running and what it has installed. GET only,
   // no credential, about 1 s at most; the answer is remembered for the picker's model list.
   const probeLocalModelServer = (vendor: LocalServerVendor): Promise<LocalServerProbeResult> =>
@@ -7286,6 +7306,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack, editRedoStack: structuredEditRedoStack,
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
+          onRewind: ({ remainingTurns, filesRestored }) => {
+            // SC-001 — pop stale undo entries from rewound turns so subsequent `/undo` operates on
+            // the previous intact turn rather than failing against Turn N's already-reverted diff.
+            while (undoStack.length > 0 && undoStack[undoStack.length - 1]!.turn > remainingTurns) {
+              undoStack.pop();
+            }
+            if (filesRestored) {
+              redoStack.length = 0;
+            }
+          },
           backgroundRuntime: background, backgroundTasks: background.tasks, taskTreeReceipts, pinnedContexts,
           getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // OME-74 — /scripts
           getSocietyLanes: () => societyLaneTree.summary(),
@@ -10164,6 +10194,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             && workflowChoice.route === "direct"
             && deterministicSynthesisRequired
             && !evidenceLedger.snapshot().computeObserved
+            // M10K-004 — a coding/refactoring turn that already wrote workspace files must never be
+            // killed with HostRejectedAnswerError for lacking a local-executor arithmetic pass.
+            && turnDiffs.length === 0
+            && extractChangedFilesFromToolResults(out.toolResults, options.workspaceRoot).length === 0
           ) {
             const deterministicContinuationRan = await runAutomaticContinuation({
               id: "deterministic-execution-evidence-gate",
@@ -11061,6 +11095,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
             // cannot accidentally promote narration or a draft response into the final answer.
             h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: withOutputTruncationNotice(finalText, out || undefined) });
+            // M10K-012 — once the final answer lands in scrollback, switch away from "thinking" so
+            // post-turn verify/trajectdb/memory hooks do not flash `⠋ thinking 0s · esc to interrupt`.
+            h.onStatus({ statusLabel: "finalizing" });
             // TUI-RR F14 — an answer the interactive verifier could not confirm is DELIVERED with one
             // caveat line (its `refuted` receipt, or an `abstained` one whose skeptic call failed), never
             // replaced by "Message failed" after the work already happened. Operator-facing only:
@@ -11143,9 +11180,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             h.onMessage({ id: `memory-masked-${turn}-${createIdentifierSuffix()}`, role: "system", text: memoryMaskedNotice });
           } const rememberSecretsNotice = formatRememberSecretsNotice(out?.toolResults ?? []); if (rememberSecretsNotice !== undefined) h.onMessage({ id: `memory-secrets-${turn}-${createIdentifierSuffix()}`, role: "system", text: rememberSecretsNotice }); const searchedSessions = sessionSearchRecall(out?.toolResults ?? []); if (searchedSessions !== undefined) h.onMessage({ id: `mem-search-${turn}-${createIdentifierSuffix()}`, role: "system", text: formatTuiRecallSourcesLine(turnRecalledFactCount, searchedSessions) }); // OME-1160: a remember fact that held masked spans; chat S6: a turn that ran session_search gets one recall line counting memories and earlier sessions
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
-          // turn invalidates the redo stack (standard undo semantics).
-          if (turnDiffs.length > 0) { undoStack.push([...turnDiffs]); redoStack.length = 0; }
+          // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
+          if (turnDiffs.length > 0) { undoStack.push({ turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
           turnCompleted = true;
           // OMEGA-QA-046 — `/why` needs the turn's RunOutput AND that turn's trace window. The TUI
           // read both and reset both but never assigned either, so `/why` said "run a turn first"
@@ -11233,11 +11270,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 text: verifyReceipt.summaryLine
               });
             }
+            // M10K-009 — record the actual active model (never the generic provider id "gateway") and
+            // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
+            const recordedModel = model || activeProviderId;
+            const trajTurnCost = priceChatTurn({
+              providerId: activeProviderId,
+              usage: settledRun.usage,
+              model: recordedModel,
+              route: liveProvider?.route
+            });
             const recordedTraj = liveTrajectDb !== undefined
               ? await liveTrajectDb.recordTurn({
                   workspace: options.workspaceRoot,
                   goal: routeText,
-                  model: activeProviderId,
+                  model: recordedModel,
                   toolsUsed: turnToolsUsed,
                   filesChanged: turnFilesChanged,
                   verifyVerdict: verifyReceipt?.verdict ?? "unverified",
@@ -11249,7 +11295,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     input: settledRun.usage?.inputTokens ?? 0,
                     output: settledRun.usage?.outputTokens ?? 0
                   },
-                  costUsd: 0,
+                  ...(trajTurnCost?.usd !== undefined ? { costUsd: trajTurnCost.usd, costPriced: true } : { costPriced: false }),
                   durationMs: Math.max(0, Date.now() - turnStartedAtMs),
                   sessionId: currentSessionId()
                 }).catch(() => undefined)
@@ -11285,12 +11331,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             void liveTrajectDb.recordTurn({
               workspace: options.workspaceRoot,
               goal: routeText,
-              model: activeProviderId,
+              model: model || activeProviderId,
               toolsUsed: [...new Set(turnToolTraceResults.map((r) => r.name))],
               filesChanged: [],
               verifyVerdict: "skipped",
               status: "failed",
               lessons: [safeTuiLifecycleErrorDetail(err).slice(0, 200)],
+              costPriced: false,
               durationMs: Math.max(0, Date.now() - turnStartedAtMs),
               sessionId: currentSessionId()
             }).catch(() => undefined);
@@ -12508,7 +12555,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const entry = undoStack.pop();
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
-      const r = applyEditDiffs(entry, options.workspaceRoot, true);
+      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
       if (r.applied > 0) {
         redoStack.push(entry);
         handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore` });
@@ -12522,7 +12569,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const entry = redoStack.pop();
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
-      const r = applyEditDiffs(entry, options.workspaceRoot, false);
+      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
       if (r.applied > 0) {
         undoStack.push(entry);
         handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.applied} file change${r.applied === 1 ? "" : "s"}${r.failed > 0 ? ` (${r.failed} couldn't be reapplied)` : ""}` });

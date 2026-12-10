@@ -152,10 +152,50 @@ export function isSessionSwitchingSlash(command: string): boolean {
   return command.trim().split(/\s+/, 1)[0]?.toLowerCase() === "/fork";
 }
 
+/**
+ * Valid mutating `/rewind` or `/checkpoint` forms (excluding `--dry-run` and invalid arguments) mutate
+ * shared conversation history and/or workspace files on disk and must never race an in-flight turn (SC-001).
+ */
+export function isMutatingRewindSlash(command: string): string | undefined {
+  const words = command.trim().split(/\s+/).filter((word) => word.length > 0);
+  const verb = words[0]?.toLowerCase();
+  if (verb !== "/rewind" && verb !== "/checkpoint") {
+    return undefined;
+  }
+  let seenCount = false;
+  let mode: string | undefined;
+  let dryRun = false;
+  for (const word of words.slice(1)) {
+    if (word === "--json") {
+      continue;
+    }
+    if (word === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (word === "--conversation" || word === "--files" || word === "--both") {
+      if (mode !== undefined && mode !== word) {
+        return undefined;
+      }
+      mode = word;
+      continue;
+    }
+    if (!seenCount && /^[1-9]\d{0,5}$/.test(word)) {
+      seenCount = true;
+      continue;
+    }
+    return undefined;
+  }
+  return dryRun ? undefined : verb;
+}
+
 /** The refusal label when a backend slash falls under the session-mutation rule, else undefined. */
 export function sessionMutatingBackendSlash(command: string): string | undefined {
   if (isHistoryRewritingSlash(command)) {
     return "/compact";
   }
-  return isSessionSwitchingSlash(command) ? "/fork" : undefined;
+  if (isSessionSwitchingSlash(command)) {
+    return "/fork";
+  }
+  return isMutatingRewindSlash(command);
 }

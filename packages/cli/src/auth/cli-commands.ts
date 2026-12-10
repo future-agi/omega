@@ -100,8 +100,8 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
       [
         "Usage: omega subscribe [--json]",
         "",
-        "View Future AGI Direct Subscription plans (Free, Pro, Team, Enterprise, BYOC),",
-        "live Gateway credit balance, canonical compute rates, and direct subscribe/top-up URLs.",
+        "View Future AGI Pricing V2 plans (Developer $0 · Team $99/mo · Business $499/mo · Enterprise Custom),",
+        "live Gateway credit balance, active vCPU-only compute rates (0% model markup), and subscribe/top-up URLs.",
         ""
       ].join("\n")
     );
@@ -119,7 +119,7 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
   const stored = loadGatewayAuth(env);
   let balanceUsd = stored?.cachedBalanceUsd;
   let monthlySpendUsd = stored?.cachedMonthlySpendUsd;
-  let activePlan = stored?.org.plan ?? "free";
+  let activePlan = stored?.org.plan ?? "developer";
   let topUpUrl = stored?.topUpUrl ?? FUTURE_AGI_TOPUP_URL;
 
   if (stored && !args.includes("--offline")) {

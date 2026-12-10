@@ -157,7 +157,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/login", summary: "connect Future AGI Gateway or an AI provider — sign in or paste a key (also /signin)", aliases: ["/signin"] },
   { name: "/logout", summary: "sign out of Future AGI AI Gateway and remove local ~/.omega/auth.json" },
   { name: "/credits", summary: "show live Future AGI Gateway credit balance, session spend, and top-up URL (also /billing)", aliases: ["/billing"] },
-  { name: "/subscribe", summary: "view Future AGI Direct Subscription plans (Free · Pro · Team · Enterprise · BYOC), live balance, and top-up URL" },
+  { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $99/mo · Business $499/mo · Enterprise Custom), 0% model markup, active vCPU-only billing, and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
   { name: "/tools", summary: "search across Gateway's 2,000+ tools and active MCP/local tools — /tools [query]" },
   // TUI-B08 — the same words as the catalog line TUI-B09 adds for /trust (CHAT_TRUST_COMMAND_PALETTE_ENTRY).
@@ -657,11 +657,39 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/rewind":
     case "/checkpoint": {
-      // `/rewind [turns]` truncates the live model history. Only the forms the backend accepts are
-      // native (so a typo gets the backend's own argument error and nothing is reloaded).
+      // `/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]`
+      // Mutating forms that rewrite conversation history (`bare`, `--both`, `--conversation`) take
+      // `transcriptRewrite` so the App applies the mid-turn busy guard AND reloads the visible
+      // transcript on settle. `--files` (without `--dry-run`) mutates disk files without truncating
+      // conversation history, so it passes through and is busy-guarded by `sessionMutatingBackendSlash`.
+      // `--dry-run` is read-only and invalid forms keep the backend's own argument error (SC-001).
       const words = slashArgWords(trimmed);
-      const valid = words.length === 0 || (words.length === 1 && /^[1-9]\d{0,5}$/.test(words[0]!));
-      return valid ? { kind: "transcriptRewrite", text: trimmed } : { kind: "passthrough", text: trimmed };
+      let seenCount = false;
+      let mode: "conversation" | "files" | "both" | undefined;
+      let dryRun = false;
+      let valid = true;
+      for (const word of words) {
+        if (word === "--dry-run") {
+          dryRun = true;
+          continue;
+        }
+        if (word === "--conversation" || word === "--files" || word === "--both") {
+          const nextMode = word.slice(2) as "conversation" | "files" | "both";
+          if (mode !== undefined && mode !== nextMode) { valid = false; break; }
+          mode = nextMode;
+          continue;
+        }
+        if (!seenCount && /^[1-9]\d{0,5}$/.test(word)) {
+          seenCount = true;
+          continue;
+        }
+        valid = false;
+        break;
+      }
+      if (!valid || dryRun || mode === "files") {
+        return { kind: "passthrough", text: trimmed };
+      }
+      return { kind: "transcriptRewrite", text: trimmed };
     }
     case "/delete": {
       // `/delete confirm` empties the live model history; any other form is the backend's usage answer.

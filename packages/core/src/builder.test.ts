@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   OMEGA_BUILDER_TEMPLATES,
+  OMEGA_DEFAULT_BUILDER_MODEL,
   agentBuilderFirstRunEvidencePacketToJson,
   agentBuilderFirstRunReceiptRefs,
   createAgentBuilderPlanFromBrief,
+  createPersonalAgentKit,
+  createProviderFromModel,
   compileAgentBlueprint,
   emptyAgentBuilderFirstRunEvidencePacket,
   createAgentSpecFromBuilderTemplate,
@@ -14,6 +17,7 @@ import {
   generateAgentBuildArtifacts,
   parseAgentBlueprint,
   parseAgentBuilderFirstRunEvidencePacket,
+  resolveDefaultBuilderModel,
   summarizeAgentBlueprintBuild,
   validateAgentBlueprint,
   createSandbox,
@@ -465,5 +469,28 @@ describe("blueprint sandbox round trip for remote sandboxes", () => {
     expect(node.config).not.toHaveProperty("image");
     expect(node.config).not.toHaveProperty("root");
     expect(compileAgentBlueprint(blueprint).agent?.sandbox).toEqual(agent.sandbox);
+  });
+});
+
+describe("OME-1568 default builder model resolution", () => {
+  it("never emits the unrecognized 'futureagi-gateway' default across templates, briefs, or personal kits", () => {
+    for (const template of OMEGA_BUILDER_TEMPLATES) {
+      expect(template.agent.model).not.toBe("futureagi-gateway");
+      expect(template.agent.model).toContain(":");
+      expect(() => createProviderFromModel(template.agent.model, { apiKey: "test-key", env: {} })).not.toThrow();
+    }
+    const plan = createAgentBuilderPlanFromBrief("Triage inbound billing tickets", { env: {} });
+    expect(plan.agent.model).toBe(OMEGA_DEFAULT_BUILDER_MODEL);
+    expect(() => createProviderFromModel(plan.agent.model, { apiKey: "test-key", env: {} })).not.toThrow();
+
+    const kit = createPersonalAgentKit({ env: { OPENAI_API_KEY: "test-openai" } });
+    expect(kit.agent.model).toBe("openai:gpt-5.4");
+    expect(() => createProviderFromModel(kit.agent.model, { apiKey: "test-key", env: {} })).not.toThrow();
+
+    expect(resolveDefaultBuilderModel({ OMEGA_MODEL: "google:gemini-4" })).toBe("google:gemini-4");
+    expect(resolveDefaultBuilderModel({ ANTHROPIC_API_KEY: "k" })).toBe("anthropic:claude-sonnet-5-5");
+    expect(resolveDefaultBuilderModel({ OPENAI_API_KEY: "k" })).toBe("openai:gpt-5.4");
+    expect(resolveDefaultBuilderModel({ GEMINI_API_KEY: "k" })).toBe("google:gemini-3-flash");
+    expect(resolveDefaultBuilderModel({})).toBe(OMEGA_DEFAULT_BUILDER_MODEL);
   });
 });

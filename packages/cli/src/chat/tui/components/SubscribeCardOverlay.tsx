@@ -3,6 +3,7 @@ import {
   CANONICAL_COMPUTE_PRICING,
   formatUsdBalance,
   FUTURE_AGI_PLANS,
+  normalizeFutureAgiPlanId,
   type SubscribeViewData
 } from "../../../auth/plans.js";
 import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
@@ -17,10 +18,10 @@ export interface SubscribeCardOverlayProps extends WithTheme {
 }
 
 /**
- * Interactive `/subscribe` Direct Future AGI Subscription Card.
- * Displays canonical Future AGI plans (`Free`, `Pro`, `Team`, `Enterprise`, `BYOC` — `$0/seat`,
- * `0%` BYOK markup, `$0.048/vCPU-h`, `$0.015/GiB-h`, `$0.00` paused/idle), live Gateway balance,
- * and clickable OSC-8 subscribe / top-up URLs.
+ * Interactive `/subscribe` Future AGI Subscription Card (Pricing V2).
+ * Displays canonical Pricing V2 plans (`Developer $0`, `Team $99/mo`, `Business $499/mo`,
+ * `Enterprise Custom`), `0% model markup`, active vCPU-only billing (`$0.048/vCPU-h`,
+ * `$0.00 paused/idle`), live Gateway balance, and clickable OSC-8 subscribe / top-up URLs.
  */
 export function SubscribeCardOverlay({
   theme,
@@ -47,7 +48,7 @@ export function SubscribeCardOverlay({
   const safeSubUrl = sanitizeLinkUrl(data.subscribeUrl);
   const safeTopUpUrl = sanitizeLinkUrl(data.topUpUrl);
   const width = columns !== undefined && columns > 20 ? Math.min(columns, 114) : undefined;
-  const activeLc = data.activePlan.toLowerCase();
+  const activeLc = normalizeFutureAgiPlanId(data.activePlan);
 
   return (
     <Box
@@ -60,8 +61,8 @@ export function SubscribeCardOverlay({
       {...(width !== undefined ? { width } : {})}
     >
       <Box>
-        <Text color={tokens.highlight} bold>{"Ω Future AGI Direct Subscription & Transparent Compute"}</Text>
-        <Text color={tokens.activeBadge} bold>{`  [${data.activePlan.toUpperCase()}]`}</Text>
+        <Text color={tokens.highlight} bold>{"Ω Future AGI Subscription & Transparent Compute (Pricing V2)"}</Text>
+        <Text color={tokens.activeBadge} bold>{`  [${activeLc.toUpperCase()}]`}</Text>
       </Box>
 
       <Box marginTop={1} flexDirection="column">
@@ -79,20 +80,18 @@ export function SubscribeCardOverlay({
           )}
         </Text>
         <Text wrap="truncate-end">
-          <Text color={tokens.muted}>{"Zero Tax      : "}</Text>
-          <Text color={tokens.success} bold>{CANONICAL_COMPUTE_PRICING.seatPriceLabel}</Text>
-          <Text color={tokens.dim}>{"  ·  "}</Text>
-          <Text color={tokens.success} bold>{CANONICAL_COMPUTE_PRICING.byokMarkupLabel}</Text>
+          <Text color={tokens.muted}>{"Billing       : "}</Text>
+          <Text color={tokens.success} bold>{CANONICAL_COMPUTE_PRICING.modelMarkupLabel}</Text>
           <Text color={tokens.dim}>{"  ·  "}</Text>
           <Text color={tokens.accentBright} bold>
-            {`${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.gibRamPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel}`}
+            {`${CANONICAL_COMPUTE_PRICING.computeBillingLabel} (${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel})`}
           </Text>
         </Text>
       </Box>
 
       <Box marginTop={1} flexDirection="column">
         <Text color={tokens.accent} bold wrap="truncate-end">
-          {"  PLAN         │ SEATS    │ BYOK       │ INCLUDED"}
+          {"  PLAN         │ PRICE    │ MARKUP     │ INCLUDED"}
         </Text>
         <Text color={tokens.border} wrap="truncate-end">
           {"  ─────────────┼──────────┼────────────┼────────────────────────────────────────────────────"}
@@ -108,7 +107,7 @@ export function SubscribeCardOverlay({
                 {plan.name.padEnd(10)}
               </Text>
               <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{plan.seatPriceLabel.padEnd(8)}</Text>
+              <Text color={tokens.success}>{plan.priceLabel.padEnd(8)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
               <Text color={tokens.success}>{"0% markup "}</Text>
               <Text color={tokens.border}>{" │ "}</Text>

@@ -112,16 +112,27 @@ describe("(b) a .omega/skills SKILL.md with a description loads", () => {
 });
 
 describe("(c) user skill folders load with scope user", () => {
-  it("<omega home>/skills and ~/.claude/skills load, the omega home first", async () => {
+  it("<omega home>/skills and ~/.claude/skills load when using default HOME/.omega, the omega home first", async () => {
     const box = sandbox("dx1-c-");
-    skill(path.join(box.omegaHome, "skills"), "commit-style", md("commit-style", "Write commit messages in the house style.", "Subject under 60 characters."));
+    const defaultOmegaHome = path.join(box.home, ".omega");
+    const env = { ...box.env };
+    delete env["OMEGA_HOME"];
+    skill(path.join(defaultOmegaHome, "skills"), "commit-style", md("commit-style", "Write commit messages in the house style.", "Subject under 60 characters."));
     skill(path.join(box.home, ".claude", "skills"), "pr-review", md("pr-review", "Review a pull request.", "Read the diff first."));
-    const set = await loadLearnedSkillSet({ workspaceRoot: box.project, env: box.env });
+    const set = await loadLearnedSkillSet({ workspaceRoot: box.project, env });
     expect(set.entries.map((entry) => [entry.name, entry.scope, entry.source, entry.admission])).toEqual([
-      ["commit-style", "user", path.join(box.omegaHome, "skills", "commit-style", "SKILL.md"), "skill file (user)"],
+      ["commit-style", "user", "~/.omega/skills/commit-style/SKILL.md", "skill file (user)"],
       ["pr-review", "user", "~/.claude/skills/pr-review/SKILL.md", "skill file (user)"]
     ]);
     expect(set.composeInstructions("")).toContain("- pr-review (skill file · user ~/.claude/skills): Review a pull request.");
+  });
+
+  it("an isolated OMEGA_HOME does not leak host ~/.claude/skills unless CLAUDE_CONFIG_DIR is set (M10K-008)", async () => {
+    const box = sandbox("dx1-c-isolated-");
+    skill(path.join(box.omegaHome, "skills"), "commit-style", md("commit-style", "Write commit messages in the house style.", "Subject under 60 characters."));
+    skill(path.join(box.home, ".claude", "skills"), "host-leak", md("host-leak", "Host personal skill.", "HOST BODY"));
+    const set = await loadLearnedSkillSet({ workspaceRoot: box.project, env: box.env });
+    expect(set.entries.map((entry) => entry.name)).toEqual(["commit-style"]);
   });
 
   it("an absolute CLAUDE_CONFIG_DIR replaces ~/.claude as the user Claude root", async () => {

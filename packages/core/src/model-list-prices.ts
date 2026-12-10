@@ -110,6 +110,12 @@ const OPENROUTER_ROW = "OpenRouter Models: Input, Output, Cached input";
  * DeepSeek, and OpenRouter.
  */
 export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([
+  entry(["vertex:gemini-4", "vertex:gemini-4@global"],
+    { inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
+    VERTEX_AI, "Gemini 3 Standard: Gemini 4, Global (input, cached input, text output)", true),
+  entry([`vertex:gemini-4@${VERTEX_REGION_PLACEHOLDER}`],
+    { inputPerMillionUsd: 2.2, outputPerMillionUsd: 13.2, cacheReadPerMillionUsd: 0.22 },
+    VERTEX_AI, "Gemini 3 Standard: Gemini 4, Non-global (input, cached input, text output)", true),
   entry(["vertex:gemini-3.5-flash", "vertex:gemini-3.5-flash@global"],
     { inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15 },
     VERTEX_AI, "Gemini 3 Standard: Gemini 3.5 Flash, Global (input, cached input, text output)", true),
@@ -140,6 +146,7 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry([...claude("claude-haiku-4-5"), ...claude("claude-haiku-4-5-20251001")], anthropicPrice(1, 5, 1.25, 0.1), ANTHROPIC,
     `${ANTHROPIC_ROW}: Claude Haiku 4.5`),
   // OpenAI
+  entry(["openai:gpt-6.2", "openai:gpt-6.2-astra"], openaiPrice(3, 18, 0.3), OPENAI, `${OPENAI_ROW}: gpt-6.2`),
   entry(["openai:gpt-5.4"], openaiPrice(2.5, 15, 0.25), OPENAI, `${OPENAI_ROW}: gpt-5.4`),
   entry(["openai:gpt-5.4-mini"], openaiPrice(0.75, 4.5, 0.075), OPENAI, `${OPENAI_ROW}: gpt-5.4-mini`),
   entry(["openai:gpt-5.4-nano"], openaiPrice(0.2, 1.25, 0.02), OPENAI, `${OPENAI_ROW}: gpt-5.4-nano`),
@@ -178,10 +185,14 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(["google:gemini-3.1-pro-preview", "gemini:gemini-3.1-pro-preview"],
     { inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
     GEMINI_API, "Gemini 3.1 Pro, Standard, Paid Tier (<= 200K input tokens; output)"),
+  entry(["google:gemini-4", "gemini:gemini-4", "google:gemini-4-pro", "gemini:gemini-4-pro"],
+    { inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
+    GEMINI_API, "Gemini 4, Standard, Paid Tier (<= 200K input tokens; output)"),
   // DeepSeek
   entry(["deepseek:deepseek-chat"], openaiPrice(0.28, 0.42, 0.028), DEEPSEEK, `${DEEPSEEK_ROW}: deepseek-chat`),
   entry(["deepseek:deepseek-reasoner"], openaiPrice(0.28, 0.42, 0.028), DEEPSEEK, `${DEEPSEEK_ROW}: deepseek-reasoner`),
   // OpenRouter mainstream models (0% markup pass-through vendor list rates)
+  entry(["openrouter:openai/gpt-6.2", "openrouter:openai/gpt-6.2-astra"], openaiPrice(3, 18, 0.3), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-6.2`),
   entry(["openrouter:openai/gpt-5.4"], openaiPrice(2.5, 15, 0.25), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-5.4`),
   entry(["openrouter:openai/gpt-5.4-mini"], openaiPrice(0.75, 4.5, 0.075), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-5.4-mini`),
   entry(["openrouter:openai/gpt-5.4-nano"], openaiPrice(0.2, 1.25, 0.02), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/gpt-5.4-nano`),
@@ -198,6 +209,10 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
   entry(["openrouter:openai/o3"], openaiPrice(2, 8, 0.5), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/o3`),
   entry(["openrouter:openai/o3-mini"], openaiPrice(1.1, 4.4, 0.55), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/o3-mini`),
   entry(["openrouter:openai/o4-mini"], openaiPrice(1.1, 4.4, 0.275), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: openai/o4-mini`),
+  entry(["openrouter:anthropic/claude-opus-5.5", "openrouter:anthropic/claude-opus-5-5"],
+    openaiPrice(4, 20, 0.2), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: anthropic/claude-opus-5.5`),
+  entry(["openrouter:anthropic/claude-sonnet-5.5", "openrouter:anthropic/claude-sonnet-5-5"],
+    openaiPrice(2, 10, 0.1), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: anthropic/claude-sonnet-5.5`),
   entry(["openrouter:anthropic/claude-opus-4.6", "openrouter:anthropic/claude-opus-4-6"],
     openaiPrice(5, 25, 0.5), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: anthropic/claude-opus-4.6`),
   entry(["openrouter:anthropic/claude-opus-4.5", "openrouter:anthropic/claude-opus-4-5"],
@@ -220,6 +235,8 @@ export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.fr
     openaiPrice(0.5, 3, 0.05), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-3-flash`),
   entry(["openrouter:google/gemini-3-pro", "openrouter:google/gemini-3-pro-preview"],
     openaiPrice(2, 12, 0.2), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-3-pro`),
+  entry(["openrouter:google/gemini-4", "openrouter:google/gemini-4-pro"],
+    openaiPrice(2, 12, 0.2), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: google/gemini-4`),
   entry(["openrouter:deepseek/deepseek-chat"],
     openaiPrice(0.28, 0.42, 0.028), OPENROUTER_CATALOG, `${OPENROUTER_ROW}: deepseek/deepseek-chat`),
   entry(["openrouter:deepseek/deepseek-reasoner"],

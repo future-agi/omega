@@ -77,6 +77,15 @@ export function resolveTypedModelTarget(
       }
     }
     const needle = head.toLowerCase();
+    // SC-004 — when the active backend is `gateway` (configured via OMEGA_MODEL_BASE_URL / `--backend gateway`),
+    // a bare model id like `/model claude-opus-5-5` should switch directly on the active gateway instead of
+    // routing to an unconfigured direct vendor or failing with "isn't a known model".
+    const gatewayOption = activeVendor?.toLowerCase() === "gateway"
+      ? options.find((option) => option.vendor.toLowerCase() === "gateway" && option.configured)
+      : undefined;
+    if (gatewayOption !== undefined && slashMatch === undefined) {
+      return { kind: "switch", vendor: gatewayOption.vendor, modelId: head };
+    }
     const ranked = [...options].sort((a, b) => Number(b.configured) - Number(a.configured));
     for (const option of ranked) {
       const listed = [option.defaultModel, ...vendorModels(option)].find((id) => id.toLowerCase() === needle);

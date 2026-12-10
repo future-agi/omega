@@ -64,6 +64,15 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
       const sub = cleanTokens[0]?.toLowerCase();
 
       if (sub === "status") {
+        if (cleanTokens.length > 1) {
+          writeOut(
+            input.io,
+            inlineJson
+              ? `${JSON.stringify({ commandError: { token: "/dream", reason: "invalid-arguments", args: cleanTokens.join(" "), usage: "/dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]" } })}\n`
+              : `Command not run: /dream status takes no extra arguments. Usage: /dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]\n`
+          );
+          return;
+        }
         await scheduler.loadConfig();
         const status = await scheduler.status();
         if (inlineJson) {
@@ -79,6 +88,15 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
       }
 
       if (sub === "history") {
+        if (cleanTokens.length > 1) {
+          writeOut(
+            input.io,
+            inlineJson
+              ? `${JSON.stringify({ commandError: { token: "/dream", reason: "invalid-arguments", args: cleanTokens.join(" "), usage: "/dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]" } })}\n`
+              : `Command not run: /dream history takes no extra arguments. Usage: /dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]\n`
+          );
+          return;
+        }
         const items = await engine.history({ limit: 10, includeUndo: false });
         if (inlineJson) {
           writeOut(input.io, `${JSON.stringify({ items, total: items.length }, null, 2)}\n`);
@@ -98,8 +116,13 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
 
       if (sub === "rollback") {
         const dreamId = cleanTokens[1];
-        if (!dreamId) {
-          writeOut(input.io, "Usage: /dream rollback <dreamId>\n");
+        if (!dreamId || cleanTokens.length > 2) {
+          writeOut(
+            input.io,
+            inlineJson
+              ? `${JSON.stringify({ commandError: { token: "/dream", reason: "invalid-arguments", args: cleanTokens.join(" "), usage: "/dream rollback <dreamId>" } })}\n`
+              : "Usage: /dream rollback <dreamId>\n"
+          );
           return;
         }
         const result = await engine.rollbackDreamCycle(dreamId);
@@ -114,17 +137,54 @@ export function createDreamSlashCommand<Ctx>(input: DreamSlashCommandInput): Cha
         return;
       }
 
-      const dryRun = cleanTokens.includes("--dry-run") || sub === "preview";
+      // SC-006 — validate all remaining arguments before running a live dream cycle so an unrecognized
+      // token like `/dream totally-bogus-arg` is rejected cleanly instead of mutating state.
+      let dryRun = false;
       let maxCostUsd: number | undefined;
       for (let i = 0; i < cleanTokens.length; i += 1) {
-        const tok = cleanTokens[i];
-        if (tok === "--max-cost" && cleanTokens[i + 1] !== undefined) {
-          const parsed = Number(cleanTokens[i + 1]);
-          if (Number.isFinite(parsed) && parsed >= 0) maxCostUsd = parsed;
-        } else if (tok?.startsWith("--max-cost=")) {
-          const parsed = Number(tok.slice("--max-cost=".length));
-          if (Number.isFinite(parsed) && parsed >= 0) maxCostUsd = parsed;
+        const tok = cleanTokens[i]!;
+        const lower = tok.toLowerCase();
+        if (lower === "--dry-run" || (i === 0 && lower === "preview")) {
+          dryRun = true;
+          continue;
         }
+        if (lower === "--max-cost") {
+          const nextTok = cleanTokens[i + 1];
+          const parsed = nextTok !== undefined ? Number(nextTok) : Number.NaN;
+          if (!Number.isFinite(parsed) || parsed < 0) {
+            writeOut(
+              input.io,
+              inlineJson
+                ? `${JSON.stringify({ commandError: { token: "/dream", reason: "invalid-arguments", args: cleanTokens.join(" "), detail: "--max-cost expects a non-negative number" } })}\n`
+                : "Command not run: /dream --max-cost expects a non-negative number. Usage: /dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]\n"
+            );
+            return;
+          }
+          maxCostUsd = parsed;
+          i += 1;
+          continue;
+        }
+        if (lower.startsWith("--max-cost=")) {
+          const parsed = Number(tok.slice("--max-cost=".length));
+          if (!Number.isFinite(parsed) || parsed < 0) {
+            writeOut(
+              input.io,
+              inlineJson
+                ? `${JSON.stringify({ commandError: { token: "/dream", reason: "invalid-arguments", args: cleanTokens.join(" "), detail: "--max-cost expects a non-negative number" } })}\n`
+                : "Command not run: /dream --max-cost expects a non-negative number. Usage: /dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]\n"
+            );
+            return;
+          }
+          maxCostUsd = parsed;
+          continue;
+        }
+        writeOut(
+          input.io,
+          inlineJson
+            ? `${JSON.stringify({ commandError: { token: "/dream", reason: "invalid-arguments", args: cleanTokens.join(" "), detail: `unrecognized argument "${tok}"`, usage: "/dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]" } })}\n`
+            : `Command not run: /dream does not recognize "${tok}". Usage: /dream [--dry-run|preview|status|history|rollback <id>] [--max-cost <usd>] [--json]\n`
+        );
+        return;
       }
 
       const receipt = await engine.runDreamCycle({

@@ -1810,7 +1810,10 @@ export class DreamingEngine {
         ...(undo !== undefined ? { undo } : {})
       };
 
-      await this.receiptStore.save(receipt);
+      // SC-006 — dry-run preview promises zero mutations: never persist a dry_run receipt to disk/store.
+      if (!dryRun) {
+        await this.receiptStore.save(receipt);
+      }
       return receipt;
     } finally {
       await lock.release();

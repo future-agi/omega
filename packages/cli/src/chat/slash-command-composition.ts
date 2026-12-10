@@ -82,6 +82,7 @@ import { createProcessSlashCommand } from "./process-surface.js";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
 import { createRewindSlashCommand } from "./rewind-surface.js";
 import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
@@ -237,6 +238,8 @@ export interface ChatSlashCompositionInput {
   readonly editUndoStack: ChatEditDelta[];
   readonly editRedoStack: ChatEditDelta[];
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
+  readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
   /** OME-74 — the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
@@ -736,6 +739,110 @@ export function createChatSlashComposition(
     resetChat: resetChatContext,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
+  const pruneRewoundSessionMemory = async (removedTurns: number, historyEmpty: boolean): Promise<void> => {
+    if (removedTurns <= 0 && !historyEmpty) {
+      return;
+    }
+    const liveRef = liveChatSessionRef(input.sessionStore);
+    const liveSessionId = liveRef?.sessionId ?? input.sessionId;
+    const agentId = input.getAgent().spec.id;
+    const deletedRunIds = new Set<string>();
+    const sortNewestFirst = <T extends { readonly createdAt?: unknown; readonly id?: unknown }>(rows: readonly T[]): T[] =>
+      [...rows].sort((a, b) => {
+        const aTime = typeof ownField(a, "createdAt") === "string" ? Date.parse(ownField(a, "createdAt") as string) : 0;
+        const bTime = typeof ownField(b, "createdAt") === "string" ? Date.parse(ownField(b, "createdAt") as string) : 0;
+        if (Number.isFinite(bTime) && Number.isFinite(aTime) && bTime !== aTime) {
+          return bTime - aTime;
+        }
+        const aId = typeof ownField(a, "id") === "string" ? (ownField(a, "id") as string) : "";
+        const bId = typeof ownField(b, "id") === "string" ? (ownField(b, "id") as string) : "";
+        return bId.localeCompare(aId);
+      });
+    try {
+      const ownerId = ownField(input, "userId");
+      const sessionRecords = await input.memory.list("session", {
+        identity: {
+          sessionId: liveSessionId,
+          agentId,
+          ...(typeof ownerId === "string" ? { ownerId } : {})
+        }
+      });
+      const ownSessionRecords = sortNewestFirst(
+        sessionRecords.filter((record) => ownField(record, "sessionId") === liveSessionId)
+      );
+      if (historyEmpty) {
+        for (const record of ownSessionRecords) {
+          const meta = ownField(record, "metadata");
+          const runId = meta !== null && typeof meta === "object" && !Array.isArray(meta)
+            ? ownField(meta as Record<string, unknown>, "runId")
+            : undefined;
+          if (typeof runId === "string" && runId.length > 0) {
+            deletedRunIds.add(runId);
+          }
+          await input.memory.delete(record.id, { identity: record }).catch(() => undefined);
+        }
+      } else {
+        const groupOrder: string[] = [];
+        const groups = new Map<string, typeof ownSessionRecords>();
+        for (const record of ownSessionRecords) {
+          const meta = ownField(record, "metadata");
+          const runId = meta !== null && typeof meta === "object" && !Array.isArray(meta)
+            ? ownField(meta as Record<string, unknown>, "runId")
+            : undefined;
+          const key = typeof runId === "string" && runId.length > 0 ? `run:${runId}` : `rec:${record.id}`;
+          let bucket = groups.get(key);
+          if (bucket === undefined) {
+            bucket = [];
+            groups.set(key, bucket);
+            groupOrder.push(key);
+          }
+          bucket.push(record);
+        }
+        for (const key of groupOrder.slice(0, removedTurns)) {
+          if (key.startsWith("run:")) {
+            deletedRunIds.add(key.slice(4));
+          }
+          for (const record of groups.get(key) ?? []) {
+            await input.memory.delete(record.id, { identity: record }).catch(() => undefined);
+          }
+        }
+      }
+    } catch {
+      // Best-effort session memory cleanup; never fail a rewind.
+    }
+    try {
+      const workspaceRecords = await input.memory.list("workspace", {
+        identity: { workspaceId: input.projectId, agentId }
+      });
+      const checkpointRecords = sortNewestFirst(
+        workspaceRecords.filter((record) => {
+          const meta = ownField(record, "metadata");
+          if (meta === null || typeof meta !== "object" || Array.isArray(meta)) {
+            return false;
+          }
+          const rec = meta as Record<string, unknown>;
+          return ownField(rec, CHECKPOINT_SOURCE_METADATA_KEY) === CHECKPOINT_SOURCE_METADATA_VALUE
+            && ownField(rec, "sessionId") === liveSessionId;
+        })
+      );
+      const toDelete = historyEmpty
+        ? checkpointRecords
+        : deletedRunIds.size > 0
+          ? checkpointRecords.filter((record) => {
+              const meta = ownField(record, "metadata") as Record<string, unknown>;
+              const runId = ownField(meta, "runId");
+              return typeof runId === "string" && deletedRunIds.has(runId);
+            })
+          : checkpointRecords.slice(0, removedTurns);
+      for (const record of toDelete) {
+        await input.memory.delete(record.id, { identity: record }).catch(() => undefined);
+      }
+    } catch {
+      // Best-effort turn-checkpoint cleanup; never fail a rewind.
+    }
+  };
+
+  let rewindRestoredFilesThisCall = false;
   const rewindSlashCommand = createRewindSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -743,13 +850,34 @@ export function createChatSlashComposition(
     ...(rewindCheckpoints !== undefined ? { checkpointStore: rewindCheckpoints } : {}),
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    afterFilesRestored: ({ turns, mode }) => {
+      // Clear stale line-mode undo/redo entries whenever disk files are restored by rewind (SC-001).
+      input.editUndoStack.length = 0;
+      input.editRedoStack.length = 0;
+      if (mode === "files") {
+        input.onRewind?.({ remainingTurns: Math.max(0, input.getTurn() - turns), removedTurns: 0, filesRestored: true });
+      } else {
+        rewindRestoredFilesThisCall = true;
+      }
+    },
     afterRewind: async (result) => {
+      const filesRestored = rewindRestoredFilesThisCall;
+      rewindRestoredFilesThisCall = false;
+      const nextTurn = Math.max(0, input.getTurn() - result.removedTurns);
+      if (result.removedTurns > 0) {
+        input.editUndoStack.length = 0;
+        input.editRedoStack.length = 0;
+      }
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
-      input.setTurn(Math.max(0, input.getTurn() - result.removedTurns));
+      input.setTurn(nextTurn);
+      if (result.removedTurns > 0 || filesRestored) {
+        input.onRewind?.({ remainingTurns: nextTurn, removedTurns: result.removedTurns, filesRestored });
+      }
+      await pruneRewoundSessionMemory(result.removedTurns, input.history.length === 0);
       await persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
     }
   });

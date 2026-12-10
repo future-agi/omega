@@ -12,6 +12,8 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   quota: "Message failed: your provider account is out of credit.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
   temporary: "Message failed: the AI provider hit a temporary request error.",
+  safety: "Message failed: blocked by the AI provider's safety policy.",
+  stalled: "Message failed: the model stream stalled before finishing.",
   network: "Message failed: couldn't reach the AI provider."
 } as const);
 
@@ -106,10 +108,39 @@ export function isTemporaryProviderRequestError(message: string): boolean {
   );
 }
 
+/** True when the provider blocked the message under its safety, cyber, or content policy (M10K-005). */
+export function isSafetyRefusalError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("cyber safeguards") ||
+    m.includes("claude refusal") ||
+    m.includes("safety policy") ||
+    m.includes("safety filter") ||
+    m.includes("content_policy") ||
+    m.includes("content policy") ||
+    m.includes("content_filter") ||
+    m.includes("usage policy") ||
+    m.includes("flagged this message") ||
+    m.includes("blocked by safety") ||
+    /\brefusal\s*\(/i.test(message)
+  );
+}
+
+/** True when a streaming model response stalled before completing (M10K-005). */
+export function isStreamStallError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("stream stalled") ||
+    m.includes("model stream stalled") ||
+    m.includes("stalled while")
+  );
+}
+
 /** True when the failure never reached the provider (DNS/socket/timeout — a local network problem). */
 export function isNetworkError(message: string): boolean {
   const m = message.toLowerCase();
   return (
+    isStreamStallError(message) ||
     m.includes("econnrefused") ||
     m.includes("econnreset") ||
     m.includes("etimedout") ||
@@ -146,6 +177,12 @@ export function decorateTurnError(message: string): string {
       "Fix: type /login to sign in again or choose an API key."
     ]);
   }
+  if (isSafetyRefusalError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.safety,
+      "Fix: revise the prompt to avoid restricted or policy-flagged content."
+    ]);
+  }
   if (isUsageLimitError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.usage,
@@ -168,6 +205,12 @@ export function decorateTurnError(message: string): string {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.temporary,
       "Fix: resend the request, or switch models with /model if it keeps happening."
+    ]);
+  }
+  if (isStreamStallError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.stalled,
+      "Fix: resend the request, or check your connection and provider status."
     ]);
   }
   if (isNetworkError(message)) {

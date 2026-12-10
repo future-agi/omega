@@ -46,7 +46,7 @@ const STOPWORDS = new Set([
   "should", "does", "done", "doing", "using", "used", "need", "want"
 ]);
 
-const TRIVIAL_PROMPT_RE = /^(?:hi|hello|hey|yo|thanks|thank\s+you|ok|okay|yes|no|sure|cool|great|bye|exit|quit)[!.?]*$/iu;
+const TRIVIAL_PROMPT_RE = /^(?:hi|hello|hey|yo|ping|pong|thanks|thank\s+you|ok|okay|yes|no|sure|cool|great|bye|exit|quit)[!.?]*$/iu;
 
 export type ChatTrajectoryStatus = "completed" | "failed" | "interrupted";
 
@@ -67,6 +67,8 @@ export interface ChatTrajectoryRecord {
   readonly lessons: readonly string[];
   readonly tokens: ChatTrajectoryTokens;
   readonly costUsd: number;
+  /** False when the provider/gateway reported no pricing for this turn (rendered as `unpriced`, M10K-009). */
+  readonly costPriced?: boolean;
   readonly durationMs: number;
   readonly timestamp: string;
   readonly sessionId?: string;
@@ -84,6 +86,7 @@ export interface RecordChatTrajectoryInput {
   readonly lessons?: readonly string[];
   readonly tokens?: Partial<ChatTrajectoryTokens>;
   readonly costUsd?: number;
+  readonly costPriced?: boolean;
   readonly durationMs?: number;
   readonly timestamp?: string;
   readonly sessionId?: string;
@@ -199,6 +202,7 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
   const inputTok = Number.isFinite(input.tokens?.input) ? Math.max(0, Math.round(input.tokens!.input!)) : 0;
   const outputTok = Number.isFinite(input.tokens?.output) ? Math.max(0, Math.round(input.tokens!.output!)) : 0;
   const costUsd = Number.isFinite(input.costUsd) ? Math.max(0, Number(input.costUsd!.toFixed(6))) : 0;
+  const costPriced = ownField(input, "costPriced");
   const durationMs = Number.isFinite(input.durationMs) ? Math.max(0, Math.round(input.durationMs!)) : 0;
   const inputSessionId = ownField(input, "sessionId");
   return {
@@ -213,6 +217,7 @@ function sanitizeTrajectoryRecord(input: RecordChatTrajectoryInput): ChatTraject
     lessons,
     tokens: { input: inputTok, output: outputTok },
     costUsd,
+    ...(costPriced === false ? { costPriced: false } : {}),
     durationMs,
     timestamp: input.timestamp ?? new Date().toISOString(),
     ...(inputSessionId !== undefined && inputSessionId.trim().length > 0
@@ -254,6 +259,7 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
     const rawModel = ownField(obj, "model");
     const rawVerify = ownField(obj, "verifyVerdict");
     const rawCost = ownField(obj, "costUsd");
+    const rawCostPriced = ownField(obj, "costPriced");
     const rawDuration = ownField(obj, "durationMs");
     const rawTimestamp = ownField(obj, "timestamp");
     const rawSessionId = ownField(obj, "sessionId");
@@ -269,6 +275,7 @@ function parseLocalTrajectoryLine(line: string): ChatTrajectoryRecord | undefine
       lessons: Array.isArray(rawLessons) ? rawLessons.filter((v): v is string => typeof v === "string") : [],
       tokens: { input: inputTokens, output: outputTokens },
       costUsd: typeof rawCost === "number" && Number.isFinite(rawCost) ? rawCost : 0,
+      ...(rawCostPriced === false ? { costPriced: false } : {}),
       durationMs: typeof rawDuration === "number" && Number.isFinite(rawDuration) ? rawDuration : 0,
       timestamp: typeof rawTimestamp === "string" ? rawTimestamp : new Date(0).toISOString(),
       ...(typeof rawSessionId === "string" ? { sessionId: rawSessionId } : {})
@@ -804,6 +811,10 @@ function truncateGoalLine(text: string, maxChars: number): string {
   return `${cut.trimEnd()}…`;
 }
 
+function formatTrajectoryCost(record: ChatTrajectoryRecord): string {
+  return record.costPriced === false ? "unpriced" : `$${record.costUsd.toFixed(4)}`;
+}
+
 function formatRecentHuman(records: readonly ChatTrajectoryRecord[]): string {
   if (records.length === 0) {
     return "\n  No trajectories recorded yet. Complete a turn and run /trajectdb recent.\n\n";
@@ -812,7 +823,7 @@ function formatRecentHuman(records: readonly ChatTrajectoryRecord[]): string {
   for (const r of records) {
     const goal = truncateGoalLine(r.goal, 72);
     lines.push(
-      `    ${r.id}  [${r.status}|${r.verifyVerdict}]  ${r.model}  tools=${r.toolsUsed.length}  files=${r.filesChanged.length}  ${r.durationMs}ms  $${r.costUsd.toFixed(4)} — ${goal}`
+      `    ${r.id}  [${r.status}|${r.verifyVerdict}]  ${r.model}  tools=${r.toolsUsed.length}  files=${r.filesChanged.length}  ${r.durationMs}ms  ${formatTrajectoryCost(r)} — ${goal}`
     );
   }
   lines.push("  Inspect one: /trajectdb inspect <id>", "");
@@ -843,7 +854,7 @@ function formatInspectHuman(record: ChatTrajectoryRecord): string {
     `  trajectory : ${record.id}`,
     `  status     : ${record.status} · verify=${record.verifyVerdict} · model=${record.model}`,
     `  workspace  : ${record.workspace}`,
-    `  timestamp  : ${record.timestamp} · duration=${record.durationMs}ms · cost=$${record.costUsd.toFixed(4)} (${record.tokens.input} in / ${record.tokens.output} out)`,
+    `  timestamp  : ${record.timestamp} · duration=${record.durationMs}ms · cost=${formatTrajectoryCost(record)} (${record.tokens.input} in / ${record.tokens.output} out)`,
     `  goal       : ${record.goal}`,
     `  tools      : ${record.toolsUsed.length > 0 ? record.toolsUsed.join(", ") : "none"}`,
     `  files      : ${record.filesChanged.length > 0 ? record.filesChanged.join(", ") : "none"}`,

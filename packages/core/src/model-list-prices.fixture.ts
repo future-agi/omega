@@ -115,6 +115,28 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
     },
     rows: [
       {
+        row: "Gemini 3 Standard: Gemini 4, Global (input, cached input, text output)",
+        quote: [
+          "| Gemini 4 | Input (text, image, video, audio) | Global | $2.00 | $2.00 | $0.20 | $0.20",
+          "| | Text output (response and reasoning) | Global | $12.00 | $12.00 | N/A | N/A"
+        ],
+        ids: ["vertex:gemini-4", "vertex:gemini-4@global"],
+        inputPerMillionUsd: 2,
+        outputPerMillionUsd: 12,
+        cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: "Gemini 3 Standard: Gemini 4, Non-global (input, cached input, text output)",
+        quote: [
+          "| | | Non-global * | $2.20 | $2.20 | $0.22 | $0.22",
+          "| | | Non-global * | $13.20 | $13.20 | N/A | N/A"
+        ],
+        ids: ["vertex:gemini-4@<region>"],
+        inputPerMillionUsd: 2.2,
+        outputPerMillionUsd: 13.2,
+        cacheReadPerMillionUsd: 0.22
+      },
+      {
         row: "Gemini 3 Standard: Gemini 3.5 Flash, Global (input, cached input, text output)",
         quote: [
           "| Gemini 3.5 Flash | Input (text, image, video, audio) | Global | $1.50 | $1.50 | $0.15 | $0.15",
@@ -325,6 +347,7 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       cacheReadPerMillionUsd: { line: 0, column: "Cached input" }
     },
     rows: [
+      { row: `${OPENAI_ROW}: gpt-6.2`, quote: ["gpt-6.2 | $3.00 | $18.00 | $0.30"], ids: ["openai:gpt-6.2", "openai:gpt-6.2-astra"], inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 },
       { row: `${OPENAI_ROW}: gpt-5.4`, quote: ["gpt-5.4 | $2.50 | $15.00 | $0.25"], ids: ["openai:gpt-5.4"], inputPerMillionUsd: 2.5, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.25 },
       { row: `${OPENAI_ROW}: gpt-5.4-mini`, quote: ["gpt-5.4-mini | $0.75 | $4.50 | $0.075"], ids: ["openai:gpt-5.4-mini"], inputPerMillionUsd: 0.75, outputPerMillionUsd: 4.5, cacheReadPerMillionUsd: 0.075 },
       { row: `${OPENAI_ROW}: gpt-5.4-nano`, quote: ["gpt-5.4-nano | $0.20 | $1.25 | $0.02"], ids: ["openai:gpt-5.4-nano"], inputPerMillionUsd: 0.2, outputPerMillionUsd: 1.25, cacheReadPerMillionUsd: 0.02 },
@@ -441,6 +464,18 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
         inputPerMillionUsd: 2,
         outputPerMillionUsd: 12,
         cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: "Gemini 4, Standard, Paid Tier (<= 200K input tokens; output)",
+        quote: [
+          "Input price | Free of charge | $2.00 (<= 200K tokens)",
+          "Output price (including thinking tokens) | Free of charge | $12.00 (<= 200K tokens)",
+          "Context caching price | Not available | $0.20 (<= 200K tokens)"
+        ],
+        ids: ["google:gemini-4", "gemini:gemini-4", "google:gemini-4-pro", "gemini:gemini-4-pro"],
+        inputPerMillionUsd: 2,
+        outputPerMillionUsd: 12,
+        cacheReadPerMillionUsd: 0.2
       }
     ]
   },
@@ -474,6 +509,7 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       cacheReadPerMillionUsd: { line: 0, column: "Cached input" }
     },
     rows: [
+      { row: `${OPENROUTER_ROW}: openai/gpt-6.2`, quote: ["openai/gpt-6.2 | $3.00 | $18.00 | $0.30"], ids: ["openrouter:openai/gpt-6.2", "openrouter:openai/gpt-6.2-astra"], inputPerMillionUsd: 3, outputPerMillionUsd: 18, cacheReadPerMillionUsd: 0.3 },
       { row: `${OPENROUTER_ROW}: openai/gpt-5.4`, quote: ["openai/gpt-5.4 | $2.50 | $15.00 | $0.25"], ids: ["openrouter:openai/gpt-5.4"], inputPerMillionUsd: 2.5, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.25 },
       { row: `${OPENROUTER_ROW}: openai/gpt-5.4-mini`, quote: ["openai/gpt-5.4-mini | $0.75 | $4.50 | $0.075"], ids: ["openrouter:openai/gpt-5.4-mini"], inputPerMillionUsd: 0.75, outputPerMillionUsd: 4.5, cacheReadPerMillionUsd: 0.075 },
       { row: `${OPENROUTER_ROW}: openai/gpt-5.4-nano`, quote: ["openai/gpt-5.4-nano | $0.20 | $1.25 | $0.02"], ids: ["openrouter:openai/gpt-5.4-nano"], inputPerMillionUsd: 0.2, outputPerMillionUsd: 1.25, cacheReadPerMillionUsd: 0.02 },
@@ -490,6 +526,8 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       { row: `${OPENROUTER_ROW}: openai/o3`, quote: ["openai/o3 | $2.00 | $8.00 | $0.50"], ids: ["openrouter:openai/o3"], inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.5 },
       { row: `${OPENROUTER_ROW}: openai/o3-mini`, quote: ["openai/o3-mini | $1.10 | $4.40 | $0.55"], ids: ["openrouter:openai/o3-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.55 },
       { row: `${OPENROUTER_ROW}: openai/o4-mini`, quote: ["openai/o4-mini | $1.10 | $4.40 | $0.275"], ids: ["openrouter:openai/o4-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.275 },
+      { row: `${OPENROUTER_ROW}: anthropic/claude-opus-5.5`, quote: ["anthropic/claude-opus-5.5 | $4.00 | $20.00 | $0.20"], ids: ["openrouter:anthropic/claude-opus-5.5", "openrouter:anthropic/claude-opus-5-5"], inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheReadPerMillionUsd: 0.2 },
+      { row: `${OPENROUTER_ROW}: anthropic/claude-sonnet-5.5`, quote: ["anthropic/claude-sonnet-5.5 | $2.00 | $10.00 | $0.10"], ids: ["openrouter:anthropic/claude-sonnet-5.5", "openrouter:anthropic/claude-sonnet-5-5"], inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.1 },
       { row: `${OPENROUTER_ROW}: anthropic/claude-opus-4.6`, quote: ["anthropic/claude-opus-4.6 | $5.00 | $25.00 | $0.50"], ids: ["openrouter:anthropic/claude-opus-4.6", "openrouter:anthropic/claude-opus-4-6"], inputPerMillionUsd: 5, outputPerMillionUsd: 25, cacheReadPerMillionUsd: 0.5 },
       { row: `${OPENROUTER_ROW}: anthropic/claude-opus-4.5`, quote: ["anthropic/claude-opus-4.5 | $5.00 | $25.00 | $0.50"], ids: ["openrouter:anthropic/claude-opus-4.5", "openrouter:anthropic/claude-opus-4-5"], inputPerMillionUsd: 5, outputPerMillionUsd: 25, cacheReadPerMillionUsd: 0.5 },
       { row: `${OPENROUTER_ROW}: anthropic/claude-sonnet-4.6`, quote: ["anthropic/claude-sonnet-4.6 | $3.00 | $15.00 | $0.30"], ids: ["openrouter:anthropic/claude-sonnet-4.6", "openrouter:anthropic/claude-sonnet-4-6"], inputPerMillionUsd: 3, outputPerMillionUsd: 15, cacheReadPerMillionUsd: 0.3 },
@@ -501,6 +539,7 @@ export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
       { row: `${OPENROUTER_ROW}: google/gemini-2.5-pro`, quote: ["google/gemini-2.5-pro | $1.25 | $10.00 | $0.125"], ids: ["openrouter:google/gemini-2.5-pro"], inputPerMillionUsd: 1.25, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.125 },
       { row: `${OPENROUTER_ROW}: google/gemini-3-flash`, quote: ["google/gemini-3-flash | $0.50 | $3.00 | $0.05"], ids: ["openrouter:google/gemini-3-flash", "openrouter:google/gemini-3-flash-preview"], inputPerMillionUsd: 0.5, outputPerMillionUsd: 3, cacheReadPerMillionUsd: 0.05 },
       { row: `${OPENROUTER_ROW}: google/gemini-3-pro`, quote: ["google/gemini-3-pro | $2.00 | $12.00 | $0.20"], ids: ["openrouter:google/gemini-3-pro", "openrouter:google/gemini-3-pro-preview"], inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
+      { row: `${OPENROUTER_ROW}: google/gemini-4`, quote: ["google/gemini-4 | $2.00 | $12.00 | $0.20"], ids: ["openrouter:google/gemini-4", "openrouter:google/gemini-4-pro"], inputPerMillionUsd: 2, outputPerMillionUsd: 12, cacheReadPerMillionUsd: 0.2 },
       { row: `${OPENROUTER_ROW}: deepseek/deepseek-chat`, quote: ["deepseek/deepseek-chat | $0.28 | $0.42 | $0.028"], ids: ["openrouter:deepseek/deepseek-chat"], inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42, cacheReadPerMillionUsd: 0.028 },
       { row: `${OPENROUTER_ROW}: deepseek/deepseek-reasoner`, quote: ["deepseek/deepseek-reasoner | $0.28 | $0.42 | $0.028"], ids: ["openrouter:deepseek/deepseek-reasoner"], inputPerMillionUsd: 0.28, outputPerMillionUsd: 0.42, cacheReadPerMillionUsd: 0.028 }
     ]

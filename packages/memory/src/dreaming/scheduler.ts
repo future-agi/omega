@@ -532,7 +532,9 @@ export class DreamScheduler {
     const nowMs = Date.parse(currentIso);
     const activeDreamId = this.engine.activeDreamId();
     const history = await this.engine.history({ limit: 50, includeUndo: false });
-    const latest = history[0];
+    // SC-006 — only real executed dream cycles count toward `totalDreams` (never dry-run previews).
+    const executedHistory = history.filter((item) => !item.dryRun && item.status !== "dry_run");
+    const latest = executedHistory[0];
     const idleForMs = Number.isFinite(nowMs) ? Math.max(0, nowMs - this.lastActivityMs) : undefined;
 
     return {
@@ -546,7 +548,7 @@ export class DreamScheduler {
       lastActivityAt: new Date(this.lastActivityMs).toISOString(),
       ...(idleForMs !== undefined ? { idleForMs } : {}),
       idleDue: this.isIdleDue(currentIso),
-      totalDreams: history.length,
+      totalDreams: executedHistory.length,
       ...(latest !== undefined ? { lastReceipt: latest } : {})
     };
   }

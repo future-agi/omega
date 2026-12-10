@@ -1397,16 +1397,27 @@ export function Composer({
 
     // F2 — App put this line back because the registry did not know its first token. While it is
     // untouched, Enter takes the offer the footer makes: send it to the model as a message.
+    // SC-002 — starting a new `/command` instead of pressing Enter replaces the restored draft cleanly
+    // so subsequent slash commands (`/status`, `/exit`, etc.) are never concatenated onto the failed line.
     if (
       messageDraft !== undefined
       && value === messageDraft
-      && key.return && !key.shift && !key.meta
       && !forcePaste
     ) {
-      emitChange("");
-      setCursor(0);
-      onSubmit(value, { asMessage: true });
-      return;
+      if (key.return && !key.shift && !key.meta) {
+        emitChange("");
+        setCursor(0);
+        onSubmit(value, { asMessage: true });
+        return;
+      }
+      if (input.startsWith("/") && !key.ctrl && !key.meta && !key.escape) {
+        emitChange(input);
+        setCursor(input.length);
+        setMenuDismissed(false);
+        setMenuSel(0);
+        setMenuNavigated(false);
+        return;
+      }
     }
 
     // K2 — vim layer (after menus: an OPEN menu keeps owning Esc/nav; insert mode passes through).

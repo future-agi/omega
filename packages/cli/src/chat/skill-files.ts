@@ -159,13 +159,18 @@ function rootCandidates(workspaceRoot: string, env: NodeJS.ProcessEnv): { readon
   const skipped: SkillFileSkip[] = [];
   const home = absoluteHome(env);
   const omegaHome = env["OMEGA_HOME"]?.trim();
+  const isolatedOmegaHome = Boolean(omegaHome)
+    && (home === undefined || path.resolve(omegaHome!) !== path.resolve(home, ".omega"));
   if (omegaHome) roots.push({ scope: "user", dir: path.join(path.resolve(omegaHome), "skills") });
   else if (home !== undefined) roots.push({ scope: "user", dir: path.join(home, ".omega", "skills") });
   const claudeConfig = env["CLAUDE_CONFIG_DIR"]?.trim();
   if (claudeConfig) {
     if (path.isAbsolute(claudeConfig)) roots.push({ scope: "user", dir: path.join(claudeConfig, "skills") });
     else skipped.push({ name: "CLAUDE_CONFIG_DIR", scope: "user", source: `CLAUDE_CONFIG_DIR=${claudeConfig.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 120)}`, reason: "CLAUDE_CONFIG_DIR is not an absolute path, so its skills folder is not read" });
-  } else if (home !== undefined) {
+  } else if (home !== undefined && !isolatedOmegaHome) {
+    // M10K-008 / SC-015 — when OMEGA_HOME is explicitly pointed at an isolated directory (outside
+    // $HOME/.omega), do not leak the host user's ambient ~/.claude/skills into the session unless
+    // CLAUDE_CONFIG_DIR was explicitly provided.
     roots.push({ scope: "user", dir: path.join(home, ".claude", "skills") });
   }
   roots.push({ scope: "project", dir: path.join(workspaceRoot, ".omega", "skills") });

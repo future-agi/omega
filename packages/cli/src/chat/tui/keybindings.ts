@@ -62,12 +62,11 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
     title: "overlays (model · session · approval · onboarding)",
     bindings: [
       { keys: "↑ ↓", action: "move" },
-      // Pickers only: at an approval a digit is TEXT, never a decision (T4 — a "1" in a sentence
-      // must not approve anything), so the reference must not promise it there.
-      { keys: "1–9", action: "quick-pick (pickers only — never at an approval)" },
+      { keys: "1–9", action: "quick-pick in pickers; at an armed approval: 1 once · 2 session · 3 always (when offered)" },
       { keys: "⏎", action: "choose" },
-      { keys: "↑ ↓ ⇥", action: "approval: move (opens on deny; nothing wraps)" },
+      { keys: "↑ ↓ ⇥", action: "approval: move (workspace edits open on once; commands/hidden diffs open on deny)" },
       { keys: "⏎", action: "approval: confirm highlighted option (`always` needs a second Enter)" },
+      { keys: "v · ⌃O", action: "approval: view full hidden diff or command" },
       { keys: "esc", action: "back / cancel / approval deny (while submitting: stop waiting)" },
       { keys: "⌃C", action: "approval: deny and stop the turn" }
     ]

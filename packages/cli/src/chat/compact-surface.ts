@@ -719,7 +719,7 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
   return [
     "",
     `  /compact: folded ${foldedTurnsPhrase(receipt)} into a summary; ${keptText} ${receipt.plan.keepTurns === 1 ? "stays" : "stay"} as written.`,
-    ...(receipt.boundary !== undefined ? [`  The conversation went from about ${receipt.boundary.estTokensBefore} to about ${receipt.boundary.estTokensAfter} tokens.`] : []),
+    ...(receipt.boundary !== undefined ? [`  The conversation went from about ${receipt.boundary.estTokensBefore} to about ${receipt.boundary.estTokensAfter} tokens. (Transcript messages only; status bar ctx% also counts system prompt & tools.)`] : []),
     ...focus,
     ...lastTurn,
     `  /history shows the summary (${ANTI_STALE_SUMMARY_FRAMING}) and the turns after it.`,

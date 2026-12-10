@@ -41,6 +41,31 @@ export function createEvolveSlashCommand<Ctx>(input: EvolveSlashCommandInput): C
       const inlineJson = input.json || tokens.includes("--json");
       const cleanTokens = tokens.filter((t) => t !== "--json");
       const sub = cleanTokens[0]?.toLowerCase();
+      // SC-011 — reject unrecognized arguments or conflicting flags instead of silently running a dry-run preview.
+      const validEvolveTokens = new Set(["status", "--dry-run", "--apply"]);
+      const invalidToken = cleanTokens.find((tok) => !validEvolveTokens.has(tok.toLowerCase()));
+      const hasStatus = cleanTokens.some((tok) => tok.toLowerCase() === "status");
+      const hasDryRun = cleanTokens.some((tok) => tok.toLowerCase() === "--dry-run");
+      const hasApply = cleanTokens.some((tok) => tok.toLowerCase() === "--apply");
+      if (invalidToken !== undefined || (hasStatus && cleanTokens.length > 1) || (hasDryRun && hasApply)) {
+        const reason = invalidToken !== undefined
+          ? `unrecognized argument "${invalidToken}"`
+          : hasDryRun && hasApply
+            ? "cannot combine --dry-run and --apply"
+            : "status takes no additional arguments";
+        if (inlineJson) {
+          writeOut(
+            input.io,
+            `${JSON.stringify({ commandError: { token: "/evolve", reason: "invalid-arguments", args: cleanTokens.join(" "), detail: reason, usage: "/evolve [--dry-run|--apply|status] [--json]" } })}\n`
+          );
+        } else {
+          writeOut(
+            input.io,
+            `Command not run: /evolve ${reason}. Usage: /evolve [--dry-run|--apply|status] [--json]\n`
+          );
+        }
+        return;
+      }
       const spec = input.getAgentSpec();
       const nowIso = new Date().toISOString();
       const tenant: LivingTenantBinding = {

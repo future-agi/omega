@@ -459,9 +459,11 @@ export function approvalTip(kind: ApprovalCardKind, offersAlways: boolean, offer
         ? "tip: 2 or ⇧⇥ allows file edits for the rest of this session (/mode auto-edit)"
         : "tip: /mode auto-edit stops file-edit prompts after this";
     default:
+      // M10K-010 — command/delete cards must never suggest `/mode auto-edit` (which only affects
+      // file-edit prompts, and is nonsensical on a shell `rm` card inside full-access mode).
       return offersAlways
-        ? "tip: /mode auto-edit stops file-edit prompts after this · /permissions rules reviews saved always-rules"
-        : "tip: /mode auto-edit stops file-edit prompts after this";
+        ? "tip: /mode sets approval posture · /permissions rules reviews saved always-rules"
+        : undefined;
   }
 }
 

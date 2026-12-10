@@ -352,6 +352,23 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
     expect(await fleetCommand(["approvals", "--conversation", "conv_ws", ...conn, "--json"], apList.io)).toBe(0);
     expect(JSON.parse(apList.stdout())[0].id).toBe("ap_42");
 
+    const apNestedList = captureIo();
+    expect(await fleetCommand(["approvals", "list", "--conversation", "conv_ws", ...conn, "--json"], apNestedList.io)).toBe(0);
+    expect(JSON.parse(apNestedList.stdout())[0].id).toBe("ap_42");
+
+    // OME-1575: nested `omega fleet approvals approve <id>` and `reject <id>` actually decide instead of listing.
+    const nestedApproved = captureIo();
+    expect(await fleetCommand(["approvals", "approve", "ap_42", "--reason", "nested-ok", ...conn, "--json"], nestedApproved.io)).toBe(0);
+    expect(JSON.parse(nestedApproved.stdout())).toMatchObject({ approvalId: "ap_42", decision: "approve", reason: "nested-ok" });
+
+    const nestedRejected = captureIo();
+    expect(await fleetCommand(["approvals", "reject", "ap_42", "--reason", "nested-deny", ...conn, "--json"], nestedRejected.io)).toBe(0);
+    expect(JSON.parse(nestedRejected.stdout())).toMatchObject({ approvalId: "ap_42", decision: "deny", reason: "nested-deny" });
+
+    const nestedBogus = captureIo();
+    expect(await fleetCommand(["approvals", "bogus", ...conn], nestedBogus.io)).toBe(2);
+    expect(nestedBogus.stderr()).toContain('Unknown approvals action "bogus"');
+
     const approved = captureIo();
     expect(await fleetCommand(["approve", "ap_42", "--reason", "ok", "--edit", '{"amount":50}', ...conn, "--json"], approved.io)).toBe(0);
     expect(JSON.parse(approved.stdout()).arguments).toEqual({ amount: 50 });

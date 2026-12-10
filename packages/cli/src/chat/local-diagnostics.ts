@@ -96,16 +96,17 @@ const REDACTION_RULES: ReadonlyArray<{
   },
   {
     // `token=…`, `api_key: "…"`, `"client_secret":"…"`, `PASSWORD=…` — redact the VALUE, keep the key.
+    // M10K-011 — exclude backtick `` ` `` so inline Markdown code fences are never eaten.
     name: "credential-assignment",
     valueGated: true,
-    pattern: /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s"',}{]+/gi,
+    pattern: /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?[^\s"'`,}{]+/gi,
     replace: "$1=[redacted]"
   },
   {
     // The same assignment after a tool result or argv has been JSON-stringified.
     name: "escaped-credential-assignment",
     valueGated: true,
-    pattern: /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?[^\s\\"',}{]+/gi,
+    pattern: /\b([\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*)\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?[^\s\\"'`,}{]+/gi,
     replace: "$1=[redacted]"
   },
   {
@@ -135,6 +136,9 @@ export function redactSensitiveText(text: string): string {
       : out.replace(rule.pattern, (match: string, key: string, offset: number, whole: string) => {
           // The value is whatever follows the key and its separator.
           const separatorAndValue = match.slice(match.indexOf(key) + key.length);
+          // M10K-011 — OCI/Docker image refs (`registry.example.com/auth/auth-token-broker:1.4.2@sha256:...`)
+          // precede the repo segment with `/` and attach a tag/digest directly with `:`. Never mangle them.
+          if (offset > 0 && whole[offset - 1] === "/" && separatorAndValue.startsWith(":")) return match;
           const value = separatorAndValue.replace(/^\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']?/u, "");
           if (!credentialValueMustBeHidden(value)) return match;
           // A credential word mid-sentence is not an assignment. Positively secret-shaped material

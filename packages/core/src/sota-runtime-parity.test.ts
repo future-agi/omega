@@ -443,7 +443,6 @@ describe("SOTA Runtime Parity Fixes", () => {
       const sandbox = localSandbox(dir);
       const tools = createBaselineBashTools();
       const grepTool = tools.find((t) => t.name === "grep")!;
-      const findTool = tools.find((t) => t.name === "find_files")!;
       const ctx = { sandbox } as unknown as ToolExecutionContext;
 
       const badGrep = await grepTool.execute({ pattern: "x", path: "does-not-exist-dir" }, ctx) as { exitCode: number };
@@ -452,13 +451,26 @@ describe("SOTA Runtime Parity Fixes", () => {
       const noMatchGrep = await grepTool.execute({ pattern: "NO_SUCH_TOKEN_999", path: "src" }, ctx) as { exitCode: number };
       expect(noMatchGrep.exitCode).toBe(0);
 
-      // Force the POSIX `find` fallback by using a PATH without `rg` (only standard system bins)
+      // Force the POSIX `find` fallback by disabling loginShell and using a PATH without `rg`
+      writeFileSync(join(dir, ".env"), "SECRET=1\n");
+      mkdirSync(join(dir, ".hidden"), { recursive: true });
+      writeFileSync(join(dir, ".hidden", "x.ts"), "export const h = 1;\n");
+      const noRgTools = createBaselineBashTools({ loginShell: false });
+      const noRgFind = noRgTools.find((t) => t.name === "find_files")!;
       const findOnlyCtx = {
         sandbox: localSandbox(dir, { ...process.env, PATH: "/usr/bin:/bin" })
       } as unknown as ToolExecutionContext;
-      const found = await findTool.execute({ name: "*", path: "." }, findOnlyCtx) as { paths: string[]; engine: string };
+      const found = await noRgFind.execute({ name: "*", path: "." }, findOnlyCtx) as { paths: string[]; engine: string };
+      expect(found.engine).toBe("find");
       expect(found.paths.some((p) => p.includes("src/app.ts"))).toBe(true);
       expect(found.paths.some((p) => p.includes(".git/") || p.includes("node_modules/"))).toBe(false);
+      expect(found.paths.some((p) => p.includes(".env") || p.includes(".hidden/"))).toBe(false);
+      const foundSub = await noRgFind.execute({ name: "*.ts", path: "./src" }, findOnlyCtx) as { paths: string[]; engine: string };
+      expect(foundSub.engine).toBe("find");
+      expect(foundSub.paths.some((p) => p.includes("app.ts"))).toBe(true);
+      const foundHidden = await noRgFind.execute({ name: "*.ts", path: ".", includeHidden: true }, findOnlyCtx) as { paths: string[]; engine: string };
+      expect(foundHidden.engine).toBe("find");
+      expect(foundHidden.paths.some((p) => p.includes(".hidden/x.ts"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

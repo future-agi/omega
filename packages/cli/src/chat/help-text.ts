@@ -69,7 +69,7 @@ export function chatHelpText(): string {
     ...helpOption("--context-repair-policy-record-store <p>", "Apply the promoted context repair policies in this file (JSON, or SQLite for .sqlite, .sqlite3, .db). Default: .omega/context-repair-policy-records.json when it exists."),
     ...helpOption("--context-store <p>", "Where run context is read and recorded (default: .omega/contexts.json)."),
     ...helpOption("--no-context-repair-policy", "Apply no promoted context repair policy this session."),
-    ...helpOption("--dangerously-allow-all-tools", "Approve all (--yolo, --full-access); off: headless high-risk denied."),
+    ...helpOption("--dangerously-allow-all-tools", "Approve all except interactive rm deletes (--yolo, --full-access); off: headless high-risk denied."),
     ...helpOption("--browser-approve", "Ask for every browser action, reads included. No terminal: decline; full access: approve."),
     ...helpOption("--json", "Print one structured turn record per line instead of terminal text."),
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),

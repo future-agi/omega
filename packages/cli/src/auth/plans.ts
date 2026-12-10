@@ -1,19 +1,19 @@
 /**
- * Canonical Future AGI Direct Subscription Plans & Compute Pricing.
+ * Canonical Future AGI Subscription Plans & Compute Pricing (Pricing V2).
  *
- * Every rate here matches the single canonical Wave-10/11 pricing matrix:
- *   - $0/seat (zero per-seat tax)
- *   - 0% BYOK markup
- *   - Active sandbox compute: $0.048/vCPU-h, $0.015/GiB-h, $0.00 paused/idle
+ * Every rate here matches the single canonical Pricing V2 matrix:
+ *   - Plans: Developer ($0) · Team ($99/mo) · Business ($499/mo) · Enterprise (Custom)
+ *   - 0% model markup (BYOK & Future AGI Gateway pass-through)
+ *   - Active vCPU-only sandbox billing: $0.048/vCPU-h, $0.00 paused/idle (no separate RAM surcharge)
  */
 
-export type FutureAgiPlanId = "free" | "pro" | "team" | "enterprise" | "byoc";
+export type FutureAgiPlanId = "developer" | "team" | "business" | "enterprise";
 
 export interface FutureAgiPlanSpec {
   readonly id: FutureAgiPlanId;
   readonly name: string;
-  readonly seatPriceLabel: string;
-  readonly byokMarkupLabel: string;
+  readonly priceLabel: string;
+  readonly modelMarkupLabel: string;
   readonly computeLabel: string;
   readonly idleLabel: string;
   readonly includedSummary: string;
@@ -24,66 +24,64 @@ export const FUTURE_AGI_SUBSCRIBE_URL = "https://app.futureagi.com/billing/subsc
 export const FUTURE_AGI_TOPUP_URL = "https://app.futureagi.com/billing/credits";
 
 export const CANONICAL_COMPUTE_PRICING = {
-  seatPriceUsd: 0,
-  seatPriceLabel: "$0/seat",
+  modelMarkupPct: 0,
+  modelMarkupLabel: "0% model markup",
   byokMarkupPct: 0,
-  byokMarkupLabel: "0% BYOK markup",
+  byokMarkupLabel: "0% model markup",
+  computeBasis: "active-vcpu-only",
+  computeBillingLabel: "Active vCPU-only billing",
   vcpuPerHourUsd: 0.048,
   vcpuPerHourLabel: "$0.048/vCPU-h",
-  gibRamPerHourUsd: 0.015,
-  gibRamPerHourLabel: "$0.015/GiB-h",
   pausedIdleUsd: 0,
   pausedIdleLabel: "$0.00 paused/idle"
 } as const;
 
 export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
   {
-    id: "free",
-    name: "Free",
-    seatPriceLabel: "$0/seat",
-    byokMarkupLabel: "0% BYOK markup",
-    computeLabel: "$0.048/vCPU-h · $0.015/GiB-h",
+    id: "developer",
+    name: "Developer",
+    priceLabel: "$0",
+    modelMarkupLabel: "0% model markup",
+    computeLabel: "$0.048/vCPU-h active vCPU-only",
     idleLabel: "$0.00 paused/idle",
-    includedSummary: "Open-source CLI + local agents + starter Gateway credits"
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    seatPriceLabel: "$0/seat",
-    byokMarkupLabel: "0% BYOK markup",
-    computeLabel: "$0.048/vCPU-h · $0.015/GiB-h",
-    idleLabel: "$0.00 paused/idle",
-    includedSummary: "Pay-as-you-go Gateway credits · 39 frontier models · 2,235 tools · Dreaming",
-    highlight: true
+    includedSummary: "Open-source CLI · signup credits · local & Gateway agents"
   },
   {
     id: "team",
     name: "Team",
-    seatPriceLabel: "$0/seat",
-    byokMarkupLabel: "0% BYOK markup",
-    computeLabel: "$0.048/vCPU-h · $0.015/GiB-h",
+    priceLabel: "$99/mo",
+    modelMarkupLabel: "0% model markup",
+    computeLabel: "$0.048/vCPU-h active vCPU-only",
     idleLabel: "$0.00 paused/idle",
-    includedSummary: "Shared workspaces · RBAC · Swarm Control Room · shared BAR-Mem"
+    includedSummary: "Shared workspaces · RBAC · 250 elastic burst · team memory",
+    highlight: true
+  },
+  {
+    id: "business",
+    name: "Business",
+    priceLabel: "$499/mo",
+    modelMarkupLabel: "0% model markup",
+    computeLabel: "$0.048/vCPU-h active vCPU-only",
+    idleLabel: "$0.00 paused/idle",
+    includedSummary: "2,500 elastic burst · higher quotas · Security Pack add-on"
   },
   {
     id: "enterprise",
     name: "Enterprise",
-    seatPriceLabel: "$0/seat",
-    byokMarkupLabel: "0% BYOK markup",
-    computeLabel: "$0.048/vCPU-h · $0.015/GiB-h",
+    priceLabel: "Custom",
+    modelMarkupLabel: "0% model markup",
+    computeLabel: "$0.048/vCPU-h active vCPU-only",
     idleLabel: "$0.00 paused/idle",
-    includedSummary: "SAML/SCIM · SOC2 audit ledger · custom rate limits · dedicated SLA"
-  },
-  {
-    id: "byoc",
-    name: "BYOC",
-    seatPriceLabel: "$0/seat",
-    byokMarkupLabel: "0% BYOK markup",
-    computeLabel: "$0.048/vCPU-h · $0.015/GiB-h",
-    idleLabel: "$0.00 paused/idle",
-    includedSummary: "Run Omega control plane & sandboxes in your own VPC / AWS / GCP / Azure"
+    includedSummary: "Custom contracts · SAML/SCIM · SOC2 audit · dedicated SLA · VPC/BYOC"
   }
 ] as const;
+
+/** Map legacy plan aliases (e.g. `free`) onto canonical Pricing V2 tier ids. */
+export function normalizeFutureAgiPlanId(plan: string | undefined): string {
+  const normalized = (plan ?? "").trim().toLowerCase();
+  if (normalized === "" || normalized === "free") return "developer";
+  return normalized;
+}
 
 export interface SubscribeViewData {
   readonly authenticated: boolean;
@@ -103,28 +101,30 @@ export function formatUsdBalance(usd: number | undefined): string {
 }
 
 export function formatSubscribeCliView(data: SubscribeViewData): string {
+  const activeId = normalizeFutureAgiPlanId(data.activePlan);
   const lines: string[] = [
-    "Ω Future AGI Direct Subscription & Compute Pricing",
+    "Ω Future AGI Subscription & Compute Pricing (Pricing V2)",
     `  Status        : ${data.authenticated ? `Authenticated (${data.accountLabel ?? "account"} · ${data.orgName ?? "Workspace"})` : "Guest (run `omega login --api-key <sk-agentcc-...>` to connect)"}`,
-    `  Active Plan   : ${data.activePlan.toUpperCase()}`,
+    `  Active Plan   : ${activeId.toUpperCase()}`,
     `  Live Balance  : ${data.authenticated ? `${formatUsdBalance(data.balanceUsd)} USD` : "Sign in to view live Gateway credits"}${data.monthlySpendUsd !== undefined ? `  (monthly spend: ${formatUsdBalance(data.monthlySpendUsd)})` : ""}`,
-    `  Seat & BYOK   : ${CANONICAL_COMPUTE_PRICING.seatPriceLabel} · ${CANONICAL_COMPUTE_PRICING.byokMarkupLabel}`,
-    `  Active Compute: ${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.gibRamPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel}`,
+    `  Model Markup  : ${CANONICAL_COMPUTE_PRICING.modelMarkupLabel} (pass-through BYOK & Gateway)`,
+    `  Active Compute: ${CANONICAL_COMPUTE_PRICING.computeBillingLabel} (${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel})`,
     "",
-    "  PLAN        │ SEATS    │ BYOK       │ HIGHLIGHTS",
+    "  PLAN        │ PRICE    │ MARKUP     │ HIGHLIGHTS",
     "  ────────────┼──────────┼────────────┼─────────────────────────────────────────────────────────"
   ];
 
   for (const plan of FUTURE_AGI_PLANS) {
-    const isCurrent = plan.id === data.activePlan.toLowerCase();
+    const isCurrent = plan.id === activeId;
     const mark = isCurrent ? "●" : "○";
     lines.push(
-      `  ${mark} ${plan.name.padEnd(9)} │ ${plan.seatPriceLabel.padEnd(8)} │ 0% markup  │ ${plan.includedSummary}`
+      `  ${mark} ${plan.name.padEnd(9)} │ ${plan.priceLabel.padEnd(8)} │ 0% markup  │ ${plan.includedSummary}`
     );
   }
 
   lines.push(
     "",
+    "  Special Plans : Startup (scoped monthly credits) & Enterprise custom contracts available",
     `  Subscribe URL : ${data.subscribeUrl}`,
     `  Top-Up URL    : ${data.topUpUrl}`,
     ""

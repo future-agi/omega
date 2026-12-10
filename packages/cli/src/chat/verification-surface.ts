@@ -205,10 +205,17 @@ export function formatChatVerificationPlanReceipt(
   if (json) {
     return `${JSON.stringify({ verify: receipt })}\n`;
   }
+  const unknownModeNote = receipt.target.raw !== undefined
+    && receipt.target.raw.trim().length > 0
+    && receipt.target.inferredKind === "general"
+    && receipt.target.normalized.toLowerCase() !== "general"
+    ? [`  note: "${receipt.target.normalized}" is not a verify-tree mode (off|fast|deep|status); showing general verification plan instead`]
+    : [];
   return [
     "",
     `  verify plan: ${receipt.target.normalized}`,
     `  kind: ${receipt.target.inferredKind}`,
+    ...unknownModeNote,
     ...(receipt.workflow !== undefined ? [`  workflow: ${formatWorkflowCockpitSummary(receipt.workflow)}`] : []),
     // OT-FIX-TUI-1-c: without OMEGA_MAINTAINER=1 the plan leaves out every maintainer command; --json keeps them.
     ...offeredCommandLine("  next: ", receipt.next, " -> "),

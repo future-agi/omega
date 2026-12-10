@@ -210,6 +210,34 @@ export async function findForgetTargets(
     .slice(0, FORGET_MAX_MATCHES);
 }
 
+const RECALL_STOPWORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "have", "what", "when", "where",
+  "which", "into", "your", "about", "is", "are", "was", "were", "be", "to", "of", "in",
+  "on", "at", "by", "an", "my", "our", "it", "as"
+]);
+
+/** SC-008 — require genuine lexical overlap so recency/importance-scored session rows never surface as false `/recall` matches. */
+function recordMatchesRecallQuery(record: MemoryRecord, query: string): boolean {
+  const lowerNeedle = query.trim().toLowerCase();
+  if (lowerNeedle.length === 0) return false;
+  const tagText = Array.isArray(record.tags) ? record.tags.join(" ") : "";
+  const haystack = `${record.content} ${tagText}`.toLowerCase();
+  if (haystack.includes(lowerNeedle)) {
+    return true;
+  }
+  const rawTerms = lowerNeedle.match(/[a-z0-9]+/gu) ?? [];
+  const terms = rawTerms.filter((term) => term.length >= 2 && !RECALL_STOPWORDS.has(term));
+  const effective = terms.length > 0 ? terms : rawTerms;
+  if (effective.length === 0) {
+    return false;
+  }
+  const matched = effective.filter((term) => haystack.includes(term)).length;
+  if (effective.length <= 2) {
+    return matched === effective.length;
+  }
+  return matched >= Math.ceil(effective.length * 0.5);
+}
+
 export async function searchProjectMemoryRecords(
   store: MemoryStore,
   query: string,
@@ -229,7 +257,7 @@ export async function searchProjectMemoryRecords(
       });
       const scoped = hits
         .map((hit) => hit.record)
-        .filter((record) => recordBelongsToProject(record, ctx));
+        .filter((record) => recordBelongsToProject(record, ctx) && recordMatchesRecallQuery(record, needle));
       if (scoped.length > 0) {
         return scoped.slice(0, MEMORY_SEARCH_LIMIT);
       }
@@ -237,9 +265,8 @@ export async function searchProjectMemoryRecords(
       // Fall through to a list scan so a search-blind store still answers.
     }
   }
-  const lower = needle.toLowerCase();
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => record.content.toLowerCase().includes(lower))
+    .filter((record) => recordMatchesRecallQuery(record, needle))
     .slice(0, MEMORY_SEARCH_LIMIT);
 }
 

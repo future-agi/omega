@@ -93,6 +93,33 @@ export function unifiedDiff(filePath: string, oldText: string, newText: string, 
       i = e; j = u;
     }
   }
+  const oldMissingNl = oldText.length > 0 && !oldText.endsWith("\n");
+  const newMissingNl = newText.length > 0 && !newText.endsWith("\n");
+  // Normalize any `eq` op at an EOF boundary where one side lacks a trailing newline and the other has one
+  // (e.g. appending lines to a no-newline file, or adding/removing only the trailing newline).
+  if (oldMissingNl || newMissingNl) {
+    const normalized: Op[] = [];
+    let oi = 0;
+    let ni = 0;
+    for (const op of ops) {
+      if (op.kind === "eq") {
+        const oldEndsWithoutNl = oi === a.length - 1 && oldMissingNl;
+        const newEndsWithoutNl = ni === b.length - 1 && newMissingNl;
+        if (oldEndsWithoutNl !== newEndsWithoutNl) {
+          normalized.push({ kind: "del", line: op.line }, { kind: "add", line: op.line });
+        } else {
+          normalized.push(op);
+        }
+        oi += 1;
+        ni += 1;
+      } else {
+        normalized.push(op);
+        if (op.kind === "del") oi += 1;
+        else ni += 1;
+      }
+    }
+    ops = normalized;
+  }
   // Prefix counts of old/new lines consumed before each op index (for hunk line numbers).
   const oldBefore = new Array<number>(ops.length + 1).fill(0);
   const newBefore = new Array<number>(ops.length + 1).fill(0);
@@ -130,6 +157,11 @@ export function unifiedDiff(filePath: string, oldText: string, newText: string, 
     for (let k = h.start; k <= h.end; k += 1) {
       const op = ops[k]!;
       lines.push(`${op.kind === "add" ? "+" : op.kind === "del" ? "-" : " "}${op.line}`);
+      const isLastOld = op.kind !== "add" && oldBefore[k + 1] === a.length && oldMissingNl;
+      const isLastNew = op.kind !== "del" && newBefore[k + 1] === b.length && newMissingNl;
+      if ((op.kind === "del" && isLastOld) || (op.kind === "add" && isLastNew) || (op.kind === "eq" && isLastOld && isLastNew)) {
+        lines.push("\\ No newline at end of file");
+      }
     }
   }
   return lines.join("\n");
@@ -288,6 +320,8 @@ export function structuredUnifiedDiff(filePath: string, oldText: string, newText
     else if (b.length === 0) row("header", [literal("deleted file mode 100644")], true);
     row("header", a.length === 0 ? [literal("--- /dev/null")] : [literal("--- a/"), source(pathSpan)], true);
     row("header", b.length === 0 ? [literal("+++ /dev/null")] : [literal("+++ b/"), source(pathSpan)], true);
+    const oldMissingNl = oldText.length > 0 && !oldText.endsWith("\n");
+    const newMissingNl = newText.length > 0 && !newText.endsWith("\n");
     const represented = new Set<number>();
     for (const h of hunks) {
       const oldCount = oldBefore[h.end + 1]! - oldBefore[h.start]!;
@@ -300,6 +334,11 @@ export function structuredUnifiedDiff(filePath: string, oldText: string, newText
         const needed = op.kind !== "eq";
         row(op.kind === "eq" ? "context" : op.kind, [literal(op.kind === "add" ? "+" : op.kind === "del" ? "-" : " "), source(span)], needed);
         if (needed) { required.push(span); represented.add(k); }
+        const isLastOld = op.kind !== "add" && oldBefore[k + 1] === a.length && oldMissingNl;
+        const isLastNew = op.kind !== "del" && newBefore[k + 1] === b.length && newMissingNl;
+        if ((op.kind === "del" && isLastOld) || (op.kind === "add" && isLastNew) || (op.kind === "eq" && isLastOld && isLastNew)) {
+          row("diagnostic", [literal("\\ No newline at end of file")], false);
+        }
       }
     }
     if (ops.some((op, k) => op.kind !== "eq" && !represented.has(k))) return unavailable("unrepresented-change");

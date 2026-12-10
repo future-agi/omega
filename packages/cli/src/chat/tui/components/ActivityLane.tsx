@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Box, Text } from "ink";
 import type { TuiTool, WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
+import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { fitOrchestrationChipText, isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { toolDisplayName } from "../tool-format.js";
 
@@ -9,16 +10,19 @@ import { toolDisplayName } from "../tool-format.js";
  * An animated braille spinner. Isolated into its own component so the hook +
  * interval live outside a `.map`. Starts at frame 0 so the first synchronous
  * render is deterministic (tests read `lastFrame()` before any tick fires).
+ * Stops its interval when `motion === "off"` (e.g. while an approval modal is waiting, M10K-002).
  */
-function Spinner({ color, frames = TUI_SPINNER_FRAMES }: { readonly color: string; readonly frames?: readonly string[] }) {
+function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly frames?: readonly string[]; readonly motion?: MotionLevel }) {
   const cels = frames.length > 0 ? frames : TUI_SPINNER_FRAMES;
   const [frame, setFrame] = useState(0);
   useEffect(() => {
+    if (motion === "off") return;
+    const intervalMs = motion === "reduced" ? 240 : 80;
     const id = setInterval(() => {
       setFrame((f) => (f + 1) % cels.length);
-    }, 80);
+    }, intervalMs);
     return () => clearInterval(id);
-  }, [cels.length]);
+  }, [cels.length, motion]);
   return <Text color={color}>{cels[frame % cels.length] ?? ""}</Text>;
 }
 
@@ -27,6 +31,8 @@ export interface ActivityLaneProps extends WithTheme {
   readonly frames?: readonly string[];
   /** Available terminal cells for the tool rows, including their spinner. */
   readonly columns?: number;
+  /** W2-12 / M10K-002 — motion level; `off` freezes spinners (e.g. while an approval overlay waits). */
+  readonly motion?: MotionLevel;
 }
 
 function fmtElapsed(ms: number): string {
@@ -39,12 +45,13 @@ function fmtElapsed(ms: number): string {
  * since the tool started), so long tools visibly progress instead of looking hung. Unmounts when the
  * tool completes (the card then shows its final `elapsedMs`). Starts at 0s for a deterministic first render.
  */
-function RunningElapsed({ color }: { readonly color: string }) {
+function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly motion?: MotionLevel }) {
   const [sec, setSec] = useState(0);
   useEffect(() => {
+    if (motion === "off") return;
     const id = setInterval(() => setSec((s) => s + 1), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [motion]);
   return <Text color={color} dimColor>{` (${sec}s)`}</Text>;
 }
 
@@ -53,7 +60,7 @@ function RunningElapsed({ color }: { readonly color: string }) {
  * finished ones a green ✓ or red ✗. Muted, ephemeral feel — meant to live just
  * above the live assistant text while a turn is in flight.
  */
-export function ActivityLane({ theme, tools, frames, columns }: ActivityLaneProps) {
+export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_MOTION_LEVEL }: ActivityLaneProps) {
   if (tools.length === 0) {
     return null;
   }
@@ -64,7 +71,7 @@ export function ActivityLane({ theme, tools, frames, columns }: ActivityLaneProp
           const chip = columns === undefined ? tool.detail : fitOrchestrationChipText(tool.detail, columns - 2);
           return (
             <Text key={tool.id} color={theme.muted} wrap="truncate-end">
-              <Spinner color={theme.accent} {...(frames !== undefined ? { frames } : {})} />
+              <Spinner color={theme.accent} motion={motion} {...(frames !== undefined ? { frames } : {})} />
               {` ${chip}`}
             </Text>
           );
@@ -84,7 +91,7 @@ export function ActivityLane({ theme, tools, frames, columns }: ActivityLaneProp
               </Text>
             ) : tool.state === "running" ? (
               <>
-                <Spinner color={theme.accent} {...(frames !== undefined ? { frames } : {})} />
+                <Spinner color={theme.accent} motion={motion} {...(frames !== undefined ? { frames } : {})} />
                 <Text color={theme.muted}>
                   {" "}
                   {toolDisplayName(tool.name)}
@@ -95,7 +102,7 @@ export function ActivityLane({ theme, tools, frames, columns }: ActivityLaneProp
                 {tool.elapsedMs !== undefined ? (
                   <Text color={theme.dim} dimColor>{elapsed}</Text>
                 ) : (
-                  <RunningElapsed color={theme.dim} />
+                  <RunningElapsed color={theme.dim} motion={motion} />
                 )}
               </>
             ) : tool.state === "ok" ? (

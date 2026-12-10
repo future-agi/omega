@@ -2,6 +2,7 @@ import {
   builtInToolCallName, classifyOmegaCommandRisk,
   planTerminalExecCommand,
   shellCommandWritesFiles,
+  stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
   terminalExecSpawnArgv,
   type LocalSandbox,
@@ -871,9 +872,10 @@ export function terminalCommandEscalation(
   // classify as low/moderate and would otherwise auto-run. When a command the classifier rated
   // low/moderate matches a conservative destructive-shape pattern, we ESCALATE it to the gate rather
   // than auto-approving. Benign commands (cat/ls/echo/npm test) match no pattern and still auto-run.
-  if (looksUnclassifiedDestructive(command)) return "unknown_destructive_shape";
-  if (looksOpaqueOrEgressCapable(command) || looksInterpreterWithStdin(command, options.stdin)) return "opaque_or_egress_shape";
-  if (options.escalateCommandSubstitution === true && looksLikeCommandSubstitution(command)) {
+  const scannable = stripQuotedDataHeredocBodies(command);
+  if (looksUnclassifiedDestructive(scannable)) return "unknown_destructive_shape";
+  if (looksOpaqueOrEgressCapable(scannable) || looksInterpreterWithStdin(scannable, options.stdin)) return "opaque_or_egress_shape";
+  if (options.escalateCommandSubstitution === true && looksLikeCommandSubstitution(scannable)) {
     return "command_substitution_shape";
   }
   // GATE-CT-018 — THE SHAPE THE RISK CLASSIFIER HAS NO WORD FOR: writing a file. `echo "hi" > f.txt`
@@ -883,7 +885,7 @@ export function terminalCommandEscalation(
   // file now reaches the SAME consent gate the file tools reach.
   if (
     options.escalateFileWrites === true
-    && shellCommandWritesFiles(command, { shellEvaluated: options.shellEvaluatesCommand === true })
+    && shellCommandWritesFiles(scannable, { shellEvaluated: options.shellEvaluatesCommand === true })
   ) {
     return "writes_workspace_file";
   }
@@ -1077,8 +1079,9 @@ async function approveTerminalCommand(
     ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // A confined delete is once-or-deny: no session grant and no saved rule may ever answer it.
-    ...(confinedDelete !== undefined ? { grants: [] } : {})
+    // A confined delete or shell-like call (where remembered grants are intentionally never honored)
+    // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003).
+    ...(confinedDelete !== undefined || !honorRememberedApprovals ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -1666,7 +1669,7 @@ export function outsideWorkspacePathForCommand(
       }
     }
   } else {
-    rawCandidates.push(...extractShellPathCandidates(commandLineFromArgs(request.arguments)));
+    rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(commandLineFromArgs(request.arguments))));
   }
 
   for (const raw of rawCandidates) {

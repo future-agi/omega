@@ -46,12 +46,21 @@ export function ripgrepFileListArgs(pattern: string, searchPath: string, options
  * Filter a `find`-style listing down to the paths matching `pattern`. Used only on the fallback path
  * (no ripgrep), where `find` lists and WE glob — so the semantics stay identical either way.
  */
-export function filterPathsByGlob(paths: readonly string[], pattern: string, searchPath: string): string[] {
-  const prefix = searchPath.replace(/\/+$/u, "");
+export function filterPathsByGlob(
+  paths: readonly string[],
+  pattern: string,
+  searchPath: string,
+  options: Pick<GlobSearchOptions, "includeHidden"> = {}
+): string[] {
+  const normalizedSearch = searchPath.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/\/+$/u, "");
+  const prefix = normalizedSearch === "." || normalizedSearch === "" ? "." : normalizedSearch.replace(/^\.\//u, "");
   const relativeByPath = new Map<string, string>();
   for (const candidate of paths) {
-    const normalized = candidate.replace(/\\/gu, "/").replace(/^\.\//u, "");
+    const normalized = candidate.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/^\.\//u, "");
     const relative = normalized.startsWith(`${prefix}/`) ? normalized.slice(prefix.length + 1) : normalized;
+    if (options.includeHidden !== true && relative.split("/").some((segment) => segment.length > 1 && segment.startsWith("."))) {
+      continue;
+    }
     relativeByPath.set(relative, candidate);
   }
   const matched = matchGlob(normalizeSearchGlob(pattern), [...relativeByPath.keys()]);

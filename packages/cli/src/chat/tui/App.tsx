@@ -945,6 +945,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     readonly sessionId: string;
     readonly settledAtArm: number;
     readonly firstReceiptIndex: number;
+    readonly hadConversation: boolean;
   } | undefined>(undefined);
   // Session resume picker (SE1).
   const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
@@ -1263,6 +1264,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // with `/` — a leftover menu trigger turned `fix the bug` into `/fix the bug` — and used to be lost
   // outright. It goes back into the composer, where Enter now sends it as a message (see Composer
   // `messageDraft`), unless the user has already started typing something else (↑ still recalls it).
+  const unknownSlashRestoreConsumedRef = useRef(false);
   const unknownSlashRef = useRef<(line: string) => void>(() => {});
   unknownSlashRef.current = (line: string): void => {
     const trimmed = line.trim();
@@ -1275,6 +1277,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (!/\s/.test(trimmed)) {
       return;
     }
+    // SC-002 — never trap the composer in a self-reinforcing restore loop across consecutive unknown
+    // slash submissions (or concatenated lines like `/approval hack/status`).
+    if (unknownSlashRestoreConsumedRef.current || /\s[^\s]*\/[a-z]/i.test(trimmed)) {
+      unknownSlashRestoreConsumedRef.current = false;
+      return;
+    }
+    unknownSlashRestoreConsumedRef.current = true;
     // Deferred past the current keypress, so "is the user already typing something else?" reads the
     // draft after the Composer's own submit-clear (a controller may answer synchronously).
     queueMicrotask(() => {
@@ -1521,6 +1530,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     const receipts = state.messages.slice(pending.firstReceiptIndex).filter((message) => message.role === "system");
+    // SC-013 — a no-op `/rewind` on an empty conversation (or aborted rewind) must leave prior
+    // command receipts visible in place instead of clearing the screen and re-printing the banner.
+    const isNoOpRewind = receipts.some((receipt) =>
+      /Nothing to rewind|Rewind aborted:|"removedTurns"\s*:\s*0\b/i.test(receipt.text)
+    );
+    if (isNoOpRewind) {
+      pendingTranscriptReloadRef.current = undefined;
+      return;
+    }
     void controller.loadSessionTranscript(pending.sessionId).then((msgs) => {
       if (pendingTranscriptReloadRef.current !== pending) { return; } // superseded (resume, /new, …)
       if (busyRef.current) {
@@ -1528,6 +1546,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       pendingTranscriptReloadRef.current = undefined;
+      if (!pending.hadConversation && msgs.length === 0) {
+        return;
+      }
       clearScreen();
       transcriptMessageIdsRef.current.clear();
       dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
@@ -1543,9 +1564,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Keep /queue's activeTurn/status honest — mirrors busy on every edge (a mid-turn slash no longer
   // flips busy, so /queue reports "active" for the whole live turn).
+  // SC-014 — an idle slash command (`running /status`, etc.) is not an active model turn; excluding
+  // `running /` prevents `/status` from observing itself as `active-turn-snapshot (active=yes)`.
   useEffect(() => {
-    turnQueue.noteTurnActive(state.status.busy);
-  }, [state.status.busy, turnQueue]);
+    turnQueue.noteTurnActive(state.status.busy && !state.status.statusLabel.startsWith("running /"));
+  }, [state.status.busy, state.status.statusLabel, turnQueue]);
 
   // W1-03 drain — ONE queued item runs per GENUINE end of a busy period: a turn/command completion
   // (`settledTurn`) or the startup ready frame (`sessionReady` — messages typed while the session
@@ -2531,6 +2554,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Restore the held part before any command (including synchronous /paste and exit) runs.
     const submittedDraft = composerDraft.take(text);
     const line = submittedDraft.trim();
+    if (messageDraft === undefined) {
+      unknownSlashRestoreConsumedRef.current = false;
+    }
     setMessageDraft(undefined);
     fsTranscript.toLatest(); // a new turn jumps the full-screen transcript back to the bottom (newest)
     if (line === "/attach" || line.startsWith("/attach ")) {
@@ -2848,8 +2874,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const liveSession = controller.dispatchSlash !== undefined && remoteIdentity === undefined && controller.loadSessionTranscript !== undefined
           ? currentLiveChatSessionRef()
           : undefined;
+        const hadConversation = state.messages.some(
+          (message) => message.role === "assistant" || (message.role === "user" && !message.text.trimStart().startsWith("/"))
+        );
         pendingTranscriptReloadRef.current = liveSession !== undefined
-          ? { sessionId: liveSession.sessionId, settledAtArm: state.turnsSettled, firstReceiptIndex: state.messages.length + 1 }
+          ? { sessionId: liveSession.sessionId, settledAtArm: state.turnsSettled, firstReceiptIndex: state.messages.length + 1, hadConversation }
           : undefined;
         runBackendSlash(command === line ? full : command);
       },
@@ -2874,9 +2903,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // Enter keeps + saves, Esc restores). Under NO_COLOR every theme renders plain, so there is
           // nothing to preview — keep the textual list.
           if (!noColor) { openConfigurator("theme"); return; }
+          dispatch({ type: "localEcho", text: line });
           dispatch({ type: "system", text: `theme: ${themeName} · options: ${valid.join(" · ")}` });
           return;
         }
+        // SC-015 — echo `/theme <name>` consistently with `/mode`, `/effort`, `/vim`, `/verbose`.
+        dispatch({ type: "localEcho", text: line });
         const lc = name.toLowerCase();
         if (!valid.includes(lc)) {
           dispatch({ type: "system", text: `theme options: ${valid.join(" · ")}` });
@@ -2948,7 +2980,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : `vim mode off${savedSuffix(saveOk)}` });
       },
       motion: (level) => {
-        // W2-12 — set the animation motion level (durable, like /indicator). No arg → show current + options.
+        // W2-12 / SC-015 — set the animation motion level (durable, like /indicator). No arg → show current + options.
+        dispatch({ type: "localEcho", text: line });
         if (level === undefined) {
           dispatch({ type: "system", text: `motion: ${motionLevel} · options: ${MOTION_LEVELS.join(" · ")}` });
           return;
@@ -3368,7 +3401,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const current = loadGatewayAuth(env) ?? gatewayAuth;
         const initial: SubscribeViewData = {
           authenticated: current !== undefined,
-          activePlan: current?.org.plan ?? "free",
+          activePlan: current?.org.plan ?? "developer",
           ...(current !== undefined ? { accountLabel: current.user.email, orgName: current.org.name } : {}),
           ...(current?.cachedBalanceUsd !== undefined ? { balanceUsd: current.cachedBalanceUsd } : {}),
           ...(current?.cachedMonthlySpendUsd !== undefined ? { monthlySpendUsd: current.cachedMonthlySpendUsd } : {}),
@@ -3893,7 +3926,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               verbose={verbose}
               frames={spinnerFrames}
               revealCadenceMs={STREAM_REVEAL_CADENCE_MS}
-              motion={motionLevel}
+              motion={activeApproval !== undefined ? "off" : motionLevel}
               columns={cols}
               maxRows={liveBudget.maxRows}
               fullscreen={fullscreen}
@@ -3905,8 +3938,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* F16 — the chrome group below the live block (see the group above); it closes after the crew strip. */}
       <Box flexDirection="column" flexShrink={0}>
       {/* R20 — the live society panel IS the working indicator (its header shows "N working" + per-agent timers),
-          so suppress the redundant standalone spinner while it's up; otherwise "working" echoed 4× at the bottom. */}
-      {state.status.busy && !streamingActive && !overlayActive && state.societyTree?.rootId === undefined && (
+          so suppress the redundant standalone spinner while it's up; otherwise "working" echoed 4× at the bottom.
+          M10K-012 — also suppress after the final assistant answer settles (`finalizing`) so post-turn hooks
+          never flash `⠋ thinking 0s · esc to interrupt`. */}
+      {state.status.busy && !streamingActive && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing" && (
         <WorkingIndicator theme={theme} label={state.status.statusLabel} frames={spinnerFrames} motion={motionLevel} />
       )}
 

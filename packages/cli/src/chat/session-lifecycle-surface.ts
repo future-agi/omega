@@ -35,7 +35,7 @@ import {
   type SessionHandoffTarget
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -396,24 +396,27 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // Finding 31 — the exported provenance names the LIVE session (post-`/resume`/`/fork`
       // switch truth), matching the switch receipt, not the frozen startup id.
       const sessionId = liveSessionId(input);
+      // SC-012 — filter internal harness guardrail prompts (`[tool convergence guard]`, etc.) so
+      // exported Markdown contains only genuine user/assistant turns, matching resumed transcripts.
+      const exportHistory = filterExportableTranscriptHistory(input.history);
       const content = formatTranscriptMarkdown({
         sessionId,
         projectId: input.projectId,
-        history: input.history
+        history: exportHistory
       });
       if (parsed.path === undefined) {
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
-          ok: input.history.length > 0,
+          ok: exportHistory.length > 0,
           target: "stdout",
           sessionId,
           projectId: input.projectId,
-          turns: countTurns(input.history),
-          messages: input.history.length,
+          turns: countTurns(exportHistory),
+          messages: exportHistory.length,
           chars: content.length,
           content,
           ...(workflow !== undefined ? { workflow } : {}),
-          ...(input.history.length === 0 ? { reason: "empty_transcript" } : {})
+          ...(exportHistory.length === 0 ? { reason: "empty_transcript" } : {})
         }));
         return;
       }
@@ -422,7 +425,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         writeOut(input.io, formatExportArgumentError(line, parsed.path, parsed.json, "path-outside-workspace"));
         return;
       }
-      if (input.history.length === 0) {
+      if (exportHistory.length === 0) {
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
           ok: false,
@@ -454,8 +457,8 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
           target: "workspace-file",
           sessionId,
           projectId: input.projectId,
-          turns: countTurns(input.history),
-          messages: input.history.length,
+          turns: countTurns(exportHistory),
+          messages: exportHistory.length,
           chars: content.length,
           path: target.relativePath,
           absolutePath: target.absolutePath,
@@ -474,8 +477,8 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         target: "workspace-file",
         sessionId,
         projectId: input.projectId,
-        turns: countTurns(input.history),
-        messages: input.history.length,
+        turns: countTurns(exportHistory),
+        messages: exportHistory.length,
         chars: content.length,
         path: target.relativePath,
         absolutePath: target.absolutePath,
@@ -862,7 +865,7 @@ function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs 
 
 type ParsedExportArgs =
   | { readonly ok: true; readonly json: boolean; readonly path?: string }
-  | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: "too-many-arguments" | "path-outside-workspace" };
+  | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: "too-many-arguments" | "path-outside-workspace" | "unknown-option" };
 
 function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
   const args = line.trim().split(/\s+/).slice(1);
@@ -881,6 +884,9 @@ function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
   if (values.length === 0) {
     return { ok: true, json };
   }
+  if (values.some((value) => value.startsWith("-"))) {
+    return { ok: false, json, args: args.join(" "), reason: "unknown-option" };
+  }
   if (values.length === 1) {
     const requestedPath = values[0];
     return requestedPath === undefined ? { ok: true, json } : { ok: true, json, path: requestedPath };
@@ -888,21 +894,26 @@ function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
   return { ok: false, json, args: args.join(" "), reason: "too-many-arguments" };
 }
 
+function filterExportableTranscriptHistory(history: readonly Message[]): Message[] {
+  return history.filter((message) => !(message.role === "user" && typeof message.content === "string" && isRuntimeSteeringText(message.content)));
+}
+
 function formatTranscriptMarkdown(input: {
   readonly sessionId: string;
   readonly projectId: string;
   readonly history: readonly Message[];
 }): string {
+  const exportHistory = filterExportableTranscriptHistory(input.history);
   const lines = [
     `# Omega Chat Transcript`,
     "",
     `Session: ${input.sessionId}`,
     `Project: ${input.projectId}`,
-    `Turns: ${countTurns(input.history)}`,
-    `Messages: ${input.history.length}`,
+    `Turns: ${countTurns(exportHistory)}`,
+    `Messages: ${exportHistory.length}`,
     ""
   ];
-  input.history.forEach((message, index) => {
+  exportHistory.forEach((message, index) => {
     lines.push(`## ${index + 1}. ${message.role}`, "", messageContentToMarkdown(message.content), "");
   });
   return `${lines.join("\n").trimEnd()}\n`;
@@ -1503,17 +1514,19 @@ function formatExportArgumentError(
   line: string,
   args: string,
   json: boolean,
-  reason: "too-many-arguments" | "path-outside-workspace"
+  reason: "too-many-arguments" | "path-outside-workspace" | "unknown-option"
 ): string {
   const error = {
     protocol: "omega-chat-command-error/v0",
     input: line.trim(),
     token: "/export",
-    reason: reason === "too-many-arguments" ? "invalid-arguments" : "invalid-path",
+    reason: reason === "path-outside-workspace" ? "invalid-path" : "invalid-arguments",
     args,
-    detail: reason === "too-many-arguments"
-      ? "expected at most one workspace-relative output path"
-      : "export path must stay inside the current workspace",
+    detail: reason === "unknown-option"
+      ? `unknown option in "${args}" (only --json is supported)`
+      : reason === "too-many-arguments"
+        ? "expected at most one workspace-relative output path"
+        : "export path must stay inside the current workspace",
     valid: ["--json", "<workspace-relative-file> --json"],
     examples: ["/export --json", "/export .omega/transcript.md --json"],
     next: {
@@ -1526,7 +1539,9 @@ function formatExportArgumentError(
   }
   return [
     "",
-    "  Command not run: /export expects at most one workspace-relative file path.",
+    reason === "unknown-option"
+      ? "  Command not run: /export does not recognize that flag (only --json is supported)."
+      : "  Command not run: /export expects at most one workspace-relative file path.",
     `  ${error.detail}.`,
     args.length > 0 ? `  Arguments: ${args}` : "  Arguments: none",
     "  Try: /export .omega/transcript.md --json",

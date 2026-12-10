@@ -13,7 +13,7 @@
  * is meant to have that none exports in this release is in `plannedTools`, which a kit records and keeps from its agent.
  */
 
-import { createAgentBlueprintFromSpec, type AgentBlueprint } from "./builder.js";
+import { createAgentBlueprintFromSpec, resolveDefaultBuilderModel, type AgentBlueprint } from "./builder.js";
 import {
   describeSandboxNetworkNoneHost,
   sandboxPolicyForNetworkNoneHost,
@@ -188,9 +188,11 @@ export interface OmegaPersonalAgentKitOptions {
   /**
    * The agent's model id.
    *
-   * @default "futureagi-gateway"
+   * @default resolveDefaultBuilderModel()
    */
   readonly model?: string;
+  /** Environment used by {@link resolveDefaultBuilderModel} when `model` is omitted. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
   /**
    * Connector ids to include. Every id must be in the catalog, or `createPersonalAgentKit` throws. The
    * default includes Desktop Control (`tool.desktop-control`, the `computer_*` tools); a list without
@@ -1281,7 +1283,7 @@ export function createPersonalAgentKit(options: OmegaPersonalAgentKitOptions = {
         "Prefer deterministic workflow steps for routing, approvals, and final delivery.",
         "Keep workspace files, skills, memory, and canvas artifacts reviewable."
       ].join(" "),
-    model: options.model ?? "futureagi-gateway",
+    model: options.model ?? resolveDefaultBuilderModel(options.env),
     description: options.description ?? "Local-first personal agent kit with tools, skills, memory, and an approval workflow.",
     modalities,
     tools,

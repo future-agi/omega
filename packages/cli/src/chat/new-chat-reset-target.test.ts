@@ -140,7 +140,9 @@ describe("new-chat reset target (OMEGA-QA-044)", () => {
     expect(second).toMatch(/^chat-qa-parent-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
     expect(second).not.toBe(first);
     expect(freshChatSessionId("a b/c*d", at)).toMatch(/^chat-a-b-c-d-[0-9a-f-]{36}$/u);
-    expect(freshChatSessionId("   ", at)).toMatch(/^chat-chat-[0-9a-f-]{36}$/u);
+    expect(freshChatSessionId("   ", at)).toMatch(/^chat-[0-9a-f-]{36}$/u);
+    expect(freshChatSessionId("chat-e8546e87-7183-42a9-b896-04e9eff9d", at)).not.toMatch(/^chat-chat-/u);
+    expect(freshChatSessionId("chat-e8546e87-7183-42a9-b896-04e9eff9d", at)).toMatch(/^chat-e8546e87/u);
     expect(freshChatSessionId("x".repeat(200), at).length).toBeLessThanOrEqual(80);
   });
 });

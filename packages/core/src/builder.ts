@@ -140,7 +140,8 @@ export type AgentBuilderBriefCategory = AgentBuilderTemplate["category"];
 
 export interface AgentBuilderBriefOptions {
   /** Agent id. If omitted, the builder derives it from the brief title. */ readonly id?: string;
-  /** Agent model id. The brief planner uses `futureagi-gateway` when unset; `createOmegaAppFromBrief` uses `echo`. @default futureagi-gateway (plan); echo (app) */ readonly model?: string;
+  /** Agent model id. The brief planner uses {@link resolveDefaultBuilderModel} when unset; `createOmegaAppFromBrief` uses `echo`. @default resolveDefaultBuilderModel() (plan); echo (app) */ readonly model?: string;
+  /** Environment used by {@link resolveDefaultBuilderModel} when `model` is omitted. */ readonly env?: Readonly<Record<string, string | undefined>>;
   /** The template category, chosen outright: the brief's keywords then shape tools and guardrails but not the category. */
   readonly category?: AgentBuilderBriefCategory;
   /** The category when the brief matches no category keyword and no governed keyword. `enterprise` when unset. */
@@ -149,6 +150,10 @@ export interface AgentBuilderBriefOptions {
 
 /** Options for {@link createAgentSpecFromBuilderTemplate}. */
 export interface AgentBuilderTemplateSpecOptions {
+  /** Override the template's model id. Defaults to {@link resolveDefaultBuilderModel}. */
+  readonly model?: string;
+  /** Environment used by {@link resolveDefaultBuilderModel} when `model` is omitted. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
   /**
    * The host's answer for a template whose sandbox is local with `network: "none"` (`personal-operator`):
    * `describeSandboxNetworkNoneHost()`, the check `omega init` makes. Where a local sandbox cannot hold
@@ -282,6 +287,28 @@ export interface CreateAgentWorkflowOptions {
   readonly outputNodeId?: string;
 }
 
+/** Default `vendor:model` id for agent builder templates, brief plans, and personal kits. */
+export const OMEGA_DEFAULT_BUILDER_MODEL = "anthropic:claude-sonnet-5-5";
+
+/**
+ * Resolve a recognized `vendor:model` default for agent builder templates, brief plans, and personal kits.
+ * Honors `OMEGA_MODEL` (when in `vendor:model` form), otherwise selects a flagship model matching the
+ * first configured provider key in `env`, falling back to {@link OMEGA_DEFAULT_BUILDER_MODEL} (which also
+ * routes through the Future AGI one-key gateway when `AGENTCC_API_KEY` is configured).
+ */
+export function resolveDefaultBuilderModel(
+  env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
+): string {
+  const configured = env.OMEGA_MODEL?.trim();
+  if (configured && configured.includes(":")) return configured;
+  if (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim()) return "anthropic:claude-sonnet-5-5";
+  if (env.OPENAI_API_KEY?.trim()) return "openai:gpt-5.4";
+  if (env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim()) return "google:gemini-3-flash";
+  if (env.OPENROUTER_API_KEY?.trim()) return "openrouter:anthropic/claude-sonnet-4.6";
+  if (env.DEEPSEEK_API_KEY?.trim()) return "deepseek:deepseek-chat";
+  return OMEGA_DEFAULT_BUILDER_MODEL;
+}
+
 export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.freeze([
   {
     id: "support-operator",
@@ -293,7 +320,7 @@ export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.f
       id: "support-operator",
       name: "Support Operator",
       instructions: "Resolve user issues with tools, cite durable context, and learn only from verified outcomes.",
-      model: "futureagi-gateway",
+      model: OMEGA_DEFAULT_BUILDER_MODEL,
       modalities: ["text", "image", "audio"],
       tools: ["search_docs", "create_ticket"],
       skills: ["support-triage"],
@@ -337,7 +364,7 @@ export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.f
       name: "Sandboxed Software Engineer",
       instructions:
         "Solve software tasks by inspecting files, forming a concise plan, editing minimally, running tests, and preserving evidence in the trace.",
-      model: "futureagi-gateway",
+      model: OMEGA_DEFAULT_BUILDER_MODEL,
       modalities: ["text", "file", "event"],
       tools: ["terminal_exec", "terminal_read", "terminal_write", "terminal_list"],
       skills: ["repo-inspection", "test-driven-debugging"],
@@ -384,7 +411,7 @@ export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.f
       name: "Realtime Voice Operator",
       instructions:
         "Handle live user conversations with low-latency responses, interrupt safely, summarize decisions, and escalate when confidence is low.",
-      model: "futureagi-gateway",
+      model: OMEGA_DEFAULT_BUILDER_MODEL,
       modalities: ["text", "audio", "event"],
       tools: ["lookup_account", "schedule_callback", "handoff_to_human"],
       skills: ["voice-turn-taking", "call-summary"],
@@ -430,7 +457,7 @@ export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.f
       name: "Research Analyst",
       instructions:
         "Research claims from primary sources, separate evidence from inference, cite sources, and ask for clarification when evidence is weak.",
-      model: "futureagi-gateway",
+      model: OMEGA_DEFAULT_BUILDER_MODEL,
       modalities: ["text", "image", "file"],
       tools: ["web_search", "read_url", "extract_pdf"],
       skills: ["source-triage", "citation-review"],
@@ -473,7 +500,7 @@ export const OMEGA_BUILDER_TEMPLATES: readonly AgentBuilderTemplate[] = Object.f
       name: "Personal Operator",
       instructions:
         "Help the user manage recurring work, use skills only when relevant, request approval for external actions, and keep personal preferences scoped.",
-      model: "futureagi-gateway",
+      model: OMEGA_DEFAULT_BUILDER_MODEL,
       modalities: ["text", "image", "file"],
       tools: ["calendar_lookup", "email_draft", "file_search"],
       skills: ["daily-briefing", "preference-learning"],
@@ -525,7 +552,9 @@ export function createAgentSpecFromBuilderTemplate(id: string, options: AgentBui
   if (!template) {
     throw new Error(`Unknown Omega builder template: ${id}`);
   }
-  const agent = cloneAgentSpec(template.agent);
+  const cloned = cloneAgentSpec(template.agent);
+  const model = options.model ?? (cloned.model === OMEGA_DEFAULT_BUILDER_MODEL ? resolveDefaultBuilderModel(options.env) : cloned.model);
+  const agent: AgentSpec = { ...cloned, model };
   return agent.sandbox === undefined ? agent : { ...agent, sandbox: sandboxForNetworkNoneHost(agent.sandbox, options.networkNoneHost) };
 }
 
@@ -547,7 +576,7 @@ export function createAgentBuilderPlanFromBrief(brief: string, options: AgentBui
     id,
     name: title,
     instructions,
-    model: options.model ?? "futureagi-gateway",
+    model: options.model ?? resolveDefaultBuilderModel(options.env),
     description: briefSummary(normalizedBrief, category, signals),
     modalities: profile.modalities,
     tools: profile.tools,

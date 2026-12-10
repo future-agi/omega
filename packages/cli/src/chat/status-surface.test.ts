@@ -391,7 +391,7 @@ describe("status chat surface", () => {
     expect(human).toContain("recovery   : preview /retry --json | run /retry | stop /stop | /cancel | inspect /activity --json | /now --json");
     expect(human).toContain("setup/auth : provider anthropic selected | credentials not-inspected | no live auth check | /setup status --json | /setup next --json | /login --json | /setup smoke --json");
     expect(human).toContain("hints      : /now --json | /activity --json | /queue --json | /actions --json | /setup smoke --json");
-    expect(human).toContain("inspect    : /activity --json | /now --json | /terminal-setup --json | /statusline --json | /queue --json | /queue clear | /queue remove <id> | /activity --json | /actions --json | /stop | /cancel");
+    expect(human).toContain("inspect    : /activity --json | /now --json | /terminal-setup --json | /statusline --json | /queue --json | /queue clear | /queue remove <id> | /actions --json | /stop | /cancel");
     expect(human).toContain("boundary   : /status is a local snapshot: no credential read, backend delivery check, shell, network, write, or model turn");
   });
 

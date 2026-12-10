@@ -31,6 +31,8 @@ export interface RewindSlashCommandInput {
   readonly json: boolean;
   readonly getHistory: () => Message[];
   readonly afterRewind: (result: RewindResult) => Promise<void>;
+  /** Called after workspace files are restored from a checkpoint (e.g. `--files` or `--both`), so edit undo stacks can drop stale diffs. */
+  readonly afterFilesRestored?: (result: { readonly turns: number; readonly mode: RewindMode }) => Promise<void> | void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly checkpointStore?: RewindCheckpointStore;
   readonly workspaceRoot?: string;
@@ -71,21 +73,25 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         ? buildWorkflowCockpitSummary(workflowReceipt)
         : undefined;
 
-      // Preserve exact legacy receipt and behavior when no extended mode or --dry-run flag is given.
-      if (!parsed.extended) {
+      const store = input.checkpointStore;
+      const hasCheckpoints = store !== undefined && store.listCheckpoints().length > 0;
+
+      // Preserve exact legacy receipt and behavior when no extended flag is given AND no file checkpoints exist.
+      // When checkpoints exist, plain `/rewind [n]` honors the same default `mode=both` that `/rewind [n] --dry-run`
+      // previews, preventing silent checkpoint loss and mismatched file restoration (M10K-001).
+      if (!parsed.extended && !hasCheckpoints) {
         const result = rewindConversation(input.getHistory(), parsed.count);
         if (result.removedTurns > 0) {
-          input.checkpointStore?.dropRecentTurns(result.removedTurns);
+          store?.dropRecentTurns(result.removedTurns);
         }
         await input.afterRewind(result);
         writeOut(input.io, formatLegacyRewindReceipt(result, parsed.json, workflow));
         return;
       }
 
-      const store = input.checkpointStore;
       const effectiveMode: RewindMode = parsed.mode !== undefined
         ? parsed.mode
-        : store !== undefined && store.listCheckpoints().length > 0
+        : hasCheckpoints
           ? "both"
           : "conversation";
 
@@ -131,6 +137,9 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         const fileResult: RewindRestoreResult = store !== undefined
           ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: false })
           : { applied: false, dryRun: false, reason: "no-checkpoints" };
+        if (fileResult.applied === true) {
+          await input.afterFilesRestored?.({ turns: parsed.count, mode: "files" });
+        }
         writeOut(input.io, formatExtendedRewindReceipt({
           mode: "files",
           dryRun: false,
@@ -159,6 +168,13 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         return;
       }
       const convResult = rewindConversation(input.getHistory(), parsed.count);
+      if (fileResult.applied !== true && convResult.removedTurns > 0) {
+        // Keep trailing non-file-mutating turn slots aligned with rewound conversation turns.
+        store?.dropRecentTurns(convResult.removedTurns);
+      }
+      if (fileResult.applied === true) {
+        await input.afterFilesRestored?.({ turns: Math.max(convResult.removedTurns, parsed.count), mode: "both" });
+      }
       await input.afterRewind(convResult);
       writeOut(input.io, formatExtendedRewindReceipt({
         mode: "both",

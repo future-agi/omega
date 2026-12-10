@@ -158,7 +158,8 @@ export function freshChatSessionId(baseSessionId: string, _now: Date): string {
   const safe = baseSessionId
     .trim()
     .replace(/[^a-zA-Z0-9._:-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  const base = safe.length > 0 ? safe : "chat";
-  return createBoundedPrefixedIdentifier(`chat-${base}`, 80);
+    .replace(/^-+|-+$/g, "")
+    .replace(/^(?:chat-)+/i, "");
+  const prefix = safe.length > 0 && safe.toLowerCase() !== "chat" ? `chat-${safe}` : "chat";
+  return createBoundedPrefixedIdentifier(prefix, 80);
 }

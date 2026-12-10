@@ -88,7 +88,7 @@ export const FLEET_COMMAND_LINES: readonly string[] = [
   "omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
   "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
-  "omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
+  "omega fleet approvals [list | approve <approvalId> | reject <approvalId>] [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
@@ -676,9 +676,43 @@ async function runRewindOrFork(verb: "rewind" | "fork", args: readonly string[],
 }
 
 async function runApprovals(args: readonly string[], io: FleetCommandIo): Promise<number> {
+  const [action, ...tail] = args;
+  if (action === "approve") return runApprove(tail, io);
+  if (action === "reject" || action === "deny") return runReject(tail, io);
+  if (action === "list") return runApprovalsList(tail, io);
   if (wantsHelp(args)) {
     printSubcommandHelp(io, "approvals");
     return 0;
+  }
+  const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--conversation", "--run", "--status", "--state", "--reason", "--edit", "--idempotency-key"]);
+  const pos = firstPositional(args, valueFlags);
+  if (pos === "approve" || pos === "reject" || pos === "deny" || pos === "list") {
+    const idx = args.indexOf(pos);
+    const rest = args.filter((_, i) => i !== idx);
+    if (pos === "approve") return runApprove(rest, io);
+    if (pos === "reject" || pos === "deny") return runReject(rest, io);
+    return runApprovalsList(rest, io);
+  }
+  if (pos !== undefined) {
+    writeErr(
+      io,
+      `Unknown approvals action "${pos}". Usage: omega fleet approvals [list | approve <approvalId> | reject <approvalId> --reason <text>] [options]\n`
+    );
+    return 2;
+  }
+  return runApprovalsList(args, io);
+}
+
+async function runApprovalsList(args: readonly string[], io: FleetCommandIo): Promise<number> {
+  if (wantsHelp(args)) {
+    printSubcommandHelp(io, "approvals");
+    return 0;
+  }
+  const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--conversation", "--run", "--status", "--state"]);
+  const extraPos = firstPositional(args, valueFlags);
+  if (extraPos !== undefined) {
+    writeErr(io, `Unexpected argument "${extraPos}" for \`omega fleet approvals list\`.\n`);
+    return 2;
   }
   const ctx = resolveContext(args, io);
   const conversationId = flagValue(args, "--conversation") ?? flagValue(args, "--run");

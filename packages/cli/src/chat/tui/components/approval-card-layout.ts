@@ -41,6 +41,12 @@ export function wrappedRows(text: string, width: number): number {
 /** Shown over the whole command and diff when `v` opens them inside the card. */
 export const APPROVAL_FULL_VIEW_HINT = "↑/↓ scroll · space/b page · v, q or esc back to the choice · ctrl-c deny + stop the turn";
 
+/** Shown on the choice screen when the user tries to approve while hidden lines have not been reviewed yet (M10K-003). */
+export const APPROVAL_REVIEW_REQUIRED_HINT = "review hidden lines first: press v (or ctrl-o) and page through with Space before approving · esc deny";
+
+/** Shown on the choice screen when parts of the change cannot be reviewed at the current terminal size / preview cap (M10K-003). */
+export const APPROVAL_UNREVIEWABLE_HINT = "cannot approve while parts of the change cannot be reviewed here — resize terminal or press esc to deny";
+
 /** The card's key line: what Enter picks right now, or, after typing, that the next key only hands the keys back. */
 export function approvalFooterHint(label: string, typed: boolean): string {
   return typed

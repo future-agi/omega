@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "./unified-diff.js";
 
@@ -47,5 +51,34 @@ describe("unifiedDiff (UI-G5 — edit tools emit a real diff)", () => {
     const big2 = big + "\nextra";
     // 1501 × 1502 > 1,000,000 cells → bail
     expect(unifiedDiff("big.ts", big, big2)).toBe("");
+  });
+
+  it("SC-005: emits '\\ No newline at end of file' so git apply -R / git apply round-trips no-newline files cleanly", () => {
+    const cases: readonly [string, string, string][] = [
+      ["missing-both", "line1\nalpha", "line1\nbeta"],
+      ["added-nl", "line1\nalpha", "line1\nalpha\n"],
+      ["removed-nl", "line1\nalpha\n", "line1\nalpha"],
+      ["new-no-nl", "", "hello"],
+      ["delete-no-nl", "hello", ""]
+    ];
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-udiff-sc005-"));
+    try {
+      for (const [name, before, after] of cases) {
+        const diff = unifiedDiff(`${name}.txt`, before, after);
+        expect(diff, name).toContain("\\ No newline at end of file");
+        const target = path.join(dir, `${name}.txt`);
+        if (after.length > 0) writeFileSync(target, after, "utf8");
+        execFileSync("git", ["apply", "-R", "--whitespace=nowarn", "-"], { cwd: dir, input: `${diff}\n`, encoding: "utf8" });
+        if (before.length > 0) {
+          expect(readFileSync(target, "utf8"), `${name} after reverse`).toBe(before);
+        }
+        execFileSync("git", ["apply", "--whitespace=nowarn", "-"], { cwd: dir, input: `${diff}\n`, encoding: "utf8" });
+        if (after.length > 0) {
+          expect(readFileSync(target, "utf8"), `${name} after forward`).toBe(after);
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

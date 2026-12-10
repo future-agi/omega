@@ -18,12 +18,13 @@ import { fitLiveBody, planLiveBlock, tailWrappedRows, textRowCount } from "../li
  * A blinking block cursor for in-flight streams. Isolated so its hook lives
  * outside any list and the first synchronous render is deterministic (visible).
  */
-function BlinkingCursor({ color }: { readonly color: string }) {
+function BlinkingCursor({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly color: string; readonly motion?: MotionLevel }) {
   const [on, setOn] = useState(true);
   useEffect(() => {
+    if (motion === "off") return;
     const id = setInterval(() => setOn((v) => !v), 420);
     return () => clearInterval(id);
-  }, []);
+  }, [motion]);
   return <Text color={color}>{on ? "▍" : " "}</Text>;
 }
 
@@ -267,13 +268,13 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
                 </Text>
                 <Text color={theme.muted} wrap="wrap">
                   {thinkingTail.text}
-                  {thinking!.streaming ? <BlinkingCursor color={theme.muted} /> : null}
+                  {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
                 </Text>
               </>
             ) : (
               <Text color={theme.muted} wrap="truncate-end">
                 {thinkingShown.length > 0 ? `thinking… ${thinkingShown}` : "thinking…"}
-                {thinking!.streaming ? <BlinkingCursor color={theme.muted} /> : null}
+                {thinking!.streaming ? <BlinkingCursor color={theme.muted} motion={motion} /> : null}
               </Text>
             )}
           </Box>
@@ -297,7 +298,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
             })
           : null}
 
-        <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} {...(frames !== undefined ? { frames } : {})} />
+        <ActivityLane theme={theme} tools={toolsShown} columns={bodyWidth} motion={motion} {...(frames !== undefined ? { frames } : {})} />
 
         {/* ST1c — the answer hasn't started: a subtle shimmer marks where it will materialize, replaced by the
             body below the moment the first delta arrives. */}
@@ -321,7 +322,7 @@ export function StreamingAssistant({ theme, streamingText, thinking, tools, sett
           </Box>
         ) : bodyContent}
 
-        {trailingCursor ? <BlinkingCursor color={theme.dim} /> : null}
+        {trailingCursor ? <BlinkingCursor color={theme.dim} motion={motion} /> : null}
       </Box>
     </Box>
   );

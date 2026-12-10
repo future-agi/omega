@@ -302,7 +302,7 @@ function appendStatusCockpitHuman(base: string, cockpit: ChatStatusCockpitReceip
     `    recovery   : ${cockpit.operatorHints.recovery}`,
     `    setup/auth : ${setupAuthDetail} | credentials ${cockpit.setupAuth.credentialState} | no live auth check | ${cockpit.setupAuth.commands.join(" | ")}`,
     `    hints      : ${cockpit.operatorHints.commands.join(" | ")}`,
-    `    inspect    : ${cockpit.liveTerminal.inspect.join(" | ")} | ${cockpit.queue.commands.join(" | ")}`,
+    `    inspect    : ${[...new Set([...cockpit.liveTerminal.inspect, ...cockpit.queue.commands])].join(" | ")}`,
     `    boundary   : ${cockpit.operatorHints.boundary}`,
     ""
   ].join("\n");
