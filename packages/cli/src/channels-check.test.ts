@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
 import { channelsCommand } from "./channels-command.js";
 import { formatChannelChecks } from "./channels-check.js";
 
@@ -237,7 +238,7 @@ describe("omega channels check", () => {
       "POST https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/token",
       `GET https://api.telegram.org/bot${TELEGRAM_VALUE}/getMe`,
       `GET https://api.telegram.org/bot${TELEGRAM_VALUE}/getWebhookInfo`,
-      "GET https://graph.facebook.com/v21.0/109876543210?fields=id"
+      `GET https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/109876543210?fields=id`
     ]);
     expect(fake.calls.every((call) => call.redirect === "error" && call.signal)).toBe(true);
     const teams = new URLSearchParams(fake.calls[1]!.body);

@@ -993,7 +993,7 @@ export interface WebhookReplayGuard {
 }
 
 // @public
-export const WHATSAPP_GRAPH_API_VERSION = "v21.0";
+export const WHATSAPP_GRAPH_API_VERSION = "v25.0";
 
 // @public
 export const WHATSAPP_PLATFORM = "whatsapp";

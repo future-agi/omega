@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { channelRefusal, channelRefusalReplies } from "../../../fixtures/channel-refusal.js";
 import { maskKnownCredentialValues } from "@omega/core";
+import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
 import { StudioDevStore, StudioWorkerHost } from "@omega/studio";
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -228,7 +229,7 @@ describe("deployed WhatsApp channel", () => {
   });
   it("replies through the gateway Cloud API adapter with the host-held bearer", async () => {
     const f = await serve(); await f.post(); await f.settle();
-    expect(f.posts).toEqual([{ url: "https://graph.facebook.com/v21.0/123456789/messages", authorization: `Bearer ${f.accessToken}`,
+    expect(f.posts).toEqual([{ url: `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/123456789/messages`, authorization: `Bearer ${f.accessToken}`,
       body: { messaging_product: "whatsapp", recipient_type: "individual", to: "15550001111", type: "text", text: { body: "Hello, Ada" } } }]);
     expect(f.seen.find(c => c.path.endsWith("/runs"))?.body).toMatchObject({ entry: "greet", input: "Ada" });
     expect(f.seen.every(c => c.authorization === `Bearer ${f.upstreamToken}`)).toBe(true);
@@ -749,7 +750,7 @@ describe("deployed WhatsApp channel files", () => {
       { type: "file", data: Buffer.from("%PDF-1.7 report").toString("base64"), mimeType: "application/pdf", filename: "report.pdf" }];
     await f.post(); await f.settle();
     // One file with short text is one captioned document message: no separate text message.
-    expect(f.posts.map(post => post.url)).toEqual(["https://graph.facebook.com/v21.0/123456789/media", "https://graph.facebook.com/v21.0/123456789/messages"]);
+    expect(f.posts.map(post => post.url)).toEqual([`https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/123456789/media`, `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/123456789/messages`]);
     expect(f.posts[0]!.body).toEqual({ messaging_product: "whatsapp", type: "application/pdf", file: "file:report.pdf:application/pdf" });
     expect(f.posts[0]!.authorization).toBe(`Bearer ${f.accessToken}`);
     expect(f.posts[1]!.body).toMatchObject({ messaging_product: "whatsapp", recipient_type: "individual", to: "15550001111", type: "document",

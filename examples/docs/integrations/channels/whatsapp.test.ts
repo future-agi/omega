@@ -2,7 +2,7 @@
 // agent's model call against a recorded OpenAI reply.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WHATSAPP_PLATFORM, decodeWhatsAppMessages, signHmacHeader } from "@omega/gateway";
+import { WHATSAPP_GRAPH_API_VERSION, WHATSAPP_PLATFORM, decodeWhatsAppMessages, signHmacHeader } from "@omega/gateway";
 import { CONFIG, main as output, RECORDED } from "./whatsapp-output.ts";
 import { main as requests } from "./whatsapp-requests.ts";
 import { createWhatsAppWebhook } from "./whatsapp.ts";
@@ -18,7 +18,7 @@ test("the GET check echoes the challenge; a message is answered from the busines
     receipt: { status: 200, body: { ok: true, ignored: true } }
   });
   assert.deepEqual(calls.map((c) => [new URL(c.url).pathname, c.headers.authorization, c.body]), [
-    ["/v21.0/1098765432/messages", "Bearer <redacted>", {
+    [`/${WHATSAPP_GRAPH_API_VERSION}/1098765432/messages`, "Bearer <redacted>", {
       messaging_product: "whatsapp", recipient_type: "individual", to: "15550100", type: "text",
       text: { body: "Yes: order 88 left the warehouse this morning." }, context: { message_id: "wamid.A1" }
     }]

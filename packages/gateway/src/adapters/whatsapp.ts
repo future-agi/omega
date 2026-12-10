@@ -20,8 +20,8 @@ export const WHATSAPP_SIGNATURE_HEADER = "x-hub-signature-256";
 const WHATSAPP_MAX_MESSAGE_LENGTH = 4096;
 /** The webhook fields to subscribe in the Meta app: the `messages` change is the only one decoded. */
 export const WHATSAPP_WEBHOOK_FIELDS: readonly string[] = ["messages"];
-/** The default Graph API version of the Cloud API URL. Pass `graphApiVersion` to target another supported version. */
-export const WHATSAPP_GRAPH_API_VERSION = "v22.0";
+/** The default Graph API version of the Cloud API URL (`v25.0`, supported by Meta until July 29, 2028 — >= 12 months past December 2026 launch). Pass `graphApiVersion` to target another supported version. */
+export const WHATSAPP_GRAPH_API_VERSION = "v25.0";
 /** Verify Meta's `X-Hub-Signature-256` (HMAC-SHA256 over the raw body) — same primitive as GitHub. */
 export function verifyWhatsAppSignature(secret: string, rawBody: string | Uint8Array, header: HeaderAccessor): boolean {
   return verifyHmacSignature(secret, rawBody, header(WHATSAPP_SIGNATURE_HEADER));
@@ -277,8 +277,8 @@ function uploadRefusal(error: { readonly message?: string; readonly error_data?:
 
 export interface WhatsAppAdapterOptions {
   /**
-   * The Graph API version in the URL, such as `"v22.0"` or `"v25.0"`. Defaults to {@link WHATSAPP_GRAPH_API_VERSION}.
-   * Throws when it is not `v<major>.<minor>`.
+   * The Graph API version in the URL, such as `"v25.0"`. Defaults to {@link WHATSAPP_GRAPH_API_VERSION}
+   * (supported by Meta until 29 July 2028). Throws when it is not `v<major>.<minor>`.
    */
   readonly graphApiVersion?: string;
 }

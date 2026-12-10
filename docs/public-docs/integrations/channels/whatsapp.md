@@ -31,7 +31,7 @@ Put an agent in WhatsApp through Meta's WhatsApp Cloud API. Meta checks your web
 
 - **Import:** `import { createWhatsAppAdapter, verifyWhatsAppSignature } from "@omega/gateway"`.
 - **Credentials:** the Meta app secret, a verify token you choose, an access token, and the phone number id of your business number.
-- **Endpoint:** the adapter posts to `https://graph.facebook.com/v21.0/<phoneNumberId>/messages`, or the version you pass as `graphApiVersion`.
+- **Endpoint:** the adapter posts to `https://graph.facebook.com/v25.0/<phoneNumberId>/messages`, or the version you pass as `graphApiVersion`.
 - **Behind it:** the [gateway runner](gateway.md) and the [webhook registry](signed-webhooks.md). The library reads no environment variables.
 - **Reference:** [`@omega/gateway`](../../reference/packages/gateway.md).
 
@@ -169,7 +169,7 @@ With the model reply recorded and a Cloud API stand-in that hides the token, the
 subscribe 200 "1158201444"
 message   202 {"ok":true,"status":"accepted"}
 receipt   200 {"ok":true,"ignored":true}
-Cloud API /v21.0/1098765432/messages Bearer <redacted> {"messaging_product":"whatsapp","recipient_type":"individual","to":"15550100","type":"text","text":{"body":"Yes: order 88 left the warehouse this morning."},"context":{"message_id":"wamid.A1"}}
+Cloud API /v25.0/1098765432/messages Bearer <redacted> {"messaging_product":"whatsapp","recipient_type":"individual","to":"15550100","type":"text","text":{"body":"Yes: order 88 left the warehouse this morning."},"context":{"message_id":"wamid.A1"}}
 ```
 
 The message gets `202 accepted` at once; the reply follows. Messages of one delivery run in order in one background job.
@@ -297,13 +297,13 @@ For running the WhatsApp channel with `omega serve`, see [Run the WhatsApp chann
 | `phoneNumberId` | `string` | Yes | — | The business phone-number id the send is issued from. |
 | `fetch` | `typeof fetch` | No | — | `fetch` for the Cloud API. Defaults to the global `fetch`. |
 | `format` | `"markdown"` \| `"plain"` | No | `"markdown"` | How the agent's Markdown is sent. `"markdown"` converts it to WhatsApp formatting through `formatMessage`; `"plain"` sends text as it is. Defaults to `"markdown"`. |
-| `graphApiVersion` | `string` | No | `"v21.0"` | The Graph API version in the URL, such as `"v25.0"`. Defaults to `WHATSAPP_GRAPH_API_VERSION`, which Meta keeps only until 21 January 2027. Throws when it is not `v<major>.<minor>`. |
+| `graphApiVersion` | `string` | No | `"v25.0"` | The Graph API version in the URL, such as `"v25.0"`. Defaults to `WHATSAPP_GRAPH_API_VERSION`, which Meta supports until 29 July 2028. Throws when it is not `v<major>.<minor>`. |
 
 <!-- /fields -->
 
 - `accessToken` is sent as `Authorization: Bearer <accessToken>`. When Meta refuses a send, the adapter reports `success: false` with Meta's error message and does not throw.
-- `phoneNumberId` picks the number the reply is sent from: it is part of the URL, `/v21.0/<phoneNumberId>/messages`.
-- `graphApiVersion` is the Graph API version in that URL. Meta's support for `v21.0`, the default, ends on 21 January 2027 ([Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog)); pass a newer one before then. A value that is not `v<major>.<minor>` throws when the adapter is created.
+- `phoneNumberId` picks the number the reply is sent from: it is part of the URL, `/v25.0/<phoneNumberId>/messages`.
+- `graphApiVersion` is the Graph API version in that URL. Meta's support for `v25.0`, the default, ends on 29 July 2028 ([Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog)); pass a newer one before then. A value that is not `v<major>.<minor>` throws when the adapter is created.
 - `fetch` replaces the global `fetch` for every call, for a proxy, logging or a test.
 
 The adapter has `send` and `sendButtons` (an interactive message with up to three reply buttons), and no `edit`. With no `edit`, the brain gets no `onProgress`, and the whole answer arrives in one message, or in several when it is over 4096 characters.
@@ -423,7 +423,7 @@ At most 10 MiB per item, 4 items per message and 30 seconds per download; the mo
 > **Limits.**
 > - The adapter and gateway drop media (`omega serve` [reads it](#images-documents-and-voice-notes)), locations, reactions and button replies; under `omega serve`, a button reply decides an [approval](#omega-serve-approve-a-run-from-the-chat).
 > - The answer is not streamed; only `omega serve` shows a typing indicator.
-> - Support for the default Graph API version, `v21.0`, ends on 21 January 2027; set `graphApiVersion` to a newer one.
+> - Support for the default Graph API version, `v25.0`, ends on 29 July 2028; set `graphApiVersion` to a newer one before then.
 > - The entry answers `202 accepted` before the turn runs (`ackFirst` defaults to `true`). A crash, deploy or serverless freeze before the turn ends loses the message, and Meta does not retry it. If you cannot lose one, set `ackFirst: false` or put a durable queue in front.
 > - A failure after the 202 goes to `onDeliveryError`, or to `console.error` without one. At 256 turns in flight (`maxInFlight`) a delivery gets `503 overloaded` and Meta retries it.
 

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { scriptedModel } from "@omega/core/testing";
+import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
 import {
   createFakePlatformApis,
   createHandlers,
@@ -79,7 +80,7 @@ test("WhatsApp: the GET handshake needs the verify token, and a signed text is a
 
   assert.equal(model.requests[1].messages.findLast((message) => message.role === "user").content, "is the API down?");
   assert.deepEqual(sent[1], {
-    url: "https://graph.facebook.com/v21.0/15550001111/messages",
+    url: `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/15550001111/messages`,
     authorization: "Bearer EAAG-demo",
     body: { messaging_product: "whatsapp", recipient_type: "individual", to: "15551234567", type: "text", text: { body: REPLY_WHATSAPP }, context: { message_id: "wamid.in-1" } }
   });
@@ -143,6 +144,6 @@ test("node main.mjs prints every outcome and both sends", () => {
   assert.match(run.stdout, /^gateway: slack denied U0MALLORY$/m);
   assert.match(run.stdout, /^whatsapp verify +200 1158201444$/m);
   assert.match(run.stdout, /^sent -> https:\/\/slack\.com\/api\/chat\.postMessage \{"channel":"D0DEMO"/m);
-  assert.match(run.stdout, /^sent -> https:\/\/graph\.facebook\.com\/v21\.0\/15550001111\/messages /m);
+  assert.match(run.stdout, new RegExp(`^sent -> https://graph\\.facebook\\.com/${WHATSAPP_GRAPH_API_VERSION.replaceAll(".", "\\.")}/15550001111/messages `, "m"));
   assert.match(run.stdout, /^model calls: 2$/m);
 });

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
 import { withPlatformApis } from "../../platform-fake.ts";
 import { main } from "./adapter.ts";
 
 test("send posts a text message from the business number, with the access token as a bearer token", async () => {
   const { result, calls } = await withPlatformApis(() => main("EAAG-demo"));
-  assert.deepEqual(result.urls, ["https://graph.facebook.com/v21.0/1098765432/messages"]);
+  assert.deepEqual(result.urls, [`https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/1098765432/messages`]);
   assert.equal(calls[0]!.headers.authorization, "Bearer <redacted>");
   assert.deepEqual(calls[0]!.body, {
     messaging_product: "whatsapp", recipient_type: "individual", to: "15550100", type: "text",

@@ -76,7 +76,7 @@ describe("createWhatsAppAdapter.send", () => {
     const adapter = createWhatsAppAdapter({ accessToken: ACCESS, phoneNumberId: PHONE_ID, fetch });
     const r = await adapter.send("15559998888", "reply text");
     expect(r).toMatchObject({ success: true, messageId: "wamid.out" });
-    expect(calls[0]!.url).toBe(`https://graph.facebook.com/v22.0/${PHONE_ID}/messages`);
+    expect(calls[0]!.url).toBe(`https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${PHONE_ID}/messages`);
     expect(String((calls[0]!.init!.headers as Record<string, string>).authorization)).toBe(`Bearer ${ACCESS}`);
     expect(JSON.parse(String(calls[0]!.init!.body))).toMatchObject({ messaging_product: "whatsapp", to: "15559998888", type: "text", text: { body: "reply text" } });
   });
@@ -91,13 +91,13 @@ describe("createWhatsAppAdapter graphApiVersion", () => {
   it("defaults to the pinned Graph API version and exports it", async () => {
     const { urls, fetch } = capture();
     await createWhatsAppAdapter({ accessToken: ACCESS, phoneNumberId: PHONE_ID, fetch }).send("1", "x");
-    expect(WHATSAPP_GRAPH_API_VERSION).toBe("v22.0");
+    expect(WHATSAPP_GRAPH_API_VERSION).toBe("v25.0");
     expect(urls).toEqual([`https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${PHONE_ID}/messages`]);
   });
   it("sends to the Graph API version you name", async () => {
     const { urls, fetch } = capture();
-    await createWhatsAppAdapter({ accessToken: ACCESS, phoneNumberId: PHONE_ID, fetch, graphApiVersion: "v25.0" }).send("1", "x");
-    expect(urls).toEqual([`https://graph.facebook.com/v25.0/${PHONE_ID}/messages`]);
+    await createWhatsAppAdapter({ accessToken: ACCESS, phoneNumberId: PHONE_ID, fetch, graphApiVersion: "v26.0" }).send("1", "x");
+    expect(urls).toEqual([`https://graph.facebook.com/v26.0/${PHONE_ID}/messages`]);
   });
   it("refuses a version that is not vNN.N, before any call", () => {
     expect(() => createWhatsAppAdapter({ accessToken: ACCESS, phoneNumberId: PHONE_ID, graphApiVersion: "25" })).toThrow(/graphApiVersion must look like "v25\.0"/);

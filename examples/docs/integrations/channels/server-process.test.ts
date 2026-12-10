@@ -4,6 +4,7 @@
 // HTTP with the credential the server was given.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
 import { main } from "./server-process.ts";
 import { VENDOR_HOSTS, redirectedUrl } from "./vendor-redirect.ts";
 import { startVendorStandIn } from "./vendor-stand-in.ts";
@@ -64,7 +65,7 @@ test("whatsapp-server.ts as a process: X-Hub-Signature-256 in, agent, Cloud API 
   const { lines, sends, vendor } = await main("whatsapp");
   assert.equal(lines[0], 'signed   -> 202 {"ok":true,"status":"accepted"}');
   assert.equal(lines[1], 'tampered -> 401 {"ok":false,"reason":"invalid_signature"}');
-  assert.equal(sends[0]!.url, "https://graph.facebook.com/v21.0/1098765/messages");
+  assert.equal(sends[0]!.url, `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/1098765/messages`);
   assert.deepEqual(sends[0]!.body.text, { body: REPLY });
   assert.deepEqual(vendor.credentials, ["Bearer EAA-local"]);
 });
