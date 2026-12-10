@@ -4,10 +4,12 @@ A zero-dependency Python 3.10+ client for an Omega deployment (`omega serve` / `
 
 ## 5-Line Quickstart
 
-Install from source (`sdks/python/omega_client`; on Debian/Ubuntu, create a virtualenv first if `pip` is not installed globally, e.g. `python3 -m venv .venv && . .venv/bin/activate`):
+Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`; on Debian/Ubuntu, create a virtualenv first if `pip` is not installed globally, e.g. `python3 -m venv .venv && . .venv/bin/activate`):
 
 ```bash
-python3 -m pip install ./sdks/python/omega_client
+pip install omega-client
+# Or install directly from a source checkout:
+# python3 -m pip install ./sdks/python/omega_client
 ```
 
 ```python
@@ -21,7 +23,7 @@ run = client.runs.wait({"input": {"message": "Where is my order A-1001?"}}, thre
 print(run["output"])
 ```
 
-> Registry publication is separate; this checkout installs cleanly via `python3 -m pip install ./sdks/python/omega_client` (or `python3 -m pip install .` inside this directory).
+> `omega-client` is published on PyPI (`pip install omega-client`) and also installs cleanly from a source checkout via `python3 -m pip install ./sdks/python/omega_client` (or `python3 -m pip install .` inside this directory).
 
 ## Client behavior & security invariants
 

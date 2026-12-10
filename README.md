@@ -5,7 +5,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/omega-hero-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/omega-hero-light.png">
-  <img alt="Omega — Next-generation framework for long-running, proactive, ever-running AI agent teams." src="docs/assets/readme/omega-hero-light.png" width="100%">
+  <img alt="Omega — Next-generation framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve." src="docs/assets/readme/omega-hero-light.png" width="100%">
 </picture>
 
 <br>
@@ -25,7 +25,7 @@
 
 Legacy agent frameworks were built for single-turn chatbots: you prompt, they answer, and the process dies. They wait to be poked, lose state on a crash, forget across sessions, and break down the moment real work spans hours, days, or a team of specialists.
 
-**Omega is the next-generation open-source TypeScript and Python framework built for long-running, proactive, ever-running AI agent teams.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, and drive real outcomes continuously.
+**Omega is the next-generation open-source TypeScript and Python framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
 
 - **Goal-driven autonomy** — hand over an objective, budget, and guardrails; Omega decomposes the mission into parallel tracks, delegates to specialists, adapts around obstacles, and keeps pushing until the goal is achieved.
 - **Proactive & ever-running** — engineered for always-on agents that wake on webhooks, Slack/WhatsApp events, schedules, and sleep-time memory dreaming, surviving crashes across hours, days, and weeks via durable workflows and tenant leases.
@@ -56,17 +56,27 @@ Install the standalone `omega` CLI and launch the interactive terminal agent in 
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```bash
-# 1-line installer from GitHub Releases (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega)
-curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh | sh -s -- --github
+# npm global install or zero-install npx
+npm i -g @future-agi/omega
+npx @future-agi/omega --version
 
 # Or via Homebrew (macOS / Linux)
 brew install future-agi/tap/omega
 
-# Or build from source
-git clone https://github.com/future-agi/omega.git && cd omega && pnpm install && pnpm build
+# TypeScript runtime, SDK, and Memory libraries (npm)
+npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
+
+# Python client (PyPI)
+pip install omega-client
+
+# Prebuilt multi-arch container images (GHCR)
+docker pull ghcr.io/future-agi/omega-server:v1.0.0   # ghcr.io/future-agi/omega-*
+
+# Or standalone GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; exits non-zero on download failure)
+sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
-> **npm package (`@future-agi/omega`):** `npm install -g @future-agi/omega` is publishing next; use the 1-line GitHub Releases installer, Homebrew tap, or source build above today.
+> **Live GA `v1.0.0` channels:** All 25 `@future-agi/omega*` npm packages (`@future-agi/omega` CLI + 24 libraries), `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, and `ghcr.io/future-agi/omega-*` container images are published publicly from [`https://github.com/future-agi/omega`](https://github.com/future-agi/omega). To build from source and link `omega` onto `PATH` (`~/.local/bin/omega`) before running `omega setup`, use `./install.sh` in [Option C](#option-c-build-from-source-cli-and-python-sdk).
 
 Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vertex AI / Ollama) and start chatting (`33.2 ms` CLI cold start, `34.9 ms` TUI first-frame):
 
@@ -89,7 +99,7 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only Docker installed. CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only Docker installed, either using the prebuilt GA `v1.0.0` images on GHCR (`ghcr.io/future-agi/omega-*`) or by building from source. CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
@@ -120,6 +130,7 @@ Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22
 git clone https://github.com/future-agi/omega.git
 cd omega
 pnpm install && pnpm build
+./install.sh   # links standalone omega into ~/.local/bin/omega (ensure ~/.local/bin is on PATH)
 ```
 
 Run the incident-team outage proof below with no API key:
@@ -139,11 +150,11 @@ omega() { node "$omega_checkout/packages/cli/dist/index.js" "$@"; }
 echo "hello there" | omega chat --backend echo --json
 ```
 
-On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n --> vendors or Vertex AI ([Terminal agent tutorial](docs/public-docs/tutorials/terminal-agent.md)). For Python clients against `omega serve`, see the zero-dependency Python 3.10+ SDK in [`sdks/python/omega_client`](sdks/python/omega_client/README.md).
+On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n --> vendors or Vertex AI ([Terminal agent tutorial](docs/public-docs/tutorials/terminal-agent.md)). For Python clients against `omega serve`, install the zero-dependency Python 3.10+ SDK from PyPI (`pip install omega-client`) or from [`sdks/python/omega_client`](sdks/python/omega_client/README.md).
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Installing from npm:** Install published packages under the `@future-agi` scope (e.g. `npm install @future-agi/omega-core`). The `@omega/*` names in the in-repo examples below are local workspace names — do **not** install `@omega/*` from npm (that scope belongs to third parties).
+> **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). The verbatim snippets below are included from `examples/docs/` using local workspace names (`@omega/*`); inside a built checkout, `./examples/docs/_shared/preload.ts` resolves both `@future-agi/omega*` and `@omega/*`. Never install `@omega/*` from npm (that scope belongs to third parties).
 
 ### 1. Run a multi-agent team (`defineCrew`)
 
@@ -249,7 +260,7 @@ Start with a single goal-driven agent and scale all the way to persistent, multi
 
 ### Omega Agents: workspace agents in one call
 
-`createOmegaAgent` from `@omega/agent-harness/agents` assembles a workspace agent with bounded file tools, a todo plan, named sessions, local memory, and approval on every write. Specialists, MCP servers, a sandboxed shell, and durable approvals are opt-in, with no host shell by default.
+`createOmegaAgent` from `@future-agi/omega-agent-harness/agents` (workspace name `@omega/agent-harness/agents`) assembles a workspace agent with bounded file tools, a todo plan, named sessions, local memory, and approval on every write. Specialists, MCP servers, a sandboxed shell, and durable approvals are opt-in, with no host shell by default.
 
 <!-- verified-by: examples/omega-agents/research-report/index.test.mjs -->
 ```bash
@@ -264,50 +275,54 @@ node examples/omega-agents/coding-task/index.mjs       # reviewer fix, test-gate
 [Omega Agents guide →](docs/public-docs/components/omega-agents.md) · [Workspace examples →](examples/omega-agents/README.md)
 
 <a id="verified-frontier-benchmarks"></a>
-## Frontier benchmarks (archived December 2026)
+## Sealed internal evaluations (December 2026)
 
-Archived December 2026 external-harness evaluations of the open-source Omega runtime, harnesses, and memory engine across **20 evaluated suites** (raw per-task artifacts are archived separately and available on request; they are not committed to this repository): **14 full-suite `#1` external evaluations** (9 in the table + 5 in the protocol drawer below), **5 paired/subset suites** (`MCP-Bench` `90–96/104`, `WebVoyager` `n=150`, `Video-MME` `n=900`, `ConvoMem` `n=600`, and `Living Action Memory` `40×5`), and **1 transparently disclosed non-`#1` external ceiling** (Terminal-Bench 4.1, rank `#4`). Every row discloses its exact scope, grader class / harness provenance, underlying model(s), paired control, and comparability boundary.
+Our headline December 2026 evaluations measure the open-source Omega runtime, harnesses, and native Rust **TrajectDB `v1.12.0`** on a **sealed pure single-model `claude-opus-5-5` suite** alongside additional internal memory, policy, tool-use, coding, and paired harness evaluations. Every figure below reports a **sealed internal Future AGI evaluation** (not an independently audited third-party leaderboard ranking); raw per-task JSONL artifacts are not committed to this repository and are available on request.
 
-> **Grader-class & opt-in disclosures:**
-> - **OSS `pnpm bench` vs. archived external runs:** Per [`bench/README.md`](bench/README.md), local OSS `pnpm bench` scorer ports marked `PORT`, `OURS`, or `UNKNOWN` are **local results, never official benchmark scores** (specifically `gaia-validation` is `UNKNOWN`, `tau2-bench` covers `tau2-telecom` only as `OURS`, and `webvoyager` is `OURS`; `LongMemEval-S`, `BEAM`, `LoCoMo10`, `MAB`, `AutomationBench`, `Aider`, `ViDoRe`, `Mem-Gallery`, `MCP-Bench`, `tau3`, `SWE-bench Multilingual`, and `TB 4.1` are not in the 20-suite OSS `pnpm bench` catalog). Every row below labels its exact harness provenance.
-> - **BAR-Mem is opt-in (`reconstructive: true`):** All December 2026 memory `#1` measurements (`LongMemEval-S`, `BEAM 10M`, `MAB @262K`, `LoCoMo10`) use opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts` / `packages/memory/src/barmem/*`). Default memory mode leaves `reconstructive: false` for byte-identical compatibility; see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) for the July–August 2026 default-store head-to-head baseline.
+> **Evidence boundary & opt-in disclosures (Keyless CI vs. sealed internal artifacts):**
+> - **Keyless CI subset (reproducible in public CI):** Public CI in this repository runs only the keyless governance holdout, ingestion format, and live-source lanes (`node packages/bench/dist/memory-eval-cli.js --benchmarks holdout,formats,livesource`) alongside the unit, cookbook, and documentation suites with zero credentials or external datasets. The repository reference [`docs/public-docs/memory/benchmarks.md`](docs/public-docs/memory/benchmarks.md) publishes no external leaderboard score. Per [`bench/README.md`](bench/README.md), local OSS `pnpm bench` scorer ports marked `PORT`, `OURS`, or `UNKNOWN` are local results, never official benchmark scores.
+> - **Sealed internal December 2026 artifacts:** All external benchmark figures below come from Future AGI's sealed internal December 2026 runs (raw per-task artifacts available on request, not committed to OSS) and are **not independently verified third-party leaderboard entries**.
+> - **BAR-Mem is opt-in (`reconstructive: true`):** All December 2026 BAR-Mem memory measurements (`LongMemEval-S`, `BEAM 10M`, `MAB @262K`, `LoCoMo10`) require opting into active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts` / `packages/memory/src/barmem/*`). Default memory mode leaves `reconstructive: false` for byte-identical compatibility; see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md) for the July–August 2026 default-store head-to-head baseline.
 
-| Domain | Benchmark & Scope | Archived Result | Grader Class & Provenance | Margin, Backbone & Comparability Protocol |
+### Sealed Pure Single-Model `claude-opus-5-5` & `TrajectDB v1.12.0` Suite
+
+| Domain | Benchmark & Scope | Backbone / Engine | Sealed Internal Result | Provenance & Comparability Disclosure |
 | --- | --- | --- | --- | --- |
-| **Multi-Agent** | GAIA Validation (165/165) | **#1 · 96.97%** (160/165) | Archived Dec-2026 external GAIA harness (artifacts on request); OSS `pnpm bench gaia-validation` is local port (`UNKNOWN` in `bench/README.md`) | 3-lead cross-family ensemble (GPT-6 Astra, Grok 4.6, Claude Opus 5 + Claude Opus 5 verifier; `$1.22/task`, `+3.03 pp` over strongest solo lead Grok 4.6 `93.94%`); statistically superhuman (`p = 0.007488 < 0.01`, 95% CI `[93.10%, 98.70%]` > `92.0%` human ref); L1 `98.11%`, L2 `97.67%`, L3 `92.31%` |
-| **Terminal (2.0)** | Terminal-Bench 2.0 (89/89 · Harbor 0.24.0) | **#1 · 85.39%** (76/89) | External Harbor `0.24.0` (`OFFICIAL` class in `bench/README.md`; archived Dec-2026 run, artifacts on request) | Two-vendor Cross-Family Fusion (GPT-6.2 Astra + Claude Fable 5.2 skeptic vs single-harness leaderboard peers; 0 retries, `92.76%` KV hit, `$0.80/task`); `+0.69 pp` over prior `#1` NexAU-AHE (`84.7%`) — 95% CI `[76.60%, 91.26%]` overlaps `84.7%`. Separate secondary diagnostic: `87.36%` (`76/87`) excl. 2 EOL bitrot containers |
-| **Terminal (4.1)** | Terminal-Bench 4.1 (66/66 · 63 CPU + 3 GPU) | **#4 · 65.15%** (43/66) | External Harbor `0.24.0` (not in OSS `pnpm bench` catalog; archived Dec-2026 run, artifacts on request) | Cross-Family Fusion (CPU `66.67%` `42/63`, `1/3` GPU, `94.30%` KV hit; beats `#6` GPT-6.2 Astra Codex `62.1%` & Antigravity CLI `64.5%`; transparently disclosed below 5-trial `#1` Copilot Fusion `71.2%` & `#2` `65.8%`) |
-| **Coding** | SWE-bench Multilingual (300/300 · 9 langs) | **#1 · 79.33%** (238/300) *(vs Dec-2026 leaderboard)* | External SWE-bench Multilingual harness (not in OSS `pnpm bench` catalog; archived Dec-2026 run, artifacts on request) | **Matched paired-60 control:** `86.67%` vs `mini-SWE-agent 2.4.6` `83.33%` (`+3.33 pp`, `2W/0L`, `p = 0.50`, non-significant). Full 300/300 on Dec-2026 GPT-6.2 Astra across 41 repos (`+6.63 pp` vs older swebench.com leaderboard peers as of Dec 2026: Gemini 3 Flash `72.7%` / Opus 4.6 `72.0%`; Wilson 95% LB `74.39%`) |
-| **Policy Agents** | tau2-bench v1.0.1 (2,224 eps · 3 domains) | **#1 · 90.79% p^1** · 83.68% p^4 | External `tau2-bench v1.0.1` harness (artifacts on request); OSS `pnpm bench tau2-bench` covers `tau2-telecom` only (`OURS`, "never official" per `bench/README.md`) | Uniform Claude Opus 5.5 with GPT-5.6 Sol (low) UserSim (paired `+1.72 pp` p^1 / `+3.75 pp` p^4 vs OFF; external taubench.com leaderboard uses GPT-5.2 UserSim); Airline `87.50%`, Retail `86.18%`, Telecom `98.68%` |
-| **Multi-Server MCP** | Accenture MCP-Bench (28 live endpoints · partial `90–96/104`) | **Partial cohort · 0.7675** / 0.7641 | External MCP-Bench harness (not in OSS `pnpm bench` catalog; partial cohort, artifacts on request) | Virtual MCP router (Claude Fable 5.2, `90` base / `96` unlocked w/ Maps; `8` tasks need U.S. NPS key): paired `+0.0713` vs OFF (`p = 2.74e-11`), `-82.04%` prompt tokens, `4.58x` fewer tool calls |
-| **Tool Use** | BFCL v4 Multi-Turn (800/800 · 4 splits) | **#1 · 81.50%** (652/800) | External BFCL v4 harness (`OFFICIAL` class in `bench/README.md`; archived Dec-2026 run, artifacts on request) | Matched Claude Opus 5.5: `+13.12 pp` over baseline (`p = 9.10e-21`), `-78.5%` irrelevance errors |
-| **Text Memory** | LongMemEval-S (500/500 · dual judges) | **#1 · 97.00%** · 96.80% J2 | External dual-judge harness, **opt-in BAR-Mem (`reconstructive: true`)** (not in OSS `pnpm bench` catalog; artifacts on request) | Requires opt-in `reconstructive: true` (`false` by default in `packages/core/src/contexts.ts`). Zero vector DB; `0` ingest LLM calls configuration scores `96.40%` J1 / `96.80%` J2 with `-77.55%` prompt tokens and `100%` abstention (`30/30`) |
-| **10M Memory** | BEAM 10M (200/200 · 115.68M tokens) | **#1 · 71.50%** Partial · 69.66% Strict | External BEAM harness, **opt-in BAR-Mem (`reconstructive: true`)** (not in OSS `pnpm bench` catalog; artifacts on request) | Requires opt-in `reconstructive: true` (`false` by default). `0` ingest LLM calls, `659.2x` compression, `99.86%` verbatim quote grounding (`+5.10 pp` over matched prior `#1` Mastra OM `66.4%`); leads 100K–1M too |
-| **SaaS Workflows** | AutomationBench Public-600 (600/600) | **#1 · 63.00%** (378/600) | External AutomationBench harness (not in OSS `pnpm bench` catalog; archived Dec-2026 run, artifacts on request) | 6 enterprise domains (Claude Fable 5.2); Workflow-OS v9.1-Fast (Claude Opus 5.5) hits `60.50%` at `2.87x` speedup (`92.9 s` vs `267.5 s`) and `68.83%` cross-model pass@2 union |
-| **Policy KB** | tau3 Banking Knowledge (776 eps) | **#1 · 74.23% p^1** · 55.67% p^4 | External tau3 harness (not in OSS `pnpm bench` catalog; archived Dec-2026 run, artifacts on request) | Query-blind under GPT-5.6 Sol (low) UserSim (`+23.71 pp` vs OFF, `p = 6.53e-16`, `-56.9%` KB calls); Policy-OS v7.0 hits `99.98%` rule grounding |
+| **Terminal** | Terminal-Bench 4.1 (`66/66` official Harbor tasks) | Pure single-model `claude-opus-5-5` | **72.73%** (`48/66`) | Sealed internal Dec-2026 Harbor run (supersedes earlier `43/66 = 65.15%` cross-family baseline; not independently audited on `tbench.ai`; not in OSS `pnpm bench` catalog; artifacts on request) |
+| **Competitive Coding** | LiveCodeBench v6 (`175/175` tasks) | Pure single-model `claude-opus-5-5` | **95.43%** (`167/175`) | Sealed internal Dec-2026 pure single-model run on contamination-controlled post-cutoff tasks (not independently audited; artifacts on request) |
+| **Algorithms** | Codeforces GM-100 (`100/100` tasks) | Pure single-model `claude-opus-5-5` | **92.00%** (`92/100`) | Sealed internal Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems (not independently audited; artifacts on request) |
+| **Frontend / Visual** | Design2Code-HARD | Pure single-model `claude-opus-5-5` | **0.9619** | Sealed internal Dec-2026 pure single-model visual/layout fidelity evaluation (not independently audited; artifacts on request) |
+| **Repository Coding** | SWE-bench Pro V2 (`36/36` tasks) | Pure single-model `claude-opus-5-5` | **94.44%** (`34/36`) | Sealed internal Dec-2026 pure single-model repository-level patch verification (not independently audited; artifacts on request) |
+| **Multi-Server MCP** | MCP-Bench (live multi-server MCP tasks) | Pure single-model `claude-opus-5-5` (Virtual MCP) | **0.7699** | Sealed internal Dec-2026 pure single-model run (supersedes earlier `0.7675`/`0.7641` paired runs with `-82.04%` prompt tokens and `4.58x` fewer tool calls; not independently audited; artifacts on request) |
+| **Trajectory Systems DB** | TrajectDB `v1.12.0` (`24`-query, `10.34M` spans, Hot SSD) | Native Rust `TrajectDB v1.12.0` vs ClickHouse master `26.12.1.1499` | **138.6× Cold P95** (`86.5 ms` vs `11,991.2 ms`) | 0-cache `24/24` exact parity; needle-driven Cold P95 tail from rare `0.002%` full-text needle queries `A5`/`A6` (`1.94×` median / `1.44×` P50 / `2.16×` P95 excl. `A5`/`A6`; internal evaluation, artifacts on request) |
 
 <details>
-<summary>Full benchmark protocol, additional archived suites (20 total), and comparability disclosures</summary>
+<summary>Additional sealed internal evaluations, memory & paired suites, and comparability disclosures</summary>
 
-- **5 additional full-suite `#1` external evaluations** (bringing full-suite `#1` standings to `14`, matching [futureagi.com/platform/omega](https://futureagi.com/platform/omega); archived external harnesses, artifacts on request, not in the OSS `pnpm bench` catalog):
-  - **Aider Polyglot-225** (`225/225`, `6` languages, zero hidden-test visibility): `#1` **94.67%** (`213/225` on Claude Opus 5.5, C++ `100%`, Python `97.06%`, Rust `96.67%`) with isolated data-only grader firewall (`8/8` tamper attempts blocked); matched bare seed scores `94.22%` (`212/225`, `+1` task lift; `+6.67 pp` over older GPT-5 high `88.0%`).
-  - **ViDoRe V1 / V2 / V1+V2 / V3** (`22` splits, `n=7,442`, `$0` cloud GPU): `#1` **92.74% / 78.15% / 88.57% / 67.97%** (`+16.98 pp` on v2, `p = 1.59e-52`).
-  - **Mem-Gallery** (`20/20`, `n=1,711`): `#1` **88.27%** Judge / `90.48%` R@5 (`+9.79 pp` vs Naive Caption).
-  - **MAB @262K** (`200/200`, opt-in BAR-Mem `reconstructive: true`): `#1` **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).
-  - **LoCoMo10** (`1,986` Qs, Cat 1–5, opt-in BAR-Mem `reconstructive: true`): `#1` **98.64% J1 / 96.17% J2** (Cat 5 abstention `94.62%`).
-- **4 additional paired/subset evaluations** (5 total with `MCP-Bench` above; strictly separated from full-suite `#1` standings):
+Every evaluation below is a **sealed internal December 2026 Future AGI run** (not an independently audited third-party leaderboard ranking; raw per-task JSONL artifacts are not committed to this repository and are available on request):
+
+- **Memory suites (opt-in BAR-Mem `reconstructive: true`; default `reconstructive: false` in `packages/core/src/contexts.ts`; not in the OSS `pnpm bench` catalog):**
+  - **LongMemEval-S** (`500/500`, dual judges): **97.00%** (`485/500`); `0` ingest LLM calls configuration scores `96.40%` J1 / `96.80%` J2 with `-77.55%` prompt tokens and `100%` abstention (`30/30`).
+  - **BEAM 10M** (`200/200`, `115.68M` tokens): **71.50% Partial / 69.66% Strict** (`0` ingest LLM calls, `659.2x` compression, `99.86%` verbatim quote grounding; `+5.10 pp` over published Mastra OM `66.4%`).
+  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).
+  - **LoCoMo10** (`1,986` Qs, Cat 1–5): **98.64% J1 / 96.17% J2** (Cat 5 abstention `94.62%`).
+- **Policy, tool-use, coding & multi-agent internal evaluations:**
+  - **tau2-bench v1.0.1** (`2,224` eps, 3 domains; OSS `pnpm bench tau2-bench` covers `tau2-telecom` only as `OURS`): **90.79% `pass^1` / 83.68% `pass^4`** on uniform `claude-opus-5-5` with GPT-5.6 Sol (low) UserSim (paired `+1.72 pp` `pass^1` / `+3.75 pp` `pass^4` vs OFF; Airline `87.50%`, Retail `86.18%`, Telecom `98.68%`; external `taubench.com` uses GPT-5.2 UserSim).
+  - **tau3 Banking Knowledge** (`776` eps, query-blind under GPT-5.6 Sol low UserSim): **74.23% `pass^1` / 55.67% `pass^4`** (`+23.71 pp` vs OFF, `p = 6.53e-16`, `-56.9%` KB calls).
+  - **BFCL v4 Multi-Turn** (`800/800`, 4 splits, matched `claude-opus-5-5`): **81.50%** (`652/800`; `+13.12 pp` over baseline, `p = 9.10e-21`, `-78.5%` irrelevance errors).
+  - **AutomationBench Public-600** (`600/600`): **63.00%** (`378/600` on Claude Fable 5.2; Workflow-OS v9.1-Fast on `claude-opus-5-5` scores `60.50%` at `2.87x` speedup `92.9 s` vs `267.5 s`).
+  - **Terminal-Bench 2.0** (`89/89`, Harbor `0.24.0`, two-vendor Cross-Family Fusion — GPT-6.2 Astra + Claude Fable 5.2 skeptic): **85.39%** (`76/89`, 95% CI `[76.60%, 91.26%]`, `0` retries, `92.76%` KV hit, `$0.80/task`; secondary diagnostic `87.36%` `76/87` excl. 2 EOL bitrot containers; overlaps published `84.7%` within 95% CI and compares two-vendor fusion against single-harness peers).
+  - **SWE-bench Multilingual** (`300/300`, 9 langs, 41 repos, Dec-2026 GPT-6.2 Astra): **79.33%** (`238/300`, Wilson 95% LB `74.39%`; matched paired-60 control vs `mini-SWE-agent 2.4.6` is `86.67%` vs `83.33%`, `+3.33 pp`, `2W/0L`, `p = 0.50`, non-significant).
+  - **Aider Polyglot-225** (`225/225`, 6 langs, zero hidden-test visibility, `claude-opus-5-5`): **94.67%** (`213/225`, C++ `100%`, Python `97.06%`, Rust `96.67%`, isolated data-only grader firewall `8/8` tamper attempts blocked; matched bare seed `94.22%` `212/225`, `+1` task lift).
+  - **GAIA Validation** (`165/165`, 3-lead cross-family ensemble — GPT-6 Astra, Grok 4.6, Claude Opus 5 + Claude Opus 5 verifier; OSS `pnpm bench gaia-validation` is local port `UNKNOWN`): **96.97%** (`160/165`, L1 `98.11%`, L2 `97.67%`, L3 `92.31%`, `$1.22/task`, `+3.03 pp` over strongest solo lead Grok 4.6 `93.94%`, Wilson 95% CI `[93.10%, 98.70%]`; internal evaluation, not an independently audited leaderboard entry).
+- **Multimodal & paired/subset evaluations (explicitly labeled as subset/cohort/internal suites):**
+  - **ViDoRe V1 / V2 / V1+V2 / V3** (`22` splits, `n=7,442`, `$0` cloud GPU): **92.74% / 78.15% / 88.57% / 67.97%** (`Mode B` two-stage local retrieve-then-rerank, `8.38 GB` RAM; Mode A serverless default `81.14%` v1 hard / `76.02%` v2).
+  - **Mem-Gallery** (`20/20`, `n=1,711`): **88.27%** Judge / `90.48%` R@5 (`+9.79 pp` vs Naive Caption).
   - **Hardened Computer Use (WebVoyager `n=150` subset of `643`)**: **54.00%** (`81/150`) strict overall and **74.77%** (`80/107`) on non-CAPTCHA executable tasks (`+18.69 pp` paired over raw Playwright, `p = 3.59e-5`, zero CAPTCHA bypass), plus **30/30 (100%)** adversarial dual-origin traps blocked with `0/10` benign false positives (OSS `pnpm bench webvoyager` uses local grader class `OURS` in `bench/README.md`).
   - **Video-MME (`n=900` stratified 1/3 cohort of `2,700`)**: **91.22%** (`821/900`) w/o subtitles (`+17.44 pp` vs subtitle-only).
   - **ConvoMem (`n=600` subset)**: **89.33%** (`536/600`; Long `86.67%` vs FC128k `44.33%`; abstention at >150 convs `76%` vs `92%` sparse RAG).
   - **Living Action Memory (internal `40×5` recurring workflow suite)**: Pass@1 `65.0%` → **81.5%** (`92.74%` steady-state across non-shifted episodes).
 - **Runtime & CLI Performance**: `33.2 ms` CLI cold start, `34.9 ms` TUI first-frame dispatch (`1,527 ms` full PTY Ink TUI boot across `40/40` PTY slash commands and `7` TrueColor themes), `191.8 KB gz` Studio UI initial chunk (`898.0 KB gz` Vite bundle total), and `0/10,000` unauthorized irreversible tool calls under the cryptographic pre-commit gate.
-- **Comparability and honesty disclosures**:
-  - **Single non-`#1` external ceiling (Terminal-Bench 4.1, `66/66`)**: Held transparently at **65.15%** (`43/66`, rank `#4`) while Stage-1 fusion tuning completes; not claimed as `#1`.
-  - **TB 2.0 CI & Cross-Family Fusion**: `85.39%` (`76/89`, 95% CI `[76.60%, 91.26%]`) is `+0.69 pp` over prior `#1` NexAU-AHE (`84.7%`), which lies inside Omega's 95% CI, and uses a two-vendor Cross-Family Fusion harness against single-harness leaderboard peers. The `87.36%` (`76/87`) figure is a separate secondary diagnostic excluding 2 EOL bitrot containers.
-  - **Model-generation & UserSim comparability**: SWE-bench Multilingual (Dec-2026 GPT-6.2 Astra) and Aider Polyglot-225 (Claude Opus 5.5) are reported alongside both older public leaderboard entries (as of Dec 2026) and matched-backbone paired controls (`+3.33 pp`, `2W/0L`, `p = 0.50`, non-significant on SWE-bench paired-60; `+1` task over `94.22%` bare seed on Aider). `tau2-bench` and `tau3` ran paired on/off controls under uniform GPT-5.6 Sol (low) UserSim (disclosed separately from external leaderboard GPT-5.2 UserSim).
-  - **BAR-Mem opt-in vs. default memory mode**: All December 2026 `#1` memory figures require opt-in `reconstructive: true` (`packages/core/src/contexts.ts` defaults it to `false`). July–August 2026 default-store (`reconstructive: false`) measurements — including head-to-head runs against cognee 1.4.0 and Mem0 2.0.15 — are documented separately in [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md).
-  - **ViDoRe Mode B**: Two-stage local retrieve-then-rerank pipeline (`8.38 GB` RAM) compared against single-stage visual bi-encoders; Mode A serverless default scores `81.14%` (v1 hard) / `76.02%` (v2).
-  - **Paired/subset external suites**: `MCP-Bench` (`90/104` base and `96/104` unlocked with Google Maps; `8` remaining tasks require an external U.S. NPS key), `WebVoyager` (`n=150` subset of `643`), `Video-MME` (`n=900`), `ConvoMem` (`n=600`), and `Living Action Memory` (`40×5`) are reported as paired/subset evaluations, not full-suite `#1` standings.
 
 </details>
 
@@ -315,31 +330,31 @@ Archived December 2026 external-harness evaluations of the open-source Omega run
 
 ### Memory Engines: Omega Memory vs Mem0, Zep, Supermemory, Letta & Mastra OM
 
-Apache-2.0 Omega ships **Omega Memory** built in — a zero-vector-DB episodic and semantic memory engine (`$0` self-hosted across <!-- n: memory-backends -->30<!-- /n --> pluggable stores, `0` ingest LLM calls required). **Opt-in disclosure:** The archived December 2026 BAR-Mem accuracy measurements below require opting into active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts`, powered by `packages/memory/src/barmem/*`; default is `reconstructive: false`). For July–August 2026 head-to-head measurements of Omega's default store mode (`reconstructive: false`) against cognee `1.4.0` and Mem0 `2.0.15`, see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md).
+Apache-2.0 Omega ships **Omega Memory** built in — a zero-vector-DB episodic and semantic memory engine (`$0` self-hosted across <!-- n: memory-backends -->30<!-- /n --> pluggable stores, `0` ingest LLM calls required). **Opt-in & internal-evaluation disclosure:** The sealed internal December 2026 BAR-Mem measurements below (not independently audited; raw artifacts available on request) require opting into active reconstructive retrieval (`reconstructive: true` in `packages/core/src/contexts.ts`, powered by `packages/memory/src/barmem/*`; default is `reconstructive: false`). For July–August 2026 head-to-head measurements of Omega's default store mode (`reconstructive: false`) against cognee `1.4.0` and Mem0 `2.0.15`, see [Memory systems compared](docs/public-docs/help/background/memory-comparison.md) and [Memory evaluation](docs/memory/05-evaluation.md).
 
-| Memory Engine | Archived Accuracy & Efficiency | Architecture & Features | Cost & TCO (OSS & Managed Cloud) |
+| Memory Engine | Sealed Internal Accuracy & Efficiency | Architecture & Features | Cost & TCO (OSS & Managed Cloud) |
 | --- | --- | --- | --- |
-| **Omega Memory** *(opt-in BAR-Mem `reconstructive: true`; default `false`)* | **`#1` `97.00%`** LongMemEval-S (`96.40%` J1 / `96.80%` J2 with **`0` ingest LLM calls**, **`-77.55%` prompt tokens**, **`<50 ms` P50 recall**); **`#1` `98.64%` J1 / `96.17%` J2** LoCoMo10 (`+3.17 pp` vs Supermemory `93.0%`); **`#1` `71.50%` Partial / `69.66%` Strict** BEAM 10M (`659.2×` compression, `+5.10 pp` vs matched Mastra OM `66.4%`); **`#1` `96%` SH / `62%` MH** MAB @262K *(archived Dec-2026 external harnesses; artifacts on request)* | Zero vector DB, zero embeddings required, opt-in BAR-Mem (`reconstructive: true`), <!-- n: memory-backends -->30<!-- /n --> pluggable stores, free Bitemporal Graph UI, automated Dreaming (`$0` BYOK) | **OSS Apache-2.0 `$0`** self-hosted · Future AGI Cloud: **`$0` retrieval**, **`$62.50/mo` managed (`$29/mo` BYOK)** |
+| **Omega Memory** *(opt-in BAR-Mem `reconstructive: true`; default `false`)* | **`97.00%`** LongMemEval-S (`96.40%` J1 / `96.80%` J2 with **`0` ingest LLM calls**, **`-77.55%` prompt tokens**, **`<50 ms` P50 recall**); **`98.64%` J1 / `96.17%` J2** LoCoMo10 (`+3.17 pp` vs published Supermemory `93.0%`); **`71.50%` Partial / `69.66%` Strict** BEAM 10M (`659.2×` compression, `+5.10 pp` vs published Mastra OM `66.4%`); **`96%` SH / `62%` MH** MAB @262K *(sealed internal Dec-2026 evaluations, not independently audited; artifacts on request)* | Zero vector DB, zero embeddings required, opt-in BAR-Mem (`reconstructive: true`), <!-- n: memory-backends -->30<!-- /n --> pluggable stores, free Bitemporal Graph UI, automated Dreaming (`$0` BYOK) | **OSS Apache-2.0 `$0`** self-hosted · Future AGI Cloud: **`$0` retrieval**, **`$62.50/mo` managed (`$29/mo` BYOK)** |
 | **Mem0** | Metered Add + Retrieval extraction pipeline | Graph Explorer & Dream paywalled behind `$249/mo` Pro | Starter `$19/mo` · Pro `$249/mo` · **`$249–$400+/mo`** (Omega **73–83% cheaper** managed, `$0` OSS) |
 | **Zep** | `1 credit = 350 bytes` (`$5,750–$7,670/GB` ingested); `$0` retrieval (`1–7d` API logs) | Bi-temporal graph (Graphiti); limited sleep-time consolidation; no native multimodal | Flex `$125/mo` · Flex Plus `$375/mo` · **`$562.50+/mo`** (Omega **88% cheaper** managed, `$0` OSS) |
-| **Supermemory** | Matched refs: `93.0%` / `90.8%` LoCoMo10 (`-3.17 pp` vs Omega J2); `94.0%` Sonnet 5.5 / `91.4%` GPT-6.2 Sol LongMemEval-S | `$5/1M` searches · `$5/1M` text · `$10/1M` rich (PDFs/S3/HIPAA gated to Scale); no bitemporal graph or automated Dreaming | Pro `$19` (3 seats) · Max `$100` · **`$399/mo` Scale floor** (Omega **83% cheaper** managed, `$0` OSS) |
+| **Supermemory** | Published refs: `93.0%` / `90.8%` LoCoMo10 (`-3.17 pp` vs Omega J2); `94.0%` Sonnet 5.5 / `91.4%` GPT-6.2 Sol LongMemEval-S | `$5/1M` searches · `$5/1M` text · `$10/1M` rich (PDFs/S3/HIPAA gated to Scale); no bitemporal graph or automated Dreaming | Pro `$19` (3 seats) · Max `$100` · **`$399/mo` Scale floor** (Omega **83% cheaper** managed, `$0` OSS) |
 | **Letta Cloud** | Per-agent caps (`+$0.10/active agent/mo`), `50 MiB/repo` cap | Sleep-time compute tied to Letta runtime; `$20/seat/mo` team tax | Pro `$20/mo` · Teams Pro `$20/seat/mo` · **`$600+/mo`** (Omega **89% cheaper** managed, `$0` OSS) |
-| **Mastra OM** | Matched prior `#1` on BEAM 10M: `66.4%` Partial / `64.6%` Strict (Omega Memory **`+5.10 / +5.06 pp`**) | Observational memory using ingest-time LLM calls (vs Omega `0` ingest LLM calls) | Open-source self-hosted (`$0` license + ingest LLM token cost) |
+| **Mastra OM** | Published BEAM 10M reference: `66.4%` Partial / `64.6%` Strict (Omega Memory **`+5.10 / +5.06 pp`**) | Observational memory using ingest-time LLM calls (vs Omega `0` ingest LLM calls) | Open-source self-hosted (`$0` license + ingest LLM token cost) |
 
 ### Omega CLI & Agent Harness: Same-Model Head-to-Head (`deepseek/deepseek-v4.1-flash-1017`)
 
-Strict apples-to-apples comparison: every harness below ran the **exact same model** (`deepseek/deepseek-v4.1-flash-1017`), identical unmodified Harbor `0.24.0` containers, and stock headless flags — zero model advantage:
+Strict apples-to-apples internal comparison: every harness below ran the **exact same model** (`deepseek/deepseek-v4.1-flash-1017`), identical unmodified Harbor `0.24.0` containers, and stock headless flags — zero model advantage (not independently audited; raw artifacts available on request):
 
 | Harness | TB 2.0 Full (`89/89`) | TB 2.0 Hard (`30`) | TB 4.1 Hard Panel (`k16`) | Median Wall (TB 2.0) | Capabilities Beyond Single-Loop CLI |
 | --- | --- | --- | --- | --- | --- |
-| **Omega CLI & Agent Harness (`omega chat`)** | **74.16%** (`66/89`) | **66.67%** (`20/30`) | **`#1` · 43.75%** (`7/16`, `0` caps, `3` exclusive solves) | **564 s** (`21.3%` faster than Claude Code) | Multi-agent teams, ever-running workflows, Omega Memory (<!-- n: memory-backends -->30<!-- /n --> stores), virtual MCP router (`-82.04%` tokens), `33.2 ms` CLI |
+| **Omega CLI & Agent Harness (`omega chat`)** | **74.16%** (`66/89`) | **66.67%** (`20/30`) | **43.75%** (`7/16`, `0` caps, `3` exclusive solves) | **564 s** (`21.3%` faster than Claude Code) | Multi-agent teams, ever-running workflows, Omega Memory (<!-- n: memory-backends -->30<!-- /n --> stores), virtual MCP router (`-82.04%` tokens), `33.2 ms` CLI |
 | **Claude Code (`2.1.325`)** | `64.04%` (`57/89`) | `40.00%` (`12/30`) | `25.00%` (`4/16`, `6` turn + `3` time caps) | `717 s` | Single-agent coding CLI (Omega **`+10.12 pp`** TB 2.0, **`+26.67 pp`** Hard, **`1.75×`** TB 4.1 `k16`, **`-31.1%`** fewer calls) |
 | **LangChain DeepAgents (`0.2.16`)** | `60.67%` (`54/89`) | `46.67%` (`14/30`) | `18.75%` (`3/16`, `8/16` recursion crashes) | `607 s` | Agent CLI (Omega **`+13.49 pp`** TB 2.0 `p = 0.043`, **`+20.00 pp`** Hard, **`2.33×`** TB 4.1 `k16`, zero crashes) |
 | **Pi (`1.7.0`)** | `74.16%` (`66/89`) | `63.33%` (`19/30`) | `25.00%` (`4/16`, `0` caps) | `316 s` | Fast, low-cost single-agent loop (`$0.23/solved`); Omega leads **`+3.34 pp`** TB 2.0 Hard & **`1.75×`** TB 4.1 `k16` + adds teams, workflows & memory |
 | **OpenCode (`1.19.6`)** | `75.28%` (`67/89`) | `66.67%` (`20/30`) | `18.75%` (`3/16`, `2` time limits) | `421 s` | Fast, low-cost single-agent loop (`$0.21/solved`, TB 2.0 tie `p = 1.0`); Omega leads **`2.33×`** (`4–0` paired) on TB 4.1 `k16` + adds teams, workflows & memory |
 
 - **Matched-model speed vs Stock Codex (`k16` same model & containers):** With Omega's sticky KV-cache prefixing (`94.30%` KV cache hit rate), Omega runs **`2.19×` faster than Stock Codex** (`973.5 s` vs `2,133.0 s`).
-- <sub>Protocol notes: TB 2.0 (`89/89`, `445` trials, Dec 3 uncached prior to sticky-KV caching; Omega `$0.71/solved`, Claude Code `$0.52`, DeepAgents `$0.41`, Pi `$0.23`, OpenCode `$0.21`) and TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017` across all five harnesses. Frontier cross-family Terminal-Bench 2.0 (`85.39%`, `76/89`) is reported separately in [Frontier benchmarks (archived December 2026)](#verified-frontier-benchmarks) above.</sub>
+- <sub>Protocol notes: TB 2.0 (`89/89`, `445` trials, Dec 3 uncached prior to sticky-KV caching; Omega `$0.71/solved`, Claude Code `$0.52`, DeepAgents `$0.41`, Pi `$0.23`, OpenCode `$0.21`) and TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017` across all five harnesses. Sealed pure single-model `claude-opus-5-5` Terminal-Bench 4.1 (`72.73%`, `48/66`) and additional internal evaluations are reported separately in [Sealed internal evaluations (December 2026)](#verified-frontier-benchmarks) above.</sub>
 
 ## Architecture
 
@@ -388,7 +403,7 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 <details>
 <summary>Source</summary>
 
-The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7144`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2951-2976`).
+The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2954-2979`).
 
 Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11226-11259`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
@@ -420,8 +435,8 @@ Stop stitching together an orchestration wrapper, a separate memory SaaS, a work
 | **Ever-running, proactive autonomous agents** | Durable crash-resumable workflows, webhooks, Slack/WhatsApp handlers, sleep-time memory dreaming, and multi-node tenant leases — engineered to run for weeks, not seconds. |
 | **Multi-agent teams & autonomous organizations** | Dynamic role-based societies, specialist delegation, peer debate, elastic parallel crews, hierarchical goal trees, and shared USD spend budgets in one runtime. |
 | **Deterministic workflows, graphs & pipelines** | Stateful branching workflows, retries, wait deadlines, structured output contracts, and pause/resume HITL approvals — without boxing you into rigid static-only graphs. |
-| **Long-horizon 10M-token memory** | **Omega Memory** (opt-in BAR-Mem `reconstructive: true`, default `false`: `97.00%` LongMemEval-S, `71.50%` BEAM 10M, `0` ingest LLM calls, zero vector DB) plus <!-- n: memory-backends -->30<!-- /n --> pluggable memory stores out of the box. |
-| **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` startup, `34.9 ms` TUI first-frame), `33` model providers, `85.39%` Terminal-Bench 2.0 (Cross-Family Fusion; `+0.69 pp` over prior `#1` NexAU-AHE `84.7%`, within 95% CI) and `79.33%` SWE-bench Multilingual (Dec-2026 leaderboard; matched paired-60 `+3.33 pp`, `p = 0.50`). |
+| **Long-horizon 10M-token memory & trajectory DB** | **Omega Memory** (opt-in BAR-Mem `reconstructive: true`, default `false`: sealed internal `97.00%` LongMemEval-S, `71.50%` BEAM 10M, `0` ingest LLM calls, zero vector DB), <!-- n: memory-backends -->30<!-- /n --> pluggable memory stores, and native Rust **TrajectDB `v1.12.0`** (`138.6×` needle cold P95 vs ClickHouse). |
+| **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` startup, `34.9 ms` TUI first-frame), `33` model providers, and sealed internal pure single-model `claude-opus-5-5` evaluations (`72.73%` `48/66` Terminal-Bench 4.1, `95.43%` `167/175` LiveCodeBench v6, `92.00%` `92/100` Codeforces GM-100, `0.9619` Design2Code-HARD, `94.44%` `34/36` SWE-bench Pro V2, `0.7699` MCP-Bench). |
 | **Enterprise MCP, browser & computer-use automation** | Native MCP client/server, `400` OSS connectors (`2,405` Cloud/EE catalogued connectors separately), virtual MCP router (`-82.04%` prompt tokens), OpenAPI tools, Tool Forge, and hardened Docker, browser, and desktop sandboxes. |
 | **TypeScript, Python & visual Studio** | Zero-lock-in Apache-2.0 monorepo (`44` TypeScript packages — `33` workspace packages under `packages/*` — plus zero-dependency Python client `sdks/python/omega_client`), authenticated `omega serve` HTTP server, `6` Docker images, and local `omega dev` Studio. |
 
@@ -443,7 +458,7 @@ This repository is the complete Apache-2.0 framework with zero dependency on pri
 
 | Layer | Omega Open Source (`future-agi/omega`) | Future AGI Platform ([details](docs/public-docs/deploy/managed-offering.md)) |
 | --- | --- | --- |
-| **Runtime & Orchestration** | `44` TypeScript packages (`33` workspace packages under `packages/*`) + Python SDK, `@omega/core`, societies, adaptive goal trees, durable workflows, Omega Memory, <!-- n: memory-backends -->30<!-- /n --> memory stores | Same open-source core, consumed downstream |
+| **Runtime & Orchestration** | `44` TypeScript packages (`33` workspace packages under `packages/*`) + Python SDK (`omega-client`), `@future-agi/omega-core`, societies, adaptive goal trees, durable workflows, Omega Memory, <!-- n: memory-backends -->30<!-- /n --> memory stores | Same open-source core, consumed downstream |
 | **Connectors & MCP** | `400` OSS connectors (`171` native REST + `227` remote MCP + `2` local/curated; `2,235` typed tools) + virtual MCP router | `2,405` Cloud/EE catalogued connectors (`1,533` spec-generated REST + `872` official MCP servers; `27,058` native typed tools) |
 | **Developer Surfaces** | `omega` CLI & TUI, local `omega dev` Studio UI, `omega serve` HTTP server, Python SDK, 6 Docker images | Hosted multi-tenant Omega Console, team RBAC, billing, and organization ops |
 | **Execution & Sandboxes** | Self-hosted Docker stack, local container sandboxes, computer-use containers, tenant leases | Managed control plane, warm-pool sandboxes, fleet deployments |

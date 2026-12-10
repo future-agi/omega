@@ -98,10 +98,23 @@ export function expectedTsconfigPaths(repo = DEFAULT_REPO, tsconfigDir = join(DE
   return paths;
 }
 
-/** Where an unlinked `@omega/*` specifier resolves after Node could not find it; rethrows `error` otherwise. */
+const PUBLIC_CLI_SPECIFIER = "@future-agi/omega";
+const PUBLIC_PACKAGE_PREFIX = "@future-agi/omega-";
+
+function toWorkspaceSpecifier(specifier) {
+  if (specifier.startsWith("@omega/")) return specifier;
+  if (specifier === PUBLIC_CLI_SPECIFIER) return "@omega/cli";
+  if (specifier.startsWith(`${PUBLIC_CLI_SPECIFIER}/`)) return `@omega/cli${specifier.slice(PUBLIC_CLI_SPECIFIER.length)}`;
+  if (specifier.startsWith(PUBLIC_PACKAGE_PREFIX)) return `@omega/${specifier.slice(PUBLIC_PACKAGE_PREFIX.length)}`;
+  return undefined;
+}
+
+/** Where an unlinked `@omega/*` or published `@future-agi/omega*` specifier resolves after Node could not find it; rethrows `error` otherwise. */
 function fallback(specifier, error) {
-  if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("@omega/")) throw error;
-  const entry = workspaceExports().get(specifier);
+  if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+  const workspaceSpecifier = toWorkspaceSpecifier(specifier);
+  if (workspaceSpecifier === undefined) throw error;
+  const entry = workspaceExports().get(workspaceSpecifier);
   if (entry === undefined) throw error;
   if (!existsSync(entry.runtimeFile)) {
     throw new Error(

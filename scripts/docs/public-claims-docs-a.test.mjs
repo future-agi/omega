@@ -239,3 +239,78 @@ test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citatio
   assert.ok(para.length > 0);
   assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
 });
+
+test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with zero unsubstantiated #1 or superhuman claims", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.doesNotMatch(readme, /14 full-suite|#1\b|statistically superhuman/i);
+  for (const required of [
+    "claude-opus-5-5",
+    "48/66",
+    "72.73%",
+    "167/175",
+    "95.43%",
+    "92/100",
+    "92.00%",
+    "0.9619",
+    "34/36",
+    "94.44%",
+    "0.7699",
+    "138.6×",
+    "not independently audited",
+    "long-running, proactive, ever-running",
+    "achieve goals and self-improve"
+  ]) {
+    assert.ok(readme.includes(required), `README.md must contain ${required}`);
+  }
+});
+
+test("OME-1624 & OME-1637: README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const install = page("get-started/installation");
+  for (const [label, text] of [["README.md", readme], ["installation.md", install]]) {
+    assert.doesNotMatch(text, /is publishing next|packages are not on npm/i, label);
+    assert.doesNotMatch(text, /install-remote\.sh\s*\|\s*sh\b/, `${label} must not pipe curl directly into sh`);
+    for (const channel of [
+      "npm i -g @future-agi/omega",
+      "npx @future-agi/omega",
+      "brew install future-agi/tap/omega",
+      "pip install omega-client",
+      "ghcr.io/future-agi/omega-",
+      "https://github.com/future-agi/omega"
+    ]) {
+      assert.ok(text.includes(channel), `${label} must document ${channel}`);
+    }
+  }
+});
+
+test("OME-1637: checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
+  const ok = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--import",
+      "./examples/docs/_shared/preload.ts",
+      "-e",
+      'import { createOmega } from "@future-agi/omega-core"; console.log(typeof createOmega);'
+    ],
+    { cwd: root, encoding: "utf8", timeout: 15_000 }
+  );
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), "function");
+
+  const bad = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--import",
+      "./examples/docs/_shared/preload.ts",
+      "-e",
+      'await import("@future-agi/omega-nonexistent-package");'
+    ],
+    { cwd: root, encoding: "utf8", timeout: 15_000 }
+  );
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
+});

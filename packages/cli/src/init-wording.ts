@@ -435,9 +435,9 @@ export function initHelpOptionLines(): string[] {
   return lines;
 }
 
-/** The clone requirement, said once after the options (RC walk R1). */
-const INIT_HELP_REQUIREMENT = "From a CLI installed from release tarballs or the installer bundle, omega init writes a declared agent (omega.agent.json, " +
-  "no npm packages). --brief, --category and --sandbox remote need an Omega clone, as Omega's packages are not on npm, unless OMEGA_INIT_CORE_DEPENDENCY names the core package (a registry version or a tarball path).";
+/** The published-npm and offline requirement note after the options. */
+const INIT_HELP_REQUIREMENT = "From a published CLI (@future-agi/omega), omega init writes a project pinned to published @future-agi/omega* npm " +
+  "packages (override with OMEGA_INIT_CORE_DEPENDENCY). With OMEGA_OFFLINE=1, it writes a declared agent (omega.agent.json, no npm packages); --brief, --category and --sandbox remote then need an Omega clone or OMEGA_INIT_CORE_DEPENDENCY.";
 
 /**
  * The `Requirements:` note after `omega init --help`'s options: the clone requirement wrapped at a space within 120

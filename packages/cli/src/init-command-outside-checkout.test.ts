@@ -5,14 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { detectCliOrigin, type CliOrigin } from "./cli-origin.js";
 import { initCommand } from "./init-command.js";
 
-// RL ruling (b) for the RC: `omega init` outside a checkout (a CLI installed from release tarballs or the installer
-// bundle, which would write registry pins for packages not on npm) refuses before writing any file for the options
-// that need those packages (a brief or category builds TypeScript tools; a remote sandbox needs its sandbox package). The
-// default project from such a CLI is a declared agent (init-command-declared.test.ts).
-// OMEGA_INIT_CORE_DEPENDENCY stays the escape hatch. Synthetic origins; no network, nothing printed is run.
+// GA v1.0.0 (`@future-agi/omega*`) is published on npm, so `omega init` outside a checkout scaffolds npm projects
+// pinned to the published core package by default. Under `OMEGA_OFFLINE=1` (air-gapped mode with no
+// `OMEGA_INIT_CORE_DEPENDENCY`), the default project is a zero-npm declared agent (init-command-declared.test.ts) and
+// options that need Omega's npm packages refuse before writing any file. Synthetic origins; no network.
 vi.mock("./cli-origin.js", () => ({ detectCliOrigin: vi.fn() }));
 
-const REFUSAL = "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.\nNext: Clone the repo and run omega init inside it: https://docs.futureagi.com/docs/omega/get-started/installation#clone-and-build.";
+const REFUSAL = "OMEGA_OFFLINE=1 disables npm package scaffolding, so an installed omega cannot write a project that fetches @future-agi/omega* from npm.\nNext: Unset OMEGA_OFFLINE to use published @future-agi/omega* packages, set OMEGA_INIT_CORE_DEPENDENCY, or clone the repo and run omega init inside it: https://docs.futureagi.com/docs/omega/get-started/installation#clone-and-build.";
 const RELEASE: CliOrigin = { kind: "release", identity: { name: "@synthetic/omega", corePackage: "@synthetic/omega-core", version: "1.2.3" } };
 const LOCAL_HOST = { platform: "darwin" as const, hasExecutable: () => true };
 // P2 wording: the one line init prints when package.json links this machine's checkout by absolute path.
@@ -22,6 +21,7 @@ let root: string;
 beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-init-outside-checkout-")));
   vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "");
+  vi.stubEnv("OMEGA_OFFLINE", "");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -50,12 +50,31 @@ const NEEDS_PACKAGES: readonly (readonly string[])[] = [
   ["--sandbox", "remote", "--sandbox-provider", "daytona"]
 ];
 
-describe("omega init outside a checkout refuses the options that need Omega's packages, before writing any file (RL ruling b)", () => {
+describe("omega init outside a checkout scaffolds published npm projects by default (GA v1.0.0)", () => {
+  it("a release CLI scaffolds --brief and --json projects pinned to the published core package without refusing", async () => {
+    vi.mocked(detectCliOrigin).mockReturnValue(RELEASE);
+    const target = path.join(root, "triage-ga");
+    const run = await init([target, "--model", "echo", "--sandbox", "none", "--brief", "Triage support tickets and draft replies"]);
+    expect(run.code, run.stderr).toBe(0);
+    const manifest = JSON.parse(readFileSync(path.join(target, "package.json"), "utf8")) as { dependencies: Record<string, string> };
+    expect(manifest.dependencies).toEqual({ "@synthetic/omega-core": "1.2.3" });
+    expect(run.stdout).toMatch(/^Created /mu);
+    expect(run.stdout).not.toContain("Not portable");
+
+    const jsonTarget = path.join(root, "triage-ga-json");
+    const jsonRun = await init([jsonTarget, "--model", "echo", "--sandbox", "none", "--brief", "x", "--json"]);
+    expect(jsonRun.code, jsonRun.stderr).toBe(0);
+    expect(JSON.parse(jsonRun.stdout)).toMatchObject({ action: "init" });
+  });
+});
+
+describe("omega init outside a checkout under OMEGA_OFFLINE=1 refuses options that need Omega's packages, before writing any file", () => {
   for (const [label, origin] of [
     ["a release CLI", RELEASE],
     ["the installer bundle", { kind: "bundle", version: "1.2.3", manifestDir: "/synthetic/bundle" } as CliOrigin]
   ] as const) {
     it(`${label}: one sentence on stderr, exit 1, and no project directory`, async () => {
+      vi.stubEnv("OMEGA_OFFLINE", "1");
       vi.mocked(detectCliOrigin).mockReturnValue(origin);
       const target = path.join(root, "greeter");
       for (const option of NEEDS_PACKAGES) {
@@ -76,6 +95,7 @@ describe("omega init outside a checkout refuses the options that need Omega's pa
   }
 
   it("an existing target directory is left exactly as it was", async () => {
+    vi.stubEnv("OMEGA_OFFLINE", "1");
     vi.mocked(detectCliOrigin).mockReturnValue(RELEASE);
     const target = path.join(root, "existing");
     mkdirSync(target);
@@ -87,13 +107,15 @@ describe("omega init outside a checkout refuses the options that need Omega's pa
     expect(readFileSync(path.join(target, "notes.txt"), "utf8")).toBe("synthetic\n");
   });
 
-  it("init's help names the escape hatch, OMEGA_INIT_CORE_DEPENDENCY, and why init runs inside a clone", async () => {
+  it("init's help names published @future-agi/omega* packages, OMEGA_INIT_CORE_DEPENDENCY, clone, and declared agent", async () => {
     vi.mocked(detectCliOrigin).mockReturnValue(RELEASE);
     const help = await init(["--help"]);
     expect(help.code).toBe(0);
+    expect(help.stdout).toContain("@future-agi/omega");
     expect(help.stdout).toContain("OMEGA_INIT_CORE_DEPENDENCY");
     expect(help.stdout).toContain("clone");
     expect(help.stdout).toContain("declared agent");
+    expect(help.stdout).not.toContain("not on npm");
   });
 });
 

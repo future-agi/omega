@@ -1422,23 +1422,23 @@ import {
 } from "./init-wording.js";
 
 /**
- * refuse until the @future-agi packages are published (RL ruling (b) for the RC). A CLI installed from release tarballs
- * or the installer bundle has no checkout to link, so init would write registry pins for Omega's packages; they are not
- * on npm yet, so the project's install would end in E404. Flip this to false once they are published; nothing else
- * changes. OMEGA_INIT_CORE_DEPENDENCY, an explicit core spec, stays the escape hatch (init's --help and the init docs page).
+ * GA packages (`@future-agi/omega*`) are published on npm, so an installed CLI scaffolds npm projects by default.
+ * In offline/air-gapped mode (`OMEGA_OFFLINE=1` with no `OMEGA_INIT_CORE_DEPENDENCY`), init falls back to a zero-npm
+ * declared agent and refuses TypeScript-package options with `INIT_PACKAGES_NOT_ON_NPM`.
+ * OMEGA_INIT_CORE_DEPENDENCY, an explicit core spec, stays the escape hatch (init's --help and the init docs page).
  */
-const INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS = true;
+const INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS = false;
 
 /** The refusal envelope: cause and next on stderr, or `{ "refusal": … }` under --json. */
 const INIT_INSTALL_CLONE_DOCS_URL = omegaDocsUrl("get-started/installation#clone-and-build");
-const INIT_OUTSIDE_CHECKOUT_REFUSAL = { kind: "setup", code: "INIT_PACKAGES_NOT_ON_NPM", cause: "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.", next: `Clone the repo and run omega init inside it: ${INIT_INSTALL_CLONE_DOCS_URL}.`, docs: INIT_INSTALL_CLONE_DOCS_URL } as const;
+const INIT_OUTSIDE_CHECKOUT_REFUSAL = { kind: "setup", code: "INIT_PACKAGES_NOT_ON_NPM", cause: "OMEGA_OFFLINE=1 disables npm package scaffolding, so an installed omega cannot write a project that fetches @future-agi/omega* from npm.", next: `Unset OMEGA_OFFLINE to use published @future-agi/omega* packages, set OMEGA_INIT_CORE_DEPENDENCY, or clone the repo and run omega init inside it: ${INIT_INSTALL_CLONE_DOCS_URL}.`, docs: INIT_INSTALL_CLONE_DOCS_URL } as const;
 
 /**
- * The one condition: init would write registry version pins (a release or bundle CLI, with no explicit core pin). A
- * checkout or runtime image links its own packages, and --template langgraph-python writes no Omega package at all.
+ * The one condition: init would write registry version pins while offline (`OMEGA_OFFLINE=1` with no explicit core pin).
+ * A checkout or runtime image links its own packages, and --template langgraph-python writes no Omega package at all.
  */
 function initRefusesOutsideCheckout(): boolean {
-  if (!INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS) return false;
+  if (!INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS && process.env.OMEGA_OFFLINE !== "1") return false;
   const pinned = process.env.OMEGA_INIT_CORE_DEPENDENCY?.trim();
   if (pinned !== undefined && pinned.length > 0) return false;
   const kind = detectCliOrigin(cliModuleDir).kind;
@@ -1507,7 +1507,7 @@ export const INIT_DECLARED_COMMANDS = [
 ] as const;
 
 /** The one line after `Created ...` for a declared agent. */
-export const INIT_DECLARED_LINE = "Declared agent: omega.agent.json, with no npm packages to install. TypeScript tools need a source checkout, as Omega's packages are not on npm.";
+export const INIT_DECLARED_LINE = "Declared agent: omega.agent.json, with no npm packages to install (OMEGA_OFFLINE=1). Unset OMEGA_OFFLINE for @future-agi/omega* npm packages, or use a source checkout.";
 
 /** What each next command does, on its line of the human output. */
 const INIT_DECLARED_NOTES: Readonly<Record<string, string>> = {
@@ -1670,7 +1670,7 @@ Model id: \`${input.model}\`.
 
 ## TypeScript tools
 
-Tools written in TypeScript need a source checkout: Omega's packages are not on npm. Clone the repository, build it, and run \`omega init\` there (${INIT_INSTALL_CLONE_DOCS_URL}).
+Tools written in TypeScript use \`@future-agi/omega-core\` from npm (unset \`OMEGA_OFFLINE\`), a local tarball via \`OMEGA_INIT_CORE_DEPENDENCY\`, or a source checkout (${INIT_INSTALL_CLONE_DOCS_URL}).
 
 ## What Was Created
 

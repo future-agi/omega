@@ -32,6 +32,7 @@ describe("omega run on a declared agent names the command omega init printed for
     vi.stubEnv("HOME", tmp);
     vi.stubEnv("OMEGA_HOME", path.join(tmp, ".omega-home"));
     vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "");
+    vi.stubEnv("OMEGA_OFFLINE", "1");
     for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OMEGA_MODEL_API_KEY", "OMEGA_MODEL_BASE_URL"]) vi.stubEnv(key, "");
   });
   afterEach(async () => {

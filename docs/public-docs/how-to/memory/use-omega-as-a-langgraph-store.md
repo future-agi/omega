@@ -6,7 +6,7 @@ Give a LangGraph agent long-term memory through Omega's authenticated agent-serv
 ## Before you start
 
 - Use Python 3.10 or newer and an already-running Omega agent server with the store routes.
-- Install the source package from `sdks/python/omega_client` with pip, selecting `.[langgraph]`. The optional extra is `omega-client[langgraph]`; registry publication is separate.
+- Install the published Python client with LangGraph support via `pip install "omega-client[langgraph]"` (or from a source checkout: `python3 -m pip install "./sdks/python/omega_client[langgraph]"`).
 - Have a connected, synchronous `omega_client.Client` authorized to access a disposable namespace. Do not use an existing application's keys for this walkthrough.
 
 <details><summary>Source</summary>

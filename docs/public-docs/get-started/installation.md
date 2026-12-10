@@ -1,7 +1,31 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install the standalone `omega` CLI via the 1-line GitHub Releases installer (`curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh | sh -s -- --github`) or Homebrew (`brew install future-agi/tap/omega`); `npm install -g @future-agi/omega` is publishing next. To build from source instead, this page builds and checks a checkout.
+Install Omega `v1.0.0` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+
+## Quick install (GA `v1.0.0`)
+
+<!-- verified-by: scripts/release/install-remote.test.mjs -->
+```bash
+# Omega CLI via npm global install or zero-install npx (Node.js >=22.18.0)
+npm i -g @future-agi/omega
+npx @future-agi/omega --version
+
+# Omega CLI via Homebrew (macOS / Linux)
+brew install future-agi/tap/omega
+
+# TypeScript runtime, SDK, and Memory packages (npm)
+npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
+
+# Python client (PyPI)
+pip install omega-client
+
+# Prebuilt container images (GHCR)
+docker pull ghcr.io/future-agi/omega-server:v1.0.0   # ghcr.io/future-agi/omega-*
+
+# Standalone GitHub Releases installer (SHA-256 verified; exits non-zero on download failure)
+sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
+```
 
 > **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
@@ -113,7 +137,7 @@ Continue to the [Quickstart](quickstart.md).
 
 | Run | You see | If it fails | Source |
 | --- | --- | --- | --- |
-| The short route to an installed `omega`: `pnpm pack:cli --out <folder>` at the repository root, then the line it prints last. It installs and builds the workspace, bundles the CLI into `packages/cli/dist-bundle` and runs `npm pack` of it; nothing is published. Without `--out` the tarball goes to `.omega/cli-pack`. `--no-build` reuses the current build; `--dry-run` prints the lines and runs nothing | After pnpm's own `>` header, seven lines, as below: `pack-cli: step 1/4` to `step 4/4`, the log that keeps pnpm's and npm's output (`<folder>/pack-cli.log`), the tarball, then the install line | The log's last 20 lines, then `pack-cli: step <n> (<step>) failed with exit <code>; its output is in <folder>/pack-cli.log`. `npm pack` run in `packages/cli` stops with `EUNSUPPORTEDPROTOCOL`, because that `package.json` names `workspace:` dependencies: pack with `pnpm pack:cli` | `scripts/pack-cli.mjs`, `packages/cli/scripts/bundle.mjs` |
+| The short route to pack a local CLI tarball from source: `pnpm pack:cli --out <folder>` at the repository root, then install the printed `.tgz`. It installs and builds the workspace, bundles the CLI into `packages/cli/dist-bundle` and runs `npm pack` locally (for published GA releases, prefer `npm i -g @future-agi/omega`, `npx @future-agi/omega`, or `brew install future-agi/tap/omega`). Without `--out` the tarball goes to `.omega/cli-pack`. `--no-build` reuses the current build; `--dry-run` prints the lines and runs nothing | After pnpm's own `>` header, seven lines, as below: `pack-cli: step 1/4` to `step 4/4`, the log that keeps pnpm's and npm's output (`<folder>/pack-cli.log`), the tarball, then the install line | The log's last 20 lines, then `pack-cli: step <n> (<step>) failed with exit <code>; its output is in <folder>/pack-cli.log`. `npm pack` run in `packages/cli` stops with `EUNSUPPORTEDPROTOCOL`, because that `package.json` names `workspace:` dependencies: pack with `pnpm pack:cli` | `scripts/pack-cli.mjs`, `packages/cli/scripts/bundle.mjs` |
 | The last line, as printed: `npm install -g <folder>/omega-cli-<version>.tgz`. Add `--prefix <dir>` to install into a folder you own | npm reports the package added; `omega --version` prints the tarball's version | `EACCES` from a system Node: add `--prefix "$HOME/.npm-global"` and put `$HOME/.npm-global/bin` on your `PATH`. `omega requires Node.js 22.18 or later`: install a newer Node ([Before you start](#before-you-start)) | `examples/journeys/agents/walk.sh` installs a tarball this way |
 
 <!-- verified-by: scripts/pack-cli.test.mjs -->
@@ -150,9 +174,9 @@ What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks:
 <a id="your-own-agent-file-until-the-packages-are-published"></a>
 <a id="your-own-agent-file-source-checkout-or-npm"></a>
 
-### Your own agent file (source checkout)
+### Your own agent file (npm or source checkout)
 
-Inside a checkout, use the import from `examples/docs/get-started/hello.ts`. Outside it, build the checkout and import `<checkout>/packages/core/dist/index.js` by absolute path. The setup test checks both import styles.
+In standalone projects, install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. Inside a built checkout (`https://github.com/future-agi/omega`), run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` (resolves both `@future-agi/omega*` and `@omega/*`) or import `<checkout>/packages/core/dist/index.js` by path.
 
 ## State, credentials and network
 
@@ -222,7 +246,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:278-285`, `packages/cli/src/chat/backend-resolution.ts:158-165`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:835`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:836`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 

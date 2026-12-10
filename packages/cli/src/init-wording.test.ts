@@ -282,8 +282,8 @@ describe("initSandboxShownLine and initSmallerShownLine: lines the terminal can'
 
 describe("initHelpRequirementLines", () => {
   const SENTENCE =
-    "From a CLI installed from release tarballs or the installer bundle, omega init writes a declared agent (omega.agent.json, no npm packages). " +
-    "--brief, --category and --sandbox remote need an Omega clone, as Omega's packages are not on npm, unless OMEGA_INIT_CORE_DEPENDENCY names the core package (a registry version or a tarball path).";
+    "From a published CLI (@future-agi/omega), omega init writes a project pinned to published @future-agi/omega* npm " +
+    "packages (override with OMEGA_INIT_CORE_DEPENDENCY). With OMEGA_OFFLINE=1, it writes a declared agent (omega.agent.json, no npm packages); --brief, --category and --sandbox remote then need an Omega clone or OMEGA_INIT_CORE_DEPENDENCY.";
 
   it("says Requirements:, the clone sentence wrapped at 120 with a 2-space indent, then an example", () => {
     const lines = initHelpRequirementLines();
@@ -294,9 +294,10 @@ describe("initHelpRequirementLines", () => {
     expect(lines.at(-1)).toBe("  Example: OMEGA_INIT_CORE_DEPENDENCY=file:/path/to/omega-core.tgz omega init demo --model echo");
     expect(lines).toEqual([
       "Requirements:",
-      "  From a CLI installed from release tarballs or the installer bundle, omega init writes a declared agent",
-      "  (omega.agent.json, no npm packages). --brief, --category and --sandbox remote need an Omega clone, as Omega's packages",
-      "  are not on npm, unless OMEGA_INIT_CORE_DEPENDENCY names the core package (a registry version or a tarball path).",
+      "  From a published CLI (@future-agi/omega), omega init writes a project pinned to published @future-agi/omega* npm",
+      "  packages (override with OMEGA_INIT_CORE_DEPENDENCY). With OMEGA_OFFLINE=1, it writes a declared agent",
+      "  (omega.agent.json, no npm packages); --brief, --category and --sandbox remote then need an Omega clone or",
+      "  OMEGA_INIT_CORE_DEPENDENCY.",
       "  Example: OMEGA_INIT_CORE_DEPENDENCY=file:/path/to/omega-core.tgz omega init demo --model echo"
     ]);
   });

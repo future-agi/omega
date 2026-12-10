@@ -4,7 +4,7 @@
 How Omega's memory layer compares with cognee, Mem0, Zep and Graphiti, Letta, and LangGraph with LangMem: what was measured head to head, on which versions and when, and what each system's own documentation says today. Every row names its evidence; where Omega loses, the row says so.
 
 > [!NOTE]
-> **Historical default-store baseline (July–August 2026) vs. opt-in BAR-Mem (`reconstructive: true`, December 2026):** Every head-to-head measurement on this page was recorded between 2026-07-29 and 2026-08-12 against Omega's default memory store mode (`reconstructive: false`, which remains the default in `packages/core/src/contexts.ts` for byte-identical compatibility). Opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true`, `packages/memory/src/barmem/*`) was added later in December 2026. The archived December 2026 BAR-Mem evaluations cited in the [repository README](../../../../README.md#verified-frontier-benchmarks) measure that opt-in mode on separate full-suite benchmarks (`LongMemEval-S`, `LoCoMo10`, `BEAM 10M`, `MAB @262K`) and do not supersede or overwrite the July–August 2026 default-store head-to-head measurements documented here.
+> **Historical default-store baseline (July–August 2026) vs. opt-in BAR-Mem (`reconstructive: true`, December 2026):** Every head-to-head measurement on this page was recorded between 2026-07-29 and 2026-08-12 against Omega's default memory store mode (`reconstructive: false`, which remains the default in `packages/core/src/contexts.ts` for byte-identical compatibility). Opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true`, `packages/memory/src/barmem/*`) was added later in December 2026. The sealed internal December 2026 BAR-Mem evaluations cited in the [repository README](../../../../README.md#verified-frontier-benchmarks) (not independently audited; raw artifacts on request) measure that opt-in mode on separate benchmarks (`LongMemEval-S`, `LoCoMo10`, `BEAM 10M`, `MAB @262K`) and do not supersede or overwrite the July–August 2026 default-store head-to-head measurements documented here.
 
 ## How to read this page
 
@@ -209,7 +209,7 @@ Mem0 2.0.15's open-source SDK was installed, read and run on the full LoCoMo set
 
 <details><summary>Source</summary>
 
-The crowding penalty taken from Mem0: `packages/memory/src/temporal/usage-decay.ts:29`, `packages/memory/src/temporal/usage-decay.ts:75`. The shared ranking function: `packages/memory/src/stores/memory.ts:11595-11639`.
+The crowding penalty taken from Mem0: `packages/memory/src/temporal/usage-decay.ts:29`, `packages/memory/src/temporal/usage-decay.ts:75`. The shared ranking function: `packages/memory/src/stores/memory.ts:11647-11691`.
 
 </details>
 

@@ -12,7 +12,7 @@ harness internals live in
 `README.md`.
 
 > **Scope note — July–August 2026 default-store measurements vs. opt-in BAR-Mem (`reconstructive: true`, December 2026):**
-> This page records the July–August 2026 baseline and representation-program measurements of Omega's **default memory store mode** (`reconstructive: false`, which remains the default in `packages/core/src/contexts.ts`), including the withdrawn July 2026 LongMemEval answering row and head-to-head cognee/Mem0 default-store comparisons. Opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true`, `packages/memory/src/barmem/*`) was added later in December 2026; the archived December 2026 BAR-Mem benchmark figures in [`README.md`](../../README.md#verified-frontier-benchmarks) evaluate that opt-in mode and do not alter these July–August 2026 default-store baseline records.
+> This page records the July–August 2026 baseline and representation-program measurements of Omega's **default memory store mode** (`reconstructive: false`, which remains the default in `packages/core/src/contexts.ts`), including the withdrawn July 2026 LongMemEval answering row and head-to-head cognee/Mem0 default-store comparisons. Opt-in BAR-Mem active reconstructive retrieval (`reconstructive: true`, `packages/memory/src/barmem/*`) was added later in December 2026; the sealed internal December 2026 BAR-Mem evaluation figures in [`README.md`](../../README.md#verified-frontier-benchmarks) (not independently audited; raw artifacts on request) evaluate that opt-in mode and do not alter these July–August 2026 default-store baseline records.
 
 ---
 

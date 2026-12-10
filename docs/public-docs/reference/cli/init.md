@@ -25,20 +25,13 @@ Run `omega init` with the CLI of an Omega clone ([Clone and build](../../get-sta
 
 ## From an installed omega
 
-Run `omega init demo` from an installed omega; it writes a declared agent (`omega.agent.json`, a README, `.env.example`, `.gitignore`, the first-run files, no `package.json`); next, run `omega run --spec omega.agent.json --input "hello"`, `omega serve --token-file .omega/serve/token --create-token-file` or `omega deploy --local-docker`; TypeScript tools, `--brief`, `--category` and `--sandbox remote` need a clone.
+Run `omega init demo` (or `omega init demo --brief "triage"`) from a published CLI (`npm i -g @future-agi/omega`, `npx @future-agi/omega`, or `brew install future-agi/tap/omega`). It scaffolds a TypeScript project pinned to the published `@future-agi/omega*` npm packages (`@future-agi/omega-core`, `@future-agi/omega-sdk`, `@future-agi/omega-memory`), ready for `npm install` and `omega dev`.
 
-An installed omega is a CLI from release tarballs or the installer bundle. `omega chat` opens Omega's terminal chat, which does not read the spec.
+To pin a custom registry version or local tarball when scaffolding with `omega init`, set `OMEGA_INIT_CORE_DEPENDENCY` to the target package spec (or run `omega init` inside a source checkout to link workspace packages). `--template langgraph-python` writes a standalone Python project with no npm dependency, so it runs anywhere.
 
-The spec has the default project's id, name, model, instructions, guardrails and the sandbox `omega init` chooses for this host, with empty `tools` and `skills`. `.omega/first-run.json` holds the model credential and sandbox checks, the ones `omega first-run status` can run from the spec alone. The summary starts with the `Created` line and one `Declared agent:` line. That line says the project has no npm packages to install and that TypeScript tools need a source checkout. The next commands, the `Sandbox:` line and the `Checks:` line follow.
+In an air-gapped or offline environment (`OMEGA_OFFLINE=1` with no `OMEGA_INIT_CORE_DEPENDENCY`), `omega init demo` writes a zero-npm declared agent (`omega.agent.json`, a README, `.env.example`, `.gitignore`, the first-run files, no `package.json`); next, run `omega run --spec omega.agent.json --input "hello"`, `omega serve --token-file .omega/serve/token --create-token-file` or `omega deploy --local-docker`. With `OMEGA_OFFLINE=1` and no `OMEGA_INIT_CORE_DEPENDENCY`, options that require TypeScript packages (`--brief`, `--category`, or `--sandbox remote`) refuse before writing files with code `INIT_PACKAGES_NOT_ON_NPM` ([refusals](../refusals.md#codes)).
 
-Omega's packages are not on npm. With `--brief`, `--category` or `--sandbox remote`, the project needs them, so such a CLI refuses before it writes any file. It prints the refusal's cause and next step on stderr and exits 1; with `--json` it prints `{ "refusal": … }` on stdout instead, with the code `INIT_PACKAGES_NOT_ON_NPM` ([refusals](../refusals.md#codes)):
-
-```text
-Omega's packages are not on npm, so an installed omega cannot write a project that installs them.
-Next: Clone the repo and run omega init inside it: docs/public-docs/get-started/installation.md#clone-and-build.
-```
-
-To scaffold the TypeScript project anyway, set `OMEGA_INIT_CORE_DEPENDENCY` to the core package spec the project should install: a version on a registry that has it, or a tarball path. `--template langgraph-python` writes no Omega package, so it runs anywhere.
+An installed omega is a CLI from npm (`@future-agi/omega`), Homebrew (`future-agi/tap/omega`), release tarballs, or the installer bundle. `omega chat` opens Omega's terminal chat, which does not read the spec.
 
 ## Python LangGraph starter
 

@@ -30,8 +30,8 @@ Build the repository's image and run `omega` commands in a container, for a host
 ## Before you start
 
 - Docker, or a runtime with a compatible `docker` command, such as Colima.
-- A checkout of this repository: the image is built from source.
-- The image holds the CLI, not a server. [Self-hosting](self-hosting.md) says what runs where.
+- Pull a prebuilt GA `v1.0.0` container image from GitHub Container Registry (`ghcr.io/future-agi/omega-*`, for example `docker pull ghcr.io/future-agi/omega-server:v1.0.0`), or use a checkout of `https://github.com/future-agi/omega` to build the CLI image from source below.
+- The local CLI Dockerfile holds the CLI, not a multi-tenant server. [Self-hosting](self-hosting.md) says what runs where.
 
 ## Steps
 
@@ -175,7 +175,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1389-1408`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1459`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1390-1409`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1460`).
 
 </details>
 
@@ -214,7 +214,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:657-659`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1145-1149`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1389-1408`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:294-300`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:157-168`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:194-197`, `packages/cli/src/chat/config.ts:323`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1445`, `packages/core/src/default-trace-sink.ts:246-256`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:657-659`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1154-1158`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1390-1409`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:157-168`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:194-197`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1446`, `packages/core/src/default-trace-sink.ts:332-347`).
 
 </details>
 
@@ -241,9 +241,20 @@ x-omega-env: &omega-env
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
   OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  FUTUREAGI_API_KEY: ${FUTUREAGI_API_KEY:-}
+  AGENTCC_API_KEY: ${AGENTCC_API_KEY:-}
+  AGENTCC_BASE_URL: ${AGENTCC_BASE_URL:-}
   OMEGA_API_KEY: ${OMEGA_API_KEY:-}
   OMEGA_GATEWAY_URL: ${OMEGA_GATEWAY_URL:-}
+  OMEGA_SAMPLE_MODEL: ${OMEGA_SAMPLE_MODEL:-}
+  OMEGA_MODEL: ${OMEGA_MODEL:-}
+  GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
+  OMEGA_VERTEX_CREDS: ${OMEGA_VERTEX_CREDS:-}
+  OMEGA_VERTEX_SA: ${OMEGA_VERTEX_SA:-}
+  GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+  GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-}
 
 services:
   # The agent server: `omega serve` as a headless API (no Studio page) over the project in
@@ -368,11 +379,20 @@ volumes:
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
+GOOGLE_API_KEY=
 OPENROUTER_API_KEY=
 
-# Optional: a Future AGI Gateway URL and the Omega API key for it
+# Optional: Future AGI one-key gateway (or custom gateway URL + key)
+FUTUREAGI_API_KEY=
+AGENTCC_API_KEY=
 OMEGA_GATEWAY_URL=
 OMEGA_API_KEY=
+
+# Optional: override the support-desk sample model (defaults to the first vendor key set above, or Vertex)
+# OMEGA_SAMPLE_MODEL=openai:gpt-4o-mini
+# Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash
+# GOOGLE_APPLICATION_CREDENTIALS=
+# OMEGA_VERTEX_CREDS=
 
 # Docker stack (docker compose up): host ports for the agent server and Studio, bound to 127.0.0.1
 OMEGA_PORT=4100

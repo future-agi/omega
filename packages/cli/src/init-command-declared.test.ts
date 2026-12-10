@@ -27,6 +27,7 @@ beforeEach(() => {
   cwd = process.cwd();
   process.chdir(root);
   vi.stubEnv("OMEGA_INIT_CORE_DEPENDENCY", "");
+  vi.stubEnv("OMEGA_OFFLINE", "1");
 });
 afterEach(() => {
   process.chdir(cwd);
@@ -139,8 +140,8 @@ describe("omega init from an installed omega writes a declared agent", () => {
     expect(lines[0]).toBe(`Created demo in ${target} (${filesUnder(target).length} files, echo model).`);
     const declared = lines.filter((line) => /declared agent/iu.test(line));
     expect(declared).toHaveLength(1);
-    expect(declared[0]).toContain("TypeScript tools need a source checkout");
-    expect(declared[0]).toContain("not on npm");
+    expect(declared[0]).toContain("OMEGA_OFFLINE=1");
+    expect(declared[0]).toContain("@future-agi/omega*");
     expect(lines[1]).toBe(declared[0]);
     expect(run.stdout).toContain("Next:");
     for (const command of [`cd '${target}'`, RUN, "omega chat", SERVE, DEPLOY]) {
