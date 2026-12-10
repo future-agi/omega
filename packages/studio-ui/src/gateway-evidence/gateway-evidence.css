@@ -1,0 +1,11 @@
+.gateway-evidence { min-width: 0; margin-block: 1rem; }
+.gateway-evidence h3 { font-size: inherit; margin-block: 0 .5rem; }
+.gateway-evidence-rows { padding-inline-start: 1.4rem; margin-block: .5rem; }
+.gateway-evidence-rows li { margin-block: .75rem; overflow-wrap: anywhere; }
+.gateway-evidence-rows p { margin-block: .25rem; }
+.gateway-evidence-context { font-weight: 500; }
+.gateway-evidence-rows dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .15rem .75rem; margin-block: .4rem; }
+.gateway-evidence-rows dt { opacity: .75; }
+.gateway-evidence-rows dd { margin: 0; overflow-wrap: anywhere; }
+.run-bar:has(> .gateway-evidence) { flex-wrap: wrap; }
+.run-bar > .gateway-evidence { flex-basis: 100%; width: 100%; }

@@ -1,0 +1,644 @@
+{
+  "x-omega-fragment": "model-keys",
+  "paths": {
+    "/studio/v1/models": {
+      "get": {
+        "operationId": "getModels",
+        "summary": "Models registered by the entry's execution, in provider lookup order with duplicate ids removed. No prices or credentials are used to infer models. An entry without providers, or no default entry, yields an empty list.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "query",
+            "required": false,
+            "description": "The entry id; omitted selects the default entry.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configured models.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/model-keys": {
+      "get": {
+        "operationId": "getModelKeys",
+        "summary": "The model providers Studio knows, the environment variables each reads (names only; no value is ever sent) and whether each is set, and whether the credential runs use comes from a key given this session or from the environment.",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "Providers and their credentials, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelKeys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setModelKey",
+        "summary": "Gives omega dev a key for this session, or a service-account key file path for Vertex. A provider call checks it with a three-second timeout. The session manager sets the provider's environment variable and sends the update to the current worker. New workers inherit it. Forgetting the key restores the earlier variable. Providers that read credentials per call use the update immediately; providers initialized during import need a worker reload.",
+        "tags": [
+          "Server"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioModelKeyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The provider took the key; runs use it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelKeyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a session key: no provider, an empty or overlong key, or another field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Studio knows no provider with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The provider refused the key (code key_refused); it is not kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider could not be reached (code provider_unreachable); the key is kept for this session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/model-keys/{provider}": {
+      "delete": {
+        "operationId": "forgetModelKey",
+        "summary": "Forgets the key given this session for a provider (nothing to forget is not an error); runs read the provider's environment variables again.",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "description": "The provider id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Providers and their credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelKeys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Studio knows no provider with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/model-need": {
+      "get": {
+        "operationId": "getEntryModelNeed",
+        "summary": "Whether the models an entry calls have a credential on this machine (by variable name, or a key given this session), and if not, the provider to ask for and its setup line. A model the project's own code provides is never asked about.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry's model need.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioModelNeed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioConfiguredModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "displayName",
+        "available"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "no_credentials",
+            "not_in_catalogue",
+            "provider_unavailable"
+          ]
+        },
+        "leg": {
+          "enum": [
+            "gateway",
+            "vendor",
+            "native"
+          ]
+        }
+      }
+    },
+    "StudioModels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "models"
+      ],
+      "properties": {
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioConfiguredModel"
+          }
+        }
+      }
+    },
+    "StudioModelProvider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "keyLabel",
+        "credential"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keyLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "credential": {
+          "enum": [
+            "api-key",
+            "service-account-file"
+          ]
+        }
+      }
+    },
+    "StudioProviderStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "keyLabel",
+        "credential",
+        "prefixes",
+        "variables",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keyLabel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "credential": {
+          "enum": [
+            "api-key",
+            "service-account-file"
+          ]
+        },
+        "prefixes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "set"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "set": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "session",
+                "environment"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StudioModelKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providers"
+      ],
+      "properties": {
+        "providers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioProviderStatus"
+          }
+        }
+      }
+    },
+    "StudioModelNeed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "model",
+        "ready",
+        "provider",
+        "alternatives",
+        "setupCommand",
+        "setupNeedsRestart",
+        "models"
+      ],
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioModelProvider"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "variable"
+            ],
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "variable": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "setupCommand": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "setupNeedsRestart": {
+          "type": "boolean"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "provider",
+              "ready"
+            ],
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ready": {
+                "type": "boolean"
+              },
+              "leg": {
+                "enum": [
+                  "gateway",
+                  "vendor",
+                  "native"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "StudioModelKeyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "key"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "StudioModelKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "kept",
+        "checked",
+        "variable"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kept": {
+          "const": true
+        },
+        "checked": {
+          "const": true
+        },
+        "variable": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

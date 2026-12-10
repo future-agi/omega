@@ -1,0 +1,39 @@
+{
+  "name": "omega-tui-real-simulation-pty-harness",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test build-corpus-10k.test.mjs ./*.test.mjs",
+    "preflight": "node preflight-backend.mjs",
+    "preflight:terminal-bench-source": "node terminal-bench-source-integrity.mjs --release --quarantine install-windows-3.11 --selected cobol-modernization,overfull-hbox,adaptive-rejection-sampler,break-filter-js-from-html,build-cython-ext,db-wal-recovery,extract-elf,git-leak-recovery,gcode-to-text,log-summary-date-ranges",
+    "release:terminal-bench:no-spend": "node terminal-bench-release-image-lock.mjs --check && node terminal-bench-source-integrity.mjs --release --quarantine install-windows-3.11 --selected cobol-modernization,overfull-hbox,adaptive-rejection-sampler,break-filter-js-from-html,build-cython-ext,db-wal-recovery,extract-elf,git-leak-recovery,gcode-to-text,log-summary-date-ranges",
+    "release:terminal-bench:no-spend:preflight": "printf '%s\\n' 'Terminal-Bench promotion must invoke terminal-bench-release-clean-env.sh directly; npm aliases are non-promotional.' >&2; exit 2",
+    "release:terminal-bench:spend:campaign": "printf '%s\\n' 'Terminal-Bench promotion must invoke terminal-bench-release-clean-env.sh directly; npm aliases are non-promotional.' >&2; exit 2",
+    "release:terminal-bench:node-direct:non-promotional": "node terminal-bench-release-gate.mjs",
+    "release:terminal-bench:images:check": "node terminal-bench-release-image-lock.mjs --check",
+    "release:terminal-bench:images:verify-remote": "node terminal-bench-release-image-lock.mjs --verify-remote",
+    "release:terminal-bench:init-authority": "node terminal-bench-release-gate.mjs --init-authority",
+    "release:terminal-bench:check-receipt-schema": "node terminal-bench-release-gate.mjs --check-receipt-schema",
+    "release:terminal-bench:verify-trusted-receipt": "node terminal-bench-release-gate.mjs --verify-trusted-receipt",
+    "test:terminal-bench-release-receipt-schema": "node --test terminal-bench-release-receipt.test.mjs terminal-bench-release-gate.test.mjs terminal-bench-source-integrity.test.mjs omega-bin.test.mjs",
+    "cycle": "node run-cycle.mjs",
+    "report": "node report-html.mjs",
+    "snapshot": "node screen-snapshot.mjs",
+    "snapshot-history": "node snapshot-history.mjs",
+    "audit": "node objective-audit.mjs",
+    "provider-doctor": "node provider-doctor.mjs",
+    "interaction-audit": "node interaction-audit.mjs",
+    "live-batch-readiness": "node live-batch-readiness.mjs",
+    "test:swebench-environment": "node --test swebench-environment.test.mjs",
+    "test:tau2-bridge": "node --test tau2-bridge.test.mjs",
+    "test:integrations": "TUI_SIM_REQUIRE_PINNED_INTEGRATIONS=1 node --test tau2-bridge.test.mjs webvoyager-corpus.test.mjs",
+    "test:model-isolation": "node --test model-isolation.test.mjs"
+  },
+  "dependencies": {
+    "@xterm/addon-unicode11": "0.8.0",
+    "@xterm/headless": "5.5.0",
+    "@xterm/xterm": "5.5.0",
+    "node-pty": "1.1.0"
+  }
+}

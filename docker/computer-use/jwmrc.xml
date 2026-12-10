@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<!--
+  JWM for the Omega computer-use desktop. Deliberately small: a task bar listing the open windows,
+  dark title bars that move, maximize and close a window (the terminal opens centred, with its own icon), focus that follows the pointer, and an
+  "Omega desktop" label at the left of the task bar, over a wallpaper drawn at image build time (the name and a
+  one-line hint, so the empty desktop reads as ready). There is no
+  root menu, no launcher button and no key binding, so the window manager starts nothing: apps start
+  through the provider's app allow-list. Allowing "terminal" (xterm) lets the agent run any command
+  inside the container, still with no network and as the unprivileged user. Clicks inside a window go
+  straight to the app.
+-->
+<JWM>
+    <!-- The other apps of the image open tiled, from the top left corner. -->
+    <Group>
+        <Class>Xedit</Class>
+        <Class>XCalc</Class>
+        <Class>XClock</Class>
+        <Option>tiled</Option>
+    </Group>
+    <!-- The terminal opens in the middle of the screen with its own dark icon in the title bar and the task bar. -->
+    <Group>
+        <Class>XTerm</Class>
+        <Option>centered</Option>
+        <Option>icon:/usr/local/share/omega/xterm-icon.png</Option>
+    </Group>
+
+    <!-- The clock's format holds no time field, so it is a fixed label that marks the desktop as started. -->
+    <Tray x="0" y="-1" height="28" autohide="off">
+        <Spacer width="12"/>
+        <Clock format="Omega desktop"/>
+        <TaskList maxwidth="240"/>
+    </Tray>
+
+    <FocusModel>sloppy</FocusModel>
+    <SnapMode distance="10">border</SnapMode>
+    <MoveMode>opaque</MoveMode>
+    <ResizeMode>opaque</ResizeMode>
+    <Desktops width="1" height="1">
+        <Background type="scale">/usr/local/share/omega/wallpaper.png</Background>
+    </Desktops>
+
+    <WindowStyle decorations="flat">
+        <Font>Sans-11:bold</Font>
+        <Width>3</Width>
+        <Height>24</Height>
+        <Corner>0</Corner>
+        <Foreground>#A7B0C0</Foreground>
+        <Background>#262A33</Background>
+        <Active>
+            <Foreground>#ECEFF4</Foreground>
+            <Background>#3B4252</Background>
+        </Active>
+    </WindowStyle>
+    <TrayStyle decorations="flat">
+        <Font>Sans-11</Font>
+        <Background>#2E3440</Background>
+        <Foreground>#ECEFF4</Foreground>
+    </TrayStyle>
+    <ClockStyle decorations="flat">
+        <Font>Sans-12:bold</Font>
+        <Foreground>#ECEFF4</Foreground>
+        <Background>#2E3440</Background>
+    </ClockStyle>
+    <TaskListStyle list="all" group="false">
+        <Font>Sans-11</Font>
+        <Foreground>#ECEFF4</Foreground>
+        <Background>#3B4252</Background>
+        <Active>
+            <Foreground>#FFFFFF</Foreground>
+            <Background>#4C566A</Background>
+        </Active>
+    </TaskListStyle>
+</JWM>

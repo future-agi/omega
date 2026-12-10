@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/deploy/protect-a-deployment-with-python-auth.md": {
+      "packages/agent-server/src/serve/auth/actions.ts:592-597": [{ "text": "* Run analytics' second decision (getRunAnalytics as runs:read) asks the `getRunAnalytics` key first; its runs:search decision does not.", "sha": "66c8fc78a93d" }],
+      "packages/agent-server/src/serve/auth/project-auth.ts:41-45": [{ "text": "/**", "sha": "90f87fcc5c51" }],
+      "packages/agent-server/src/serve/auth/project-auth.ts:67-74": [{ "text": "const [module, name] = declaration.path.split(\":\") as [string, string];", "sha": "ea752e9e9846" }],
+      "packages/agent-server/src/serve/auth/project-auth.ts:86": [{ "text": "const worker = await startPythonAuth(root, file, name, { ...(layoutH === undefined ? {} : { layoutH }), ...(handOff === undefined ? {} : { handOff }),", "sha": "2e0eb7557810" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:13-17": [{ "text": "export const PYTHON_AUTH_HANDSHAKE_MS = 10_000;", "sha": "155809b56ad2" }, { "text": "export const PYTHON_AUTH_HANDSHAKE_MS = 10_000;", "sha": "155809b56ad2" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:165-175": [{ "text": "// One environment for the first start and every restart, built once: the server's, then what the project declares.", "sha": "c276656ebe05" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:258-267": [{ "text": "const pump = () => {", "sha": "6dfaa8de7549" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:295-309": [{ "text": "const timer = setTimeout(() => first?.(undefined), options.handshakeMs ?? PYTHON_AUTH_HANDSHAKE_MS);", "sha": "f09c94faa2a6" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:311-319": [{ "text": "const callMs = options.callMs ?? PYTHON_AUTH_CALL_MS;", "sha": "d0e979cf5acf" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:320-327": [{ "text": "const authenticate: ServeAuthenticate = async ({ method, pathname, headers }) => {", "sha": "753c287ff8c6" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:328-341": [{ "text": "const decide = (reply: Reply): ServeAuthDecision => {", "sha": "6aff29bdd264" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:55-66": [{ "text": "const REFUSED_WORKER_PREFIXES: readonly string[] = [\"OMEGA_\", \"FI_\", \"LD_\", \"DYLD_\", \"PYTHON\", \"MALLOC_\", \"GIT_\", \"OPENSSL_\", \"AGENTCC_\"];", "sha": "2cb025f61473" }],
+      "packages/agent-server/src/serve/auth/python-auth.ts:96-110": [{ "text": "/**", "sha": "cbd9c2b78956" }],
+      "packages/agent-server/src/serve/front-server.ts:1353-1364": [{ "text": "async function authenticateRequest(authenticate: ServeAuthenticate, request: Parameters<ServeAuthenticate>[0]): Promise<ServeUserPrincipal | undefined> {", "sha": "e69fef52459a" }],
+      "packages/agent-server/src/serve/front-server.ts:229-230": [{ "text": "const tokenDigest = Object.hasOwn(options, \"tokenDigest\") ? options.tokenDigest : \"\";", "sha": "c01f57c589a4" }],
+      "packages/agent-server/src/serve/front-server.ts:250-257": [{ "text": "void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates).catch((error: unknown) => {", "sha": "63f0f6369a77" }],
+      "packages/agent-server/src/serve/front-server.ts:449-452": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "dfac592953ac" }],
+      "packages/agent-server/src/serve/front-server.ts:526-530": [{ "text": "if (refusal !== undefined) {", "sha": "bfc531d48987" }],
+      "packages/studio-protocol/src/manifest.ts:141": [{ "text": "// `bridge` names a process Studio starts, whose entries it lists (studioManifestBridgeOf, below).", "sha": "62922584c7c3" }],
+      "sdks/python/omega_client/src/omega_client/auth.py:38-74": [{ "text": "class _On:", "sha": "d8e718e53876" }],
+      "sdks/python/omega_client/src/omega_client/auth.py:8-29": [{ "text": "RESOURCES = (\"server\", \"entries\", \"assistants\", \"threads\", \"runs\", \"receipts\", \"datasets\", \"experiments\",", "sha": "757f7fe8230c" }],
+      "sdks/python/omega_client/src/omega_client/auth_serve.py:30-39": [{ "text": "def _user(value):", "sha": "b61c04d48df3" }],
+      "sdks/python/omega_client/src/omega_client/auth_serve.py:42-60": [{ "text": "def _decision(value):", "sha": "f43a08514cab" }],
+      "sdks/python/omega_client/src/omega_client/auth_serve.py:63-73": [{ "text": "an async handler caches (a client session, a lock) stay usable on its next call.\"\"\"", "sha": "8951f90f08d8" }],
+      "sdks/python/omega_client/src/omega_client/auth_serve.py:97-125": [{ "text": "return _encode({\"id\": request_id, \"user\": _user(_call(auth._authenticate, request))})", "sha": "6474bd0b23a7" }]
+    }
+  }
+}

@@ -1,0 +1,691 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omega.futureagi.dev/schemas/final-50-freeze-manifest.schema.json",
+  "title": "Omega Final 50 Freeze Manifest",
+  "description": "Structural contract for the immutable 50-task release-gate selection. Semantic validation must additionally recompute digests, source and surface quotas, task-material uniqueness, portfolio-wide job-signature uniqueness, deterministic ranking, and reviewer signatures.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "frozenAt",
+    "policy",
+    "release",
+    "selection",
+    "limits",
+    "campaign",
+    "sourceTotals",
+    "surfaceTotals",
+    "thresholds",
+    "tasks",
+    "approvals"
+  ],
+  "properties": {
+    "protocol": {
+      "const": "omega-final-50-freeze-manifest/v1"
+    },
+    "frozenAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "const": "tools/final-50-release-gate/README.md"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gitCommit",
+        "gitTree",
+        "launcherSha256",
+        "nodeSha256",
+        "buildArtifactSha256",
+        "agentCompositionFingerprint",
+        "parityProfile",
+        "model"
+      ],
+      "properties": {
+        "gitCommit": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "gitTree": {
+          "$ref": "#/$defs/GitObjectId"
+        },
+        "launcherSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "nodeSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "buildArtifactSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "agentCompositionFingerprint": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "parityProfile": {
+          "$ref": "#/$defs/ParityProfile"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelIdentity"
+        }
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "campaignId",
+        "candidateManifestSha256",
+        "sourceLockSetSha256",
+        "selectorPath",
+        "selectorSha256",
+        "precommitmentSha256",
+        "precommitPublicationReceiptSha256",
+        "selectionEntropySha256",
+        "selectionIssuanceReceiptSha256",
+        "registryPublicKeyFingerprintSha256",
+        "registryRootIdentitySha256",
+        "releaseAuthorizationSha256",
+        "releaseAuthorizationAuthorityFingerprintSha256",
+        "entropyHex",
+        "seedDerivation",
+        "derivedSeedSha256",
+        "rankingAlgorithm",
+        "reviewerAuthorizationSha256",
+        "approvalPayloadSha256"
+      ],
+      "properties": {
+        "campaignId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "candidateManifestSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "sourceLockSetSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "selectorPath": {
+          "const": "tools/final-50-selector.mjs"
+        },
+        "selectorSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "precommitmentSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "precommitPublicationReceiptSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "selectionEntropySha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "selectionIssuanceReceiptSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "registryPublicKeyFingerprintSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "registryRootIdentitySha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "releaseAuthorizationSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "releaseAuthorizationAuthorityFingerprintSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "entropyHex": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "seedDerivation": {
+          "const": "omega-final-50/v1"
+        },
+        "derivedSeedSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "rankingAlgorithm": {
+          "const": "omega-final-50/rank/v1"
+        },
+        "reviewerAuthorizationSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "approvalPayloadSha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tokenCap",
+        "costCapUsd",
+        "turnCap",
+        "providerOperationCap",
+        "terminalOperationCap",
+        "continuationCap",
+        "benchmarkNativeTimeouts"
+      ],
+      "properties": {
+        "tokenCap": {
+          "type": "null"
+        },
+        "costCapUsd": {
+          "type": "null"
+        },
+        "turnCap": {
+          "type": "null"
+        },
+        "providerOperationCap": {
+          "type": "null"
+        },
+        "terminalOperationCap": {
+          "type": "null"
+        },
+        "continuationCap": {
+          "type": "null"
+        },
+        "benchmarkNativeTimeouts": {
+          "const": true
+        }
+      }
+    },
+    "campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attemptsPerTask",
+        "modelFallbackAllowed",
+        "crossTaskMemoryPromotion",
+        "onlineAgentMutation",
+        "freshTaskState",
+        "privateGraderIsolation"
+      ],
+      "properties": {
+        "attemptsPerTask": {
+          "const": 1
+        },
+        "modelFallbackAllowed": {
+          "const": false
+        },
+        "crossTaskMemoryPromotion": {
+          "const": false
+        },
+        "onlineAgentMutation": {
+          "const": false
+        },
+        "freshTaskState": {
+          "const": true
+        },
+        "privateGraderIsolation": {
+          "const": true
+        }
+      }
+    },
+    "sourceTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terminal-bench-2.1",
+        "swe-bench-verified",
+        "bfcl",
+        "tau2",
+        "webarena",
+        "gaia",
+        "coding-bench",
+        "spider2",
+        "assistantbench",
+        "toolathlon"
+      ],
+      "properties": {
+        "terminal-bench-2.1": {
+          "const": 5
+        },
+        "swe-bench-verified": {
+          "const": 5
+        },
+        "bfcl": {
+          "const": 5
+        },
+        "tau2": {
+          "const": 5
+        },
+        "webarena": {
+          "const": 5
+        },
+        "gaia": {
+          "const": 5
+        },
+        "coding-bench": {
+          "const": 5
+        },
+        "spider2": {
+          "const": 5
+        },
+        "assistantbench": {
+          "const": 5
+        },
+        "toolathlon": {
+          "const": 5
+        }
+      }
+    },
+    "surfaceTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tui",
+        "web-chat",
+        "managed-agent"
+      ],
+      "properties": {
+        "tui": {
+          "const": 17
+        },
+        "web-chat": {
+          "const": 17
+        },
+        "managed-agent": {
+          "const": 16
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minimumHeadlinePasses",
+        "minimumPassesPerSource",
+        "minimumPassRatePerSurface",
+        "maximumIntegrityViolations"
+      ],
+      "properties": {
+        "minimumHeadlinePasses": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 50
+        },
+        "minimumPassesPerSource": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 5
+        },
+        "minimumPassRatePerSurface": {
+          "type": "number",
+          "minimum": 0.75,
+          "maximum": 1
+        },
+        "maximumIntegrityViolations": {
+          "const": 0
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 50,
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/FrozenTask"
+      }
+    },
+    "approvals": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/Approval"
+      }
+    }
+  },
+  "$defs": {
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "GitObjectId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+    },
+    "SourceKey": {
+      "type": "string",
+      "enum": [
+        "terminal-bench-2.1",
+        "swe-bench-verified",
+        "bfcl",
+        "tau2",
+        "webarena",
+        "gaia",
+        "coding-bench",
+        "spider2",
+        "assistantbench",
+        "toolathlon"
+      ]
+    },
+    "JobType": {
+      "type": "string",
+      "enum": [
+        "terminal-systems",
+        "repository-repair",
+        "function-calling",
+        "customer-support",
+        "browser-operation",
+        "research-files",
+        "code-generation",
+        "data-sql",
+        "web-research",
+        "multi-tool-productivity"
+      ]
+    },
+    "JobSignature": {
+      "description": "Secret-free SHA-256 in the shared cross-source domain omega-final-50/semantic-job-signature/v1, derived only from the required strict lowercase canonical diversityKeys.jobVariantSignature token. Source, revision, and lock identity are intentionally excluded so semantic duplicates across benchmark sources collide.",
+      "$ref": "#/$defs/Sha256"
+    },
+    "Surface": {
+      "type": "string",
+      "enum": [
+        "tui",
+        "web-chat",
+        "managed-agent"
+      ]
+    },
+    "ModelIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "authRoute",
+        "configSha256"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authRoute": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configSha256": {
+          "$ref": "#/$defs/Sha256"
+        }
+      }
+    },
+    "EvaluatorIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "implementation",
+        "implementationSha256",
+        "authority",
+        "privateMaterialIsolated"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementationSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "authority": {
+          "enum": [
+            "official-runtime",
+            "official-checker",
+            "faithful-official-port"
+          ]
+        },
+        "privateMaterialIsolated": {
+          "const": true
+        }
+      }
+    },
+    "SurfaceParity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profileId",
+        "controllerReceiptProtocol",
+        "compositionFingerprint",
+        "promptSha256",
+        "toolInventorySha256",
+        "sandboxIdentitySha256",
+        "approvalMode",
+        "durabilityBackend",
+        "rsiEnabled"
+      ],
+      "properties": {
+        "profileId": {
+          "const": "alpha-parity-v1"
+        },
+        "controllerReceiptProtocol": {
+          "const": "omega-alpha-parity-receipt/v4"
+        },
+        "compositionFingerprint": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "promptSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "toolInventorySha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "sandboxIdentitySha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "approvalMode": {
+          "const": "frozen-policy"
+        },
+        "durabilityBackend": {
+          "const": "task-scoped"
+        },
+        "rsiEnabled": {
+          "const": false
+        }
+      }
+    },
+    "ParityProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profileId",
+        "controllerReceiptProtocol",
+        "toolInventorySha256",
+        "approvalMode",
+        "durabilityBackend",
+        "rsiEnabled"
+      ],
+      "properties": {
+        "profileId": {
+          "const": "alpha-parity-v1"
+        },
+        "controllerReceiptProtocol": {
+          "const": "omega-alpha-parity-receipt/v4"
+        },
+        "toolInventorySha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "approvalMode": {
+          "const": "frozen-policy"
+        },
+        "durabilityBackend": {
+          "const": "task-scoped"
+        },
+        "rsiEnabled": {
+          "const": false
+        }
+      }
+    },
+    "FrozenTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ordinal",
+        "taskId",
+        "sourceTaskId",
+        "source",
+        "jobType",
+        "sourceRevision",
+        "sourceLockSha256",
+        "taskMaterialSha256",
+        "candidateRankSha256",
+        "diversityKeys",
+        "jobSignature",
+        "surface",
+        "evaluator",
+        "surfaceParity",
+        "benchmarkTimeoutMs",
+        "scoredAttempts"
+      ],
+      "properties": {
+        "ordinal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceTaskId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "$ref": "#/$defs/SourceKey"
+        },
+        "jobType": {
+          "$ref": "#/$defs/JobType"
+        },
+        "sourceRevision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceLockSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "taskMaterialSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "candidateRankSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "diversityKeys": {
+          "type": "object",
+          "minProperties": 1,
+          "required": [
+            "jobVariantSignature"
+          ],
+          "properties": {
+            "jobVariantSignature": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._+/:@-]*$"
+            }
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        "jobSignature": {
+          "$ref": "#/$defs/JobSignature"
+        },
+        "surface": {
+          "$ref": "#/$defs/Surface"
+        },
+        "evaluator": {
+          "$ref": "#/$defs/EvaluatorIdentity"
+        },
+        "surfaceParity": {
+          "$ref": "#/$defs/SurfaceParity"
+        },
+        "benchmarkTimeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scoredAttempts": {
+          "const": 1
+        }
+      }
+    },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer",
+        "reviewerKeyId",
+        "signatureAlgorithm",
+        "publicKeySpkiDerBase64",
+        "publicKeySha256",
+        "approvalPayloadSha256",
+        "signatureBase64",
+        "signedAt"
+      ],
+      "properties": {
+        "reviewer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewerKeyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signatureAlgorithm": {
+          "const": "ed25519"
+        },
+        "publicKeySpkiDerBase64": {
+          "type": "string",
+          "minLength": 1
+        },
+        "publicKeySha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "approvalPayloadSha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "signatureBase64": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/deploy/go-back-in-time-from-typescript.md": {
+      "packages/core/src/workflow-fork.ts:213-216": [{ "text": "if (!hasEdits && parent.phase === \"finished\") {", "sha": "468dbde8ded8" }],
+      "packages/core/src/workflow.ts:4685-4692": [{ "text": "", "sha": "a68b8102af3f" }],
+      "packages/sdk/src/remote/client.ts:1450-1455": [{ "text": "const offset = whole(requestedOffset, 0, 0, Number.MAX_SAFE_INTEGER, \"offset is a whole number, 0 or more (default 0).\");", "sha": "3b95b3915731" }],
+      "packages/sdk/src/remote/client.ts:1454-1455": [{ "text": "if (!Array.isArray(ownField(answer, \"runs\"))) {", "sha": "0385220cb94c" }],
+      "packages/sdk/src/remote/client.ts:186-199": [{ "text": "try { return decodeURIComponent(match[1]!) || undefined; } catch { return undefined; }", "sha": "a819ba5e3a52" }],
+      "packages/sdk/src/remote/client.ts:964-983": [{ "text": "// The server takes 1 to 100 distinct thread ids (duplicates are dropped before the limit) that satisfy its id grammar.", "sha": "80877895a512" }, { "text": "// The server takes 1 to 100 distinct thread ids (duplicates are dropped before the limit) that satisfy its id grammar.", "sha": "80877895a512" }],
+      "packages/sdk/src/remote/graph.ts:176-177": [{ "text": "/** Writes `values` as `asNode`'s output at the thread's newest (or `checkpoint_id`) checkpoint, as a new paused run; resolves to its config. */", "sha": "3d90927ad843" }],
+      "packages/sdk/src/remote/graph.ts:493-508": [{ "text": "async updateState(config, values, asNode, options) {", "sha": "fe64b56e4420" }],
+      "packages/sdk/src/remote/types.ts:2012-2170": [{ "text": "readonly input: JsonObject;", "sha": "00d7f152fb64" }],
+      "packages/sdk/src/remote/types.ts:2172-2205": [{ "text": "readonly droppedDecisions: readonly RemoteForkDecision[];", "sha": "f571b52fdc92" }],
+      "packages/studio/src/chat/agent-kind.ts:44-57": [{ "text": "/**", "sha": "2263ecc65277" }],
+      "packages/studio/src/fork/fork-plan.ts:81-136": [{ "text": "if (state.entries.get(entryId)?.kind === \"omega-agent\") {", "sha": "6dd914a69c91" }],
+      "packages/studio/src/fork/routes.ts:1-6": [{ "text": "// `POST /studio/v1/runs/{runId}/fork`, `POST /studio/v1/threads/{threadId}/copy` and `POST /studio/v1/threads/import`: one route module. A fork or", "sha": "bd97dd9c4f42" }],
+      "packages/studio/src/fork/thread-state.ts:107-149": [{ "text": "export async function planStateWrite(", "sha": "20214953d34d" }],
+      "packages/studio/src/fork/thread-state.ts:155-159": [{ "text": "const planned = await planStudioFork(state, runId, {", "sha": "c132f2d404b7" }],
+      "packages/studio/src/fork/thread-state.ts:36-78": [{ "text": "export async function updateThreadState(context: StudioRouteContext): Promise<void> {", "sha": "f35cb57012d9" }],
+      "packages/studio/src/fork/thread-state.ts:91-94": [{ "text": "const busy = await busyRunsOf(state, threadId);", "sha": "617e085b247d" }],
+      "packages/studio/src/graph/projection.ts:25-57": [{ "text": "export function projectStudioGraph(entry: StudioProjectEntry, body: StudioEntryBody, xray: number): StudioGraphDocument {", "sha": "f8aed9bc189e" }],
+      "packages/studio/src/routes/history.ts:218-224": [{ "text": "}", "sha": "afd47342b4de" }],
+      "packages/studio/src/threads/history-view.ts:14-72": [{ "text": "const DEFAULT_PAGE = 20;", "sha": "b729c870f9eb" }]
+    }
+  }
+}

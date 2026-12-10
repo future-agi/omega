@@ -1,0 +1,32 @@
+/* Add a model (STUDIO-10X §6.16): a 640 px sheet, three ways on, one primary action. */
+
+.add-model { width: min(640px, calc(100% - 32px)); gap: 12px; }
+.add-model-title { font-size: 16px; font-weight: 600; margin: 0; }
+.add-model-need { margin: 0; color: var(--text-2); }
+.add-model-ways { border: 0; margin: 0; padding: 0; display: grid; }
+.add-model-way { padding: 12px 0; border-top: 1px solid var(--border); }
+.add-model-way:first-of-type { border-top: 0; }
+.add-model-choice { display: flex; align-items: center; gap: 10px; min-height: 24px; font-weight: 500; cursor: pointer; }
+.add-model-choice input { width: 16px; height: 16px; accent-color: var(--primary-fill); margin: 0; }
+.add-model-detail { margin: 8px 0 0 26px; display: grid; gap: 6px; }
+.add-model-detail p { margin: 0; font-size: 13px; }
+.add-model-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.add-model-key, .add-model select {
+  height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); max-width: 100%;
+}
+.add-model-key { width: 320px; }
+.add-model-key:focus, .add-model select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.add-model-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.add-model-keys { display: grid; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
+.add-model-keys-title { font-size: 13px; font-weight: 600; margin: 0; }
+.add-model-key-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.add-model-key-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.add-model-key-name { font-weight: 500; }
+
+/* The price of the agent's model, set from the sheet (ModelPrice): same tap targets as the sheet's buttons, inside a phone. */
+.add-model .model-price { max-width: 100%; }
+.add-model .model-price .link-button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+.add-model .model-price-form, .add-model .model-price-field, .add-model .model-price-field input { max-width: 100%; box-sizing: border-box; }
+.add-model .model-price-field input { min-height: 44px; width: 100%; }
+.add-model .model-price-actions .button { min-height: 44px; }
+.add-model .model-price p { overflow-wrap: anywhere; }

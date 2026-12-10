@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/require-approval.md": {
+      "packages/core/src/approval-arguments.ts:277-286": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
+      "packages/core/src/approval-arguments.ts:90-96": [{ "text": "/** Reviewer text is content, never edit/trace data. Invalid decisions fail closed without echoing it. */", "sha": "4228844d5363" }],
+      "packages/core/src/runtime.ts:10101-10106": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "121ee7351b2e" }],
+      "packages/core/src/runtime.ts:10101-10117": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10860-10893": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:10886-10890": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
+      "packages/core/src/runtime.ts:2393": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:7540-7544": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7556-7567": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "c432ad01391b" }],
+      "packages/core/src/runtime.ts:8319-8336": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "2e1ec8b7012b" }],
+      "packages/core/src/runtime.ts:9982-10163": [{ "text": "return response;", "sha": "d8d6aae08ef5" }],
+      "packages/core/src/tool-dispatch.ts:34-48": [{ "text": "export async function dispatchToolCalls<C, R>(", "sha": "3313ee82fc24" }]
+    }
+  }
+}

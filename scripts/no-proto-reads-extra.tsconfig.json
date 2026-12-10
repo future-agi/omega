@@ -1,0 +1,24 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true
+  },
+  "files": [
+    "../packages/core/src/testing/live-media-fixtures.ts",
+    "../packages/memory/src/testing/forge-embedder.ts",
+    "../packages/memory/src/backends/memory-azure-ai-search-fake.ts",
+    "../packages/memory/src/backends/memory-databricks-vector-search-fake.ts",
+    "../packages/memory/src/backends/memory-mochow-fake.ts",
+    "../packages/memory/src/backends/memory-neptune-analytics-fake.ts",
+    "../packages/memory/src/backends/memory-neptune-fake.ts",
+    "../packages/memory/src/backends/memory-pinecone-fake.ts",
+    "../packages/memory/src/backends/memory-s3-vectors-fake.ts",
+    "../packages/memory/src/backends/memory-turbopuffer-fake.ts",
+    "../packages/memory/src/backends/memory-upstash-vector-fake.ts",
+    "../packages/agent-harness/src/agents/controls.js",
+    "../packages/studio/src/boundary/fixtures/user-thread-factory.mjs"
+  ],
+  "include": ["../packages/*/bin/**/*.mjs", "../packages/bridge-runtime-node/src/**/*"]
+}

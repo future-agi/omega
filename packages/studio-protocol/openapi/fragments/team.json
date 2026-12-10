@@ -1,0 +1,156 @@
+{
+  "x-omega-fragment": "team",
+  "paths": {
+    "/studio/v1/entries/{entryId}/team": {
+      "post": {
+        "operationId": "addTeamMember",
+        "summary": "Put an agent the entry carries on its team. From the next run on, every run of the entry (a channel's included) registers it, so the entry's other agents can ask it.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioTeamAddRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent is on the team: `added` says whether this request put it there; `receipt` is the sentence to show.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioTeamAddResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not exactly {agentId}.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`entry_not_found`: no entry has this id; or `agent_not_found`: the entry carries no agent with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioTeamAddRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agentId"
+      ],
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "StudioTeamAddResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "agent",
+        "added",
+        "receipt"
+      ],
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "added": {
+          "type": "boolean"
+        },
+        "receipt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

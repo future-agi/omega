@@ -1,0 +1,11 @@
+{
+  "id": "brightdesk-support-run-2",
+  "constraints": { "minScore": 0.9, "minImprovement": 0.1, "requireAllPassed": false, "maxFailedSuites": 1 },
+  "evalSuites": ["omega.eval.json"],
+  "candidates": [
+    { "id": "current", "spec": "omega.agent.json" },
+    { "id": "billing-facts", "spec": "candidates/billing-facts.agent.json" },
+    { "id": "most-facts", "spec": "candidates/most-facts.agent.json" },
+    { "id": "all-facts", "spec": "candidates/all-facts.agent.json" }
+  ]
+}

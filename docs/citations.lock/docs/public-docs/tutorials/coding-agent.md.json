@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/tutorials/coding-agent.md": {
+      "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
+      "packages/core/src/agent-toolkit.ts:48-69": [{ "text": "/**", "sha": "e7e4ed1a353b" }],
+      "packages/core/src/baseline-bash-tools.ts:55-64": [{ "text": "/** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;", "sha": "cf064ed49e51" }],
+      "packages/core/src/harness-os/process/kernel.ts:367-381": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
+      "packages/core/src/harness-os/reality/command-oracle.ts:166-169": [{ "text": "const summary =", "sha": "d315803fceec" }],
+      "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:57-64": [{ "text": "try {", "sha": "65240c91f61a" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:107-109": [{ "text": "* @remarks Security: `main` runs in the host process with the host's privileges. `ctx.exec`,", "sha": "1f14f2b64e00" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:107-115": [{ "text": "* @remarks Security: `main` runs in the host process with the host's privileges. `ctx.exec`,", "sha": "3f3dd296880d" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:181-186": [{ "text": "const scope: OmegaMemoryScopeRef = os.contracts.createMemoryScopeRef({", "sha": "2451df18408c" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:191": [{ "text": "try {", "sha": "03d9aba63511" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:311-339": [{ "text": "},", "sha": "dce596c09eeb" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:341-358": [{ "text": "},", "sha": "3f8620dbbf55" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:389-398": [{ "text": "} catch (error) {", "sha": "2a613e6da240" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:399-404": [{ "text": "} finally {", "sha": "36460fbab067" }],
+      "packages/core/src/harness-os/sdk/define-harness.ts:129-134": [{ "text": "let stopped = false;", "sha": "2424f5894f56" }],
+      "packages/core/src/harness-os/sdk/define-memory-view.ts:33-34": [{ "text": "* The view writes nothing and holds no state of its own: each `read()` or `entries()` call projects", "sha": "872dad30c991" }],
+      "packages/core/src/runtime.ts:10101-10117": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10860-10893": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:10976-10997": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:2394-2395": [{ "text": "* The `guardrailChecks` option, plus the checks `agent()` attaches when an app registers an agent;", "sha": "dd1b71d9004a" }],
+      "packages/core/src/runtime.ts:9983-9985": [{ "text": "}", "sha": "f5b7c86cdf7a" }],
+      "packages/core/src/sandbox-shell-confinement.ts:27-37": [{ "text": "* - **The policy's own protected paths and system-control programs: yes, by name.** The secret", "sha": "89a7505f1836" }],
+      "packages/core/src/sandbox-shell-confinement.ts:399-403": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
+      "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "a8678c3d3164" }],
+      "packages/core/src/sandbox-shell-confinement.ts:62-70": [{ "text": "/**", "sha": "541caf6cc055" }],
+      "packages/core/src/sandbox.ts:1554-1571": [{ "text": "private resolveInsideRoot(inputPath: string): string {", "sha": "50e4861e3873" }],
+      "packages/core/src/sandbox.ts:1626-1653": [{ "text": "private async assertCommandApprovalAllowed(command: SandboxRunCommand, ask: boolean): Promise<{ readonly line: string; readonly approved: boolean; readonly pending?: OmegaWorkerCommandApproval } | undefined> {", "sha": "8ec39309a580" }],
+      "packages/core/src/sandbox.ts:6617-6643": [{ "text": "function buildSandboxEnvironment(", "sha": "57bce24b2c97" }],
+      "packages/core/src/sandbox.ts:6645-6653": [{ "text": "function minimalProcessEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {", "sha": "23b4e275ca3a" }],
+      "packages/core/src/sandbox.ts:860-863": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
+      "packages/core/src/worker-command-approval.ts:186-226": [{ "text": "export function createOmegaWorkerCommandApproval(", "sha": "76b14c059f59" }]
+    }
+  }
+}

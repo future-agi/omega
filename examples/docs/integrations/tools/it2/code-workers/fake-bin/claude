@@ -1,0 +1,14 @@
+#!/bin/sh
+# A stand-in for a coding CLI in print mode, called the way real-cli.ts calls Claude Code:
+#   claude -p --permission-mode default "<task>"
+# It checks its flags. In Claude Code's default mode a file edit needs approval, which nobody can give in
+# print mode, so it edits nothing; it prints a summary. Tests use it so that no real coding CLI, account or
+# model is ever started.
+if [ "$#" -ne 4 ] || [ "$1" != "-p" ] || [ "$2" != "--permission-mode" ] || [ "$3" != "default" ]; then
+  echo "stand-in claude: unexpected flags: $*" >&2
+  exit 2
+fi
+task="$4"
+echo "stand-in claude: task \"$task\""
+echo "stand-in claude: permission mode default, so no file was edited without approval"
+if [ -n "${ANTHROPIC_API_KEY:-}" ]; then echo "stand-in claude: ANTHROPIC_API_KEY is set"; else echo "stand-in claude: ANTHROPIC_API_KEY is not set"; fi

@@ -1,0 +1,76 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "society-tree",
+  "title": "A society tree that grows when it is wrong",
+  "tagline": "Two teams research a vendor each, a verifier rejects the pick that misses the deadline, and a helper team is grown.",
+  "kind": "team",
+  "cover": { "emoji": "🌳", "from": "green", "to": "yellow" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": [
+    "society",
+    "verification",
+    "tree",
+    "parallel"
+  ],
+  "difficulty": "advanced",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "scripted",
+    "live": [
+      {
+        "model": "openai:gpt-4o-mini",
+        "keys": [
+          "OPENAI_API_KEY"
+        ]
+      },
+      {
+        "model": "anthropic:claude-sonnet-4-6",
+        "keys": [
+          "ANTHROPIC_API_KEY"
+        ]
+      },
+      {
+        "model": "vertex:gemini-3.5-flash",
+        "keys": [
+          "OMEGA_VERTEX_CREDS"
+        ]
+      }
+    ],
+    "maxCalls": 12
+  },
+  "keys": [
+    {
+      "name": "OPENAI_API_KEY",
+      "why": "The model behind the agent, on OpenAI.",
+      "get": "https://platform.openai.com/api-keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "why": "The model behind the agent, on Anthropic.",
+      "get": "https://console.anthropic.com/settings/keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "OMEGA_VERTEX_CREDS",
+      "why": "The model behind the agent, on Vertex AI.",
+      "get": "https://cloud.google.com/vertex-ai/docs/start/cloud-environment",
+      "for": "live",
+      "secret": true
+    }
+  ],
+  "run": {
+    "keyless": [
+      "node",
+      "main.mjs"
+    ]
+  },
+  "test": "main.test.mjs",
+  "demo": {
+    "cast": "demo.cast"
+  }
+}

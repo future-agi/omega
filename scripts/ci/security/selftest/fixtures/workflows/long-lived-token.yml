@@ -1,0 +1,18 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): exactly one defect, a long-lived registry token handed to a job.
+# It lives outside .github/workflows, so GitHub never runs it. Every other rule of the workflow
+# policy, actionlint and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-long-lived-token
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  seed:
+    name: seed
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Seed
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.OMEGA_SEED_NPM_TOKEN }}
+        run: echo seed

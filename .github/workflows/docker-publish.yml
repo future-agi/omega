@@ -1,0 +1,189 @@
+# The open-source Docker images: build and smoke-test all of them on every pull request, merge group
+# and push to main; on a v<version> tag, after the owner approves the ghcr-publish environment, push the
+# five published images multi-arch (linux/amd64, linux/arm64) to GHCR:
+#
+#   ghcr.io/future-agi/omega-cli       Dockerfile
+#   ghcr.io/future-agi/omega-server    docker/agent-server.Dockerfile
+#   ghcr.io/future-agi/omega-studio    docker/studio.Dockerfile
+#   ghcr.io/future-agi/omega-sandbox   docker/sandbox.Dockerfile
+#   ghcr.io/future-agi/omega-computer  docker/computer-use/Dockerfile
+#
+# docker/browser-takeover is built and smoke-tested here but not published (docker-compose.yml builds it
+# locally as omega-browser-takeover:dev). The push job holds `packages: write` only (no id-token), runs in
+# the protected ghcr-publish environment and verifies the owner's approval first, like publish.yml.
+name: Docker images
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+concurrency:
+  group: docker-images-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  docker-smoke:
+    name: docker-smoke
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The README's Docker quickstart, as written: copy .env.example, build with compose, `up --wait`.
+      # One service at a time: the CLI, server and Studio Dockerfiles share their install-and-build
+      # instruction, so BuildKit builds the workspace once and the next two reuse that layer.
+      - name: Build all six images with compose (linux/amd64, loaded locally, nothing pushed)
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          for service in omega-cli omega-server omega-studio omega-sandbox omega-computer-use omega-browser-takeover; do
+            docker compose --profile cli --profile sandbox --profile computer-use build "$service"
+          done
+
+      - name: Every image carries its OCI title and runs as a non-root user
+        run: |
+          set -euo pipefail
+          for entry in omega-cli:omega-cli:node omega-server:omega-server:node omega-studio:omega-studio:node omega-sandbox:omega-sandbox:node omega-computer:omega-computer-use:omega; do
+            IFS=: read -r title service user <<< "$entry"
+            image=$(docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
+            test "$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.title" }}')" = "$title" || { echo "::error::$image has no OCI title $title"; exit 1; }
+            test "$(docker image inspect "$image" --format '{{ .Config.User }}')" = "$user" || { echo "::error::$image does not run as $user"; exit 1; }
+          done
+
+      - name: docker compose up starts omega-server and omega-studio healthy, behind the bearer token
+        run: |
+          set -euo pipefail
+          if ! docker compose up -d --wait --wait-timeout 300; then docker compose logs; exit 1; fi
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4100/health)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4100/studio/v1/openapi.json)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4100/studio/v1/threads)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4110/health)" = "200"
+          curl -sf http://127.0.0.1:4110/ | grep -qi "<html"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4110/studio/v1/threads)" = "401"
+          for service in omega-server omega-studio; do
+            docker compose exec -T "$service" sh -c 'test -s /data/serve-token && test "$(stat -c %a /data/serve-token)" = 600 && test "$(id -un)" = node'
+          done
+          token=$(docker compose exec -T omega-studio cat /data/serve-token)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://127.0.0.1:4110/studio/v1/threads)" = "200"
+
+      - name: omega-cli prints help and its version as node
+        run: |
+          set -euo pipefail
+          docker compose run --rm -e NODE_NO_WARNINGS=1 omega-cli help | grep -F "omega — terminal-first agent framework"
+          docker compose run --rm -e NODE_NO_WARNINGS=1 omega-cli --version
+          test "$(docker compose run --rm --entrypoint id omega-cli -un)" = "node"
+
+      - name: omega-sandbox has its tools, runs as uid 1000, has no network and a read-only root
+        run: |
+          set -euo pipefail
+          docker compose --profile sandbox up -d --wait omega-sandbox
+          docker compose --profile sandbox exec -T omega-sandbox sh -c '
+            test "$(id -u)" = 1000 && test "$(pwd)" = /workspace &&
+            node --version && python3 --version && git --version && rg --version && jq --version && curl --version >/dev/null &&
+            touch /workspace/ok && ! touch /etc/not-ok 2>/dev/null &&
+            ! curl -s -m 5 -o /dev/null https://example.com'
+          test "$(docker image inspect omega-agent-sandbox:latest --format '{{ index .Config.Labels "org.opencontainers.image.title" }}')" = omega-sandbox
+
+      - name: omega-computer-use and omega-browser-takeover have their entrypoints and tools
+        run: |
+          set -euo pipefail
+          docker compose run --rm --entrypoint sh omega-computer-use -c 'test "$(id -u)" = 1000 && for b in xdotool scrot ffmpeg Xvfb x11vnc jwm; do command -v "$b" >/dev/null || exit 1; done'
+          docker compose run --rm --no-deps --entrypoint sh omega-browser-takeover -c 'test -x /usr/local/bin/entrypoint.sh && test -f /usr/local/lib/omega-browser-takeover/cdp-token-bridge.mjs && id omega-chromium >/dev/null'
+
+      - name: Remove the containers, volumes and images
+        if: ${{ always() }}
+        run: docker compose --profile cli --profile sandbox --profile computer-use down --volumes --rmi all || true
+
+  docker-publish:
+    name: push the five images to GHCR (owner approval)
+    needs: [docker-smoke]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    environment: ghcr-publish
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    timeout-minutes: 120
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for ghcr-publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
+
+      # QEMU for the arm64 build's RUN steps: tonistiigi/binfmt qemu-v9.2.2, pinned by digest
+      # (the same image scripts/release/runtime-image.mjs pins).
+      - name: Set up QEMU and a buildx builder
+        run: |
+          set -euo pipefail
+          docker run --privileged --rm "tonistiigi/binfmt:qemu-v9.2.2@sha256:1b804311fe87047a4c96d38b4b3ef6f62fca8cd125265917a9e3dc3c996c39e6" --install arm64
+          docker buildx create --name omega-images --driver docker-container --use
+          docker buildx inspect --bootstrap
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+
+      - name: Build and push linux/amd64 and linux/arm64
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION="${REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::the tag $REF_NAME is not v<major>.<minor>.<patch>[-<pre>]"; exit 1
+          fi
+          OWNER="${REPOSITORY%%/*}"
+          REGISTRY="ghcr.io/${OWNER,,}"
+          CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          push() {
+            local name="$1" dockerfile="$2" context="$3"
+            local tags=(-t "$REGISTRY/$name:$VERSION")
+            if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
+            docker buildx build \
+              --platform linux/amd64,linux/arm64 \
+              --push \
+              --provenance=true \
+              --sbom=true \
+              --build-arg "OMEGA_VERSION=$VERSION" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+              --label "org.opencontainers.image.created=$CREATED" \
+              --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+              -f "$dockerfile" \
+              "${tags[@]}" \
+              "$context"
+            echo "- \`$REGISTRY/$name:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          }
+          echo "### Pushed to GHCR" >> "$GITHUB_STEP_SUMMARY"
+          push omega-cli Dockerfile .
+          push omega-server docker/agent-server.Dockerfile .
+          push omega-studio docker/studio.Dockerfile .
+          push omega-sandbox docker/sandbox.Dockerfile .
+          push omega-computer docker/computer-use/Dockerfile docker/computer-use

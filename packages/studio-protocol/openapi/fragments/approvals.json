@@ -1,0 +1,816 @@
+{
+  "x-omega-fragment": "approvals",
+  "paths": {
+    "/studio/v1/approvals": {
+      "get": {
+        "operationId": "listApprovals",
+        "summary": "Approvals as one record each (ApprovalRecordV1): tool calls, approval steps, waits and breakpoints that wait on a person, oldest first, one page at a time. A pending approval past its expiresAt reads `expired`.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "pending (default), resolved, withdrawn, expired or all.",
+            "schema": {
+              "enum": [
+                "pending",
+                "resolved",
+                "withdrawn",
+                "expired",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "runId",
+            "in": "query",
+            "required": false,
+            "description": "Only this run's approvals.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "query",
+            "required": false,
+            "description": "Only approvals of this thread's runs.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Only this kind: tool, interrupt, orchestration-script or studio-decision.",
+            "schema": {
+              "enum": [
+                "tool",
+                "interrupt",
+                "orchestration-script",
+                "studio-decision"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "At most this many (1 to 200, default 50).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The `next` of the previous page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of approvals, and how many are pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown filter, a bad limit or a bad cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/approvals/stream": {
+      "get": {
+        "operationId": "streamApprovals",
+        "summary": "`approval.requested`, `approval.resolved` and `approval.withdrawn` as they happen, each with the approval record; the interrupt stream's events under approval names, with the same ids. Stored events after `Last-Event-ID` are replayed first, then `studio.replayed`; the stream stays open.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "Replay only events after this id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/approvals/{interruptId}": {
+      "get": {
+        "operationId": "getApproval",
+        "summary": "One approval: what waits, why, what a deny does, who may decide, and how it was decided.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "interruptId",
+            "in": "path",
+            "required": true,
+            "description": "The approval id (its interrupt id, from the list).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRecordV1"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No approval has this id (`approval_not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/approvals/{interruptId}/decide": {
+      "post": {
+        "operationId": "decideApproval",
+        "summary": "Decide an approval: approve, deny (with a reason), edit a tool call's arguments and approve, respond to a tool call in words instead of running it, answer a wait, or continue a breakpoint; only the decisions in the record's `allowed` list. It goes through the same path as resolveInterrupt and leaves a receipt. The same decision again answers the record with `duplicate: true`. A step that names its approvers refuses any other caller with 403 `approval_not_allowed` (details.refusal.code APPROVAL_NOT_ALLOWED).",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecideRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "interruptId",
+            "in": "path",
+            "required": true,
+            "description": "The approval id (its interrupt id, from the list).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replaying the same key (for 24 hours) answers with the same receipt and decides nothing again.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          },
+          {
+            "name": "Prefer",
+            "in": "header",
+            "required": false,
+            "description": "`respond-async` answers 202 once the run has taken the decision.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decided (or the same decision was already taken: `duplicate: true`); the approval as decided.",
+            "headers": {
+              "studio-receipt-id": {
+                "description": "The receipt of the decision (on a duplicate, the first decision's receipt).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDecided"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Decided; the run carries on (follow its stream).",
+            "headers": {
+              "studio-receipt-id": {
+                "description": "The receipt of the decision (on a duplicate, the first decision's receipt).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalDecided"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a decide request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No approval has this id (`approval_not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already decided with a different decision (`approval_already_decided`, details.refusal.code APPROVAL_ALREADY_DECIDED), the subject changed since the decider read it (`approval_subject_changed`, APPROVAL_SUBJECT_CHANGED: `subjectSha256` differs), past `times.expiresAt` (`approval_expired`, APPROVAL_EXPIRED), or the run does not wait here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The decision does not fit: one outside `allowed` (APPROVAL_DECISION_NOT_ALLOWED), a deny without a reason (APPROVAL_REASON_REQUIRED), an edit of a key outside the call's arguments, of a fixed key or with a withheld placeholder (APPROVAL_EDIT_NOT_ALLOWED), an edit without edits, a blank response, or edits or an answer the schema refuses; nothing was decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ApprovalActor": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "user",
+            "operator",
+            "agent",
+            "system"
+          ]
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "display"
+      ],
+      "additionalProperties": false
+    },
+    "ApprovalSubject": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {},
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "destination": {
+          "type": "string"
+        },
+        "script": {
+          "type": "object",
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lines": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "networkUse": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "sha256",
+            "bytes",
+            "lines"
+          ],
+          "additionalProperties": false
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        },
+        "textWithheld": {
+          "enum": [
+            "too_large",
+            "unmaskable"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ApprovalResolution": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "enum": [
+            "approve",
+            "deny",
+            "edit",
+            "respond",
+            "answer",
+            "continue"
+          ]
+        },
+        "edits": {
+          "type": "object"
+        },
+        "response": {
+          "type": "string"
+        },
+        "answer": {},
+        "reason": {
+          "type": "string"
+        },
+        "actor": {
+          "$ref": "#/components/schemas/ApprovalActor"
+        },
+        "receiptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "surface": {
+          "enum": [
+            "console",
+            "terminal"
+          ]
+        }
+      },
+      "required": [
+        "decision",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "ApprovalRecordV1": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "omega.approval/v1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "tool",
+            "interrupt",
+            "orchestration-script",
+            "studio-decision"
+          ]
+        },
+        "source": {
+          "enum": [
+            "core",
+            "studio",
+            "chat",
+            "channel",
+            "ee"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detail": {
+          "type": "string"
+        },
+        "risk": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "subject": {
+          "$ref": "#/components/schemas/ApprovalSubject"
+        },
+        "allowed": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "approve",
+              "deny",
+              "edit",
+              "respond",
+              "answer",
+              "continue"
+            ]
+          }
+        },
+        "onDeny": {
+          "enum": [
+            "stop_run",
+            "continue",
+            "branch"
+          ]
+        },
+        "whoMayDecide": {
+          "type": "object",
+          "properties": {
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "approvers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "channel": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "resolved",
+            "withdrawn",
+            "expired"
+          ]
+        },
+        "times": {
+          "type": "object",
+          "properties": {
+            "requestedAt": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decidedAt": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "requestedAt"
+          ],
+          "additionalProperties": false
+        },
+        "resolution": {
+          "$ref": "#/components/schemas/ApprovalResolution"
+        },
+        "links": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "minLength": 1
+            },
+            "chat": {
+              "type": "string",
+              "minLength": 1
+            },
+            "inbox": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "subjectSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "withdrawn": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "enum": [
+                "chat_ended",
+                "cancelled",
+                "disconnected",
+                "expired",
+                "replaced"
+              ]
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "runId",
+        "kind",
+        "source",
+        "title",
+        "subject",
+        "allowed",
+        "whoMayDecide",
+        "status",
+        "times"
+      ],
+      "additionalProperties": false
+    },
+    "ApprovalList": {
+      "type": "object",
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ApprovalRecordV1"
+          }
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "approvals",
+        "pending"
+      ],
+      "additionalProperties": false
+    },
+    "ApprovalDecideRequest": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "enum": [
+            "approve",
+            "deny",
+            "edit",
+            "respond",
+            "answer",
+            "continue"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Required for deny (not blank)."
+        },
+        "edits": {
+          "type": "object",
+          "description": "Only for edit: 1 to 100 argument keys, merged over the call's arguments."
+        },
+        "response": {
+          "type": "string",
+          "description": "Only for respond: the text the model receives instead of the tool's result (at most 16384 bytes)."
+        },
+        "answer": {
+          "description": "Only for answer: the wait's answer, checked against its answerSchema."
+        },
+        "subjectSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The record's subjectSha256 the decider saw; a different current hash answers 409 approval_subject_changed."
+        },
+        "actor": {
+          "description": "Ignored: the actor is always the server's (session user, operator key or channel principal)."
+        },
+        "actorDisplay": {
+          "description": "Ignored, like actor."
+        },
+        "decidedBy": {
+          "description": "Ignored, like actor."
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ApprovalDecided": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "$ref": "#/components/schemas/ApprovalRecordV1"
+        },
+        "duplicate": {
+          "const": true
+        },
+        "receiptId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "approval"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

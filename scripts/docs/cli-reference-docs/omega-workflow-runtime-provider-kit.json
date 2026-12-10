@@ -1,0 +1,9 @@
+{
+  "include": ["_kit"],
+  "subcommands": {
+    "run": "Run the conformance kit against a workflow runtime provider module and write the result."
+  },
+  "arguments": {
+    "kit-module": "Your workflow runtime provider module. It exports the kit options, a function that returns them, or a finished kit result."
+  }
+}

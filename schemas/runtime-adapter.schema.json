@@ -1,0 +1,1107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.futureagi.com/schemas/runtime-adapter.schema.json",
+  "title": "Omega Runtime Adapter Bridge",
+  "description": "Portable Omega runtime-adapter documents for neutral external runtime manifests, readiness, lifecycle reviews, invocation receipts, and registry payloads.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RuntimeAdapterManifest"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterManifestRecord"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterReadiness"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterReadinessRecord"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterLifecycle"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterLifecycleRecord"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterInvocation"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterInvocationRecord"
+    },
+    {
+      "$ref": "#/$defs/RuntimeAdapterRegistryPayload"
+    }
+  ],
+  "$defs": {
+    "JsonValue": {
+      "$anchor": "JsonValue",
+      "description": "Any JSON-compatible value.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "JsonObject": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "RuntimeAdapterBridgeProtocol": {
+      "type": "string",
+      "const": "omega-runtime-adapter-bridge/v0"
+    },
+    "Modality": {
+      "type": "string",
+      "enum": [
+        "text",
+        "image",
+        "audio",
+        "video",
+        "file",
+        "event"
+      ]
+    },
+    "ContentPart": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/Modality"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "imageDetail": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "low",
+            "high",
+            "original"
+          ]
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "text": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterKind": {
+      "type": "string",
+      "enum": [
+        "agent_runtime",
+        "workflow_runtime",
+        "realtime_runtime",
+        "tool_runtime",
+        "hybrid_runtime"
+      ]
+    },
+    "RuntimeAdapterRuntimeProtocol": {
+      "type": "string",
+      "enum": [
+        "omega",
+        "a2a",
+        "mcp",
+        "ag_ui",
+        "realtime",
+        "openapi",
+        "webhook",
+        "custom"
+      ]
+    },
+    "RuntimeAdapterCapability": {
+      "type": "string",
+      "enum": [
+        "agent_run",
+        "workflow_run",
+        "workflow_resume",
+        "tool_call",
+        "streaming",
+        "checkpoint",
+        "human_handoff",
+        "multimodal_input",
+        "multimodal_output",
+        "memory_read",
+        "memory_write",
+        "context_lease",
+        "trace_export",
+        "metric_export",
+        "eval_export",
+        "secret_binding",
+        "sandbox",
+        "rollback",
+        "drift_monitor"
+      ]
+    },
+    "RuntimeAdapterAuth": {
+      "type": "string",
+      "enum": [
+        "none",
+        "api_key",
+        "oauth",
+        "webhook_secret",
+        "pairing",
+        "local_profile",
+        "service_account"
+      ]
+    },
+    "RuntimeAdapterRisk": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "RuntimeAdapterStatus": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "review_required",
+        "blocked"
+      ]
+    },
+    "RuntimeAdapterFindingSeverity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ]
+    },
+    "RuntimeAdapterFindingKind": {
+      "type": "string",
+      "enum": [
+        "missing_capability",
+        "missing_modality",
+        "missing_protocol",
+        "missing_credential",
+        "missing_secret",
+        "missing_evidence",
+        "missing_rollback"
+      ]
+    },
+    "RuntimeAdapterInvocationStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "accepted",
+        "running",
+        "waiting",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "timed_out"
+      ]
+    },
+    "RuntimeAdapterCredentialKind": {
+      "type": "string",
+      "enum": [
+        "bearer",
+        "header",
+        "api_key"
+      ]
+    },
+    "RuntimeAdapterLifecycleStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "accepted",
+        "rejected",
+        "promoted",
+        "retired"
+      ]
+    },
+    "SecretReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterCredentialBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/RuntimeAdapterCredentialKind"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/SecretReference"
+        },
+        "headerName": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "id",
+        "name",
+        "kind",
+        "runtimeProtocols",
+        "modalities",
+        "capabilities",
+        "auth",
+        "risk",
+        "requiredCredentialRefs",
+        "requiredSecretRefs",
+        "policyRefs",
+        "evidenceRefs",
+        "tags"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/RuntimeAdapterKind"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "adapterFamily": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "runtimeProtocols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterRuntimeProtocol"
+          },
+          "uniqueItems": true
+        },
+        "modalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          },
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterCapability"
+          },
+          "uniqueItems": true
+        },
+        "auth": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterAuth"
+          },
+          "uniqueItems": true
+        },
+        "risk": {
+          "$ref": "#/$defs/RuntimeAdapterRisk"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "statusEndpoint": {
+          "type": "string"
+        },
+        "credentialBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterCredentialBinding"
+          }
+        },
+        "requiredCredentialRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredSecretRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "policyRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterFinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "severity",
+        "summary"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/RuntimeAdapterFindingKind"
+        },
+        "severity": {
+          "$ref": "#/$defs/RuntimeAdapterFindingSeverity"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterReadiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "id",
+        "adapterId",
+        "status",
+        "ready",
+        "checkedAt",
+        "fingerprint",
+        "requiredCapabilities",
+        "observedCapabilities",
+        "missingCapabilities",
+        "requiredModalities",
+        "observedModalities",
+        "missingModalities",
+        "requiredProtocols",
+        "observedProtocols",
+        "missingProtocols",
+        "requiredCredentialRefs",
+        "resolvedCredentialRefs",
+        "missingCredentialRefs",
+        "requiredSecretRefs",
+        "resolvedSecretRefs",
+        "missingSecretRefs",
+        "requiredEvidenceRefs",
+        "resolvedEvidenceRefs",
+        "missingEvidenceRefs",
+        "findings",
+        "summary"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeAdapterStatus"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "checkedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requiredCapabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterCapability"
+          },
+          "uniqueItems": true
+        },
+        "observedCapabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterCapability"
+          },
+          "uniqueItems": true
+        },
+        "missingCapabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterCapability"
+          },
+          "uniqueItems": true
+        },
+        "requiredModalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          },
+          "uniqueItems": true
+        },
+        "observedModalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          },
+          "uniqueItems": true
+        },
+        "missingModalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          },
+          "uniqueItems": true
+        },
+        "requiredProtocols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterRuntimeProtocol"
+          },
+          "uniqueItems": true
+        },
+        "observedProtocols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterRuntimeProtocol"
+          },
+          "uniqueItems": true
+        },
+        "missingProtocols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterRuntimeProtocol"
+          },
+          "uniqueItems": true
+        },
+        "requiredCredentialRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolvedCredentialRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "missingCredentialRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredSecretRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolvedSecretRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "missingSecretRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requiredEvidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolvedEvidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "missingEvidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rollbackRef": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterFinding"
+          }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterLifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "id",
+        "adapterId",
+        "status",
+        "reviewedAt",
+        "invocationRefs",
+        "evidenceRefs",
+        "policyRefs",
+        "summary"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeAdapterLifecycleStatus"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewerId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "readinessRef": {
+          "type": "string"
+        },
+        "invocationRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "policyRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rollbackRef": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterInvocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "adapterId",
+        "operation",
+        "objective",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operation": {
+          "$ref": "#/$defs/RuntimeAdapterCapability"
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeAdapterInvocationStatus"
+        },
+        "parentInvocationId": {
+          "type": "string"
+        },
+        "rootInvocationId": {
+          "type": "string"
+        },
+        "childInvocationRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ContentPart"
+              }
+            }
+          ]
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ContentPart"
+              }
+            }
+          ]
+        },
+        "artifactRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "traceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expectedEvidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterManifestRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "protocol",
+        "adapterId",
+        "adapterKind",
+        "createdAt",
+        "fingerprint",
+        "manifest",
+        "tags"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapterKind": {
+          "$ref": "#/$defs/RuntimeAdapterKind"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string"
+        },
+        "manifest": {
+          "$ref": "#/$defs/RuntimeAdapterManifest"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterReadinessRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "protocol",
+        "adapterId",
+        "status",
+        "ready",
+        "checkedAt",
+        "createdAt",
+        "fingerprint",
+        "readiness",
+        "tags"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeAdapterStatus"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "checkedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string"
+        },
+        "readiness": {
+          "$ref": "#/$defs/RuntimeAdapterReadiness"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterLifecycleRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "protocol",
+        "adapterId",
+        "status",
+        "reviewedAt",
+        "createdAt",
+        "fingerprint",
+        "lifecycle",
+        "tags"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeAdapterLifecycleStatus"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/RuntimeAdapterLifecycle"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterInvocationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "protocol",
+        "adapterId",
+        "operation",
+        "status",
+        "startedAt",
+        "createdAt",
+        "fingerprint",
+        "invocation",
+        "tags"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "$ref": "#/$defs/RuntimeAdapterBridgeProtocol"
+        },
+        "adapterId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operation": {
+          "$ref": "#/$defs/RuntimeAdapterCapability"
+        },
+        "status": {
+          "$ref": "#/$defs/RuntimeAdapterInvocationStatus"
+        },
+        "startedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "completedAt": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string"
+        },
+        "invocation": {
+          "$ref": "#/$defs/RuntimeAdapterInvocation"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "RuntimeAdapterRegistryPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "manifests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterManifestRecord"
+          }
+        },
+        "readiness": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterReadinessRecord"
+          }
+        },
+        "lifecycle": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterLifecycleRecord"
+          }
+        },
+        "invocations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuntimeAdapterInvocationRecord"
+          }
+        }
+      }
+    }
+  }
+}

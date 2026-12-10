@@ -1,0 +1,23 @@
+{
+  "description": "openai:gpt-4o-mini: the API rejects the key with 401, the body OpenAI sends for a wrong or missing key.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "expect": { "model": "gpt-4o-mini" }
+      },
+      "response": {
+        "status": 401,
+        "json": {
+          "error": {
+            "message": "Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.",
+            "type": "invalid_request_error",
+            "param": null,
+            "code": "invalid_api_key"
+          }
+        }
+      }
+    }
+  ]
+}

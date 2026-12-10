@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/benchmark-your-agent.md": {
+      "packages/agent-harness/src/agent/provider.ts:37": [{ "text": "export const DEFAULT_MODEL_SPEC = \"vertex:gemini-3.5-flash\";", "sha": "1110747e240e" }],
+      "packages/agent-harness/src/bench/adapters/smoke/adapter.ts:77-87": [{ "text": "function gradeOutput(result: AgentTaskResult, expected: string): TaskScore {", "sha": "31452682e548" }],
+      "packages/agent-harness/src/bench/failure-patterns.ts:84-194": [{ "text": "/**", "sha": "4d4a705544fd" }],
+      "packages/agent-harness/src/bench/failure-patterns.ts:94-194": [{ "text": "if (record.score.grader === \"grader-error\") {", "sha": "12f3998faecc" }],
+      "packages/agent-harness/src/bench/gate.ts:7-17": [{ "text": "/** Why `run` fails a `--min-pass minPass` gate, or undefined when it clears it. */", "sha": "7806e50896da" }],
+      "packages/agent-harness/src/bench/report.ts:19-27": [{ "text": "export function writeReport(outDir: string, run: BenchRunResult, scored: ScoredRun, failures: FailurePatternReport): WrittenReport {", "sha": "6235a0b83183" }],
+      "packages/agent-harness/src/bench/runner.ts:121-139": [{ "text": "const workdirRoot = join(ctx.outDir, \"work\", `${sanitize(task.id)}-t${ctx.trialIndex}`);", "sha": "1825d3919d62" }],
+      "packages/agent-harness/src/bench/runner.ts:58-63": [{ "text": "// Host requirement pre-check: a bench the host cannot run is a SKIP report, not a zero score.", "sha": "81c4dfd4e51d" }],
+      "packages/agent-harness/src/bench/runner.ts:83-102": [{ "text": "const trials = config.trials ?? 1;", "sha": "746ab29f8412" }],
+      "packages/agent-harness/src/bench/score.ts:65-75": [{ "text": "const passed = attempts.filter((a) => a.score.pass).length;", "sha": "2627c59b9512" }],
+      "packages/agent-harness/src/bench/score.ts:66-79": [{ "text": "const costUsdKnown = attempts.length > 0 && attempts.every((a) => a.result.usage?.costUsd !== undefined);", "sha": "b9ec50cdacc8" }],
+      "packages/agent-harness/src/cli.ts:285-303": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "acd010970f86" }],
+      "packages/bench/src/work-agent-evals/metrics.ts:189": [{ "text": "anyPassCi95: wilsonScoreInterval(specsWithAnyPass, groupList.length)", "sha": "6b03ec484463" }]
+    }
+  }
+}

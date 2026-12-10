@@ -1,0 +1,865 @@
+{
+  "id": "memb_d3bbf0a5dfce87897b49b8ec9f260f80dbf1d689580f3c40cdff5563d2ddd782",
+  "fingerprint": "d3bbf0a5dfce87897b49b8ec9f260f80dbf1d689580f3c40cdff5563d2ddd782",
+  "fingerprintVersion": "sha256-v2",
+  "operationChain": {
+    "version": "sha256-v1",
+    "hashes": [
+      "f75c675dff195b763d9f2e32946df7e6049e16afef34049795e9b2c2501a8ac2",
+      "f4dde189105ec2596a29f01455868537f6b2553d24926817e496c3ac36b590c4",
+      "55881e1ea6028aa21422f2ebe4ad2d991af7d317fc59509ffe90387afa3a7975",
+      "81364954e95a9c91953adcdcfb76de2a247468c8a5ef42059843fb23cf4c4c4c",
+      "628232794d66fbd9a676846830dd7c1ec19e9d82151f9961e239a707eecdd50f",
+      "ca4f2a4dff9a8783dec6d8d35dba030ddde0ae317dec1f19e50c41f10cb26463",
+      "2e69c30ebe6e18a704c56a9e708f4b3d8e330c35e6b7dcd8195ca798c329b5bf",
+      "dbed502eb409a2b2dc2a59b22428f063a70e99fed33b5e6caa3e6ae27c618adb",
+      "13be16a0c3eae2f0e220a1328c852fe876a265bf0ad8a572533b3e11b42593dd",
+      "208364b6dbc1274a715546fa6e5432b8840d736ec247540a03d14a47fc5045ee",
+      "7db33d5eeea46a7705dcff219310b5f7b0af60ce99f1b83873115fc4e0b4def4",
+      "cb1e29f327e29f79ce07261e4c804bb9b8f20071099f534d5fcc2f6c4cf8a230",
+      "b5680a469daeab981eeeec0898eb403ab9c7a51b652d65fa1953329b67ec68b7",
+      "f173faa95fd17afb9046ee7780dc4877de33cb1c389810804416be3ae86edab1",
+      "578bff4d7430a0d3358def29530717503807560a28482f6163dc0a597bf95291",
+      "61044b5e6fdb4ac40a7960404f164fe86f060c8d8c0484938a3666731be51da4",
+      "6f6f5a0a7100c11abe82651b2609c472113041e234ba71016e3e8f1b6a83a63e",
+      "5cf5f507d88840b32cccb8d9c001e7c154f19038aad1012c14fc0e8ef169831a"
+    ],
+    "head": "5cf5f507d88840b32cccb8d9c001e7c154f19038aad1012c14fc0e8ef169831a"
+  },
+  "exportedAt": "2026-10-23T20:07:02.118Z",
+  "snapshot": {
+    "id": "memv_7347229a",
+    "fingerprint": "7347229a",
+    "generatedAt": "2026-10-23T20:07:02.116Z",
+    "records": [
+      {
+        "kind": "record",
+        "id": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+        "updatedAt": "2026-10-23T20:07:02.114Z",
+        "fingerprint": "86514b51",
+        "metadata": {
+          "scope": "user",
+          "kind": null,
+          "tags": [
+            "drink"
+          ]
+        }
+      },
+      {
+        "kind": "record",
+        "id": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+        "updatedAt": "2026-10-23T20:07:02.115Z",
+        "fingerprint": "50dcff9a",
+        "metadata": {
+          "scope": "user",
+          "kind": null,
+          "tags": [
+            "drink"
+          ]
+        }
+      },
+      {
+        "kind": "record",
+        "id": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+        "updatedAt": "2026-10-23T20:07:02.115Z",
+        "fingerprint": "c42fbe5a",
+        "metadata": {
+          "scope": "workspace",
+          "kind": null,
+          "tags": []
+        }
+      },
+      {
+        "kind": "record",
+        "id": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+        "updatedAt": "2026-10-23T20:07:02.116Z",
+        "fingerprint": "577faa19",
+        "metadata": {
+          "scope": "agent",
+          "kind": null,
+          "tags": []
+        }
+      },
+      {
+        "kind": "record",
+        "id": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+        "updatedAt": "2026-10-23T20:07:02.116Z",
+        "fingerprint": "6b929a38",
+        "metadata": {
+          "scope": "session",
+          "kind": null,
+          "tags": []
+        }
+      }
+    ],
+    "blocks": [
+      {
+        "kind": "block",
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "version": 4,
+        "updatedAt": "2026-10-23T20:07:02.116Z",
+        "fingerprint": "d0519846",
+        "metadata": {
+          "label": "core-v2",
+          "scope": "user",
+          "namespace": null,
+          "tags": [],
+          "readOnly": false
+        }
+      }
+    ],
+    "operationsThrough": "memop_2d468e18-1574-49cd-bf54-7a95414ae98c",
+    "stats": {
+      "records": 5,
+      "blocks": 1,
+      "operations": 17
+    }
+  },
+  "records": [
+    {
+      "scope": "user",
+      "ownerId": "ada",
+      "orgId": "acme",
+      "content": "ada likes tea",
+      "tags": [
+        "drink"
+      ],
+      "importance": 0.5,
+      "metadata": {
+        "via": "chat",
+        "provenance": {
+          "protocol": "omega-memory-provenance/v1",
+          "source": "conversation",
+          "writtenAt": "2026-10-01T00:00:00.000Z",
+          "writerAgentId": "agent-1",
+          "sessionId": "sess-1",
+          "reviewId": "rev-1"
+        }
+      },
+      "id": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+      "createdAt": "2026-10-23T20:07:02.114Z",
+      "updatedAt": "2026-10-23T20:07:02.114Z"
+    },
+    {
+      "scope": "user",
+      "ownerId": "ada",
+      "orgId": "acme",
+      "content": "ada likes coffee now",
+      "tags": [
+        "drink"
+      ],
+      "importance": 0.6,
+      "metadata": {
+        "supersedes": [
+          "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d"
+        ],
+        "toolCallId": "call-1",
+        "evalItemId": "item-1",
+        "expiresAt": "2027-01-01T00:00:00.000Z"
+      },
+      "id": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "updatedAt": "2026-10-23T20:07:02.115Z"
+    },
+    {
+      "scope": "workspace",
+      "orgId": "acme",
+      "workspaceId": "support",
+      "content": "refunds go by card",
+      "tags": [],
+      "importance": 0.4,
+      "metadata": {
+        "supersedes": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+        "supersededBy": "mem-later",
+        "contradicts_peer_id": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+        "migratedRecordId": "mem-old",
+        "migratedFromScope": "user",
+        "institutional": {
+          "decisionReceiptId": "rcpt-1"
+        },
+        "kind": "procedure"
+      },
+      "id": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "updatedAt": "2026-10-23T20:07:02.115Z"
+    },
+    {
+      "scope": "agent",
+      "orgId": "acme",
+      "agentId": "agent-1",
+      "content": "agent-1 prefers short answers",
+      "tags": [],
+      "importance": 0.3,
+      "id": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "updatedAt": "2026-10-23T20:07:02.116Z",
+      "metadata": {
+        "omegaTemporal": {
+          "protocol": "omega-memory-temporal/v1",
+          "validFrom": "2025-06-01T00:00:00.000Z",
+          "validTo": "2026-01-01T00:00:00.000Z",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "invalidatedAt": "2026-01-03T00:00:00.000Z",
+          "supersededBy": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+          "coverage": "observed"
+        }
+      }
+    },
+    {
+      "scope": "session",
+      "ownerId": "ada",
+      "orgId": "acme",
+      "sessionId": "sess-1",
+      "content": "ada asked about refunds",
+      "tags": [],
+      "importance": 0.2,
+      "id": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "updatedAt": "2026-10-23T20:07:02.116Z",
+      "metadata": {
+        "omegaTemporal": {
+          "protocol": "omega-memory-temporal/v1",
+          "validFrom": "2026-01-01T00:00:00.000Z",
+          "recordedAt": "2026-01-02T00:00:00.000Z",
+          "supersedes": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+          "openDecisionId": "dec-1",
+          "coverage": "observed"
+        }
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+      "label": "core-v2",
+      "content": "ada's support block",
+      "scope": "user",
+      "ownerId": "ada",
+      "agentIds": [
+        "agent-2"
+      ],
+      "tags": [],
+      "readOnly": false,
+      "version": 4,
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "updatedAt": "2026-10-23T20:07:02.116Z"
+    }
+  ],
+  "links": [
+    {
+      "id": "memlink_15d01ac8-63d3-4f89-a143-5632f10de6e8",
+      "sourceId": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+      "targetId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+      "kind": "updates",
+      "weight": 0.7,
+      "createdAt": "2026-10-23T20:07:02.116Z"
+    },
+    {
+      "id": "memlink_b209c1bc-d4c8-41eb-848c-dbfe8f2d1320",
+      "sourceId": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+      "targetId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+      "kind": "contradicts",
+      "weight": 0.7,
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "metadata": {
+        "rejectedRecordId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+        "alsoRejectedRecordId": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+        "invalidAt": "2026-10-01T00:00:00.000Z"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "id": "memop_fa3d8fef-b72c-4083-aa6c-07a4528653ca",
+      "kind": "record.put",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+      "after": {
+        "id": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+        "scope": "user",
+        "ownerId": "ada",
+        "content": "ada likes tea",
+        "tags": [
+          "drink"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-10-23T20:07:02.114Z",
+        "updatedAt": "2026-10-23T20:07:02.114Z",
+        "metadata": {
+          "via": "chat",
+          "provenance": {
+            "protocol": "omega-memory-provenance/v1",
+            "source": "conversation",
+            "writtenAt": "2026-10-01T00:00:00.000Z",
+            "writerAgentId": "agent-1",
+            "sessionId": "sess-1",
+            "reviewId": "rev-1"
+          }
+        }
+      },
+      "metadata": {
+        "why": "tea"
+      }
+    },
+    {
+      "id": "memop_93c228b5-79b9-433c-b150-42d5f6e38712",
+      "kind": "record.put",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+      "after": {
+        "id": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+        "scope": "user",
+        "ownerId": "ada",
+        "content": "ada likes coffee now",
+        "tags": [
+          "drink"
+        ],
+        "importance": 0.6,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.115Z",
+        "metadata": {
+          "supersedes": [
+            "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d"
+          ],
+          "toolCallId": "call-1",
+          "evalItemId": "item-1",
+          "expiresAt": "2027-01-01T00:00:00.000Z"
+        }
+      },
+      "metadata": {
+        "why": "coffee"
+      }
+    },
+    {
+      "id": "memop_c6850218-5bee-4b58-8944-7b0d2c035658",
+      "kind": "record.put",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+      "after": {
+        "id": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+        "scope": "workspace",
+        "workspaceId": "support",
+        "content": "refunds go by card",
+        "tags": [],
+        "importance": 0.4,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.115Z",
+        "metadata": {
+          "supersedes": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+          "supersededBy": "mem-later",
+          "contradicts_peer_id": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+          "migratedRecordId": "mem-old",
+          "migratedFromScope": "user",
+          "institutional": {
+            "decisionReceiptId": "rcpt-1"
+          },
+          "kind": "procedure"
+        }
+      },
+      "metadata": {
+        "why": "moved"
+      }
+    },
+    {
+      "id": "memop_13b63ffc-3f44-4546-bcc2-95de1456c2cd",
+      "kind": "record.put",
+      "createdAt": "2026-10-23T20:07:02.115Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+      "after": {
+        "id": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+        "scope": "agent",
+        "agentId": "agent-1",
+        "content": "agent-1 prefers short answers",
+        "tags": [],
+        "importance": 0.3,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.115Z"
+      },
+      "metadata": {
+        "why": "agent"
+      }
+    },
+    {
+      "id": "memop_82070c02-6119-49d6-98f1-0c92ae36438f",
+      "kind": "record.put",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+      "after": {
+        "id": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+        "scope": "session",
+        "ownerId": "ada",
+        "sessionId": "sess-1",
+        "content": "ada asked about refunds",
+        "tags": [],
+        "importance": 0.2,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.115Z"
+      },
+      "metadata": {
+        "why": "session"
+      }
+    },
+    {
+      "id": "memop_b1a77143-9cd3-4632-9e76-96e745611cd6",
+      "kind": "record.put",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_1721c1cb-0bb9-4d9e-b1ed-215387ac0083",
+      "after": {
+        "id": "mem_1721c1cb-0bb9-4d9e-b1ed-215387ac0083",
+        "scope": "user",
+        "ownerId": "ada",
+        "content": "ada's old address",
+        "tags": [],
+        "importance": 0.1,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "gone"
+      }
+    },
+    {
+      "id": "memop_d33a964f-5b55-4b7f-bebe-c6301303de9d",
+      "kind": "record.temporal",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+      "before": {
+        "id": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+        "scope": "session",
+        "ownerId": "ada",
+        "sessionId": "sess-1",
+        "content": "ada asked about refunds",
+        "tags": [],
+        "importance": 0.2,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.115Z"
+      },
+      "after": {
+        "id": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+        "scope": "session",
+        "ownerId": "ada",
+        "sessionId": "sess-1",
+        "content": "ada asked about refunds",
+        "tags": [],
+        "importance": 0.2,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z",
+        "metadata": {
+          "omegaTemporal": {
+            "protocol": "omega-memory-temporal/v1",
+            "validFrom": "2026-01-01T00:00:00.000Z",
+            "recordedAt": "2026-01-02T00:00:00.000Z",
+            "supersedes": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+            "openDecisionId": "dec-1",
+            "coverage": "observed"
+          }
+        }
+      },
+      "metadata": {
+        "why": "envelope"
+      }
+    },
+    {
+      "id": "memop_e5b47c82-e7dd-491c-a12b-6f013be6a72b",
+      "kind": "record.temporal",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+      "before": {
+        "id": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+        "scope": "agent",
+        "agentId": "agent-1",
+        "content": "agent-1 prefers short answers",
+        "tags": [],
+        "importance": 0.3,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.115Z"
+      },
+      "after": {
+        "id": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+        "scope": "agent",
+        "agentId": "agent-1",
+        "content": "agent-1 prefers short answers",
+        "tags": [],
+        "importance": 0.3,
+        "createdAt": "2026-10-23T20:07:02.115Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z",
+        "metadata": {
+          "omegaTemporal": {
+            "protocol": "omega-memory-temporal/v1",
+            "validFrom": "2025-06-01T00:00:00.000Z",
+            "validTo": "2026-01-01T00:00:00.000Z",
+            "recordedAt": "2026-01-02T00:00:00.000Z",
+            "invalidatedAt": "2026-01-03T00:00:00.000Z",
+            "supersededBy": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+            "coverage": "observed"
+          }
+        }
+      },
+      "metadata": {
+        "why": "envelope-2"
+      }
+    },
+    {
+      "id": "memop_55c23060-2993-4330-95c7-0319c688ac15",
+      "kind": "block.create",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "blockId": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+      "after": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-1"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 1,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "block"
+      }
+    },
+    {
+      "id": "memop_4d2e8229-b7c1-4a05-bb23-6f37110730be",
+      "kind": "block.attach",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "blockId": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+      "before": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-1"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 1,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "after": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-1",
+          "agent-2"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 2,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "attach"
+      }
+    },
+    {
+      "id": "memop_a8c36d35-8f97-4f5d-b9aa-4c1b79d3c96b",
+      "kind": "block.detach",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "blockId": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+      "before": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-1",
+          "agent-2"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 2,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "after": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-2"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 3,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "detach"
+      }
+    },
+    {
+      "id": "memop_ea752994-ac16-46d9-96f7-4283dd037202",
+      "kind": "block.update",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "blockId": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+      "before": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-2"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 3,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "after": {
+        "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "label": "core-v2",
+        "content": "ada's support block",
+        "scope": "user",
+        "ownerId": "ada",
+        "agentIds": [
+          "agent-2"
+        ],
+        "tags": [],
+        "readOnly": false,
+        "version": 4,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "update"
+      }
+    },
+    {
+      "id": "memop_6676aecd-c521-4725-8155-af70d4b96ee6",
+      "kind": "link.create",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "linkId": "memlink_15d01ac8-63d3-4f89-a143-5632f10de6e8",
+      "after": {
+        "id": "memlink_15d01ac8-63d3-4f89-a143-5632f10de6e8",
+        "sourceId": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+        "targetId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+        "kind": "updates",
+        "weight": 0.7,
+        "createdAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "link"
+      }
+    },
+    {
+      "id": "memop_1b3c47b6-f958-4328-9db7-ca31f67357ec",
+      "kind": "link.create",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "linkId": "memlink_b209c1bc-d4c8-41eb-848c-dbfe8f2d1320",
+      "after": {
+        "id": "memlink_b209c1bc-d4c8-41eb-848c-dbfe8f2d1320",
+        "sourceId": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+        "targetId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+        "kind": "contradicts",
+        "weight": 0.7,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "metadata": {
+          "rejectedRecordId": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+          "alsoRejectedRecordId": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+          "invalidAt": "2026-10-01T00:00:00.000Z"
+        }
+      },
+      "metadata": {
+        "why": "contradiction"
+      }
+    },
+    {
+      "id": "memop_c92e1334-e14e-4a11-a3e4-75c742b9b7a5",
+      "kind": "link.create",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "linkId": "memlink_aceb8a68-a1f3-4da9-a9b7-5bc38c7f3f3e",
+      "after": {
+        "id": "memlink_aceb8a68-a1f3-4da9-a9b7-5bc38c7f3f3e",
+        "sourceId": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+        "targetId": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "kind": "about",
+        "weight": 0.7,
+        "createdAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "about"
+      }
+    },
+    {
+      "id": "memop_d097ce5f-17ea-4c31-81c3-8879217a1af1",
+      "kind": "link.delete",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "linkId": "memlink_aceb8a68-a1f3-4da9-a9b7-5bc38c7f3f3e",
+      "before": {
+        "id": "memlink_aceb8a68-a1f3-4da9-a9b7-5bc38c7f3f3e",
+        "sourceId": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+        "targetId": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+        "kind": "about",
+        "weight": 0.7,
+        "createdAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "unlink"
+      }
+    },
+    {
+      "id": "memop_2d468e18-1574-49cd-bf54-7a95414ae98c",
+      "kind": "record.delete",
+      "createdAt": "2026-10-23T20:07:02.116Z",
+      "actorAgentId": "agent-1",
+      "actorUserId": "u-1",
+      "memoryId": "mem_1721c1cb-0bb9-4d9e-b1ed-215387ac0083",
+      "before": {
+        "id": "mem_1721c1cb-0bb9-4d9e-b1ed-215387ac0083",
+        "scope": "user",
+        "ownerId": "ada",
+        "content": "ada's old address",
+        "tags": [],
+        "importance": 0.1,
+        "createdAt": "2026-10-23T20:07:02.116Z",
+        "updatedAt": "2026-10-23T20:07:02.116Z"
+      },
+      "metadata": {
+        "why": "erase"
+      }
+    },
+    {
+      "id": "memop_f3e16dac-df46-421a-b1a5-1893ff3a1061",
+      "kind": "snapshot.create",
+      "createdAt": "2026-10-23T20:07:02.117Z",
+      "after": {
+        "id": "memv_7347229a",
+        "fingerprint": "7347229a",
+        "generatedAt": "2026-10-23T20:07:02.116Z",
+        "records": [
+          {
+            "kind": "record",
+            "id": "mem_98c7f805-1ddc-4cb9-a2dd-c0015fc02c3d",
+            "updatedAt": "2026-10-23T20:07:02.114Z",
+            "fingerprint": "86514b51",
+            "metadata": {
+              "scope": "user",
+              "kind": null,
+              "tags": [
+                "drink"
+              ]
+            }
+          },
+          {
+            "kind": "record",
+            "id": "mem_fc547621-d88f-4ba6-8007-82a838405d46",
+            "updatedAt": "2026-10-23T20:07:02.115Z",
+            "fingerprint": "50dcff9a",
+            "metadata": {
+              "scope": "user",
+              "kind": null,
+              "tags": [
+                "drink"
+              ]
+            }
+          },
+          {
+            "kind": "record",
+            "id": "mem_212e9a0c-0c0e-44d5-805e-aa142019149c",
+            "updatedAt": "2026-10-23T20:07:02.115Z",
+            "fingerprint": "c42fbe5a",
+            "metadata": {
+              "scope": "workspace",
+              "kind": null,
+              "tags": []
+            }
+          },
+          {
+            "kind": "record",
+            "id": "mem_d12a9ac5-a251-4541-9c77-9a4442cfd211",
+            "updatedAt": "2026-10-23T20:07:02.116Z",
+            "fingerprint": "577faa19",
+            "metadata": {
+              "scope": "agent",
+              "kind": null,
+              "tags": []
+            }
+          },
+          {
+            "kind": "record",
+            "id": "mem_64a78ef9-a3bb-4a33-a6ce-4c7a302315fa",
+            "updatedAt": "2026-10-23T20:07:02.116Z",
+            "fingerprint": "6b929a38",
+            "metadata": {
+              "scope": "session",
+              "kind": null,
+              "tags": []
+            }
+          }
+        ],
+        "blocks": [
+          {
+            "kind": "block",
+            "id": "memblock_202244aa-6ee6-499c-b1b3-df99b36d8fac",
+            "version": 4,
+            "updatedAt": "2026-10-23T20:07:02.116Z",
+            "fingerprint": "d0519846",
+            "metadata": {
+              "label": "core-v2",
+              "scope": "user",
+              "namespace": null,
+              "tags": [],
+              "readOnly": false
+            }
+          }
+        ],
+        "operationsThrough": "memop_2d468e18-1574-49cd-bf54-7a95414ae98c",
+        "stats": {
+          "records": 5,
+          "blocks": 1,
+          "operations": 17
+        }
+      }
+    }
+  ]
+}

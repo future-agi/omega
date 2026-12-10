@@ -1,0 +1,38 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "support-skill-pack",
+  "title": "A support skill pack",
+  "tagline": "Three skills that teach a support agent when to refund, when to hand over to a person and how to close a ticket.",
+  "kind": "skill",
+  "cover": { "emoji": "🎒", "from": "purple", "to": "pink" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": [
+    "skills",
+    "support",
+    "refunds",
+    "policy"
+  ],
+  "difficulty": "starter",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "none",
+    "live": []
+  },
+  "run": {
+    "keyless": [
+      "node",
+      "--import",
+      "tsx",
+      "main.ts"
+    ]
+  },
+  "test": "main.test.ts",
+  "demo": {
+    "cast": "demo.cast"
+  },
+  "install": {
+    "skillpack": "skills"
+  }
+}

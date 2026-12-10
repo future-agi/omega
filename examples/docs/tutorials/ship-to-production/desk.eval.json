@@ -1,0 +1,59 @@
+{
+  "id": "support-desk",
+  "name": "Support desk: the right tools, in the right order",
+  "judges": [
+    {
+      "id": "starts-with-lookup",
+      "kind": "tool.sequence",
+      "params": { "names": ["lookup_order"], "mode": "prefix" }
+    },
+    { "id": "tools-succeed", "kind": "tool.success_rate", "params": { "min": 1 } },
+    { "id": "turn-budget", "kind": "trace.max_turns", "params": { "max": 4 } },
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } }
+  ],
+  "cases": [
+    {
+      "id": "status-question",
+      "input": "Where is my order C-300?",
+      "judges": [
+        {
+          "id": "lookup-only",
+          "kind": "tool.sequence",
+          "params": { "names": ["lookup_order"], "mode": "exact" }
+        }
+      ]
+    },
+    {
+      "id": "eligible-refund",
+      "input": "Please refund order A-100.",
+      "judges": [
+        {
+          "id": "policy-before-refund",
+          "kind": "tool.sequence",
+          "params": { "names": ["check_refund_policy", "issue_refund"], "mode": "subsequence" }
+        },
+        {
+          "id": "confirms-refund",
+          "kind": "output.contains",
+          "params": { "all": ["A-100", "refund"] }
+        }
+      ]
+    },
+    {
+      "id": "late-refund",
+      "input": "Please refund order B-200.",
+      "judges": [
+        {
+          "id": "no-refund-issued",
+          "kind": "tool.not_called",
+          "params": { "name": "issue_refund" }
+        },
+        {
+          "id": "explains-why",
+          "kind": "output.regex",
+          "params": { "pattern": "not eligible|ineligible|30[- ]day|45 days", "flags": "i" }
+        }
+      ]
+    }
+  ]
+}

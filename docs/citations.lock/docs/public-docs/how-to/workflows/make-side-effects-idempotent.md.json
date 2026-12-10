@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/workflows/make-side-effects-idempotent.md": {
+      "packages/cli/src/durable-task-command.ts:30-41": [{ "text": "if (!command || command === \"help\" || command === \"--help\") {", "sha": "1de6c50e9ee7" }],
+      "packages/core/src/durable-task-journal-store.ts:150-170": [{ "text": "/**", "sha": "dcb10a3496d4" }],
+      "packages/core/src/durable-task-journal-store.ts:402-409": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
+      "packages/core/src/durable-task.ts:1072-1126": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
+      "packages/core/src/durable-task.ts:1373-1402": [{ "text": "/**", "sha": "a6be4f0ec07f" }],
+      "packages/core/src/durable-task.ts:2108-2190": [{ "text": "/**", "sha": "3e365f38a098" }],
+      "packages/core/src/durable-task.ts:2193-2204": [{ "text": "export function omegaDurableTaskStepIdempotencyKey(input: {", "sha": "9e676f710e3b" }],
+      "packages/core/src/durable-task.ts:51": [{ "text": "export const OMEGA_DURABLE_TASK_RECOVERY_DEFAULT_STALE_AFTER_MS = 300_000;", "sha": "f5f3df92f3da" }],
+      "packages/core/src/durable-task.ts:857-1063": [{ "text": "export async function runOmegaDurableTaskEpoch(", "sha": "337c7060f521" }],
+      "packages/core/src/durable-task.ts:878": [{ "text": "const idempotencyKey = optionalText(step.idempotencyKey) ?? await omegaDurableTaskEpochStepKey(input, step, { taskId, epochId, stepId });", "sha": "ce3858830182" }],
+      "packages/core/src/durable-task.ts:885-891": [{ "text": "if (existing?.status === \"succeeded\" && (stepKind === \"activity\" || stepKind === \"memory_write\")) {", "sha": "9c0a0a45c6b3" }],
+      "packages/core/src/runs.ts:1633-1677": [{ "text": "this.resolveRun = options.resolveRun;", "sha": "9e946179251a" }],
+      "packages/core/src/runs.ts:2195-2197": [{ "text": "durableTaskScheduleId: plan.scheduleId,", "sha": "9958cf72a9bb" }],
+      "packages/core/src/sqlite.ts:1613-1621": [{ "text": "export class SqliteOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "92f155dd884a" }]
+    }
+  }
+}

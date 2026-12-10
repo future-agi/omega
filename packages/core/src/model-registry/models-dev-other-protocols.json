@@ -1,0 +1,173 @@
+{
+  "about": "models.dev providers that createProviderFromModel refuses: a protocol Omega has no provider for, no known base URL, or a route that cannot work as models.dev describes it. Written by packages/core/scripts/gen-models-dev-providers.mjs from the same snapshot as models-dev-providers.ts; a test keeps the two in step.",
+  "source": "https://models.dev/api.json",
+  "generatedAt": "2026-10-02",
+  "providers": [
+    {
+      "id": "aihubmix",
+      "name": "AIHubMix",
+      "npm": "@aihubmix/ai-sdk-provider",
+      "env": [
+        "AIHUBMIX_API_KEY"
+      ],
+      "doc": "https://docs.aihubmix.com",
+      "protocol": "other",
+      "reason": "speaks the protocol of @aihubmix/ai-sdk-provider, which Omega has no provider for"
+    },
+    {
+      "id": "amazon-bedrock",
+      "name": "Amazon Bedrock",
+      "npm": "@ai-sdk/amazon-bedrock",
+      "env": [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_REGION",
+        "AWS_BEARER_TOKEN_BEDROCK"
+      ],
+      "doc": "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
+      "protocol": "other",
+      "reason": "speaks the protocol of @ai-sdk/amazon-bedrock, which Omega has no provider for"
+    },
+    {
+      "id": "azure-cognitive-services",
+      "name": "Azure Cognitive Services",
+      "npm": "@ai-sdk/azure",
+      "env": [
+        "AZURE_COGNITIVE_SERVICES_RESOURCE_NAME",
+        "AZURE_COGNITIVE_SERVICES_API_KEY"
+      ],
+      "doc": "https://learn.microsoft.com/en-us/azure/ai-services/openai/concepts/models",
+      "protocol": "other",
+      "reason": "speaks the protocol of @ai-sdk/azure, which Omega has no provider for"
+    },
+    {
+      "id": "cloudflare-ai-gateway",
+      "name": "Cloudflare AI Gateway",
+      "npm": "ai-gateway-provider",
+      "env": [
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_GATEWAY_ID"
+      ],
+      "doc": "https://developers.cloudflare.com/ai-gateway/",
+      "protocol": "other",
+      "reason": "speaks the protocol of ai-gateway-provider, which Omega has no provider for"
+    },
+    {
+      "id": "github-copilot",
+      "name": "GitHub Copilot",
+      "npm": "@ai-sdk/openai-compatible",
+      "api": "https://api.githubcopilot.com",
+      "env": [
+        "GITHUB_TOKEN"
+      ],
+      "doc": "https://docs.github.com/en/copilot",
+      "protocol": "openai-compatible",
+      "reason": "its API takes a Copilot session token, exchanged from a GitHub token, and editor headers, not GITHUB_TOKEN itself"
+    },
+    {
+      "id": "gitlab",
+      "name": "GitLab Duo",
+      "npm": "gitlab-ai-provider",
+      "env": [
+        "GITLAB_TOKEN"
+      ],
+      "doc": "https://docs.gitlab.com/user/duo_agent_platform/",
+      "protocol": "other",
+      "reason": "speaks the protocol of gitlab-ai-provider, which Omega has no provider for"
+    },
+    {
+      "id": "google-vertex",
+      "name": "Vertex",
+      "npm": "@ai-sdk/google-vertex",
+      "env": [
+        "GOOGLE_VERTEX_PROJECT",
+        "GOOGLE_VERTEX_LOCATION",
+        "GOOGLE_APPLICATION_CREDENTIALS"
+      ],
+      "doc": "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
+      "protocol": "other",
+      "reason": "speaks the protocol of @ai-sdk/google-vertex, which Omega has no provider for"
+    },
+    {
+      "id": "google-vertex-anthropic",
+      "name": "Vertex (Anthropic)",
+      "npm": "@ai-sdk/google-vertex/anthropic",
+      "env": [
+        "GOOGLE_VERTEX_PROJECT",
+        "GOOGLE_VERTEX_LOCATION",
+        "GOOGLE_APPLICATION_CREDENTIALS"
+      ],
+      "doc": "https://cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude",
+      "protocol": "other",
+      "reason": "speaks the protocol of @ai-sdk/google-vertex/anthropic, which Omega has no provider for"
+    },
+    {
+      "id": "merge-gateway",
+      "name": "Merge Gateway",
+      "npm": "merge-gateway-ai-sdk-provider",
+      "api": "https://api-gateway.merge.dev/v1/ai-sdk",
+      "env": [
+        "MERGE_GATEWAY_API_KEY"
+      ],
+      "doc": "https://docs.merge.dev/merge-gateway",
+      "protocol": "other",
+      "reason": "speaks the protocol of merge-gateway-ai-sdk-provider, which Omega has no provider for"
+    },
+    {
+      "id": "qvac",
+      "name": "QVAC",
+      "npm": "@qvac/ai-sdk-provider",
+      "env": [
+        "QVAC_API_KEY"
+      ],
+      "doc": "https://www.npmjs.com/package/@qvac/ai-sdk-provider",
+      "protocol": "other",
+      "reason": "speaks the protocol of @qvac/ai-sdk-provider, which Omega has no provider for"
+    },
+    {
+      "id": "salad-cloud",
+      "name": "SaladCloud AI Gateway",
+      "npm": "@saladtechnologies-oss/ai-sdk-provider",
+      "env": [
+        "SALAD_CLOUD_API_KEY"
+      ],
+      "doc": "https://docs.salad.com/ai-gateway/explanation/overview",
+      "protocol": "other",
+      "reason": "speaks the protocol of @saladtechnologies-oss/ai-sdk-provider, which Omega has no provider for"
+    },
+    {
+      "id": "v0",
+      "name": "v0",
+      "npm": "@ai-sdk/vercel",
+      "env": [
+        "V0_API_KEY"
+      ],
+      "doc": "https://sdk.vercel.ai/providers/ai-sdk-providers/vercel",
+      "protocol": "openai-compatible",
+      "reason": "models.dev lists no base URL"
+    },
+    {
+      "id": "venice",
+      "name": "Venice AI",
+      "npm": "venice-ai-sdk-provider",
+      "env": [
+        "VENICE_API_KEY"
+      ],
+      "doc": "https://docs.venice.ai",
+      "protocol": "other",
+      "reason": "speaks the protocol of venice-ai-sdk-provider, which Omega has no provider for"
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel AI Gateway",
+      "npm": "@ai-sdk/gateway",
+      "env": [
+        "AI_GATEWAY_API_KEY"
+      ],
+      "doc": "https://github.com/vercel/ai/tree/5eb85cc45a259553501f535b8ac79a77d0e79223/packages/gateway",
+      "protocol": "other",
+      "reason": "speaks the protocol of @ai-sdk/gateway, which Omega has no provider for"
+    }
+  ]
+}

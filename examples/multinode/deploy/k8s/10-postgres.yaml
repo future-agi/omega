@@ -1,0 +1,112 @@
+# =================================================================================================
+# The ONE control plane. Ownership is the only thing the replicas share.
+#
+# A StatefulSet with a PVC rather than a Deployment with an emptyDir, for one reason: the lease
+# store is the system of record for who owns what. If it were to lose its data on a reschedule,
+# every fencing token would restart at 1 and a stale writer's token would compare EQUAL to a fresh
+# owner's. Durability of the token counter is a correctness property, not an operational nicety.
+#
+# The Service is headless (clusterIP: None). There is exactly one Postgres pod and the replicas must
+# reach THAT pod; a virtual IP would add a hop and buy nothing.
+# =================================================================================================
+apiVersion: v1
+kind: Secret
+metadata:
+  name: omega-lease-postgres
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+stringData:
+  POSTGRES_USER: omega
+  POSTGRES_PASSWORD: omega
+  POSTGRES_DB: omega
+  # The one string every replica needs. It names the headless Service, so it resolves from any pod
+  # in the namespace and does not depend on which node Postgres landed on.
+  #
+  # DEMO CREDENTIALS, IN PLAINTEXT, ON PURPOSE. This Secret exists so the connection string has one
+  # home instead of three. It is not a secret-management pattern: a real deployment injects this
+  # from an external store (ESO / Vault / cloud secret manager) and never commits it.
+  OMEGA_LEASE_PG: "postgres://omega:omega@omega-lease-postgres.omega-multinode.svc.cluster.local:5432/omega"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omega-lease-postgres
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: omega-lease-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: omega-lease-postgres
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  serviceName: omega-lease-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omega-lease-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: omega-lease-postgres
+        omega.multinode.demo: "1"
+        app.kubernetes.io/part-of: omega-multinode
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: postgres
+          image: postgres:16
+          envFrom:
+            - secretRef:
+                name: omega-lease-postgres
+          env:
+            # A subdirectory, not the mount root: some volume plugins hand you a non-empty
+            # directory and initdb refuses to run in one.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "omega", "-d", "omega"]
+            initialDelaySeconds: 3
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 30
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "omega", "-d", "omega"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+        labels:
+          omega.multinode.demo: "1"
+          app.kubernetes.io/part-of: omega-multinode
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

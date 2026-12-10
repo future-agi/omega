@@ -1,0 +1,20 @@
+{
+  "note": "Catalog acquisition entries remain byte-identical so existing downloader receipts still verify. These paths locate canonical harness protocol locks, not duplicate acquisition pins. Terminal-Bench acquisition revision differs from historical per-task protocol hashes and still requires source-integrity checks. Tau2 source is under aggregate lock sources.tau2.",
+  "paths": {
+    "source-locks/diverse-agentic.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/diverse-agentic.lock.json",
+    "source-locks/bfcl.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/bfcl.lock.json",
+    "source-locks/coding-bench.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/coding-bench.lock.json",
+    "source-locks/browsecomp.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/browsecomp.lock.json",
+    "source-locks/gaia-validation.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/gaia-validation.lock.json",
+    "source-locks/jobbench.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/jobbench.lock.json",
+    "source-locks/mcp-atlas.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/mcp-atlas.lock.json",
+    "source-locks/mle-bench.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/mle-bench.lock.json",
+    "source-locks/osworld-verified.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/osworld-verified.lock.json",
+    "source-locks/swe-bench-verified.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/swe-bench-verified.lock.json",
+    "source-locks/tau2-bench.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/corpus-sources.lock.json",
+    "source-locks/terminal-bench-2-1.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/terminal-bench-2-1.lock.json",
+    "source-locks/toolathlon.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/toolathlon.lock.json",
+    "source-locks/webvoyager.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/webvoyager.lock.json",
+    "source-locks/zclawbench.lock.json": "../../bench/harnesses/tui-real-simulation/pty-harness/source-locks/zclawbench.lock.json"
+  }
+}

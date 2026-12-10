@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/tutorials/plan-and-execute.md": {
+      "packages/core/src/adversarial-verify-judgement.ts:37-39": [{ "text": "export function adversarialVerifyResponseWithheldJudgement(text: string): boolean {", "sha": "bb84abc5fb51" }],
+      "packages/core/src/adversarial-verify.ts:413-574": [{ "text": "/** The skeptical prompt: instruct the verifier to REFUTE, defaulting to \"wrong\" under uncertainty. */", "sha": "bf5ff7bc8dae" }],
+      "packages/core/src/adversarial-verify.ts:466-473": [{ "text": "if (adversarialVerifyResponseWithheldJudgement(text)) {", "sha": "9332e9b4c79e" }],
+      "packages/core/src/adversarial-verify.ts:536-574": [{ "text": "export function createModelAdversarialVerifier(options: ModelAdversarialVerifierOptions): AdversarialVerifier {", "sha": "277f0c8c4da1" }],
+      "packages/core/src/framework.ts:3740-3811": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "7eee201ce3e7" }],
+      "packages/core/src/runtime.ts:11454-11456": [{ "text": "// Gather every tenant's records (allTenants: a multi-tenant store refuses a list with no identity), then review only", "sha": "bfa13328f747" }],
+      "packages/core/src/runtime.ts:3490": [{ "text": "traceEvent(traceId, runId, \"model.adversarial_verify.exhausted\", {", "sha": "ded5efb7e557" }],
+      "packages/core/src/runtime.ts:3624-3632": [{ "text": "}", "sha": "8584ee514f53" }],
+      "packages/core/src/task-tree-lifecycle.test.ts:134": [{ "text": "it(\"rejects gates outside certify/verdict and detects producer-lineage overlap\", () => {", "sha": "517397155e01" }],
+      "packages/core/src/task-tree-lifecycle.ts:193": [{ "text": "const GATE_POINTS = new Set<TaskLifecyclePoint>([\"certify\", \"verdict\"]);", "sha": "bff827f04a24" }],
+      "packages/core/src/task-tree-lifecycle.ts:219-222": [{ "text": "if (mode === \"gate\") {", "sha": "6443c792eff7" }],
+      "packages/core/src/task-tree-lifecycle.ts:352-361": [{ "text": "if (hook.mode === \"gate\" && input.node.producer !== undefined && producerLineagesOverlap(hook.producer, input.node.producer)) {", "sha": "9c8b5b1a6285" }],
+      "packages/core/src/task-tree-lifecycle.ts:615-621": [{ "text": "export const DEFAULT_FAN_OUT_POLICY: FanOutPolicy = Object.freeze({", "sha": "1c70ec23667d" }],
+      "packages/core/src/task-tree-lifecycle.ts:719-722": [{ "text": "const independent = !policy.requireIndependent || accepted.every((child) => child.independent);", "sha": "387b4c18a89f" }],
+      "packages/core/src/verified-task-tree.test.ts:617-646": [{ "text": "it(\"rejects a producer-self gate without invoking it\", async () => {", "sha": "e2339e2b74f3" }],
+      "packages/core/src/verified-task-tree.ts:284-305": [{ "text": "export function decideAfterCertify(", "sha": "e4d21cfd4c52" }],
+      "packages/core/src/verified-task-tree.ts:298": [{ "text": "if (decision.kind === \"retry\") return { kind: \"retry\", feedback: cert.evidence };", "sha": "4b40449d8ca0" }],
+      "packages/core/src/verified-task-tree.ts:363-366": [{ "text": "const maxDepth = options.maxDepth ?? 3;", "sha": "db7870e45ac5" }],
+      "packages/core/src/verified-task-tree.ts:538-572": [{ "text": "// (1) MEMORY RECALL — the ratchet: a previously-verified (goal,inputs) result is reused, not re-solved.", "sha": "3fc77c37b035" }],
+      "packages/core/src/verified-task-tree.ts:645-647": [{ "text": "node.status = \"solving\"; node.attempts += 1;", "sha": "609848e20780" }],
+      "packages/core/src/verified-task-tree.ts:719": [{ "text": "if (decision.kind === \"retry\") { feedback = combineFeedback(decision.feedback, attemptAdvice); continue; }", "sha": "ca0d0a723c5f" }],
+      "packages/core/src/verified-task-tree.ts:727": [{ "text": "if (dynamicChildren.length === 0 && !canDecompose) { node.status = \"abandoned\"; emit(\"abandon\", node, \"depth policy: cannot decompose, unverified\"); return false; }", "sha": "505942967d48" }],
+      "packages/core/src/verified-task-tree.ts:758-776": [{ "text": "// SOCIETY DISPATCH: children solved CONCURRENTLY; each sees its already-verified siblings; pruned ones skipped.", "sha": "545774da0a45" }],
+      "packages/core/src/verified-task-tree.ts:770-805": [{ "text": "const childOk = await mapUntilStopped(children, childConcurrency, control, async (child) => {", "sha": "27506fa2ceab" }],
+      "packages/core/src/verified-task-tree.ts:778-805": [{ "text": "// (4) COMPOSITION CERTIFICATE over the LIVE (non-pruned) children — verify the EDGES/ROOT reduction, not only", "sha": "41eb9ffb82ce" }],
+      "packages/core/src/verified-task-tree.ts:894-899": [{ "text": "function fanOutChildOf(subgoal: DecomposeSubgoal): FanOutChild {", "sha": "5c5fb8f85ebd" }],
+      "packages/core/src/verified-tree-society-adapter.ts:190-237": [{ "text": "export function parseDecompositionReply(text: string, max: number): DecomposeResult {", "sha": "06e5d4fee9f4" }],
+      "packages/core/src/workflow.ts:3669-3671": [{ "text": "if (typeof config.inputFrom === \"string\") {", "sha": "4228567a5882" }]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/neptune-analytics.md": {
+      "packages/memory/src/backends/aws-sigv4.ts:30-38": [{ "text": "/** Long-lived or STS credentials. `sessionToken` is present only for STS/role credentials. */", "sha": "7596391d0224" }],
+      "packages/memory/src/backends/memory-neptune-analytics.live.test.ts:34-57": [{ "text": "const GRAPH_ID = process.env.OMEGA_TEST_NEPTUNE_GRAPH_ID;", "sha": "2b26422928b3" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:104-127": [{ "text": "export interface NeptuneAnalyticsFetchClientOptions {", "sha": "9bc1a2ce4235" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:130-175": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "d7a4606bd410" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:145-156": [{ "text": "const signed = signAwsRequestV4({", "sha": "789b72d5ab2c" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:182-213": [{ "text": "export const NEPTUNE_ANALYTICS_STATEMENTS = {", "sha": "5f5a455bd9af" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:188": [{ "text": "loadRecords: \"MATCH (n:OmegaMemoryRecord {partition: $partition}) RETURN n.id AS id, n.seq AS seq, n.record AS record\",", "sha": "876c1e7dd37d" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:216-250": [{ "text": "export interface NeptuneAnalyticsStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "6b55c371cff5" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:276-302": [{ "text": "private constructor(client: NeptuneAnalyticsTransport, private readonly options: NeptuneAnalyticsStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "1168696b272a" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:306-316": [{ "text": "static async open(options: NeptuneAnalyticsStoreOptions = {}): Promise<NeptuneAnalyticsMemoryStore> {", "sha": "f18f47c61d6f" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:306-321": [{ "text": "static async open(options: NeptuneAnalyticsStoreOptions = {}): Promise<NeptuneAnalyticsMemoryStore> {", "sha": "d8110d6f0d33" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:357-359": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:358": [{ "text": "memoryOperationActor(_opts == null ? undefined : ownField(_opts, \"actor\"), \"put\"); return this.putExact(createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options)); // S4c round 3: the options' own actor (P-POLL B2), its ids through the one boundary; multi-tenant: a record naming no orgId is refused first", "sha": "9c530daa14c6" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:363-376": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "82ec05e8b84c" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "82ec05e8b84c" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:383-398": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "d166a21985d7" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:401-419": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:467-471": [{ "text": "// A degraded vector is a failed model call wearing the right shape; persisting one would pin", "sha": "b9754f8ba4b3" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:474-493": [{ "text": "const nativeWanted = this.mode === \"ann\" && this.dimension !== undefined;", "sha": "624f7a8a438b" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:511-518": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.dimension) {", "sha": "bddfebc55679" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:511-525": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.dimension) {", "sha": "64cd33ba876c" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:548-550": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:78-84": [{ "text": "*  - **`graphIdentifier` is documented two contradictory ways**: the API reference shows it on a", "sha": "d69c71da3db5" }],
+      "packages/memory/src/stores/memory.ts:10919-10927": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:274-283": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
+      "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
+    }
+  }
+}

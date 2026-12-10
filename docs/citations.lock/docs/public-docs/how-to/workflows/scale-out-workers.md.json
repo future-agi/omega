@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/workflows/scale-out-workers.md": {
+      "packages/cli/src/cli-main.ts:5748-5752": [{ "text": "function printPersonalServicePlan(", "sha": "eca1b59200f8" }],
+      "packages/cli/src/cli-main.ts:5753-5755": [{ "text": "writeJson({", "sha": "259cbbc1ca47" }],
+      "packages/cli/src/cli-main.ts:5805-5811": [{ "text": "await runPersonalServiceCommands(context.servicePlan.activateCommands);", "sha": "327061476738" }],
+      "packages/core/src/runs-lease-fencing.ts:10-88": [{ "text": "export interface DurableRunLease {", "sha": "59c9413d5dda" }],
+      "packages/core/src/runs-lease-fencing.ts:109-199": [{ "text": "/**", "sha": "5c4369e6711f" }],
+      "packages/core/src/runs-supervision.ts:134-150": [{ "text": "private async renewLease(): Promise<void> {", "sha": "1d264bcc91c1" }],
+      "packages/core/src/runs.ts:102-130": [{ "text": "export interface DurableRunStore {", "sha": "8c24c9962477" }],
+      "packages/core/src/runs.ts:1201-1216": [{ "text": "...(replacement !== undefined ? { [TURN_GENERATION]: createId(\"conversation\") } : {}),", "sha": "2a07e7c21185" }],
+      "packages/core/src/runs.ts:1239-1259": [{ "text": "return this.dispatchClaimed(claimed, heartbeatWithinStaleThreshold(this.heartbeatIntervalMs, options.recoverStaleAfterMs), retry);", "sha": "4171fc128f39" }],
+      "packages/core/src/runs.ts:1261-1321": [{ "text": "return undefined;", "sha": "39d477292e24" }],
+      "packages/core/src/runs.ts:1323-1389": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "afdf7fe99a7a" }],
+      "packages/core/src/runs.ts:1327-1340": [{ "text": "if (options.recoverStaleAfterMs === undefined) {", "sha": "dbdec5c4a972" }],
+      "packages/core/src/runs.ts:1379-1389": [{ "text": ");", "sha": "8e80e99245c1" }],
+      "packages/core/src/runs.ts:1591-1600": [{ "text": "continue;", "sha": "e25220fb81cc" }],
+      "packages/core/src/runs.ts:321-334": [{ "text": "/**", "sha": "86cd3b5aaac1" }],
+      "packages/core/src/runs.ts:770-778": [{ "text": "this.leaseStore = options.leaseStore;", "sha": "18787d1adf87" }],
+      "packages/core/src/runs.ts:930-1147": [{ "text": "private async dispatchClaimed(", "sha": "e474b7ed4f75" }],
+      "packages/core/src/sqlite.ts:1454-1459": [{ "text": "async list(status?: DurableRunStatus): Promise<DurableRunRecord[]> {", "sha": "afb3aea82b18" }],
+      "packages/core/src/sqlite.ts:1498-1509": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "1c26b0d2a78f" }]
+    }
+  }
+}

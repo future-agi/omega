@@ -1,0 +1,37 @@
+:root{
+  --bg:#ffffff; --bg-soft:#f7f8fa; --bg-code:#f5f6f8; --fg:#16181d; --fg-soft:#5c6270;
+  --border:#e3e6ea; --accent:#2f5bd0; --accent-soft:#eaf0fd; --shadow:0 1px 2px rgba(16,18,24,.06);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --header-h:57px;
+}
+html.has-tabs{--header-h:101px}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1115; --bg-soft:#161920; --bg-code:#161920; --fg:#e6e8ec; --fg-soft:#9aa1af;
+    --border:#252932; --accent:#7fa2f5; --accent-soft:#1a2033; --shadow:none;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#ffffff; --bg-soft:#f7f8fa; --bg-code:#f5f6f8; --fg:#16181d; --fg-soft:#5c6270;
+  --border:#e3e6ea; --accent:#2f5bd0; --accent-soft:#eaf0fd; --shadow:0 1px 2px rgba(16,18,24,.06);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f1115; --bg-soft:#161920; --bg-code:#161920; --fg:#e6e8ec; --fg-soft:#9aa1af;
+  --border:#252932; --accent:#7fa2f5; --accent-soft:#1a2033; --shadow:none;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--header-h) + 16px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.65}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main:focus{outline:none}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.i-fill{fill:currentColor;stroke:none}
+/* A link that opens a new tab says so to assistive technology; a link named by aria-label says it
+   there or in a description (assets/js/75-control-names.js). */
+a[target="_blank"]::after{content:" (opens in a new tab)";position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}

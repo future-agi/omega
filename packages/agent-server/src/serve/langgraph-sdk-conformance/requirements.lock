@@ -1,0 +1,3 @@
+# The official Python client the conformance suite drives. The test checks the installed version against this pin.
+langgraph-sdk==0.4.14 \
+    --hash=sha256:d47a6755890ae537aa80613a3138680ac77f5d256a2d3953af95a96328e6964d

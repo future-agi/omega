@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/31-verified-claims/README.md": {
+      "examples/cookbook/31-verified-claims/index.mjs:76": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
+      "examples/cookbook/31-verified-claims/index.mjs:92": [{ "text": "{ providers: [model], maxTurns: 1 }", "sha": "3e6195b393b6" }],
+      "packages/core/src/harness-os/promotion/rules.ts:147": [{ "text": "code: \"no_receipt\",", "sha": "95c28e4543bf" }],
+      "packages/core/src/harness-os/promotion/rules.ts:178": [{ "text": "code: \"failed_receipt\",", "sha": "613ef100af0a" }],
+      "packages/core/src/harness-os/promotion/rules.ts:346": [{ "text": "code: \"self_authored_grader\",", "sha": "eba275f5539e" }],
+      "packages/core/src/harness-os/reality/command-oracle.ts:211": [{ "text": "* Default executor: spawn the argv with no shell, capture bounded output, distinguish termination.", "sha": "73914db91801" }],
+      "packages/core/src/harness-os/reality/command-oracle.ts:237-242": [{ "text": "child = spawn(cmd, args, {", "sha": "c7ab87fafda1" }],
+      "packages/core/src/harness-os/reality/internal.ts:24": [{ "text": "export const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;", "sha": "50ab7f42a40f" }],
+      "packages/core/src/harness-os/runtime/command-routes.ts:49-62": [{ "text": "commandOf(ctx) {", "sha": "61aa4e620146" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:389-391": [{ "text": "reality.register(", "sha": "ff0a1963dd60" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:465": [{ "text": "memoryFilePath = path.join(rootDir, \"memory\", \"events.jsonl\");", "sha": "05df64220612" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:470-473": [{ "text": "isPromotionDecisionEffective: (decision) => {", "sha": "217c999de531" }],
+      "packages/core/src/harness-os/runtime/guarded-memory.ts:42-46": [{ "text": "if (screened.blocked) {", "sha": "b62defa5d595" }],
+      "packages/core/src/harness-os/runtime/promotion-rollback.ts:132-174": [{ "text": "},", "sha": "4e0189f3a9dc" }],
+      "packages/core/src/harness-os/runtime/verified-memory-promotion.ts:142": [{ "text": "export function createVerifiedMemoryPromotion(deps: VerifiedMemoryPromotionDeps): PromoteMemoryVerified {", "sha": "3d5de8b550ea" }],
+      "packages/core/src/harness-os/runtime/verified-memory-promotion.ts:79-100": [{ "text": "export interface PromoteMemoryVerifiedInput {", "sha": "1aad86198eaf" }],
+      "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
+      "packages/core/src/harness-os/sdk/define-memory-view.ts:79": [{ "text": "includeUnverified: config.includeUnverified ?? false", "sha": "a59dc458fe5e" }],
+      "packages/core/src/runtime.ts:6076-6088": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],
+      "packages/memory/src/event-log/event-log.ts:368-374": [{ "text": "effectiveTier(eventId: string): MemoryTruthTier | undefined {", "sha": "2a2a50ac200b" }],
+      "packages/memory/src/event-log/event-log.ts:530-544": [{ "text": "private promotionIdFor(eventId: string): string | undefined {", "sha": "7280401a3531" }, { "text": "private promotionIdFor(eventId: string): string | undefined {", "sha": "7280401a3531" }],
+      "packages/memory/src/event-log/event-log.ts:595": [{ "text": "fail(\"MEV_DECISION_NOT_PROMOTING\", \"MemoryEvent promote requires a PromotionDecision that allows promotion.\", { targetEventId: target.id });", "sha": "3079c9846de6" }],
+      "packages/memory/src/event-log/event-log.ts:599": [{ "text": "\"MEV_DECISION_NOT_EFFECTIVE\",", "sha": "0a9c1ba8777e" }],
+      "packages/memory/src/event-log/translator.ts:143-147": [{ "text": "if (event.kind === \"claim\" && tier === \"unverified\") {", "sha": "c5ae3cb610d3" }, { "text": "if (event.kind === \"claim\" && tier === \"unverified\") {", "sha": "c5ae3cb610d3" }],
+      "packages/memory/src/event-log/types.ts:34": [{ "text": "export type MemoryTruthTier = \"unverified\" | \"durable\";", "sha": "4035c4c79902" }],
+      "packages/memory/src/event-log/validation.ts:21-23": [{ "text": "if (!EVENT_SOURCES.includes(producer.source)) {", "sha": "964fe4544a8d" }],
+      "packages/sdk/src/index.ts:28": [{ "text": "defineHarness,", "sha": "a301ea59245b" }]
+    }
+  }
+}

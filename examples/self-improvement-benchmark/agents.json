@@ -1,0 +1,18 @@
+{
+  "fixture": "self-improvement-benchmark",
+  "target_agents": [
+    {
+      "id": "agent://fixture/math-baseline",
+      "role": "solver",
+      "generation": 1,
+      "label": "Baseline deterministic fixture agent"
+    },
+    {
+      "id": "agent://fixture/math-improved",
+      "role": "solver",
+      "generation": 2,
+      "label": "Improved deterministic fixture agent"
+    }
+  ]
+}
+

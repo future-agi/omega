@@ -1,0 +1,17 @@
+.add-to-queue { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
+.add-to-queue .aq-field { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; max-width: 28rem; }
+.add-to-queue .aq-add { min-height: 2.75rem; }
+.add-to-queue select, .add-to-queue input[type="text"] { min-height: 2.75rem; }
+.aq-sheet-body { display: flex; flex-direction: column; gap: 1rem; }
+.runs-toolbar { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.runs-select { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; }
+.runs-select input { width: 1.25rem; height: 1.25rem; }
+@media (max-width: 480px) { .add-to-queue, .add-to-queue .aq-field { max-width: none; width: 100%; } .add-to-queue .aq-add { width: 100%; } }
+/* The queue choice and the new queue's name wear the product's field look. */
+.add-to-queue .field, .add-to-queue .filter {
+  width: 100%; box-sizing: border-box; min-width: 0; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.add-to-queue .field:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* "Added N to …" and its Start reviewing link: scrolled into view clear of a pinned header above and a pinned action bar below. */
+.add-to-queue .aq-result { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; scroll-margin-top: 64px; scroll-margin-bottom: 96px; }

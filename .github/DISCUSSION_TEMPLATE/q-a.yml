@@ -1,0 +1,53 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask how to do something with Omega. Run `omega doctor` first: it catches most setup problems.
+
+        Something behaves incorrectly? Use the bug report form in Issues instead. A security
+        problem? Follow SECURITY.md, and never post it here.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to do, and where you are stuck.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: The command you ran or a short script, and what it printed.
+      render: shell
+
+  - type: input
+    id: commit
+    attributes:
+      label: The commit you built from
+      description: The output of `git rev-parse HEAD` in your Omega checkout.
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of omega doctor --json
+      description: The report holds no keys or tokens. Remove anything private anyway.
+      render: json
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: The output of `node -v` and `pnpm -v`, and your operating system.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I searched the docs, including the FAQ and Troubleshooting.
+        - label: I removed credentials and private data from everything I pasted.
+          required: true

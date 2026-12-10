@@ -1,0 +1,207 @@
+import { createHash } from "node:crypto";
+import type { AgentId } from "./types.js";
+
+/** A saved active agent and its write version; the first write of a session is version 1. */
+export interface SwarmActiveAgentRecord {
+  readonly agentId: AgentId;
+  readonly version: number;
+}
+
+/** Options for a versioned active-agent write. */
+export interface SwarmActiveAgentSetOptions {
+  /** Write only if the record still has this version; 0 means "no record yet". Omit for an unconditional write. */
+  readonly expectedVersion?: number;
+}
+
+/** What a turn that lost a versioned write had already produced. */
+export interface SwarmActiveAgentConflictOutcome<TOutput = unknown> {
+  /** The completed turn's result. The run happened; only the active-agent write was refused. */
+  readonly output: TOutput;
+  /** The agent the turn finished on and tried to save. */
+  readonly attemptedAgentId: AgentId;
+  /** The agent another writer saved meanwhile, when the re-read found one. */
+  readonly currentAgentId: AgentId | undefined;
+}
+
+/**
+ * Thrown by a versioned store when another writer moved the session after `expectedVersion` was read.
+ *
+ * When the swarm wrappers reject a turn with this error, the turn has already RUN: its model calls and
+ * tool side effects happened, and `output` holds its result, with `attemptedAgentId` (the agent it
+ * finished on) and `currentAgentId` (the agent the other writer saved). Only the active-agent write was
+ * refused. Do not retry the turn blindly, because that repeats its side effects. Use `output`, or show
+ * the user that another process answered this session concurrently. A store throws the error without
+ * these three fields.
+ */
+export class SwarmActiveAgentConflictError<TOutput = unknown> extends Error {
+  readonly code = "swarm_active_agent_conflict";
+  /** The completed turn's result; set when a swarm wrapper rejects a turn, undefined from a bare store write. */
+  readonly output: TOutput | undefined;
+  /** The agent the rejected turn finished on; set together with `output`. */
+  readonly attemptedAgentId: AgentId | undefined;
+  /** The agent the concurrent writer saved, if the re-read found one; set together with `output`. */
+  readonly currentAgentId: AgentId | undefined;
+  /** Create a conflict naming the two versions and, from a swarm wrapper, the completed turn's outcome. */
+  constructor(readonly expectedVersion: number, readonly actualVersion: number, outcome?: SwarmActiveAgentConflictOutcome<TOutput>) {
+    super(`Swarm active agent changed concurrently (expected version ${expectedVersion}, found ${actualVersion}).`);
+    this.name = "SwarmActiveAgentConflictError";
+    this.output = outcome?.output;
+    this.attemptedAgentId = outcome?.attemptedAgentId;
+    this.currentAgentId = outcome?.currentAgentId;
+  }
+}
+
+/** The optional versioned surface shared by the file and SQLite stores. */
+interface VersionedActiveAgentStore {
+  getRecord(sessionId: string): SwarmActiveAgentRecord | undefined | Promise<SwarmActiveAgentRecord | undefined>;
+  set(sessionId: string, agentId: AgentId, options?: SwarmActiveAgentSetOptions): void | Promise<void>;
+}
+
+/** Read the store's record when it supports versions, otherwise undefined (plain get/set stores). */
+export function versionedStore(store: object): VersionedActiveAgentStore | undefined {
+  return typeof (store as { getRecord?: unknown }).getRecord === "function" ? store as VersionedActiveAgentStore : undefined;
+}
+
+/**
+ * Save `agentId` against the version read at the start of the turn. A turn that started from a saved
+ * record and finished on that same agent writes nothing, so it never fights a concurrent writer's switch.
+ * On a conflict, re-read once: a concurrent writer that saved the same agent counts as success; otherwise
+ * a conflict carrying the turn's `output` and both agent ids rejects. If the re-read itself fails, the same conflict
+ * rejects with `currentAgentId` undefined. The turn itself is never re-run, so its tool side effects happen once.
+ */
+export async function commitActiveAgent<TOutput>(
+  store: VersionedActiveAgentStore, key: string, agentId: AgentId, read: SwarmActiveAgentRecord | undefined, output: TOutput
+): Promise<void> {
+  if (read !== undefined && read.agentId === agentId) return;
+  try {
+    await store.set(key, agentId, { expectedVersion: read?.version ?? 0 });
+  } catch (error) {
+    if (!(error instanceof SwarmActiveAgentConflictError)) throw error;
+    let current: SwarmActiveAgentRecord | undefined;
+    try { current = await store.getRecord(key); }
+    catch {
+      // A failing re-read must not replace the conflict: the completed turn's output travels with it.
+      throw new SwarmActiveAgentConflictError(error.expectedVersion, error.actualVersion, { output, attemptedAgentId: agentId, currentAgentId: undefined });
+    }
+    if (current?.agentId === agentId) return;
+    throw new SwarmActiveAgentConflictError(error.expectedVersion, error.actualVersion, {
+      output,
+      attemptedAgentId: agentId,
+      currentAgentId: current?.agentId
+    });
+  }
+}
+
+/** Validate a write's agent id and optional expected version before touching storage. */
+export function checkActiveAgentWrite(agentId: unknown, options: SwarmActiveAgentSetOptions | undefined): number | undefined {
+  if (typeof agentId !== "string" || agentId.length === 0) throw new TypeError("agentId must be a non-empty string.");
+  const expected = options != null && Object.hasOwn(options, "expectedVersion") ? options.expectedVersion : undefined;
+  if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0)) {
+    throw new TypeError("expectedVersion must be a non-negative safe integer.");
+  }
+  return expected;
+}
+
+/** Structural node:sqlite DatabaseSync-like handle; the caller owns its lifecycle. */
+export interface SqliteSwarmActiveAgentStoreDatabase {
+  /** Execute SQL, including transaction and schema statements. */
+  exec(sql: string): void;
+  /** Prepare a statement with positional parameter bindings. */
+  prepare(sql: string): {
+    run(...params: unknown[]): unknown;
+    get(...params: unknown[]): unknown;
+  };
+}
+
+/**
+ * SQLite active-agent storage keyed by the SHA-256 of the opaque, tenant-scoped session key (which
+ * already carries org, workspace and user ids). The schema is created when the store is constructed.
+ * Each write is one `BEGIN IMMEDIATE` transaction that compares and bumps the record's version, so
+ * stores in different processes sharing one database file cannot both win a versioned write. Open the
+ * database with a busy timeout (for example `new DatabaseSync(file, { timeout: 5000 })`) when several
+ * processes write; writes must not run inside a caller's open transaction.
+ */
+export class SqliteSwarmActiveAgentStore {
+  private readonly database: SqliteSwarmActiveAgentStoreDatabase;
+  private readonly relation: string;
+
+  /** `table` defaults to `omega_swarm_active_agents` and must be a plain SQLite identifier. */
+  constructor(options: { database: SqliteSwarmActiveAgentStoreDatabase; table?: string }) {
+    const table = (Object.hasOwn(options, "table") ? options.table : undefined) ?? "omega_swarm_active_agents";
+    const identifier = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+    if (typeof table !== "string" || identifier.exec(table)?.[0] !== table) {
+      throw new TypeError("table must be a valid SQLite identifier");
+    }
+    const database = Object.hasOwn(options, "database") ? options.database : undefined;
+    if (database === undefined || database === null || typeof database !== "object") {
+      throw new TypeError("database must be a SQLite database handle");
+    }
+    this.database = database;
+    this.relation = `"${table}"`;
+    this.database.exec(
+      `CREATE TABLE IF NOT EXISTS ${this.relation} (` +
+        `"session_key" TEXT PRIMARY KEY NOT NULL, "agent_id" TEXT NOT NULL, ` +
+        `"version" INTEGER NOT NULL, "updated_at" TEXT NOT NULL)`
+    );
+  }
+
+  /** Returns the saved agent, or undefined for a new session; a malformed row rejects. */
+  async get(sessionId: string): Promise<AgentId | undefined> {
+    return (await this.getRecord(sessionId))?.agentId;
+  }
+
+  /** Returns the saved agent with its version, or undefined for a new session; a malformed row rejects. */
+  async getRecord(sessionId: string): Promise<SwarmActiveAgentRecord | undefined> {
+    return this.read(sessionKey(sessionId));
+  }
+
+  /**
+   * Saves the agent; with `expectedVersion`, throws SwarmActiveAgentConflictError if another writer moved it.
+   * A versioned write over a malformed row rejects; an unconditional write replaces it at version 1.
+   */
+  async set(sessionId: string, agentId: AgentId, options?: SwarmActiveAgentSetOptions): Promise<void> {
+    const expected = checkActiveAgentWrite(agentId, options);
+    const key = sessionKey(sessionId);
+    let began = false;
+    try {
+      this.database.exec("BEGIN IMMEDIATE");
+      began = true;
+      // An unconditional write may repair a malformed row (it restarts at version 1); a versioned write may not.
+      const actual = this.read(key, expected === undefined)?.version ?? 0;
+      if (expected !== undefined && actual !== expected) throw new SwarmActiveAgentConflictError(expected, actual);
+      this.database.prepare(
+        `INSERT INTO ${this.relation} ("session_key", "agent_id", "version", "updated_at") VALUES (?, ?, ?, ?) ` +
+          `ON CONFLICT("session_key") DO UPDATE SET "agent_id" = excluded."agent_id", ` +
+          `"version" = excluded."version", "updated_at" = excluded."updated_at"`
+      ).run(key, agentId, actual + 1, new Date().toISOString());
+      this.database.exec("COMMIT");
+    } catch (error) {
+      // A failed BEGIN may mean the caller owns a transaction: never roll that transaction back.
+      if (began) {
+        try { this.database.exec("ROLLBACK"); } catch { /* Keep the original error. */ }
+      }
+      throw error;
+    }
+  }
+
+  private read(key: string, malformedAsAbsent = false): SwarmActiveAgentRecord | undefined {
+    const row = this.database.prepare(
+      `SELECT "agent_id", "version" FROM ${this.relation} WHERE "session_key" = ?`
+    ).get(key) as { agent_id?: unknown; version?: unknown } | undefined;
+    if (row == null) return undefined;
+    // A row that exists but is malformed is an error: reading it as absent (version 0) would let a stale
+    // versioned writer reset the session. Only an unconditional write may replace it. Messages name no stored value.
+    const version = typeof row.version === "bigint" ? Number(row.version) : row.version;
+    const problem = typeof version !== "number" || !Number.isSafeInteger(version) || version <= 0 ? "version"
+      : typeof row.agent_id !== "string" || row.agent_id.length === 0 ? "agent id" : undefined;
+    if (problem !== undefined) {
+      if (malformedAsAbsent) return undefined;
+      throw new Error(`Swarm active agent record has an invalid ${problem}.`);
+    }
+    return { agentId: row.agent_id as string, version: version as number };
+  }
+}
+
+function sessionKey(sessionId: string): string {
+  return createHash("sha256").update(sessionId).digest("hex");
+}

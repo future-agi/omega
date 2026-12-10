@@ -1,0 +1,67 @@
+.code-block{position:relative;border:1px solid var(--border);border-radius:10px;background:var(--bg-code);overflow:hidden}
+.code-block::after{content:none}
+.code-block pre{border:0;border-radius:0;background:none;padding:12px 16px 14px}
+.code-block .copy{position:absolute;top:5px;right:8px;width:60px;opacity:1}
+/* Manual-copy feedback overlays the title, not the selected code, without reflow. */
+.copy-status:not(.sr-only){position:absolute;top:0;left:0;right:76px;min-height:36px;padding:5px 14px;
+  display:flex;align-items:center;background:var(--bg-code);color:var(--fg);font:12px/1.4 var(--sans);pointer-events:none}
+.code-head{display:flex;align-items:center;gap:8px;min-height:36px;padding:5px 76px 5px 14px;
+  border-bottom:1px solid var(--border);font:12px/1.4 var(--sans);color:var(--fg-soft)}
+.code-head .code-source{margin:0;font-size:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  direction:rtl;text-align:left}
+.code-head .code-source a{font:12.5px/1.4 var(--mono);color:var(--fg);direction:ltr;unicode-bidi:isolate}
+/* Mode B: the title link, View test source and each Verified by link are one link style, the
+   text colour and underlined, so none relies on colour alone and the title keeps its contrast. */
+.code-head .code-source a,.code-test-link,.code-block>.code-source a{color:var(--fg);text-decoration:underline;text-underline-offset:2px}
+.code-head .code-source a:hover,.code-test-link:hover,.code-block>.code-source a:hover{color:var(--accent)}
+.code-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12.5px/1.4 var(--mono);color:var(--fg)}
+.code-block .code-head code{display:inline;font:inherit;background:none;border:0;padding:0}
+.code-range{flex:none;font:11.5px var(--mono);color:var(--fg-soft)}
+.code-fill{flex:1 0 0}
+.code-lang{flex:none;font:11px var(--mono);color:var(--fg-soft)}
+/* A status is text about the block: no pill, fill or border (the Ask button beside it keeps its
+   pill). The Tested chip is still the block's link to its test, so a.code-tested keeps a hover. */
+.code-chip{flex:none;display:inline-flex;align-items:center;gap:4px;padding:0;border:0;border-radius:0;background:none;cursor:default;
+  font:12px/1.4 var(--sans);white-space:nowrap}
+.code-tested{color:var(--tok-p);text-decoration:none}
+.code-tested[data-evidence="passed"]::before{content:"\2713"}
+.code-test-link{flex:none;font:12px/1.4 var(--sans)}
+/* The batch Tested chip is a link: it keeps a link cue (underline, pointer) under the plain status style. */
+a.code-chip{cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+a.code-tested:hover{text-decoration:none;background:var(--tok-add-bg)}
+.code-tested[data-evidence="failed"]{color:var(--tok-k)}
+.code-tested[data-evidence="failed"]::before{content:"\2717"}
+.code-tested[data-evidence="not-run"]{color:var(--fg-soft)}
+.code-tested[data-evidence="not-run"]::before{content:"\25CB"}
+.code-tested[data-evidence="stale"]{color:var(--fg-soft)}
+.code-tested[data-evidence="stale"]::before{content:"\25D4"}
+.code-checked{color:var(--fg-soft)}
+.code-checked::before{content:"\25CB"}
+.code-check-state{flex:none;font:12px/1.4 var(--sans);color:var(--fg-soft);white-space:nowrap}
+.code-block.code-output{background:var(--bg-soft)}
+.code-output .code-head{padding-right:14px;border-bottom-style:dashed}
+.code-output pre code{color:var(--fg-soft)}
+.code-screen pre{background:#0f1115}
+.code-screen pre code{color:#e6e8ec}
+.code-block>.code-source{margin:0;padding:6px 14px;border-top:1px solid var(--border)}
+.code-block>.code-check-note{margin:0;padding:6px 14px;border-top:1px dashed var(--border);font:12px/1.5 var(--sans);color:var(--fg-soft);
+  overflow-wrap:anywhere}
+.code-block>.code-source code{display:inline}
+.code-block .ln{display:inline-block;width:0;height:1.6em;vertical-align:top;user-select:none;-webkit-user-select:none}
+.code-block pre.numbered .ln{box-sizing:content-box;padding-right:1.3em;text-align:right;color:var(--fg-soft);opacity:.75}
+.code-block pre.ln-w1 .ln{width:1ch}
+.code-block pre.ln-w2 .ln{width:2ch}
+.code-block pre.ln-w3 .ln{width:3ch}
+.code-block pre.ln-w4 .ln{width:4ch}
+.code-block pre.ln-w5 .ln{width:5ch}
+.code-block .ln::before{content:attr(data-n)}
+.code-block .ln.hl{box-shadow:0 0 0 100vmax var(--code-hl);clip-path:inset(0 -100vmax)}
+.code-block .ln.hl::before{color:var(--fg)}
+.code-anno{display:inline-block;margin-left:10px;vertical-align:1px;user-select:none;-webkit-user-select:none}
+.code-anno::before,.code-notes li::before{content:attr(data-n);display:inline-grid;place-items:center;
+  width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--bg);font:600 11px/1 var(--sans);font-style:normal}
+.code-notes{list-style:none;margin:0;padding:8px 14px 10px;border-top:1px solid var(--border);font-size:14.5px}
+.code-notes li{position:relative;margin:4px 0;padding-left:28px}
+.code-notes li::before{position:absolute;left:0;top:.2em}
+.code-block .code-notes code{display:inline;font-size:.875em;line-height:inherit;background:var(--bg);
+  border:1px solid var(--border);border-radius:5px;padding:.1em .34em}

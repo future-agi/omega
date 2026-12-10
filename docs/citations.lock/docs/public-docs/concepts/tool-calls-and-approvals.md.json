@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/concepts/tool-calls-and-approvals.md": {
+      "packages/core/src/runtime.ts:10101-10117": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10867-10872": [{ "text": "const capture = captures.get(previous);", "sha": "bd191fe951b5" }],
+      "packages/core/src/runtime.ts:10976-10997": [{ "text": "", "sha": "86acbd9cfa9e" }],
+      "packages/core/src/runtime.ts:2393": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/core/src/runtime.ts:6760-6808": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "36eda6b03824" }],
+      "packages/core/src/runtime.ts:6828-6861": [{ "text": "}", "sha": "0a7e97af909f" }],
+      "packages/core/src/runtime.ts:7036-7076": [{ "text": "completionAuditActive,", "sha": "7617b233daa6" }],
+      "packages/core/src/runtime.ts:7096-7139": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7140-7187": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
+      "packages/core/src/runtime.ts:7188-7509": [{ "text": "const text = deferral ? COMPLETION_AUDIT_ONE_ACTION_NOTE : COMPLETION_AUDIT_PLAN_RESULT;", "sha": "e8ddd4b977af" }],
+      "packages/core/src/runtime.ts:7510-7552": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "2bc0c056b743" }],
+      "packages/core/src/runtime.ts:7594-7608": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
+      "packages/core/src/runtime.ts:7637-7678": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "02d0a3d8a5e7" }],
+      "packages/core/src/runtime.ts:7680-7728": [{ "text": "journalStepId: existing.stepId,", "sha": "2543819c7f07" }],
+      "packages/core/src/runtime.ts:8310-8336": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "2536c50f93bc" }],
+      "packages/core/src/runtime.ts:8457-8459": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "b383ece0dca5" }],
+      "packages/core/src/runtime.ts:9982-9985": [{ "text": "return response;", "sha": "7683db8213e9" }],
+      "packages/core/src/runtime.ts:9995-10033": [{ "text": "): Promise<ModelResponse> {", "sha": "37046d060dc4" }],
+      "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }],
+      "packages/core/src/tools.ts:623-665": [{ "text": "/**", "sha": "9f55df85a937" }],
+      "packages/core/src/tools.ts:674-682": [{ "text": "async execute(", "sha": "3b28d06b9acf" }],
+      "packages/core/src/tools.ts:912-972": [{ "text": "} catch (error) {", "sha": "295dee58a457" }],
+      "packages/core/src/workflow.ts:2733-2884": [{ "text": "if (node.kind === \"tool\") {", "sha": "1d7895243977" }]
+    }
+  }
+}

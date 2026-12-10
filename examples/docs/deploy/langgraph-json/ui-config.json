@@ -1,0 +1,4 @@
+{
+  "graphs": { "agent": "./agent.py:graph" },
+  "ui": { "agent": "./ui/components.tsx" }
+}

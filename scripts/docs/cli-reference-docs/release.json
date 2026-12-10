@@ -1,0 +1,268 @@
+{
+  "subcommands": {
+    "create": "Create a release record and check it against the release gates.",
+    "list": "List releases.",
+    "get": "Show one release.",
+    "report": "Write a scorecard for a release.",
+    "online-evals": "Score a release on the runs it served.",
+    "online-eval-worker": "Score releases on a schedule and promote the ones that pass.",
+    "online-eval-worker-runs": "List the scheduled online eval runs.",
+    "compare": "Compare two releases.",
+    "history": "Show the release history of an agent and environment.",
+    "alerts": "Check releases for problems and plan or send alerts.",
+    "alert-dispatches": "List the alerts that were sent.",
+    "promote": "Promote a release to an environment.",
+    "rollback": "Roll back a release.",
+    "a2a-trust-remediation": "Plan the A2A trust repairs a release needs and build a recovery from the plan, a dry run unless `--execute`.",
+    "a2a-trust-recoveries": "List the saved A2A trust recoveries.",
+    "a2a-trust-recovery-rehearse": "Check whether a saved A2A trust recovery is restorable.",
+    "a2a-trust-recovery-rollback-rehearse": "Check whether a saved A2A trust recovery can be rolled back.",
+    "a2a-trust-recovery-rollback": "Roll back a saved A2A trust recovery, a dry run unless `--execute`.",
+    "a2a-trust-repair-policy-plan": "Recommend a stricter release policy from repeated A2A trust recovery rollbacks.",
+    "a2a-trust-repair-policy-apply": "Build an A2A trust repair policy application record from a plan, a dry run unless `--execute` (which also needs `--approved` and `--approved-by` or `--actor`). It enforces nothing: pass the recommended policy to `release create --policy` to gate releases with it.",
+    "a2a-trust-repair-policy-rollback": "Build a rollback record for an A2A trust repair policy application, naming the policy before it, a dry run unless `--execute` (which also needs `--approved` and `--approved-by` or `--actor`). No stored or enforced policy is changed."
+  },
+  "subcommandFlags": {
+    "create": {
+      "--a2a-trust-dispatch": "Attach an A2A trust dispatch as release evidence.",
+      "--app-proof-evidence": "Attach app proof evidence as release evidence.",
+      "--deployment-target": "Attach a deployment target description as release evidence.",
+      "--eval-result": "Attach an agent eval result as release evidence.",
+      "--framework-check-result": "Attach a framework bundle check result as release evidence.",
+      "--live-proof-suite": "Attach a live model smoke suite as release evidence.",
+      "--model-provider-smoke": "Attach a model provider smoke proof as release evidence.",
+      "--model-route-policy": "Attach a model routing policy file as release evidence.",
+      "--optimization-result": "Attach an agent optimization result as release evidence.",
+      "--realtime-provider-conformance": "Attach a realtime provider conformance result as release evidence.",
+      "--release-artifact": "Attach another release artifact. Repeat it for more as release evidence.",
+      "--robotics-provider-conformance": "Attach a robotics provider conformance result as release evidence.",
+      "--sdk-conformance-report": "Attach an SDK conformance report as release evidence.",
+      "--simulation-result": "Attach a simulation result as release evidence.",
+      "--subagent-replay-comparison": "Attach a subagent replay comparison as release evidence.",
+      "--workflow-communication-adaptation": "Attach a workflow communication adaptation as release evidence.",
+      "--workflow-communication-policy": "Attach a workflow communication policy file as release evidence.",
+      "--workflow-communication-profile": "Attach a workflow communication profile as release evidence.",
+      "--workflow-eval-result": "Attach a workflow eval result as release evidence.",
+      "--workflow-optimization-result": "Attach a workflow optimization result as release evidence.",
+      "--workflow-runtime-provider-conformance": "Attach a workflow runtime provider conformance result as release evidence.",
+      "--require-a2a-trust-ready": "Require the A2A trust evidence to be ready.",
+      "--require-app-proof-promotion-delta": "Require the app proof to show what changed since the last promotion.",
+      "--require-app-proof-promotion-no-regression": "Require the app proof to show no regression since the last promotion.",
+      "--require-model-provider-smoke-challenge": "Require the model smoke proof to include the one-time challenge.",
+      "--require-model-provider-smoke-ready": "Require a passing model provider smoke proof.",
+      "--require-model-route-policy": "Require a model routing policy.",
+      "--require-realtime-provider-ready": "Require a passing realtime provider conformance result.",
+      "--require-robotics-provider-ready": "Require a passing robotics provider conformance result.",
+      "--require-sdk-conformance": "Require a passing SDK conformance report.",
+      "--require-subagent-replay-comparison-no-regression": "Require the subagent replay comparison to show no regression.",
+      "--require-workflow-runtime-provider-ready": "Require a passing workflow runtime provider conformance result.",
+      "--spec": {
+        "summary": "The agent spec to release.",
+        "default": "omega.agent.json"
+      },
+      "--policy": "The release gate policy. To also hold the spec's contract to the release policy, pass `--contract-policy release`.",
+      "--environment": "The environment the release targets.",
+      "--capture-prompt": "Save the spec's instructions as a pinned prompt version.",
+      "--release-server": "Record the release on this release server instead of the local store.",
+      "--auto-workflow-communication-policy": "Attach the latest promoted workflow communication policy.",
+      "--deployment-endpoint": "The URL the deployed agent will serve.",
+      "--model-provider-smoke-max-age-ms": "The oldest a model smoke proof may be, in milliseconds.",
+      "--model-route-policy-id": "Attach this saved model routing policy, or `latest`.",
+      "--runtime-adapter": "Attach this runtime adapter's readiness. Repeat it for more.",
+      "--runtime-adapter-store": "The runtime adapter store.",
+      "--workflow-communication-policy-store": "The workflow communication policy store.",
+      "--a2a-trust-recovery": "Attach an A2A trust recovery as release evidence.",
+      "--a2a-trust-recovery-rehearsal": "Attach an A2A trust recovery rehearsal as release evidence.",
+      "--a2a-trust-repair-policy": "Attach an A2A trust repair policy application as release evidence.",
+      "--a2a-trust-repair-policy-rollback": "Attach an A2A trust repair policy rollback as release evidence.",
+      "--agent-orchestration-receipt": "Attach an agent orchestration receipt as release evidence.",
+      "--delegated-work-artifact": "Attach a delegated-work artifact receipt as release evidence.",
+      "--delegated-work-record": "Attach a delegated-work artifact record file as release evidence.",
+      "--delegated-work-record-id": "Attach the delegated-work artifact record with this id, read from the delegated-work store or server.",
+      "--delegated-work-release-evidence": "Attach a delegated-work release evidence file as release evidence.",
+      "--delegated-work-server": "Read `--delegated-work-record-id` records from this Omega server instead of the local store. Ignored with `--release-server`, where the record ids are sent to the release server to resolve.",
+      "--delegated-work-store": {
+        "summary": "The delegated-work artifact store that `--delegated-work-record-id` reads.",
+        "default": ".omega/delegated-work.json"
+      },
+      "--launch-evidence-command-center-proof-receipt": "Attach a launch evidence command center record or proof receipt as release evidence.",
+      "--prototype-readiness": "Attach a no-UI prototype readiness packet (`omega-no-ui-prototype-readiness/v0`); its proof release evidence counts as delegated-work evidence.",
+      "--require-a2a-trust-recovery-freshness": "Require A2A trust recovery evidence no older than the policy's maximum age.",
+      "--require-a2a-trust-recovery-no-drift": "Require A2A trust recovery evidence that matches the current A2A trust dispatch evidence.",
+      "--require-a2a-trust-recovery-rehearsal": "Require a passed A2A trust recovery and a restorable recovery rehearsal.",
+      "--require-agent-orchestration-receipt-ready": "Require an agent orchestration receipt that needs no review and has no warnings.",
+      "--require-benchmark-evidence": "Require benchmark evidence: an eval result marked as a benchmark.",
+      "--require-benchmark-gate-pass": "Require benchmark evidence whose benchmark gate passed.",
+      "--require-delegated-work-ready": "Require delegated-work evidence with no failure, regression, critical change or blocked artifact.",
+      "--require-launch-evidence-command-center-ready": "Require at least one ready launch evidence item.",
+      "--require-no-ui-prototype-ready": "Do what `--require-prototype-ready` does, and also hold the packet to the full no-UI prototype checks.",
+      "--require-prototype-ready": "Refuse to create the release unless the prototype readiness packet is ready and carries proof release evidence; also require ready delegated-work evidence.",
+      "--require-shared-memory-lease-learning-applied": "Require the shared memory lease learning proof to show applied learning and no blocking signals.",
+      "--require-ship-cockpit-route-dispatch": "Require a ship cockpit route dispatch record.",
+      "--require-workflow-room-proof-repair-execution": "Require a workflow room proof repair execution.",
+      "--runtime-session-communication-eval": "Attach a runtime session communication eval, a workflow eval result, as release evidence.",
+      "--shared-memory-lease-learning-proof": "Attach shared memory lease learning proof records as release evidence.",
+      "--ship-cockpit-route-dispatch": "Attach ship cockpit route dispatch records (`omega-ship-cockpit-route-dispatch/v0`) or proof receipts as release evidence.",
+      "--workflow-room-proof-link": "Attach workflow room proof links (`omega-workflow-room-proof-link/v0`) as release evidence.",
+      "--workflow-room-proof-repair-execution": "Attach workflow room proof repair execution records or proof receipts as release evidence."
+    },
+    "list": {
+      "--status": "List only releases with this status."
+    },
+    "online-eval-worker": {
+      "--status": "Score only releases with this status.",
+      "--promoted-by": "Who promotions are recorded as made by."
+    },
+    "online-eval-worker-runs": {
+      "--status": "List only runs with this status.",
+      "--limit": "The most runs to list."
+    },
+    "alert-dispatches": {
+      "--status": "List only dispatches with this status."
+    },
+    "history": {
+      "--limit": "The most releases to list.",
+      "--out": "Write the history to this file."
+    },
+    "promote": {
+      "--environment": "The environment to promote to.",
+      "--promoted-by": "Who promoted the release, recorded with it."
+    },
+    "report": {
+      "--out": "Write the scorecard to this file.",
+      "--ship-cockpit-target-closure-latency-ms": "A route-dispatch closure latency target, in milliseconds; when the average closure latency is over it, the scorecard's ship cockpit route-dispatch plan adds a step to cut it."
+    },
+    "compare": {
+      "--out": "Write the comparison to this file."
+    },
+    "alerts": {
+      "--out": "Write the alerts to this file.",
+      "--execute": "Send the alerts. Without it, they are only planned."
+    },
+    "a2a-trust-remediation": {
+      "--approval-id": "The approval's id, kept with the recovery only when `--approved` and an approver (`--approved-by` or `--actor`) are given. If omitted, an approved recovery gets a generated id.",
+      "--approved": "Record that the recovery was approved; it takes effect only with `--approved-by` (or `--actor`), otherwise the approval and any `--approval-id` are dropped. With `--execute` on a plan that is not ready, a missing approval leaves the recovery pending approval; with or without approval, an already-ready plan gives `ready` and any other dry run gives `dry_run`.",
+      "--approved-by": "Who approved the recovery, recorded with it.",
+      "--execute": "Build the recovery in apply mode instead of a dry run; add `--record` to save it. If the plan is already ready, the recovery is ready; otherwise it is ready only with `--approved`, `--approved-by` (or `--actor`) and passing `--recovered-a2a-trust-dispatch` evidence, and is pending approval, pending evidence or blocked if not.",
+      "--out": "Write the plan and recovery to this file.",
+      "--owner-id": "Who owns the recovery, recorded in its route.",
+      "--priority": "The recovery's route priority: `normal`, `high` or `urgent`.",
+      "--record": "Save the recovery to the A2A trust recovery store.",
+      "--recovered-a2a-trust-dispatch": "An A2A trust dispatch result taken after the repair, attached as recovered evidence.",
+      "--recovery-store": {
+        "summary": "The A2A trust recovery store. Passing it also saves the recovery.",
+        "default": ".omega/release-a2a-trust-recoveries.json"
+      },
+      "--team-id": "The team the recovery is routed to, recorded in its route."
+    },
+    "a2a-trust-recoveries": {
+      "--limit": "The most recoveries to list; the newest are kept.",
+      "--owner-id": "List only recoveries routed to this owner.",
+      "--recovery-store": {
+        "summary": "The A2A trust recovery store.",
+        "default": ".omega/release-a2a-trust-recoveries.json"
+      },
+      "--release-id": "List only recoveries of this release.",
+      "--status": "List only recoveries with this status: `ready`, `pending_approval`, `pending_evidence`, `blocked`, `dry_run` or `rolled_back`."
+    },
+    "a2a-trust-recovery-rehearse": {
+      "--allow-missing-evidence": "Do not fail the rehearsal on missing recovered evidence: a recovery with no recovered evidence, or with stored evidence but no `--recovered-a2a-trust-dispatch` to re-prove it, gives a warning instead of a failure, so the stored receipt alone can pass.",
+      "--allow-unapproved": "Do not fail the rehearsal when the recovery has no approval.",
+      "--out": "Write the rehearsal to this file.",
+      "--recovered-a2a-trust-dispatch": "An A2A trust dispatch result taken after the repair, to check the recovery against.",
+      "--recovery-store": {
+        "summary": "The A2A trust recovery store.",
+        "default": ".omega/release-a2a-trust-recoveries.json"
+      }
+    },
+    "a2a-trust-recovery-rollback-rehearse": {
+      "--action-id": "Rehearse only these recovery actions, by id or action name, comma-separated.",
+      "--allow-missing-rehearsal": "Do not require a restorable recovery rehearsal.",
+      "--out": "Write the rollback rehearsal to this file.",
+      "--recovery-rehearsal": "The recovery rehearsal file, as written by `a2a-trust-recovery-rehearse --out`."
+    },
+    "a2a-trust-recovery-rollback": {
+      "--action-id": "Roll back only these recovery actions, by action id, plan action id or action name, comma-separated. A successful rollback still marks the whole recovery as rolled back and not ready.",
+      "--approval-id": "The approval's id, recorded with the rollback.",
+      "--approved": "Record that the rollback was approved.",
+      "--approved-by": "Who approved the rollback, recorded with it.",
+      "--execute": "Roll back the recovery in the recovery store instead of a dry run, when `--approved` is given and its checks pass.",
+      "--out": "Write the rollback to this file.",
+      "--recovery-rehearsal": "The recovery rehearsal file, as written by `a2a-trust-recovery-rehearse --out`."
+    },
+    "a2a-trust-repair-policy-plan": {
+      "--base-policy": "The policy to start from: `development`, `release`, `enterprise` or a policy as JSON. Without it, the policy of the last matching release is used, or `release` when none match.",
+      "--min-rollbacks": {
+        "summary": "The fewest recovery rollbacks a group needs to count as repeated.",
+        "default": 2
+      },
+      "--out": "Write the plan to this file."
+    },
+    "a2a-trust-repair-policy-apply": {
+      "--approval-id": "The approval's id, recorded with the application.",
+      "--approved": "Record that the policy change was approved.",
+      "--approved-by": "Who approved the policy change, recorded with it.",
+      "--check": "Exit 1 when the result does not pass.",
+      "--execute": "Record the recommended policy as applied instead of a dry run, when `--approved` and `--approved-by` (or `--actor`) are given and the plan has recommendations (`--allow-empty-policy` drops that last requirement); otherwise nothing is applied and the command exits 1.",
+      "--out": "Write the application to this file.",
+      "--plan": "The A2A trust repair policy plan file, as written by `a2a-trust-repair-policy-plan --out`."
+    },
+    "a2a-trust-repair-policy-rollback": {
+      "--application": "The policy application file, as written by `a2a-trust-repair-policy-apply --out`.",
+      "--approval-id": "The approval's id, recorded with the rollback.",
+      "--approved": "Record that the rollback was approved.",
+      "--approved-by": "Who approved the rollback, recorded with it.",
+      "--check": "Exit 1 when the result does not pass.",
+      "--execute": "Record the rollback to the previous policy instead of a dry run, when the application was applied and `--approved` and `--approved-by` (or `--actor`) are given; otherwise nothing is rolled back and the command exits 1.",
+      "--out": "Write the rollback to this file."
+    }
+  },
+  "flags": {
+    "--store": {
+      "summary": "The release store.",
+      "default": ".omega/releases.json"
+    },
+    "--agent-id": "Only releases of this agent.",
+    "--environment": "Only releases for this environment.",
+    "--reason": "Why, recorded with the change.",
+    "--rolled-back-by": "Who rolled the release back, recorded with it.",
+    "--run-store": {
+      "summary": "The durable run store, a `.json` or `.sqlite` file.",
+      "default": ".omega/runs.json"
+    },
+    "--min-observations": "The fewest runs needed to score the release.",
+    "--min-pass-rate": "The lowest pass rate that passes.",
+    "--min-average-score": "The lowest average score that passes.",
+    "--max-observation-age-ms": "Ignore runs older than this many milliseconds.",
+    "--tag": "Count only runs with this tag.",
+    "--required-tag": "A tag every counted run must carry.",
+    "--schedule-id": "The schedule's id.",
+    "--interval-ms": "How often the schedule comes due, in milliseconds.",
+    "--worker-run-store": {
+      "summary": "The store of scheduled online eval runs.",
+      "default": ".omega/release-online-eval-worker-runs.json"
+    },
+    "--auto-promote": "Promote a release whose online evals pass.",
+    "--gate-promotion": "Only report whether a release could be promoted.",
+    "--learning-owner-id": "Who owns the learning items the report creates.",
+    "--include-optional-learning-artifacts": "Also plan optional learning artifacts.",
+    "--materialize-learning": "Also draft the planned evals and regression cases for review.",
+    "--queue-learning-reviews": "Also queue the drafted learning changes for review.",
+    "--sink": "Where alerts go: `console`, or `webhook:<url>`.",
+    "--alert-kind": "Only alerts of this kind.",
+    "--min-severity": "Only alerts at or above this severity.",
+    "--cadence": "How often the alerts are checked, recorded in the plan.",
+    "--dispatch": "Plan the alert dispatches.",
+    "--dispatch-store": {
+      "summary": "The alert dispatch store.",
+      "default": ".omega/release-alert-dispatches.json"
+    },
+    "--plan-id": "List only dispatches of this plan."
+  },
+  "arguments": {
+    "releaseId": "The release's id. `omega release list` shows them.",
+    "baselineReleaseId": "The release to compare against.",
+    "candidateReleaseId": "The release to compare.",
+    "recoveryId": "The A2A trust recovery's id. `omega release a2a-trust-recoveries --json` lists them."
+  }
+}

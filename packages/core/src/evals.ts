@@ -1,0 +1,1241 @@
+import { validateEvalJudges } from "./eval-judge-validation.js";
+import { assertNoJudgesKeyTypo } from "./eval-suite-keys.js";
+import { assertAgentContractRunnable, evaluateAgentContractReadiness } from "./agent-contract-readiness.js";
+import { explicitNoToolsRunOptions } from "./agent-tool-allowlist.js";
+import {
+  aggregateRepeatedCase,
+  repeatStatsToJson,
+  resolveEvalRunOptions,
+  runBounded,
+  type EvalCaseRepeatStats,
+  type EvalRunOptions
+} from "./eval-repeats.js";
+import { createId } from "./id.js";
+import { maskedEventErrorText } from "./known-value-error-text.js";
+import { ownCopy, ownField } from "./own-fields.js";
+import { OmegaRuntime } from "./runtime.js";
+import { listTraceEvents, toolSequenceMode, TRACE_READING_JUDGE_KINDS, traceUnavailableJudgeResult, validateJudges } from "./eval-judge-checks.js";
+import { traceEvent } from "./tracing.js";
+import { runOutputNonPassingVerification, verificationAccountingMetadata } from "./verification-accounting.js";
+import { asEvalJudgeResult, judgeToolTrajectory, judgeToolUse, type ToolUseDefectKind, type ToolUseJudgeOptions } from "./tool-use-eval.js";
+import type {
+  AgentSpec,
+  ContentPart,
+  JsonObject,
+  JsonValue,
+  Message,
+  RunInput,
+  RunOutput,
+  ToolCall,
+  TraceEvent,
+  TraceEventKind
+} from "./types.js";
+
+/**
+ * The built-in judges. Each reads its settings from `EvalJudgeSpec.params`:
+ *
+ * - `output.contains`: `text`, `all` or `any` (a string or a list). With `any`, the score is 1 when any
+ *   fragment appears; otherwise it is the fraction of fragments found. An empty list scores 0.
+ * - `output.exact`: `text` (required). 1 when the trimmed output equals the trimmed text.
+ * - `output.regex`: `pattern` (required) and optional `flags`.
+ * - `tool.called`: `name` (required), `min` (default 1) and `max` (default unlimited) on the call
+ *   count.
+ * - `tool.not_called`: `name` (required).
+ * - `tool.sequence`: `names` and `mode`: `subsequence` (the default), `prefix` or `exact`.
+ * - `tool.trajectory`: `calls` (required), a list of `{ name, args?, argsMatch? }`, and `mode`:
+ *   `EXACT` (the default), `IN_ORDER` or `ANY_ORDER`. Reads assistant-message tool calls. Omitted args
+ *   match any arguments; otherwise JSON equality is exact. Per-call `argsMatch: "subset"` allows
+ *   undeclared top-level argument keys while comparing each declared value deeply and exactly.
+ *   Scores 1 or 0; mismatch details identify zero-based call indices without argument values.
+ * - `tool.success_rate`: `min` (default 1). With no tool calls the rate is 1. Below `min`, the score is
+ *   the rate itself.
+ * - `tool.use_correctness`: `allowedTools` (required), optional `expectedTools` and `penalties` per
+ *   defect (`hallucinated`, `redundant`, `missing`, `wrong_tool`).
+ * - `model.route`: optional `routerId`, `providerId`, `policyId`, `candidateProviderIds`,
+ *   `rankedProviderIds` (a prefix), `requiredModalities`, `maxAttempts`, `maxFallbackFailures` and
+ *   `requireRouted` (default true). Reads the trace.
+ * - `trace.includes`: `kinds`; the fraction of those event kinds present. An empty list scores 0.
+ * - `trace.excludes`: `kinds`; 1 when none is present.
+ * - `trace.max_turns`: `max` (default 1) on the number of `model.requested` events. Over the limit, the
+ *   score is `max / turns`.
+ *
+ * A missing required parameter throws when the judge is scored.
+ */
+export type EvalJudgeKind =
+  | "output.contains"
+  | "output.exact"
+  | "output.regex"
+  | "tool.called"
+  | "tool.not_called"
+  | "tool.sequence"
+  | "tool.trajectory"
+  | "tool.success_rate"
+  | "tool.use_correctness"
+  | "model.route"
+  | "trace.includes"
+  | "trace.excludes"
+  | "trace.max_turns";
+
+/** One judge applied to a case: its kind, its parameters, and how it counts toward the case score. */
+export interface EvalJudgeSpec {
+  /** Judge id in results. Defaults to the kind. */
+  readonly id?: string;
+  /** Which judge to run. */
+  readonly kind: EvalJudgeKind;
+  /**
+   * Weight in the case's weighted-average score.
+   *
+   * @default 1
+   */
+  readonly weight?: number;
+  /**
+   * Score at or above which the judge passes.
+   *
+   * @default 1
+   */
+  readonly threshold?: number;
+  /**
+   * When true, the case fails if this judge fails, whatever the case score.
+   *
+   * @default true
+   */
+  readonly required?: boolean;
+  /** The judge's settings. See `EvalJudgeKind` for each kind's parameters. */
+  readonly params?: JsonObject;
+}
+
+/** One user turn in a conversation eval case. References never enter the agent's history. */
+export interface EvalConversationTurn {
+  /** The user input: a string or content parts. Must be an own property. */
+  readonly input: RunInput["input"];
+  /** Overrides `text` for this turn's output.exact and output.contains judges; other judges are unchanged. */
+  readonly expectedOutput?: string;
+}
+
+/** One eval case: either a single input or an ordered conversation, never both. */
+export type EvalCase = EvalSingleInputCase | EvalConversationCase;
+
+/** A single-run case. Its input remains required for callers that use this variant. */
+export interface EvalSingleInputCase extends EvalCaseBase {
+  readonly input: RunInput["input"];
+  readonly turns?: never;
+}
+
+/** An ordered conversation. All turns share a session and replay the actual transcript. */
+export interface EvalConversationCase extends EvalCaseBase {
+  readonly input?: never;
+  /** Must be non-empty; validated by `assertEvalSuite`. */
+  readonly turns: readonly EvalConversationTurn[];
+}
+
+interface EvalCaseBase {
+  /** Case id, unique within the suite. Required and non-empty. */
+  readonly id: string;
+  /** Session id for the run. Defaults to `eval-<suiteId>-<caseId>`. */
+  readonly sessionId?: string;
+  /** User id for the run, for memory scoping. */
+  readonly userId?: string;
+  /** Workspace id for the run, for memory scoping. */
+  readonly workspaceId?: string;
+  /** Labels copied onto the case result. */
+  readonly tags?: string[];
+  /** Run metadata, merged over the suite's metadata, and copied onto the case result. */
+  readonly metadata?: JsonObject;
+  /** Judges for this case only. They run after the suite's judges. */
+  readonly judges?: EvalJudgeSpec[];
+}
+
+/**
+ * An eval suite: cases, and the judges that score them. The JSON form is what `omega eval --suite`
+ * reads; `parseEvalSuite` validates it.
+ */
+export interface EvalSuite {
+  /** Suite id. Required and non-empty. */
+  readonly id: string;
+  /** Display name. */
+  readonly name?: string;
+  /** What the suite checks. */
+  readonly description?: string;
+  /**
+   * Case score (the weighted average of its judges) at or above which a case passes, provided no
+   * required judge failed.
+   *
+   * @default 1
+   */
+  readonly passThreshold?: number;
+  /** Judges applied to every case, before the case's own judges. */
+  readonly judges?: EvalJudgeSpec[];
+  /** The cases. At least one is required. */
+  readonly cases: EvalCase[];
+  /** Metadata added to every case's run metadata and copied onto the suite result. */
+  readonly metadata?: JsonObject;
+}
+
+/** The outcome of one judge on one case. */
+export interface EvalJudgeResult {
+  /** The judge id. */
+  readonly id: string;
+  /** The judge kind. */
+  readonly kind: EvalJudgeKind;
+  /** Whether `score` reached the judge's threshold. */
+  readonly passed: boolean;
+  /** Score from 0 to 1. */
+  readonly score: number;
+  /** The judge's weight. */
+  readonly weight: number;
+  /** Whether the judge is required. */
+  readonly required: boolean;
+  /** Why the judge scored as it did, in one sentence. */
+  readonly reason: string;
+  /** Judge-specific details, such as the fragments matched or the tool call count. */
+  readonly metadata?: JsonObject;
+}
+
+/** The outcome of one case: the run, its trace events, and every judge result. */
+export interface EvalCaseResult {
+  /** The case id. */
+  readonly id: string;
+  /** Always defined: the single input, or the first conversation turn's input for summary consumers. */
+  readonly input: RunInput["input"];
+  /**
+   * Whether the case passed: its score reached `passThreshold` and no required judge failed. A case
+   * with no judges scores 1 and passes.
+   */
+  readonly passed: boolean;
+  /** Weighted average of the judge scores. With every weight 0, the plain average. */
+  readonly score: number;
+  /** Id of the agent run. */
+  readonly runId: string;
+  /** Trace id of the agent run. */
+  readonly traceId: string;
+  /** The run's output. */
+  readonly output: RunOutput;
+  /** The judges applied: the suite's, then the case's. */
+  readonly judgeSpecs: EvalJudgeSpec[];
+  /** One result per judge, in the same order. */
+  readonly judgeResults: EvalJudgeResult[];
+  /**
+   * The run's trace events, read back through the runtime's trace sink. Empty when that sink cannot
+   * list events (it has no `list()`); trace-reading judges then fail as "trace unavailable".
+   */
+  readonly traceEvents: TraceEvent[];
+  /** The case's tags. */
+  readonly tags?: string[];
+  /** The case's metadata. */
+  readonly metadata?: JsonObject;
+  /**
+   * The error message when the agent run threw (a model or provider error, for example). The case then
+   * fails with score 0: every judge fails with the reason `run failed: <error>`, `output` is empty, and
+   * `runId` and `traceId` are ids made for the case record, not the failed run's.
+   */
+  readonly error?: string;
+  /** Set when the suite ran with `repeats` above 1: the case's pass rate and score spread over its runs. */
+  readonly repeats?: EvalCaseRepeatStats;
+  /** Set when the suite ran with `repeats` above 1: one result per run, in run order. */
+  readonly samples?: readonly EvalCaseResult[];
+  /** On a sample of a repeated case: which run it is, from 1. */
+  readonly repeat?: number;
+  /**
+   * Conversation only: every turn in order. The case passes only if all turns pass; its score is their
+   * mean. Top-level input is the first turn's; output, ids, error and judges are the first errored turn's, else the
+   * first failed turn's, otherwise the last turn's. Single-input results do not have this property.
+   */
+  readonly turnResults?: readonly EvalTurnResult[];
+  /** Conversation only: plain snapshots of suite and case judges before references are bound, for JSON regression export. */
+  readonly conversationJudgeSpecs?: EvalJudgeSpec[];
+}
+
+/** One scored conversation turn, including its own run, trace and judge results. */
+export interface EvalTurnResult extends Omit<EvalCaseResult, "turnResults" | "conversationJudgeSpecs" | "repeats" | "samples" | "repeat"> {
+  /** One-based position in the conversation. */
+  readonly turn: number;
+  /** The reference used for this turn, if supplied. Never a replacement for the actual output. */
+  readonly expectedOutput?: string;
+}
+
+/** The outcome of a suite run. */
+export interface EvalSuiteResult {
+  /** The suite id. */
+  readonly id: string;
+  /** The suite name. */
+  readonly name?: string;
+  /** True only when every case passed. */
+  readonly passed: boolean;
+  /** Average of the case scores. */
+  readonly score: number;
+  /** Number of cases that passed. */
+  readonly passedCases: number;
+  /** Number of cases that failed. */
+  readonly failedCases: number;
+  /** One result per case, in suite order. With `repeats` above 1, each holds its runs in `samples`. */
+  readonly caseResults: EvalCaseResult[];
+  /** The suite's metadata. */
+  readonly metadata?: JsonObject;
+}
+
+/** Options for `EvalRunner`. */
+export interface EvalRunnerOptions {
+  /**
+   * The runtime that runs each case and records the trace. Its trace sink must be able to `list` for
+   * the trace-reading judges to score.
+   */
+  readonly runtime: OmegaRuntime;
+  /** The agent under test. */
+  readonly agent: AgentSpec;
+}
+
+/**
+ * Runs an eval suite against an agent on a runtime.
+ *
+ * Trace-reading judges (`trace.*`, `model.route`) read the run's events back through the runtime's trace
+ * sink. When that sink cannot list (a write-only exporter such as a bare `OtelEgressSink`), those judges
+ * fail with a "trace unavailable" reason instead of being scored against an empty trace, where
+ * `trace.excludes` and `trace.max_turns` would pass vacuously. Judges that read only the output are unaffected.
+ *
+ * @example
+ * ```ts
+ * import { EvalRunner, OmegaRuntime, parseEvalSuite } from "@omega/core";
+ *
+ * const runner = new EvalRunner({ runtime, agent });
+ * const result = await runner.runSuite(parseEvalSuite(JSON.parse(suiteJson)));
+ * console.log(result.passed, result.score);
+ * ```
+ * `createOmega(...).evaluate(suite)` runs the same suite through an app. Recipe 55
+ * (`examples/cookbook/55-regression-and-trajectory-evals`) runs a suite keyless.
+ */
+export class EvalRunner {
+  /**
+   * @param options - The runtime and the agent under test.
+   */
+  constructor(private readonly options: EvalRunnerOptions) {}
+
+  /**
+   * Validates the suite, then runs its cases and scores each case's judges against the output and trace.
+   * A conversation runs its turns sequentially with transcript history, scoring each turn separately.
+   * Cases go one at a time unless `options.concurrency` is set. It records `eval.suite.started`, one
+   * `eval.case.finished` per case/sample, and `eval.suite.finished` trace events.
+   *
+   * With `options.repeats` above 1, each case runs that many times, each run in its own session (the
+   * case's session id, or `eval-<suite>-<case>`, with `-r<n>` appended), and its result aggregates the runs
+   * (see `EvalCaseResult.repeats` and `samples`). `options.concurrency` lets that many runs overlap; the
+   * results keep suite order. With neither, or both 1, the result is the same as without options.
+   *
+   * A case whose agent run throws does not end the suite: it is recorded as a failed case carrying
+   * the error (see `EvalCaseResult.error`), and the remaining cases still run. Any other throw, such as
+   * an invalid case-level judge, ends the suite: no further run starts, the runs already in flight
+   * finish, and the promise rejects.
+   *
+   * @param suite - The suite to run.
+   * @param options - How many times each case runs, and how many runs may overlap.
+   * @returns The suite result.
+   * @throws Error - When the suite is invalid (see `assertEvalSuite`), or `repeats` or `concurrency` is not
+   * a positive integer; when the runtime would refuse
+   * every run of the agent (`Agent contract blocked: ...`, for example a model with no registered
+   * provider), before any case runs; or when a judge is missing a required parameter or has an
+   * invalid regex.
+   */
+  async runSuite(suite: EvalSuite, options: EvalRunOptions = {}): Promise<EvalSuiteResult> {
+    assertEvalSuite(suite);
+    const { repeats, concurrency } = resolveEvalRunOptions(options);
+    // The runtime's own pre-flight, once: an agent it would refuse fails every case the same way, so
+    // that is a configuration error to report, not a case result.
+    const runtime = this.options.runtime;
+    assertAgentContractRunnable(evaluateAgentContractReadiness(this.options.agent, {
+      providers: runtime.providers,
+      tools: runtime.tools,
+      skills: runtime.skills,
+      contractPolicy: runtime.contractPolicy
+    }));
+    const evalRunId = createId("eval");
+    const evalTraceId = createId("trace");
+    await this.options.runtime.trace.record(
+      traceEvent(evalTraceId, evalRunId, "eval.suite.started", {
+        suiteId: suite.id,
+        caseCount: suite.cases.length,
+        agentId: this.options.agent.id,
+        ...(suite.name !== undefined ? { name: suite.name } : {}),
+        ...(repeats > 1 ? { repeats } : {}),
+        ...(concurrency > 1 ? { concurrency } : {})
+      })
+    );
+
+    const runs = suite.cases.flatMap((evalCase) =>
+      Array.from({ length: repeats }, (_, index) => () => this.runCase(suite, evalCase, repeats > 1 ? index + 1 : undefined))
+    );
+    const sampleResults = await runBounded(runs, concurrency);
+    const caseResults: EvalCaseResult[] = repeats === 1
+      ? sampleResults
+      : suite.cases.map((_, index) => aggregateRepeatedCase(sampleResults.slice(index * repeats, (index + 1) * repeats)));
+
+    const score = average(caseResults.map((result) => result.score));
+    const passedCases = caseResults.filter((result) => result.passed).length;
+    const failedCases = caseResults.length - passedCases;
+    const passed = failedCases === 0;
+    const result: EvalSuiteResult = {
+      id: suite.id,
+      ...(suite.name !== undefined ? { name: suite.name } : {}),
+      passed,
+      score,
+      passedCases,
+      failedCases,
+      caseResults,
+      ...(suite.metadata !== undefined ? { metadata: suite.metadata } : {})
+    };
+
+    await this.options.runtime.trace.record(
+      traceEvent(evalTraceId, evalRunId, "eval.suite.finished", {
+        suiteId: suite.id,
+        passed,
+        score,
+        passedCases,
+        failedCases
+      })
+    );
+
+    return result;
+  }
+
+  private async runCase(suite: EvalSuite, evalCase: EvalCase, repeat: number | undefined): Promise<EvalCaseResult> {
+    const caseSessionId = ownField(evalCase, "sessionId") ?? `eval-${suite.id}-${ownField(evalCase, "id")}`;
+    const sessionId = repeat === undefined ? caseSessionId : `${caseSessionId}-r${repeat}`;
+    const judgeSpecs = [...(suite.judges ?? []), ...(ownField(evalCase, "judges") ?? [])];
+    const turns = ownField(evalCase, "turns");
+    if (turns !== undefined) {
+      const execute = createConversationTurnExecutor(this.options);
+      const turnResults: EvalTurnResult[] = [];
+      for (const [index, turn] of turns.entries()) {
+        const expectedOutput = ownField(turn, "expectedOutput");
+        const turnCase: EvalCase = {
+          id: ownField(evalCase, "id")!,
+          input: ownField(turn, "input")!,
+          ...(ownField(evalCase, "userId") !== undefined ? { userId: ownField(evalCase, "userId")! } : {}),
+          ...(ownField(evalCase, "workspaceId") !== undefined ? { workspaceId: ownField(evalCase, "workspaceId")! } : {}),
+          ...(ownField(evalCase, "tags") !== undefined ? { tags: ownField(evalCase, "tags")! } : {}),
+          ...(ownField(evalCase, "metadata") !== undefined ? { metadata: ownField(evalCase, "metadata")! } : {})
+        };
+        const specs = judgesForReference(judgeSpecs, expectedOutput);
+        const result = await this.scoreRun(suite, turnCase, sessionId, specs,
+          () => this.runAgent(suite, turnCase, sessionId, execute));
+        turnResults.push({ ...result, turn: index + 1, ...(expectedOutput !== undefined ? { expectedOutput } : {}) });
+      }
+      // Omit optional fields from a null-prototype own copy, never through an inherited getter.
+      const { turn: _turn, expectedOutput: _reference, ...representative } =
+        ownCopy(turnResults.find((turn) => ownField(turn, "error") !== undefined) ?? turnResults.find((turn) => !turn.passed) ?? turnResults[turnResults.length - 1]!); // an errored turn first: the case reads errored
+      return this.finishCase(suite, withRepeat({
+        ...representative,
+        input: ownField(turns[0]!, "input")!,
+        passed: turnResults.every((turn) => turn.passed),
+        score: average(turnResults.map((turn) => turn.score)),
+        conversationJudgeSpecs: judgeSpecs.map(snapshotJudgeSpec),
+        turnResults
+      }, repeat));
+    }
+    return this.finishCase(suite, withRepeat(await this.scoreRun(suite, evalCase, sessionId, judgeSpecs,
+      () => this.runAgent(suite, evalCase, sessionId)), repeat));
+  }
+
+  private async scoreRun(
+    suite: EvalSuite, evalCase: EvalCase, sessionId: string, judgeSpecs: EvalJudgeSpec[], run: () => Promise<RunOutput>
+  ): Promise<EvalCaseResult> {
+    let output: RunOutput;
+    try {
+      output = await run();
+    } catch (error) {
+      return failedRunCaseResult(evalCase, this.options.agent.id, sessionId, judgeSpecs, error);
+    }
+    const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);
+    const traceEvents = listedTraceEvents ?? [];
+    const judgeResults = judgeSpecs.map((judge) =>
+      listedTraceEvents === undefined && TRACE_READING_JUDGE_KINDS.has(judge.kind)
+        ? traceUnavailableJudgeResult(judge)
+        : evaluateJudge(judge, output, traceEvents)
+    );
+    const verificationStatus = runOutputNonPassingVerification(output);
+    const score = verificationStatus === undefined ? weightedAverage(judgeResults) : 0;
+    const passThreshold = suite.passThreshold ?? 1;
+    const passed = verificationStatus === undefined && score >= passThreshold && judgeResults.every((result) => !result.required || result.passed);
+    return {
+      id: ownField(evalCase, "id")!,
+      input: ownField(evalCase, "input")!,
+      passed,
+      score,
+      runId: output.id,
+      traceId: output.traceId,
+      output,
+      judgeSpecs,
+      judgeResults,
+      traceEvents,
+      ...(ownField(evalCase, "tags") !== undefined ? { tags: ownField(evalCase, "tags")! } : {}),
+      ...(ownField(evalCase, "metadata") !== undefined ? { metadata: ownField(evalCase, "metadata")! } : {})
+    };
+  }
+
+  private runAgent(
+    suite: EvalSuite, evalCase: EvalCase, sessionId: string, execute?: (input: RunInput) => Promise<RunOutput>
+  ): Promise<RunOutput> {
+    const input: RunInput = {
+      input: ownField(evalCase, "input")!,
+      sessionId,
+      ...(ownField(evalCase, "userId") !== undefined ? { userId: ownField(evalCase, "userId")! } : {}),
+      ...(ownField(evalCase, "workspaceId") !== undefined ? { workspaceId: ownField(evalCase, "workspaceId")! } : {}),
+      metadata: {
+        evalSuiteId: suite.id,
+        evalCaseId: ownField(evalCase, "id")!,
+        ...(suite.metadata ?? {}),
+        ...(ownField(evalCase, "metadata") ?? {})
+      }
+    };
+    return execute !== undefined ? execute(input)
+      : this.options.runtime.run(this.options.agent, input, explicitNoToolsRunOptions(this.options.runtime, this.options.agent));
+  }
+
+  private async finishCase(suite: EvalSuite, result: EvalCaseResult): Promise<EvalCaseResult> {
+    await this.options.runtime.trace.record(
+      traceEvent(result.traceId, result.runId, "eval.case.finished", {
+        suiteId: suite.id,
+        caseId: result.id,
+        ...(result.repeat !== undefined ? { repeat: result.repeat } : {}),
+        passed: result.passed,
+        score: result.score,
+        ...verificationAccountingMetadata(result.output),
+        ...(result.error !== undefined ? { error: result.error } : {}),
+        judgeResults: result.judgeResults.map((judgeResult) => ({
+          id: judgeResult.id,
+          kind: judgeResult.kind,
+          passed: judgeResult.passed,
+          score: judgeResult.score,
+          required: judgeResult.required,
+          reason: judgeResult.reason
+        })),
+        ...(ownField(result, "turnResults") !== undefined ? { turns: ownField(result, "turnResults")!.map((turn) => {
+          const error = ownField(turn, "error");
+          return {
+            turn: turn.turn, runId: turn.runId, traceId: turn.traceId, passed: turn.passed, score: turn.score,
+            ...(error !== undefined ? { error: maskedEventErrorText(error) } : {})
+          };
+        }) } : {})
+      })
+    );
+
+    return result;
+  }
+}
+
+/**
+ * Creates one transcript-carrying executor per conversation (or repeat). Shared by evals and simulations.
+ * The runtime creates a new leading system message each run; only that message is omitted on replay.
+ * Tool exchanges, content parts and in-run system messages are retained, not rebuilt from final text.
+ * Thrown runs leave safe history unchanged: their caller input may not have passed input guardrails.
+ * Input blocks return only a refusal, which is appended to safe history without the blocked input.
+ * @internal
+ */
+export function createConversationTurnExecutor(options: EvalRunnerOptions): (input: RunInput) => Promise<RunOutput> {
+  let history: Message[] = [];
+  return async (input) => {
+    // A thrown run supplies no sanitized partial transcript. Never reconstruct it from caller input.
+    const output = await options.runtime.run(options.agent, { ...input, history: structuredClone(history) },
+      explicitNoToolsRunOptions(options.runtime, options.agent));
+    const messages = structuredClone(output.messages.slice(output.messages[0]?.role === "system" ? 1 : 0));
+    const inputBlocked = ownField(output, "guardrails")?.some((outcome) =>
+      ownField(outcome, "stage") === "input" && ownField(outcome, "action") === "blocked");
+    history = inputBlocked ? [...history, ...messages] : messages;
+    return output;
+  };
+}
+
+function snapshotJudgeSpec(judge: EvalJudgeSpec): EvalJudgeSpec {
+  // Materialize declared getters for JSON without class internals or turn-bound parameters.
+  const kind = ownField(judge, "kind")!;
+  const id = ownField(judge, "id");
+  const weight = ownField(judge, "weight");
+  const threshold = ownField(judge, "threshold");
+  const required = ownField(judge, "required");
+  const params = ownField(judge, "params");
+  return ownCopy({
+    kind,
+    ...(id !== undefined ? { id } : {}),
+    ...(weight !== undefined ? { weight } : {}),
+    ...(threshold !== undefined ? { threshold } : {}),
+    ...(required !== undefined ? { required } : {}),
+    ...(params !== undefined ? { params } : {})
+  });
+}
+
+function judgesForReference(judges: readonly EvalJudgeSpec[], reference: string | undefined): EvalJudgeSpec[] {
+  return judges.map((judge) => {
+    if (reference === undefined) return judge;
+    const kind = ownField(judge, "kind");
+    if (kind !== "output.exact" && kind !== "output.contains") return judge;
+    // Spreading a class instance loses its declared getters; never borrow Object.prototype defaults.
+    const id = ownField(judge, "id");
+    const weight = ownField(judge, "weight");
+    const threshold = ownField(judge, "threshold");
+    const required = ownField(judge, "required");
+    const params = ownCopy(ownField(judge, "params"));
+    delete params.all;
+    delete params.any;
+    params.text = reference;
+    return ownCopy({
+      kind,
+      ...(id !== undefined ? { id } : {}),
+      ...(weight !== undefined ? { weight } : {}),
+      ...(threshold !== undefined ? { threshold } : {}),
+      ...(required !== undefined ? { required } : {}),
+      params
+    });
+  });
+}
+
+/**
+ * Scores one judge against a run's output and trace events. Pure: it runs nothing.
+ *
+ * @param spec - The judge.
+ * @param output - The run output.
+ * @param traceEvents - The run's trace events. Pass an empty list when there is no trace.
+ * @returns The judge result.
+ * @throws Error - When a required parameter is missing, or an `output.regex` pattern,
+ * `tool.sequence` mode or `tool.trajectory` parameter is invalid.
+ */
+export function evaluateJudge(spec: EvalJudgeSpec, output: RunOutput, traceEvents: readonly TraceEvent[]): EvalJudgeResult {
+  const id = spec.id ?? spec.kind;
+  const weight = spec.weight ?? 1;
+  const required = spec.required ?? true;
+  const threshold = spec.threshold ?? 1;
+  const evaluated = scoreJudge(spec, output, traceEvents);
+  const verificationStatus = runOutputNonPassingVerification(output);
+  const passed = verificationStatus === undefined && evaluated.score >= threshold;
+  return {
+    id,
+    kind: spec.kind,
+    passed,
+    score: verificationStatus === undefined ? evaluated.score : 0,
+    weight,
+    required,
+    reason: verificationStatus === undefined ? evaluated.reason : `verification_${verificationStatus}`,
+    ...(evaluated.metadata !== undefined ? { metadata: evaluated.metadata } : {}),
+    ...(verificationStatus !== undefined
+      ? { metadata: { ...evaluated.metadata, ...verificationAccountingMetadata(output) } }
+      : {})
+  };
+}
+
+/**
+ * Validates a value as an eval suite and returns it typed.
+ *
+ * @param value - Any value, typically parsed JSON.
+ * @returns The suite.
+ * @throws Error - As `assertEvalSuite` does.
+ */
+export function parseEvalSuite(value: unknown): EvalSuite {
+  assertEvalSuite(value);
+  return value;
+}
+
+/**
+ * Throws unless a value is a valid eval suite: an object with a non-empty `id`, at least one case,
+ * every case with a non-empty `id` and either an `input` or a non-empty `turns` array, every judge an
+ * object of a known kind, and every `tool.sequence` mode and `tool.trajectory` parameters valid.
+ * Conversation turns require an own string/content-parts input and an optional own string expectedOutput.
+ * Every content part must have a supported own type and its required own fields; malformed parts
+ * fail before any case runs.
+ * At suite and case level, an object without its own `judges` key
+ * rejects case-insensitive `judge`/`judges` aliases and one-edit misspellings of `judges` (insertion,
+ * deletion, substitution or adjacent transposition). Other extra keys are allowed. It does not
+ * check that each case has a judge.
+ *
+ * @param value - Any value.
+ * @throws Error - Naming the first problem and its path, such as `$.cases[0].id`.
+ */
+export function assertEvalSuite(value: unknown): asserts value is EvalSuite {
+  if (!isObject(value)) {
+    throw new Error("EvalSuite must be an object.");
+  }
+  const id = ownField(value, "id");
+  const cases = ownField(value, "cases");
+  if (typeof id !== "string" || !id.trim()) {
+    throw new Error("EvalSuite requires a non-empty id.");
+  }
+  if (!Array.isArray(cases) || cases.length === 0) {
+    throw new Error("EvalSuite requires at least one case.");
+  }
+  assertNoJudgesKeyTypo(value, "$");
+  validateEvalJudges(ownField(value, "judges"), "$.judges");
+  cases.forEach((item, index) => {
+    if (!isObject(item)) {
+      throw new Error(`Eval case must be an object: $.cases[${index}]`);
+    }
+    const caseId = ownField(item, "id");
+    if (typeof caseId !== "string" || !caseId.trim()) {
+      throw new Error(`Eval case requires a non-empty id: $.cases[${index}].id`);
+    }
+    const input = ownField(item, "input");
+    const turns = ownField(item, "turns");
+    if (turns === undefined) {
+      if (input === undefined) throw new Error(`Eval case requires input: $.cases[${index}].input`);
+    } else {
+      if (input !== undefined) throw new Error(`Eval case cannot combine input and turns: $.cases[${index}]`);
+      if (!Object.hasOwn(item, "turns") || !Array.isArray(turns) || turns.length === 0) {
+        throw new Error(`Eval case requires a non-empty own turns array: $.cases[${index}].turns`);
+      }
+      for (const [turnIndex, turn] of turns.entries()) {
+        const path = `$.cases[${index}].turns[${turnIndex}]`;
+        if (!Object.hasOwn(turns, turnIndex) || !isObject(turn)) throw new Error(`Eval turn must be an object: ${path}`);
+        if (!Object.hasOwn(turn, "input")) throw new Error(`Eval turn requires own input: ${path}.input`);
+        assertConversationInput(ownField(turn, "input"), `${path}.input`);
+        const reference = ownField(turn, "expectedOutput");
+        if (reference !== undefined && (!Object.hasOwn(turn, "expectedOutput") || typeof reference !== "string")) {
+          throw new Error(`Eval turn expectedOutput must be an own string: ${path}.expectedOutput`);
+        }
+      }
+    }
+    assertNoJudgesKeyTypo(item, `$.cases[${index}]`);
+    validateEvalJudges(ownField(item, "judges"), `$.cases[${index}].judges`);
+  });
+}
+
+function assertConversationInput(input: unknown, path: string): void {
+  if (typeof input === "string") return;
+  if (!Array.isArray(input)) throw new Error(`Eval turn input must be a string or content parts: ${path}`);
+  for (const [index, part] of input.entries()) {
+    const partPath = `${path}[${index}]`;
+    if (!Object.hasOwn(input, index) || !isObject(part)) {
+      throw new Error(`Eval content part must be an object: ${partPath}`);
+    }
+    const field = (key: string): unknown => Object.hasOwn(part, key) ? ownField(part, key) : undefined;
+    switch (field("type")) {
+      case "text":
+        if (typeof field("text") !== "string") throw new Error(`Eval text part requires own string text: ${partPath}.text`);
+        break;
+      case "image":
+      case "audio":
+      case "video":
+      case "file": {
+        const data = field("data");
+        const url = field("url");
+        if ((data === undefined && url === undefined)
+          || (data !== undefined && typeof data !== "string") || (url !== undefined && typeof url !== "string")) {
+          throw new Error(`Eval media part requires own string data or url: ${partPath}`);
+        }
+        break;
+      }
+      case "event":
+        if (typeof field("name") !== "string") throw new Error(`Eval event part requires own string name: ${partPath}.name`);
+        if (!isObject(field("payload"))) throw new Error(`Eval event part requires own object payload: ${partPath}.payload`);
+        break;
+      default:
+        throw new Error(`Eval content part requires a supported own type: ${partPath}.type`);
+    }
+  }
+}
+
+/**
+ * Reduces a suite result to JSON for reports: suite totals, and per case the ids, score, input and
+ * output as text, tool calls (name, ok, error) and judge results. Trace events are left out.
+ *
+ * @param result - A suite result.
+ * @returns The summary.
+ */
+export function summarizeEvalSuiteResult(result: EvalSuiteResult): JsonObject {
+  return {
+    id: result.id,
+    name: result.name ?? "",
+    passed: result.passed,
+    score: result.score,
+    passedCases: result.passedCases,
+    failedCases: result.failedCases,
+    cases: result.caseResults.map((caseResult) => ({
+      id: caseResult.id,
+      passed: caseResult.passed,
+      score: caseResult.score,
+      ...verificationAccountingMetadata(caseResult.output),
+      runId: caseResult.runId,
+      traceId: caseResult.traceId,
+      input: stringifyInput(caseResult.input),
+      output: stringifyContent(caseResult.output.content),
+      toolCalls: caseResult.output.toolResults.map((toolResult) => ({
+        name: toolResult.name,
+        ok: toolResult.ok,
+        error: toolResult.error ?? ""
+      })),
+      judges: caseResult.judgeResults.map((judge) => ({
+        id: judge.id,
+        kind: judge.kind,
+        passed: judge.passed,
+        score: judge.score,
+        required: judge.required,
+        reason: judge.reason
+      })),
+      ...(caseResult.error !== undefined ? { error: caseResult.error } : {}),
+      ...(caseResult.repeats !== undefined ? { repeats: repeatStatsToJson(caseResult.repeats) } : {}),
+      ...(ownField(caseResult, "turnResults") !== undefined ? { turns: ownField(caseResult, "turnResults")!.map((turn) => {
+        const error = ownField(turn, "error");
+        return {
+          turn: turn.turn,
+          passed: turn.passed,
+          score: turn.score,
+          runId: turn.runId,
+          traceId: turn.traceId,
+          input: stringifyInput(turn.input),
+          output: stringifyContent(turn.output.content),
+          ...(ownField(turn, "expectedOutput") !== undefined ? { expectedOutput: ownField(turn, "expectedOutput")! } : {}),
+          toolCalls: turn.output.toolResults.map((toolResult) => ({
+            name: toolResult.name, ok: toolResult.ok, error: toolResult.error ?? ""
+          })),
+          judges: turn.judgeResults.map((judge) => ({
+            id: judge.id, kind: judge.kind, passed: judge.passed, score: judge.score, required: judge.required, reason: judge.reason
+          })),
+          ...(error !== undefined ? { error } : {})
+        };
+      }) } : {})
+    }))
+  };
+}
+
+function scoreJudge(
+  spec: EvalJudgeSpec,
+  output: RunOutput,
+  traceEvents: readonly TraceEvent[]
+): { score: number; reason: string; metadata?: JsonObject } {
+  let params: JsonObject = {};
+  let content = "";
+  let toolNames: string[] = [];
+  // Preserve the other judges' preparation and read order without touching trajectory containers.
+  if (spec.kind !== "tool.trajectory") {
+    params = spec.params ?? {};
+    content = stringifyContent(output.content);
+    toolNames = output.toolResults.map((result) => result.name);
+  }
+
+  switch (spec.kind) {
+    case "output.contains": {
+      const expected = stringList(params.text ?? params.all ?? params.any);
+      const mode = params.any !== undefined ? "any" : "all";
+      const matches = expected.filter((needle) => content.includes(needle));
+      const score = expected.length === 0 ? 0 : mode === "any" ? (matches.length > 0 ? 1 : 0) : matches.length / expected.length;
+      return {
+        score,
+        reason: `Output contained ${matches.length}/${expected.length} expected text fragment(s).`,
+        metadata: { expected, matches }
+      };
+    }
+    case "output.exact": {
+      const expected = requiredStringParam(params, "text", spec.kind);
+      const score = content.trim() === expected.trim() ? 1 : 0;
+      return { score, reason: score === 1 ? "Output matched exactly." : "Output did not match exactly." };
+    }
+    case "output.regex": {
+      const pattern = requiredStringParam(params, "pattern", spec.kind);
+      const flags = typeof params.flags === "string" ? params.flags : undefined;
+      const re = new RegExp(pattern, flags);
+      const score = re.test(content) ? 1 : 0;
+      return { score, reason: score === 1 ? `Output matched /${pattern}/.` : `Output did not match /${pattern}/.` };
+    }
+    case "tool.called": {
+      const name = requiredStringParam(params, "name", spec.kind);
+      const count = toolNames.filter((toolName) => toolName === name).length;
+      const min = numberParam(params.min, 1);
+      const max = numberParam(params.max, Number.POSITIVE_INFINITY);
+      const score = count >= min && count <= max ? 1 : 0;
+      return { score, reason: `Tool ${name} was called ${count} time(s).`, metadata: { name, count, min, max } };
+    }
+    case "tool.not_called": {
+      const name = requiredStringParam(params, "name", spec.kind);
+      const count = toolNames.filter((toolName) => toolName === name).length;
+      return { score: count === 0 ? 1 : 0, reason: `Tool ${name} was called ${count} time(s).`, metadata: { name, count } };
+    }
+    case "tool.sequence": {
+      const expected = stringList(params.names);
+      const mode = toolSequenceMode(params.mode, `${spec.kind} params.mode`);
+      const score = sequenceMatches(toolNames, expected, mode) ? 1 : 0;
+      return {
+        score,
+        reason: score === 1 ? `Tool sequence matched in ${mode} mode.` : `Tool sequence did not match in ${mode} mode.`,
+        metadata: { expected, actual: toolNames, mode }
+      };
+    }
+    case "tool.trajectory": {
+      // Read only trajectory evidence, without invoking array methods or get traps on supplied containers.
+      const calls: ToolCall[] = [];
+      const messages = ownField(output, "messages") ?? [];
+      const messageCount = ownField(messages, "length") ?? 0;
+      for (let index = 0; index < messageCount; index += 1) {
+        const message = ownField(messages, index);
+        if (message === undefined || ownField(message, "role") !== "assistant") continue;
+        const toolCalls = ownField(message, "toolCalls") ?? [];
+        const callCount = ownField(toolCalls, "length") ?? 0;
+        for (let at = 0; at < callCount; at += 1) {
+          const call = ownField(toolCalls, at);
+          if (call !== undefined) calls.push(call);
+        }
+      }
+      return judgeToolTrajectory(calls, ownField(spec, "params"));
+    }
+    case "tool.success_rate": {
+      const min = numberParam(params.min, 1);
+      const total = output.toolResults.length;
+      const ok = output.toolResults.filter((result) => result.ok).length;
+      const rate = total === 0 ? 1 : ok / total;
+      return {
+        score: rate >= min ? 1 : rate,
+        reason: `Tool success rate was ${rate.toFixed(3)} (${ok}/${total}).`,
+        metadata: { ok, total, rate, min }
+      };
+    }
+    case "tool.use_correctness": {
+      return scoreToolUseCorrectnessJudge(spec, output);
+    }
+    case "model.route": {
+      return scoreModelRouteJudge(params, traceEvents);
+    }
+    case "trace.includes": {
+      const kinds = stringList(params.kinds) as TraceEventKind[];
+      const present = new Set(traceEvents.map((event) => event.kind));
+      const matches = kinds.filter((kind) => present.has(kind));
+      const score = kinds.length === 0 ? 0 : matches.length / kinds.length;
+      return { score, reason: `Trace included ${matches.length}/${kinds.length} expected event kind(s).`, metadata: { kinds, matches } };
+    }
+    case "trace.excludes": {
+      const kinds = stringList(params.kinds) as TraceEventKind[];
+      const present = new Set(traceEvents.map((event) => event.kind));
+      const matches = kinds.filter((kind) => present.has(kind));
+      return {
+        score: matches.length === 0 ? 1 : 0,
+        reason: matches.length === 0 ? "Trace excluded all blocked event kinds." : `Trace included blocked events: ${matches.join(", ")}.`,
+        metadata: { kinds, matches }
+      };
+    }
+    case "trace.max_turns": {
+      const max = numberParam(params.max, 1);
+      const turns = traceEvents.filter((event) => event.kind === "model.requested").length;
+      return {
+        score: turns <= max ? 1 : max / Math.max(turns, 1),
+        reason: `Trace used ${turns}/${max} allowed model turn(s).`,
+        metadata: { turns, max }
+      };
+    }
+  }
+}
+
+const TOOL_USE_DEFECT_KINDS: readonly ToolUseDefectKind[] = ["hallucinated", "redundant", "missing", "wrong_tool"];
+
+function scoreToolUseCorrectnessJudge(spec: EvalJudgeSpec, output: RunOutput): { score: number; reason: string; metadata?: JsonObject } {
+  const params = spec.params ?? {};
+  const allowedTools = stringList(params.allowedTools ?? params.allowed ?? params.tools);
+  if (allowedTools.length === 0) {
+    throw new Error(`${spec.kind} requires string[] param: allowedTools`);
+  }
+
+  const expectedTools = stringList(params.expectedTools ?? params.requiredTools);
+  const penalties = toolUsePenaltyParams(objectField(params.penalties));
+  const options: ToolUseJudgeOptions = {
+    allowedTools,
+    ...(expectedTools.length > 0 ? { expectedTools } : {}),
+    ...(penalties !== undefined ? { penalties } : {})
+  };
+  const projected = asEvalJudgeResult(
+    judgeToolUse(output.toolResults, options, spec.id ?? spec.kind, spec.weight ?? 1, spec.required ?? true, spec.threshold ?? 1),
+    spec.kind
+  );
+
+  return {
+    score: projected.score,
+    reason: projected.reason,
+    ...(projected.metadata !== undefined ? { metadata: projected.metadata } : {})
+  };
+}
+
+function toolUsePenaltyParams(value: JsonObject | undefined): Partial<Record<ToolUseDefectKind, number>> | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const penalties: Partial<Record<ToolUseDefectKind, number>> = {};
+  for (const kind of TOOL_USE_DEFECT_KINDS) {
+    const penalty = value[kind];
+    if (typeof penalty === "number" && Number.isFinite(penalty)) {
+      penalties[kind] = penalty;
+    }
+  }
+
+  return Object.keys(penalties).length > 0 ? penalties : undefined;
+}
+
+interface ModelRouteEvalEvidence {
+  readonly turn: number;
+  readonly providerId: string | undefined;
+  readonly requiredModalities: readonly string[];
+  readonly routerId: string | undefined;
+  readonly selectedProviderId: string | undefined;
+  readonly attempt: number | undefined;
+  readonly policyId: string | undefined;
+  readonly candidateProviderIds: readonly string[];
+  readonly rankedProviderIds: readonly string[];
+  readonly fallbackFailures: readonly string[];
+}
+
+function scoreModelRouteJudge(
+  params: JsonObject,
+  traceEvents: readonly TraceEvent[]
+): { score: number; reason: string; metadata?: JsonObject } {
+  const evidence = modelRouteEvalEvidence(traceEvents);
+  const routed = evidence.filter((item) => item.routerId !== undefined || item.selectedProviderId !== undefined);
+  const requireRouted = params.requireRouted !== false;
+  const expectedRouterId = optionalStringParam(params.routerId);
+  const expectedProviderId = optionalStringParam(params.providerId ?? params.selectedProviderId);
+  const expectedPolicyId = optionalStringParam(params.policyId);
+  const expectedCandidateProviderIds = stringList(params.candidateProviderIds);
+  const expectedRankedProviderIds = stringList(params.rankedProviderIds);
+  const requiredModalities = stringList(params.requiredModalities ?? params.modalities);
+  const maxAttempts = numberParam(params.maxAttempts, Number.POSITIVE_INFINITY);
+  const maxFallbackFailures = numberParam(params.maxFallbackFailures, Number.POSITIVE_INFINITY);
+  const observedModalities = uniqueStrings(evidence.flatMap((item) => item.requiredModalities));
+  const selectedProviderIds = uniqueStrings(routed.map((item) => item.selectedProviderId).filter((value): value is string => value !== undefined));
+  const routerIds = uniqueStrings(routed.map((item) => item.routerId).filter((value): value is string => value !== undefined));
+  const policyIds = uniqueStrings(routed.map((item) => item.policyId).filter((value): value is string => value !== undefined));
+  const candidateProviderIds = uniqueStrings(routed.flatMap((item) => item.candidateProviderIds));
+  const rankedProviderIds = uniqueStrings(routed.flatMap((item) => item.rankedProviderIds));
+  const maxObservedAttempt = Math.max(0, ...routed.map((item) => item.attempt ?? 0));
+  const maxObservedFallbackFailures = Math.max(0, ...routed.map((item) => item.fallbackFailures.length));
+  const failures: string[] = [];
+
+  if (requireRouted && routed.length === 0) {
+    failures.push("no routed model response was recorded");
+  }
+  if (expectedRouterId !== undefined && !routerIds.includes(expectedRouterId)) {
+    failures.push(`router ${expectedRouterId} was not used`);
+  }
+  if (expectedProviderId !== undefined && !selectedProviderIds.includes(expectedProviderId)) {
+    failures.push(`provider ${expectedProviderId} was not selected`);
+  }
+  if (expectedPolicyId !== undefined && !policyIds.includes(expectedPolicyId)) {
+    failures.push(`routing policy ${expectedPolicyId} was not used`);
+  }
+  if (expectedCandidateProviderIds.length && !routed.some((item) => containsAllStrings(item.candidateProviderIds, expectedCandidateProviderIds))) {
+    failures.push(`candidate providers did not include: ${expectedCandidateProviderIds.join(", ")}`);
+  }
+  if (expectedRankedProviderIds.length && !routed.some((item) => sequenceMatches(item.rankedProviderIds, expectedRankedProviderIds, "prefix"))) {
+    failures.push(`ranked providers did not start with: ${expectedRankedProviderIds.join(", ")}`);
+  }
+  const missingModalities = requiredModalities.filter((modality) => !observedModalities.includes(modality));
+  if (missingModalities.length) {
+    failures.push(`missing required modalities: ${missingModalities.join(", ")}`);
+  }
+  if (maxObservedAttempt > maxAttempts) {
+    failures.push(`route attempt ${maxObservedAttempt} exceeded ${maxAttempts}`);
+  }
+  if (maxObservedFallbackFailures > maxFallbackFailures) {
+    failures.push(`fallback failures ${maxObservedFallbackFailures} exceeded ${maxFallbackFailures}`);
+  }
+
+  const passed = failures.length === 0;
+  return {
+    score: passed ? 1 : 0,
+    reason: passed
+      ? `Model route evidence passed for ${routed.length}/${evidence.length} routed call(s).`
+      : `Model route evidence failed: ${failures.join("; ")}.`,
+    metadata: {
+      calls: evidence.length,
+      routedCalls: routed.length,
+      providerIds: uniqueStrings(evidence.map((item) => item.providerId).filter((value): value is string => value !== undefined)),
+      routerIds,
+      selectedProviderIds,
+      policyIds,
+      candidateProviderIds,
+      rankedProviderIds,
+      requiredModalities,
+      observedModalities,
+      maxAttempt: maxObservedAttempt,
+      maxFallbackFailures: maxObservedFallbackFailures,
+      failures
+    }
+  };
+}
+
+function modelRouteEvalEvidence(traceEvents: readonly TraceEvent[]): ModelRouteEvalEvidence[] {
+  const requests = new Map<number, TraceEvent>();
+  for (const event of traceEvents) {
+    if (event.kind === "model.requested") {
+      const turn = numberField(event.data.turn);
+      if (turn !== undefined) {
+        requests.set(turn, event);
+      }
+    }
+  }
+
+  return traceEvents
+    .filter((event) => event.kind === "model.responded")
+    .map((event) => {
+      const turn = numberField(event.data.turn) ?? 0;
+      const request = requests.get(turn);
+      const route = objectField(event.data.modelRouter);
+      return {
+        turn,
+        providerId: stringField(request?.data.providerId),
+        requiredModalities: stringList(request?.data.requiredModalities),
+        routerId: stringField(route?.routerId),
+        selectedProviderId: stringField(route?.providerId),
+        attempt: numberField(route?.attempt),
+        policyId: stringField(route?.policyId),
+        candidateProviderIds: stringList(route?.candidateProviderIds),
+        rankedProviderIds: stringList(route?.rankedProviderIds),
+        fallbackFailures: stringList(route?.fallbackFailures)
+      };
+    });
+}
+
+function stringifyContent(content: string | ContentPart[]): string {
+  if (typeof content === "string") {
+    return content;
+  }
+
+  return content
+    .map((part) => {
+      if (part.type === "text") {
+        return part.text;
+      }
+      return JSON.stringify(part);
+    })
+    .join("\n");
+}
+
+function stringifyInput(input: RunInput["input"]): string {
+  return typeof input === "string" ? input : stringifyContent(input);
+}
+
+function stringList(value: JsonValue | undefined): string[] {
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string");
+  }
+  return [];
+}
+
+function requiredStringParam(params: JsonObject, key: string, kind: EvalJudgeKind): string {
+  const value = params[key];
+  if (typeof value !== "string") {
+    throw new Error(`${kind} requires string param: ${key}`);
+  }
+  return value;
+}
+
+function optionalStringParam(value: JsonValue | undefined): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function numberParam(value: JsonValue | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function numberField(value: JsonValue | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function stringField(value: JsonValue | undefined): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function objectField(value: JsonValue | undefined): JsonObject | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+}
+
+function uniqueStrings(values: readonly string[]): string[] {
+  return [...new Set(values)].sort();
+}
+
+function containsAllStrings(actual: readonly string[], expected: readonly string[]): boolean {
+  return expected.every((item) => actual.includes(item));
+}
+
+function sequenceMatches(actual: readonly string[], expected: readonly string[], mode: "exact" | "prefix" | "subsequence"): boolean {
+  if (mode === "exact") {
+    return actual.length === expected.length && actual.every((item, index) => item === expected[index]);
+  }
+  if (mode === "prefix") {
+    return expected.every((item, index) => actual[index] === item);
+  }
+
+  let cursor = 0;
+  for (const item of actual) {
+    if (item === expected[cursor]) {
+      cursor += 1;
+    }
+    if (cursor === expected.length) {
+      return true;
+    }
+  }
+  return expected.length === 0;
+}
+
+function weightedAverage(results: readonly EvalJudgeResult[]): number {
+  if (results.length === 0) {
+    return 1;
+  }
+  const totalWeight = results.reduce((sum, result) => sum + result.weight, 0);
+  if (totalWeight <= 0) {
+    return average(results.map((result) => result.score));
+  }
+  return results.reduce((sum, result) => sum + result.score * result.weight, 0) / totalWeight;
+}
+
+function average(values: readonly number[]): number {
+  return values.length === 0 ? 1 : values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function isObject(value: unknown): value is JsonObject {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function withRepeat(result: EvalCaseResult, repeat: number | undefined): EvalCaseResult {
+  return repeat === undefined ? result : { ...result, repeat };
+}
+
+/**
+ * The result of a case whose agent run threw: score 0, every judge failed with the error as its reason,
+ * and an empty output, under ids made for this record (the failed run's own ids are not on the error).
+ */
+function failedRunCaseResult(
+  evalCase: EvalCase,
+  agentId: string,
+  sessionId: string,
+  judgeSpecs: EvalJudgeSpec[],
+  thrown: unknown
+): EvalCaseResult {
+  const error = thrown instanceof Error ? thrown.message : String(thrown);
+  const output: RunOutput = {
+    id: createId("run"),
+    agentId,
+    sessionId,
+    content: "",
+    messages: [],
+    toolResults: [],
+    learningItems: [],
+    memoriesWritten: [],
+    traceId: createId("trace")
+  };
+  return {
+    id: ownField(evalCase, "id")!,
+    input: ownField(evalCase, "input")!,
+    passed: false,
+    score: 0,
+    runId: output.id,
+    traceId: output.traceId,
+    output,
+    judgeSpecs,
+    judgeResults: judgeSpecs.map((spec) => ({
+      id: spec.id ?? spec.kind,
+      kind: spec.kind,
+      passed: false,
+      score: 0,
+      weight: spec.weight ?? 1,
+      required: spec.required ?? true,
+      reason: `run failed: ${error}`,
+      metadata: { runFailed: true }
+    })),
+    traceEvents: [],
+    ...(ownField(evalCase, "tags") !== undefined ? { tags: ownField(evalCase, "tags")! } : {}),
+    ...(ownField(evalCase, "metadata") !== undefined ? { metadata: ownField(evalCase, "metadata")! } : {}),
+    error
+  };
+}

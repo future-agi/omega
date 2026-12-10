@@ -1,0 +1,24 @@
+{
+  "objective": "Ship the 2.4.0 release notes.",
+  "participants": [
+    {
+      "endpoint": { "id": "agent:lead", "kind": "human", "name": "Release lead" },
+      "role": "operator",
+      "required": true
+    },
+    {
+      "endpoint": { "id": "agent:writer", "kind": "agent", "agentId": "writer", "name": "Writer" },
+      "role": "owner",
+      "required": true
+    }
+  ],
+  "workItems": [
+    {
+      "id": "draft",
+      "title": "Draft the notes",
+      "objective": "Draft the release notes.",
+      "ownerId": "agent:writer"
+    }
+  ],
+  "mergeStrategy": "owner_integrates"
+}

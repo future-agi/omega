@@ -1,0 +1,17 @@
+{
+  "id": "order-desk",
+  "name": "Order desk",
+  "judges": [{ "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } }],
+  "cases": [
+    {
+      "id": "names-order",
+      "input": "Where is order A-100?",
+      "judges": [{ "kind": "output.contains", "params": { "text": "A-100" } }]
+    },
+    {
+      "id": "gives-status",
+      "input": "Where is order B-200?",
+      "judges": [{ "kind": "output.contains", "params": { "any": ["shipped", "processing"] } }]
+    }
+  ]
+}

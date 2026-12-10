@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/retrieval.md": {
+      "packages/core/src/sqlite.ts:265-277": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "e8a7b987c4d7" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
+      "packages/memory/src/embedding.ts:245": [{ "text": "* resolves against moving DOWN: **90 loses @50 by −0.0065 on 0/10 discordant, p=1.95e-03.** The", "sha": "a308cbcb2b9d" }],
+      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/memory-lexical-default.ts:149-157": [{ "text": "export function resolveStoreLexicalRecall(requested: MemoryLexicalRequest): MemoryLexicalRecall | undefined {", "sha": "0eb9b910d909" }],
+      "packages/memory/src/memory-lexical-recall.ts:221-360": [{ "text": "export function lexicalLegCanDiscriminate(", "sha": "e4896b6c5464" }],
+      "packages/memory/src/rank/fusion.ts:171-307": [{ "text": "export function fuseRankedLegs(legs: readonly RankedLeg[], options: FusionOptions = {}): FusedHit[] {", "sha": "da96d1764c3e" }],
+      "packages/memory/src/stores/memory-store-guards.ts:87-95": [{ "text": "export function memoryQueryNowMs(query: Pick<MemoryQuery, \"now\">): number {", "sha": "aab400cf4897" }],
+      "packages/memory/src/stores/memory.ts:11595-11602": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "ca440b62449b" }],
+      "packages/memory/src/stores/memory.ts:11676-12339": [{ "text": "embedding?: MemoryEmbeddingSearchOptions,", "sha": "f64f6619405b" }],
+      "packages/memory/src/stores/memory.ts:11885-11909": [{ "text": "// SUPERSESSION BY LINK. A record that names another in `metadata.supersedes` replaces it for recall,", "sha": "31f16a1f4008" }],
+      "packages/memory/src/stores/memory.ts:12128-12253": [{ "text": "// Coverage re-ranking, when the chosen law asked for it. It runs AFTER the score sort and BEFORE the", "sha": "6bf08a4cc01c" }],
+      "packages/memory/src/stores/memory.ts:12286-12288": [{ "text": "turnNeighbours === undefined ? rows : expandMemoryTurnNeighbours(rows, turnVisible, turnNeighbours, (row) => {", "sha": "2116b41b2a07" }],
+      "packages/memory/src/stores/memory.ts:12449-12635": [{ "text": "}", "sha": "9b3072f638ca" }],
+      "packages/memory/src/stores/memory.ts:14765-14840": [{ "text": "weights: cleanObject({", "sha": "ee1c1ff2eb1e" }],
+      "packages/memory/src/stores/memory.ts:15013-15055": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }],
+      "packages/memory/src/stores/memory.ts:3435-3480": [{ "text": "});", "sha": "063da5d05b0d" }],
+      "packages/memory/src/stores/memory.ts:3460-3478": [{ "text": "...(plan?.graphDepth !== undefined ? { depth: plan.graphDepth } : {}),", "sha": "46981611a562" }],
+      "packages/memory/src/stores/memory.ts:392-399": [{ "text": "function resolveMemoryGraphRecall(", "sha": "585954299060" }],
+      "packages/memory/src/stores/memory.ts:682": [{ "text": "const DEFAULT_MEMORY_SEARCH_LIMIT = 8;", "sha": "fd39db56d6b8" }]
+    }
+  }
+}

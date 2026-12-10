@@ -1,0 +1,22 @@
+{
+  "subcommandFlags": {
+    "list": {
+      "--provider": "List Omega-owned sandboxes from `e2b` or `daytona`, which must have its API key set; when omitted, list from every provider with a configured key, and fail if neither key is set."
+    },
+    "tunnel": {
+      "--port": "Sandbox port as decimal digits from 1 to 65535; prints a validated provider HTTPS URL for it, which is not a reachability check (E2B builds the URL without probing the port).",
+      "--provider": "Select `e2b` or `daytona`, which must have its API key set; when omitted, use the only provider with a configured key, failing if neither or both are set."
+    },
+    "stop": {
+      "--provider": "Select `e2b` or `daytona`, which must have its API key set; when omitted, use the only provider with a configured key, failing if neither or both are set."
+    }
+  },
+  "subcommandArguments": {
+    "tunnel": {
+      "sandboxId": "Specify the ID of the Omega-owned hosted sandbox to look up on the selected provider."
+    },
+    "stop": {
+      "sandboxId": "The id of the Omega-owned hosted sandbox to stop, whose ownership and identity are checked before deletion."
+    }
+  }
+}

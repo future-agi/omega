@@ -1,0 +1,55 @@
+{
+  "subcommands": {
+    "manifest": "Write a worker runtime contract for a command-line worker.",
+    "run": "Run a worker under its contract and record the session.",
+    "eval": "Score a recorded worker session.",
+    "admit": "Run, score and record a worker so it can be admitted to delegated work.",
+    "admission-save": "Save an admission record.",
+    "admission-list": "List admission records.",
+    "admission-get": "Show one admission record.",
+    "to-delegated-adapter": "Turn a worker contract into a delegated-work adapter."
+  },
+  "subcommandFlags": {
+    "manifest": {
+      "--out": "Write the contract to this file."
+    },
+    "run": {
+      "--out": "Write the session to this file."
+    },
+    "eval": {
+      "--out": "Write the evaluation to this file."
+    },
+    "admit": {
+      "--out": "Write the admission record to this file."
+    },
+    "to-delegated-adapter": {
+      "--out": "Write the adapter to this file."
+    }
+  },
+  "flags": {
+    "--command": "The command that starts the worker.",
+    "--arg": "An argument for the worker command. Repeat it for more.",
+    "--contract": "The worker runtime contract.",
+    "--task": "The task to give the worker.",
+    "--worker-control-answer": "The answer to give when the worker asks a question.",
+    "--sandbox-root": "The directory the worker runs in.",
+    "--adapter-out": "Also write a delegated-work adapter to this file.",
+    "--check": "Exit 1 when the result does not pass.",
+    "--minimum-score": "The lowest score that passes.",
+    "--require-control-answer": "Fail unless the worker asked a question and accepted the answer.",
+    "--admission-store": "The local admission store.",
+    "--server": "Use this Omega server's admission store instead of a local one.",
+    "--adapter-store": "The delegated-work adapter store to save the adapter in.",
+    "--session-out": "Write the session to this file.",
+    "--eval-out": "Write the evaluation to this file.",
+    "--ready": "List only workers that passed admission.",
+    "--control-ready": "List only workers that passed the question-and-answer check.",
+    "--role": "List only workers for this role.",
+    "--capability": "List only workers with this capability."
+  },
+  "arguments": {
+    "record-id": "The admission record's id.",
+    "admission.json": "An admission record file.",
+    "session.json": "A worker session file that `run` wrote."
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "ticket-summarizer",
+  "name": "Ticket summarizer",
+  "instructions": "Summarize the support ticket in one line. Keep the product area and the exact error.",
+  "model": "echo",
+  "tools": []
+}

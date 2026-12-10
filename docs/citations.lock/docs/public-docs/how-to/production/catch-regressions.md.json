@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/catch-regressions.md": {
+      "packages/cli/src/cli-main.ts:6469-6504": [{ "text": ");", "sha": "c17a98d087da" }],
+      "packages/core/src/eval-judge-checks.ts:10-37": [{ "text": "/**", "sha": "b47d62e19cee" }],
+      "packages/core/src/evals.ts:335-394": [{ "text": "* invalid regex.", "sha": "54f33a8069b6" }],
+      "packages/core/src/evals.ts:396-433": [{ "text": "}", "sha": "433114d85bce" }],
+      "packages/core/src/evals.ts:598": [{ "text": "*/", "sha": "ed9623369ff0" }],
+      "packages/core/src/evals.ts:898-905": [{ "text": "const kinds = stringList(params.kinds) as TraceEventKind[];", "sha": "9babd204b0be" }],
+      "packages/core/src/regression.ts:164-212": [{ "text": "export function createRegressionSuiteFromEvalResult(", "sha": "e7ade51efa8b" }],
+      "packages/core/src/regression.ts:233-348": [{ "text": "export function createRegressionSuiteFromTraceEvents(", "sha": "b47cf4096a90" }]
+    }
+  }
+}

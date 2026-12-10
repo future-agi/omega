@@ -1,0 +1,25 @@
+{
+  "planId": "shop-sprint",
+  "objective": "Ship the discount and currency changes",
+  "from": "agent:lead",
+  "workItems": [
+    {
+      "id": "discount",
+      "to": "agent:coder-1",
+      "content": "discount: 10% off orders of $100 or more",
+      "metadata": { "worktreeScope": { "writeScope": ["src/price.js", "test/price.js"] } }
+    },
+    {
+      "id": "currency",
+      "to": "agent:coder-2",
+      "content": "currency: show money() with a $ sign",
+      "metadata": { "worktreeScope": { "writeScope": ["src/format.js", "test/format.js"] } }
+    },
+    {
+      "id": "hotfix",
+      "to": "agent:coder-3",
+      "content": "hotfix: round totals to whole cents",
+      "metadata": { "worktreeScope": { "writeScope": ["src"] } }
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+/** Tenant and caller-chosen identifier rules shared by every managed-sandbox store. */
+import { ManagedSandboxError, type ManagedSandboxRecord } from "./types.js";
+
+/** Legacy state predating tenant stamps belongs only to this explicit single-tenant namespace. */
+export const DEFAULT_MANAGED_SANDBOX_TENANT_ID = "local";
+
+const MAX_ID_LENGTH = 256;
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
+/** Resolve and validate the tenant scope for one managed runtime. */
+export function managedSandboxTenantId(value: string | undefined): string {
+  return canonicalIdentifier(value ?? DEFAULT_MANAGED_SANDBOX_TENANT_ID, "tenantId", "invalid_options");
+}
+
+/** A record without a tenant stamp is a legacy record and is confined to the default tenant. */
+export function managedSandboxRecordTenantId(record: Pick<ManagedSandboxRecord, "tenantId">): string {
+  return declaredManagedSandboxTenantId(record, "The managed sandbox record") ?? DEFAULT_MANAGED_SANDBOX_TENANT_ID;
+}
+
+/** Validate a caller-chosen sandbox id without silently canonicalizing aliases. */
+export function managedSandboxId(value: string): string {
+  return canonicalIdentifier(value, "sandbox id", "invalid_id");
+}
+
+/** Validate a service id before it participates in a durable composite identity. */
+export function managedSandboxServiceId(value: string): string {
+  return canonicalIdentifier(value, "service id", "service_invalid");
+}
+
+/** Collision-free in-memory key for tenant-scoped tuples, including ids containing punctuation. */
+export function managedSandboxIdentityKey(...parts: readonly string[]): string {
+  return JSON.stringify(parts);
+}
+
+/** Shape-only identifier predicate for persisted-state validation. */
+export function isManagedSandboxIdentifier(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_ID_LENGTH &&
+    value.trim() === value &&
+    !CONTROL_CHARACTER.test(value)
+  );
+}
+
+function canonicalIdentifier(
+  value: string,
+  field: string,
+  code: "invalid_id" | "invalid_options" | "service_invalid"
+): string {
+  if (typeof value !== "string") {
+    throw new ManagedSandboxError(code, `${field} must be a string.`);
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    throw new ManagedSandboxError(code, `${field} must be non-empty.`);
+  }
+  if (trimmed !== value) {
+    throw new ManagedSandboxError(code, `${field} must not contain leading or trailing whitespace.`);
+  }
+  if (trimmed.length > MAX_ID_LENGTH) {
+    throw new ManagedSandboxError(code, `${field} must be at most ${MAX_ID_LENGTH} characters.`);
+  }
+  if (CONTROL_CHARACTER.test(trimmed)) {
+    throw new ManagedSandboxError(code, `${field} must not contain control characters.`);
+  }
+  return trimmed;
+}
+import { declaredManagedSandboxTenantId } from "./declared-tenant.js";

@@ -1,0 +1,220 @@
+# Why Omega
+<!-- page: type=concept status=ready applies-to=sdk,cli -->
+
+Omega is the TypeScript framework for agents that work together. It is simple enough for a single tool loop, and complete enough for a team that plans, splits the work into a task tree and runs the branches in parallel. Such a team accepts each result only when a check the agent does not control passes, with approvals on every tool call, one budget across the whole tree, and a receipt for every verified step.
+
+```mermaid title="From one tool loop to a team that checks its own work"
+flowchart TD
+  A["One agent: `runAgent`"] --> B["Handoffs and teams: `createOmega`, `defineTeam`"]
+  B --> C["A society plans the goal: `runSociety`"]
+  C --> D["A lead fans out when it decides to: `createDelegateSocietyTool`"]
+  D --> E["Teams of teams, crews sized to the work: `runSocietyTree`, `runElasticSociety`"]
+  E --> F["A verified task tree: `runVerifiedTaskTree`"]
+  F --> G[Each part accepted only on a check you run]
+  class A accent
+  class G ok
+```
+
+## Why it exists
+
+One agent with many tools stops scaling as soon as the work splits. Most frameworks leave the hard part of the split to you. Who plans it? How do the parts run in parallel and talk? How do you know each part and the whole are right? How do one budget and one audit trail cover all of it?
+
+Omega exists because agents work together, and that work belongs in the runtime. The `agent()` you run as one tool loop can join a team, solve a node of a verified task tree, or hand a goal to a society that plans it into dependency waves. Nothing forks into a team unless you ask for one, or you give the model a tool that can.
+
+## The problem it solves
+
+Real work splits, and the moment it splits you need five things a tool loop does not give you. Each is a named mechanism in `@omega/core`:
+
+| You need | What you often write yourself | What Omega runs |
+| --- | --- | --- |
+| Someone to decide the split | A graph you draw, tasks you write, or one supervisor calling subagents one level deep | `runSociety` plans subtasks with `dependsOn` into waves; `runVerifiedTaskTree` splits a node that cannot be verified |
+| Parallel work with a bounded width | `Promise.all` or `asyncio.gather` in your code | Verified-tree `concurrency` (4 by default), elastic crews sized to the work, a fan-out ceiling of 32 |
+| A way for the parts to talk | Shared state you design | A mesh bus across a society tree, a peer's review of a draft before its subtask settles, `ask_member` questions, an agent mailbox with leases |
+| A check that each part and the whole are right | A prompt, an LLM judge, or a loop you write | An executed check per node, a retry with its evidence, a composition check for the parent; in the governed runtime, receipts and a hash-chained promotion ledger |
+| One budget and one audit trail | Step or call caps per agent | One spend ledger for the lead and every member, one deadline per society tree, one `runId` across a tree |
+
+<details><summary>Source</summary>
+
+Planning into waves: `packages/core/src/society-runtime.ts:3212-3253`. The task tree's defaults: `packages/core/src/verified-task-tree.ts:363-366`. The fan-out default and ceiling: `packages/core/src/fan-out-limits.ts:46-48`. The mesh bus: `packages/core/src/society-mesh-bus.ts:154`. Peer review inside a subtask and `ask_member`: `packages/core/src/society-peer-review.ts:62-119`, `packages/core/src/society-member-ask.ts:159-255`. When any configured worker, decomposition or emergence provider has a spend ledger, every paid provider in that set must share it (`packages/core/src/society-runtime.ts:2778-2788`). In hard-budget mode, the runtime refuses a tool declared as owning a nested model provider when its ledger metadata differs from the run's ledger, before the model call (`packages/core/src/runtime.ts:3951-3956`, `packages/core/src/runtime.ts:3951-3965`). One deadline for a society tree: `packages/core/src/society-tree.ts:2223-2234`.
+
+</details>
+
+## From one loop to a task tree
+
+Write the agent once. Run it alone with `runAgent`, register it with `createOmega` for handoffs, hand it task-tree nodes with `agentNodeSolver`, or give a lead `delegate_to_society` and let its model decide when to fan out. Every orchestrator runs its members through the same `runAgent` executor. [Multi-agent patterns](../concepts/multi-agent-patterns.md) walks every rung, with a refund team that combines a verified task tree, tools, memory, an approval and one budget.
+
+## How it works
+
+**Agents that work together.** A society plans a goal into subtasks and runs them wave by wave. A society tree nests teams and grows a helper team when a check rejects a node with at least two levels of depth left. An elastic crew runs one member per unit and reruns the units your splitter returns while your check still fails ([Society](../orchestration/society.md), [tested](../../../examples/cookbook/49-society-tree-and-elastic-workers/index.test.mjs)).
+
+**Results accepted on evidence.** In a verified task tree a node advances only when your check passes. A failure is retried with the check's evidence, and a node that keeps failing is split ([Verify a task tree](../how-to/multi-agent/verify-a-task-tree.md), [tested](../../../examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts)). In the governed runtime, receipts feed a promotion decision kept in a hash-chained ledger ([Receipts and evidence](../concepts/receipts-and-evidence.md)).
+
+**Tools an agent writes and keeps.** An agent that lacks a tool can have one written, tested and adopted, and the model is offered it from the next turn. Forged tools are saved, versioned and tracked for health; with self-heal on, the forge rewrites a tool whose calls keep erroring or coming back empty, at its next forge call, and retires one that still fails. Per-tool hints carry across runs in one process ([Tool forge](../components/tool-forge.md), [tested](../../../examples/docs/production/self-improvement/forge-tool.test.ts)).
+
+**Built-in organs.** Capabilities the runtime can run around the loop: a context manager that restarts a stuck attempt from a brief, a verifier that challenges final answers, curiosity when the agent repeats itself, and more. Each is off unless you turn it on ([Organs](../components/organs.md)).
+
+**Governed across the tree.** Every tool call passes its schema and approval policy before its code runs, and a refused call does not run at all. One spend ledger covers the lead and every member ([Approvals](../components/approvals-and-hitl.md), [Cost and budgets](../production/cost-and-budgets.md)).
+
+**Recorded progress.** Workflows write checkpoints to a configured store, workers read queued run records, and a tool-call journal reads recorded step results ([Durable runs](../orchestration/durable-runs.md), [tested](../../../examples/docs/orchestration/workflows/checkpoints.ts)).
+
+**Memory where your data lives.** Agents use a shared `MemoryStore` interface for in-process and backend storage. The conformance kit compares a configured backend with the reference store; a backend's test result depends on the environment and checks actually run.
+
+**Any model provider.** A `vendor:model` string picks OpenAI, Anthropic, Gemini, Groq, OpenRouter, xAI, DeepSeek, Mistral or an Azure OpenAI deployment; `chatCompletionsModel` reaches Ollama, LM Studio or vLLM ([Providers](../integrations/models/index.md), [tested on every prefix](../../../examples/docs/get-started/hello.test.ts)).
+
+**The terminal agent.** `omega chat` is built from these parts. It answers with one agent by default, and plans a task tree of researchers, coders and a reviewer when you ask it to split the work ([The terminal agent](../chat/index.md), [tutorial](../tutorials/terminal-agent.md)).
+
+**Docs you can run.** The documentation-snippet runner removes model API-key variables from child environments and runs the example tests. Live-provider commands are separate, opt-in paths; see [Test without an API key](../how-to/production/test-without-an-api-key.md).
+
+<details><summary>Source</summary>
+
+Tool-call checks in execution order: the runtime allowlist (`packages/core/src/runtime.ts:6828-6861`), argument preflight (`packages/core/src/runtime.ts:7096-7139`), approval (`packages/core/src/runtime.ts:7510-7552`), the configured pre-action authorizer (`packages/core/src/runtime.ts:7637-7678`) and the configured syscall table and principal (`packages/core/src/runtime.ts:7680-7728`). The promotion decision: `packages/core/src/harness-os/promotion/engine.ts:155`. After adoption, the runtime attempts to register the forged tool's handle. Name conflicts and registry rejection keep it out of the offer; the next turn includes it only when the run's tool allowlist and provider support permit it (`packages/core/src/forge-run-offer.ts:91-110`, `packages/core/src/runtime.ts:8483-8497`, `packages/core/src/runtime.ts:4700-4714`). Forged-tool storage, versioning and health tracking: `packages/core/src/forged-tool-persistence.ts:335`, `packages/core/src/forged-tool-versioning.ts:177`, `packages/core/src/forged-tool-persistence.ts:528`; per-tool hints: `packages/core/src/runtime-tool-skill.ts:324`. The organ switches: `packages/agent-harness/src/agent/profiles.ts:153-182`. The memory interface: `packages/memory/src/stores/memory.ts:254-277`; the shared ranking function: `packages/memory/src/stores/memory.ts:11594-11604`. The vendor routes: `packages/core/src/models.ts:6807-6817`. The terminal agent's default and its delegation tool: `packages/cli/src/chat/tui/live-controller.ts:1643-1646`, `packages/cli/src/chat/delegate-society-wiring.ts:287-382`.
+
+</details>
+
+## How Omega compares
+
+Omega is not alone in multi-agent work: every framework below has subagents or handoffs, and several lead Omega on reach, managed tools and approvals. In this comparison, four things are Omega's:
+
+- The runtime plans a dependency tree and runs its branches in parallel.
+- Each node is accepted on an executed check, retried with the check's evidence, then split.
+- In the governed runtime, a check's result becomes a receipt, and the promotion decision it feeds is kept in a hash-chained ledger.
+- One spend ledger covers the lead and every delegated member.
+
+### Agents that work together
+
+| | LangGraph, Deep Agents | CrewAI | OpenAI Agents SDK | Mastra | Vercel AI SDK | Omega |
+| --- | --- | --- | --- | --- | --- | --- |
+| Who plans the split | You draw the graph; Deep Agents' supervisor calls `task()` one level deep | Tasks are written by hand; `planning=True` annotates them and does not split them | Your code: handoffs, `Agent.as_tool()`, `asyncio.gather` | A supervisor model delegates to subagents | Recipes, such as orchestrator-worker with `Promise.all` | The runtime: planned subtasks with dependencies, run in waves; a node that fails is split ([tested](../../../examples/cookbook/50-verified-task-tree-with-reviewer/index.test.mjs)) |
+| Check on each part | None built in; Deep Agents has an LLM-judge rubric (beta) | Task guardrails, a function or an LLM, retried with feedback | Guardrails on the first agent's input and the last agent's output; evaluator loops are recipes | Task-completion scorers keep the supervisor iterating | An evaluator-optimizer recipe | An executed check per node; retry with its evidence; composition check for the parent ([tested](../../../examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts)) |
+| Approvals in delegated agents | Consult LangGraph and Deep Agents documentation for delegated-agent approvals. | Consult CrewAI documentation for delegated-agent approvals. | Consult OpenAI Agents SDK documentation for delegated-agent approvals. | Consult Mastra documentation for delegated-agent approvals. | Consult Vercel AI SDK documentation for delegated-agent approvals. | Runtime tool calls use the configured approval policy; a required approval can be approved, edited or denied by a handler. Configure member approval settings for society members. |
+| Budget across delegated agents | Consult LangGraph and Deep Agents documentation for delegated-agent budgets. | Consult CrewAI documentation for delegated-agent budgets. | Consult OpenAI Agents SDK documentation for delegated-agent budgets. | Consult Mastra documentation for delegated-agent budgets. | Consult Vercel AI SDK documentation for delegated-agent budgets. | When a shared spend ledger is configured, Omega checks that the configured paid society providers are bound to it. A custom executor's matching ledger id is a host attestation, not proof of paid-call routing; the host must route every paid executor call through the ledger-bound provider. |
+| Durability of a team run | Consult LangGraph and Deep Agents documentation for persistence and replay behavior. | Consult CrewAI documentation for persistence and replay behavior. | Consult OpenAI Agents SDK documentation for persistence and replay behavior. | Consult Mastra documentation for persistence and replay behavior. | Consult Vercel AI SDK documentation for persistence and replay behavior. | Workflow checkpoint/resume and opt-in, lease-based society dispatch are available; configure persistent storage for state that must outlive the process. |
+| Memory stores in TypeScript | 18 vector stores on the LangChain.js page (about 76 in Python) | Python only | Not compared | 18 semantic-recall stores | Not compared | <!-- n: memory-backends -->30<!-- /n --> backends behind one interface; the same results on each store that passes the conformance kit, as 21 have on a real server, engine, package or emulator ([tested](../../../examples/docs/integrations/memory/m06/switch-backends.ts)) |
+
+Checked 2026-09-27: [LangGraph](https://docs.langchain.com/oss/python/langchain/multi-agent/subagents), [Deep Agents](https://docs.langchain.com/oss/python/deepagents/subagents), [CrewAI](https://docs.crewai.com/en/concepts/planning), [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/multi_agent/), [Mastra](https://mastra.ai/docs/guides/multi-agent-systems), [Vercel AI SDK](https://ai-sdk.dev/docs/agents/subagents), [LangChain.js stores](https://docs.langchain.com/oss/javascript/integrations/vectorstores), [Mastra stores](https://mastra.ai/docs/memory/semantic-recall).
+
+### Other frameworks
+
+| Framework ([checked 2026-09-27](https://learn.microsoft.com/en-us/agent-framework/overview/)) | Does well | How Omega differs |
+| --- | --- | --- |
+| [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/user-guide/workflows/orchestrations/magentic), the successor to AutoGen | Python and .NET; five orchestrations; Magentic plans with a task ledger and lets a person review the plan; approvals saved in checkpoints | Magentic runs a flat ledger with one speaker at a time, checked by the manager model; Omega plans a parallel tree and accepts parts on executed checks |
+| [AG2](https://github.com/ag2ai/ag2) | Agents that hold real conversations over typed channels, a write-ahead log and an audit trail | AG2 records messages and actions; Omega records what a check proved and the decision that followed |
+| [Google ADK](https://adk.dev/workflows/collaboration/) | Five languages; sequential, parallel and loop agents; dynamic workflows that skip finished nodes on resume | You build the agent tree and review is a pattern; Omega plans the tree and checks each node |
+| [Genkit](https://genkit.dev/docs/js/agents/multi-agent/) | A Developer UI that runs your flows; typed flows; Dotprompt; an Agents API (beta) whose middleware gives an orchestrator one delegation tool per sub-agent | Genkit's sub-agent failures come back to the orchestrator as tool output; Omega plans a tree, checks each node and splits what keeps failing |
+| [pi](https://pi.dev) | Consult pi's documentation for its core features, extension model and permission controls. | In [`omega chat`](../chat/index.md), approval prompts depend on the selected permission mode and configured rules ([tutorial](../tutorials/terminal-agent.md)). |
+
+### Per framework (checked 2026-09-25)
+
+#### LangChain and LangGraph
+
+| Capability | They have ([checked 2026-09-25](https://docs.langchain.com/oss/javascript/langgraph/overview)) | Omega |
+| --- | --- | --- |
+| Durable execution | Persistence that resumes after failures | Workflow checkpoints and run stores ([tested](../../../examples/docs/orchestration/workflows/checkpoints.ts)) |
+| Human in the loop | Consult LangGraph documentation for interrupts, state inspection and state changes. | Workflows support approval and wait steps; runtime tool approvals use configured handlers. |
+| Memory | Consult LangChain and LangGraph documentation for their memory and storage behavior. | Recall applies scope, tenant-identity and temporal-visibility filters. Bind administrative list/delete operations to an explicit identity or use a tenant-scoped store view. |
+| Debugging | Consult LangGraph and LangSmith documentation for tracing and managed debugging. | In-process trace sinks and optional OTLP export to a configured collector are available; managed ingestion depends on the collector and service configuration. |
+| Deployment | A deployment platform | Self-hosting ([tested](../../../examples/docs/deploy/self-hosting/host-check.ts)). Managed deployments on the Future AGI platform are not available in this release; you can deploy to your own infrastructure today ([Use Omega with the Future AGI platform](../deploy/managed-offering.md)). |
+
+#### OpenAI Agents SDK
+
+| Capability | They have ([checked 2026-09-25](https://openai.github.io/openai-agents-js/guides/guardrails/)) | Omega |
+| --- | --- | --- |
+| Guardrails | Consult OpenAI Agents SDK documentation for guardrails and tripwires. | Configured input and output checks can block, redact or flag according to their verdict and severity; configured approval policies separately gate tool execution. |
+| Human in the loop | Consult OpenAI Agents SDK documentation for approvals, suspension and saved run state. | An `onToolApprovalPending` hook can capture a suspended tool turn, and supplied `pendingToolTurn` state can resume it; the host must persist that state when it needs to survive the process. |
+| Sessions | Consult OpenAI Agents SDK documentation for session storage and history replay. | A session carries identity and metadata; pass `history` or configure a memory policy to provide context from earlier turns. |
+| Tracing | Consult OpenAI Agents SDK documentation for dashboard tracing and its data controls. | Configure `FileTraceSink` for a local trace file; optional OTLP export is configured separately. |
+
+#### Mastra
+
+| Capability | They have ([checked 2026-09-25](https://mastra.ai/docs)) | Omega |
+| --- | --- | --- |
+| Agents and tools | Agents and `createTool` | `agent()` and `tool()` ([tested](../../../examples/docs/components/agents/smallest-example.ts)) |
+| Local UI | Studio, an interactive UI for your project | `omega web`, a chat with one built-in agent ([tested](../../../examples/docs/deploy/web-gui/serve.test.ts)) |
+| Web frameworks | Next.js, React with Vite, Astro, Express, SvelteKit, Hono | A Node HTTP server; no frontend integration |
+
+#### Vercel AI SDK
+
+| Capability | They have ([checked 2026-09-25](https://ai-sdk.dev/docs/introduction)) | Omega |
+| --- | --- | --- |
+| Core | Text, structured objects, tool calls and agents | `runAgent` and `runJson` ([tested](../../../examples/docs/components/structured-output/smallest-example.ts)) |
+| UI | Hooks for chat and generative interfaces | None |
+| Providers | Many model providers, listed on the page | Vendor prefixes, OpenAI-compatible endpoints, your own provider ([tested on every prefix](../../../examples/docs/get-started/hello.test.ts)) |
+
+#### CrewAI
+
+| Capability | They have ([checked 2026-09-25](https://docs.crewai.com/en/concepts/tasks)) | Omega |
+| --- | --- | --- |
+| Multi-agent | Sequential and hierarchical crews, and flows | Workflows, teams and societies ([tested](../../../examples/cookbook/48-delegate-to-society-tool/README.md)) |
+| Output checks | Task guardrails with retries | A proof gate with attempts ([tested](../../../examples/docs/production/evals/proof-gate.ts)) |
+| Memory storage | Consult CrewAI documentation for its default store and supported storage configuration. | Backend adapters share the `MemoryStore` interface and can be checked with the common conformance kit. |
+
+#### Genkit
+
+| Capability | They have ([checked 2026-09-25](https://genkit.dev/docs/js/devtools/)) | Omega |
+| --- | --- | --- |
+| Developer UI | Consult Genkit documentation for its developer UI and tracing behavior. | Configure a local trace file and inspect its recorded events with the trace-reading example. |
+| Flows | Flows with input and output schemas | Workflows with no schema on input or output ([tested](../../../examples/docs/orchestration/workflows/checkpoints.ts)) |
+| Prompts | Dotprompt files | A versioned prompt registry ([tested](../../../examples/docs/components/prompts/smallest-example.ts)) |
+
+## Where Omega is behind
+
+Each item is checkable in the repository.
+
+| Area | Where Omega is behind |
+| --- | --- |
+| Packages | The first public release is `1.0.0`: `@future-agi/omega` for the CLI and 24 libraries under the `@future-agi` scope. A source build is also supported ([Installation](installation.md)). |
+| Languages | TypeScript on Node.js. |
+| Tooling | No managed platform, studio or trace viewer; `omega web` chats with one built-in agent. No browser hooks or generative-UI components. Some open-source servers listen over plain HTTP ([Known issues](../help/known-issues.md#some-open-source-servers-listen-over-plain-http)). |
+| Guardrails | A guardrail is enforced only with a check: a TypeScript function, or a `builtin` one a spec file names. One with neither enforces nothing: a run reports it `unenforced`, and refuses one of severity `block` unless `strictGuardrails: false`. Checks see tool calls and tool results only at the `tool_call` and `tool_result` stages (on by default for the built-in `secrets` check) but do not see streamed text ([Known issues](../help/known-issues.md#guardrails-without-a-check-are-not-enforced)). |
+| Approvals | Decisions approve, approve with edited arguments, or deny; none answers in the tool's place. `app.run` waits in memory for an `approveHandoff` handler on a handoff route that needs approval, and refuses the route without one; the wait is not saved. `delegate_to_society` asks at the default threshold, and `memberApproval` hands the lead's approval settings to a society's members; a `workerExecutor` must apply them to the tools it runs. |
+| Team conversations | Society members talk in bounded patterns: an `ask_member` question to one other member while they work (`askMember`, on unless set to `false`), a peer's review of a draft before the subtask settles (`maxPeerRounds`), debate rounds within a subtask, and mesh messages across a tree's teams. AutoGen, AG2 and Microsoft Agent Framework hold fuller group conversations. |
+| Society defaults | `runSociety` runs subtasks one at a time by default, checks only quoted exact success criteria without a `workerCriterionVerifier` (against the member's artifact), and with a worker stops at no less than 30 minutes or the time its plan needs. Durable dispatch is opt-in. Built-in members' model calls are not linked to the lead run's trace. |
+| Budgets | A charter's `steps` caps its node's subtask runs and its `tokens` caps the tokens of the node and every node below it, but not a `workerExecutor`'s calls (a charter with `tokens` and an executor is refused). The built-in USD price table covers only Gemini 3.5 Flash on Vertex AI and, on its global route, GLM-5 on Vertex AI model-as-a-service; another paid model under a hard USD budget needs a `priceTable`. Past the terminal agent's budgets, a society route or task-tree team starts no further member, but the budget does not stop the lead's turn, and a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped. |
+| Providers | The built-in embedders cover Vertex AI, Azure OpenAI, OpenAI and OpenAI-compatible servers, the Gemini API, Cohere and Amazon Bedrock; another embedding model needs an embedder you write ([Embeddings](../memory/embeddings.md)). Batch APIs are not supported. |
+| Memory | Every search reads the records under a store's prefix and ranks them in your process. No memory benchmark score is published ([Memory benchmarks](../memory/benchmarks.md)). |
+| Interop | Omega is an A2A client (`@omega/core`) and an A2A server: `omega serve` answers `/a2a/<entryId>` for each entry of the project it serves ([A2A](../integrations/protocols/a2a.md#serve-your-agent-over-a2a)). |
+| Terminal agent | Its task tree dispatches and drives nodes, and does not claim verification. |
+| Measurements | No recorded multi-agent measurement against LangGraph. |
+
+<details><summary>Source</summary>
+
+The public package names and ship list are defined in `release/distribution.json`; workspace manifest privacy does not describe the published artifacts. Peer review rounds: `packages/core/src/society-peer-review.ts:83-118`; debate rounds: `packages/core/src/society-runtime.ts:4312-4330`. `runSociety` defaults: `packages/core/src/society-runtime.ts:2954-2958`, `packages/core/src/society-runtime.ts:528-535`. `delegate_to_society`'s risk: `packages/core/src/delegate-society-tool.ts:598-599`. A charter's `steps` bounds its node's subtask starts (`packages/core/src/society-tree.ts:1511-1517`, `packages/core/src/society-tree.ts:1899-1901`, `packages/core/src/society-runtime.ts:6085-6093`). Counted provider usage is charged to the node and its ancestors; after a token limit is spent, new calls are refused, but calls already in flight can exceed it (`packages/core/src/society-tree-budget.ts:98-110`, `packages/core/src/society-token-budget.ts:92-128`). A token-budgeted charter with a `workerExecutor` is refused (`packages/core/src/society-tree.ts:2053-2058`). A grown helper receives half its parent's steps rounded up to a positive count, and a token allotment limited by the parent's remainder (`packages/core/src/society-tree.ts:1725-1741`, `packages/core/src/society-tree-budget.ts:123-126`). The built-in price table: `packages/core/src/model-list-prices.ts:106-140`. A handoff route that needs approval waits for `approveHandoff`, or is refused without one (`packages/core/src/framework.ts:8168-8224`). The A2A client: `packages/core/src/a2a-client.ts:900`. The terminal agent's subagents: `packages/cli/src/chat/subagents.ts:32-50`.
+
+</details>
+
+## Who should not use it in this release
+
+- Apps whose main work is a chat or generative UI in the browser.
+- Projects that need guardrail checks on streamed text, or on `history` and nested composite tool calls.
+- Teams that want a managed platform for tracing, evals and deployment.
+- Python-only teams that want the agent loop in their own process.
+- Teams whose agents must hold long open conversations with each other.
+
+For those, one of the frameworks above fits better today. The [migration guides](migrate/from-langchain.md) map each of them to Omega for when that changes.
+
+## Where you meet it
+
+- [Quickstart](quickstart.md): an agent with one tool, with no API key.
+- [Multi-agent patterns](../concepts/multi-agent-patterns.md): the ladder, the three task trees, and a refund team.
+- [Society](../orchestration/society.md): societies, trees, elastic crews and verified task trees.
+- [Approvals and human in the loop](../components/approvals-and-hitl.md): the checks on every tool call.
+- [Memory](../memory/index.md): scopes, time, erasure and backends.
+- Migration guides: [LangChain](migrate/from-langchain.md), [LangGraph](migrate/from-langgraph.md), [CrewAI](migrate/from-crewai.md), [OpenAI Agents SDK](migrate/from-openai-agents-sdk.md), [Mastra](migrate/from-mastra.md), [Vercel AI SDK](migrate/from-vercel-ai-sdk.md), [Genkit](migrate/from-genkit.md), [memory from Mem0](migrate/memory-from-mem0-and-others.md), [memory from Zep, Letta and others](migrate/memory-from-zep-letta-and-others.md).
+
+## Terms
+
+- [Society](../reference/glossary.md#society)
+- [Task tree](../reference/glossary.md#task-tree)
+- [Receipt](../reference/glossary.md#receipt)
+- [Organ](../reference/glossary.md#organ)
+- [Tool forge](../reference/glossary.md#tool-forge)
+- [Keyless](../reference/glossary.md#keyless)
+- [Memory scope](../reference/glossary.md#memory-scope)
+
+## Next steps
+
+<!-- cards -->
+- [Quickstart](quickstart.md): run an agent in a few commands, with no API key.
+- [Multi-agent patterns](../concepts/multi-agent-patterns.md): from one loop to a verified task tree.
+- [Showcases](../showcases/index.md): larger projects that combine teams, tools, memory and approvals.
+<!-- /cards -->

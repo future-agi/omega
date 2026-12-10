@@ -1,0 +1,1 @@
+The mobile app works offline now, and my changes sync when I am back online. Thank you.

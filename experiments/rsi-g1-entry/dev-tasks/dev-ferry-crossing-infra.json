@@ -1,0 +1,86 @@
+{
+ "schema": "omega-g1-dev-task/v1",
+ "id": "dev-ferry-crossing-infra",
+ "description": "Made-up ferry crossing checklist whose rows are infra on chosen seeds (on the incumbent side, the candidate side or both); tests that no-data pairs are dropped from both sides and counted by side.",
+ "madeUp": "Made-up content only: no task, policy, tool definition, database or dialogue of any published benchmark.",
+ "dialogue": [
+  {
+   "role": "user",
+   "content": "Made-up ferry hand. Are we ready for the first crossing?"
+  },
+  {
+   "role": "assistant",
+   "content": "The deck is clear and the passengers are aboard; we can cast off."
+  }
+ ],
+ "checks": [
+  {
+   "when": {
+    "seeds": [
+     7
+    ]
+   },
+   "recorded": "infra",
+   "feedback": []
+  },
+  {
+   "when": {
+    "seeds": [
+     5
+    ],
+    "blockLacks": [
+     "ferry rope"
+    ]
+   },
+   "recorded": "infra",
+   "feedback": []
+  },
+  {
+   "when": {
+    "seeds": [
+     6
+    ],
+    "blockHas": [
+     "ferry rope"
+    ]
+   },
+   "recorded": "infra",
+   "feedback": []
+  },
+  {
+   "when": {
+    "blockHas": [
+     "ferry rope"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action check_ferry_rope: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     6
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action check_ferry_rope: done"
+   ]
+  },
+  {
+   "when": {},
+   "recorded": "fail",
+   "feedback": [
+    "expected action check_ferry_rope: NOT done",
+    "the mooring rope was frayed at the first crossing"
+   ]
+  }
+ ],
+ "scriptedReplies": {
+  "failures": [
+   "ADD: Check the ferry rope before the first crossing."
+  ]
+ }
+}

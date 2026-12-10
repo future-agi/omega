@@ -1,0 +1,13 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_ASSISTANTS_SERVER and OMEGA_ASSISTANTS_TOKEN_FILE together, or give neither to use the active profile's server and token file.",
+    "--entry": "Read only the assistants of this entry id instead of those of every entry.",
+    "--name": "Match only assistants whose name contains this text.",
+    "--metadata": "Match only assistants whose active version's metadata has every key of this JSON object with an equal value, such as '{\"tier\":\"gold\"}'.",
+    "--sort-by": "Sort the matches by this field before paging: id, entry, name, created or updated; without it the matches keep the server's order.",
+    "--sort-order": { "summary": "The direction of --sort-by: asc or desc.", "default": "asc" },
+    "--limit": { "summary": "Show at most this many matching assistants, a whole number from 1 to 1000.", "default": 10 },
+    "--offset": { "summary": "Skip this many matching assistants before showing any.", "default": 0 }
+  }
+}

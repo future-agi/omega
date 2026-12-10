@@ -1,0 +1,240 @@
+{
+  "id": "order-desk-replay",
+  "releaseId": "order-desk@1.4.0",
+  "generatedAt": "2026-09-27T09:00:40.000Z",
+  "requireProofReceiptEquality": true,
+  "wireContract": {
+    "protocol": "omega-wire-contract/v0",
+    "id": "order-desk-wire",
+    "version": "1",
+    "generatedAt": "1970-01-01T00:00:00.000Z",
+    "primitiveKinds": [
+      "agent_message",
+      "proof_receipt"
+    ],
+    "requiredCapabilities": [
+      "agent_message",
+      "proof_receipt"
+    ],
+    "requiredModalities": [
+      "text"
+    ],
+    "supportedEncodings": [
+      "json"
+    ],
+    "schemaRefs": [],
+    "schemaFingerprint": "b5bd6c263395aca8726d98ffcca241452db87c187ee69d67809e82e9151605be",
+    "evidenceRefs": [],
+    "fingerprint": "6256453f761c91da2108c875a6f0a2cd1f53b9503b879a3d9f883036232c3b71"
+  },
+  "codecs": [
+    {
+      "protocol": "omega-encoding-codec/v0",
+      "id": "order-desk-json",
+      "encoding": "json",
+      "mediaType": "application/json",
+      "deterministic": true,
+      "canonical": true,
+      "streaming": false,
+      "binary": false,
+      "evidenceRefs": [],
+      "fingerprint": "b27e1dd3decf0850a6392508b7b14c272275b007b390fc79cf9dd3dddc51af6d"
+    }
+  ],
+  "cases": [
+    {
+      "id": "room",
+      "transportBinding": {
+        "protocol": "omega-transport-binding/v0",
+        "id": "order-desk-room",
+        "family": "continuous_duplex",
+        "transportProtocol": "webrtc",
+        "capabilities": [
+          "agent_message",
+          "proof_receipt",
+          "duplex"
+        ],
+        "modalities": [
+          "text",
+          "audio"
+        ],
+        "supportedEncodings": [
+          "json"
+        ],
+        "evidenceRefs": [],
+        "fingerprint": "6fc5c89c6f1bb6db012a0a7c4ddc98b73755c72308672137cba0d1c1311438f6"
+      },
+      "trace": {
+        "id": "trace-room",
+        "endpoints": [
+          {
+            "id": "room-user",
+            "kind": "human",
+            "agentId": "user",
+            "name": "User",
+            "transports": [
+              "webrtc"
+            ]
+          },
+          {
+            "id": "room-agent",
+            "kind": "agent",
+            "agentId": "desk",
+            "name": "Order desk",
+            "transports": [
+              "webrtc"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "id": "event-room",
+            "kind": "agent.message.sent",
+            "timestamp": "2026-09-27T09:00:01.000Z",
+            "message": {
+              "id": "message-room",
+              "from": {
+                "id": "room-user",
+                "kind": "human",
+                "agentId": "user",
+                "name": "User"
+              },
+              "to": {
+                "id": "room-agent",
+                "kind": "agent",
+                "agentId": "desk",
+                "name": "Order desk"
+              },
+              "intent": "request",
+              "content": "Where is order 1841?",
+              "timestamp": "2026-09-27T09:00:01.000Z"
+            }
+          }
+        ],
+        "startedAt": "2026-09-27T09:00:01.000Z"
+      },
+      "proofReceipt": {
+        "protocol": "omega-evidence-proof/v0",
+        "status": "passed",
+        "generatedAt": "2026-09-27T09:00:30.000Z",
+        "surface": "order-desk-replay",
+        "subject": {
+          "kind": "agent_run",
+          "id": "room-run"
+        },
+        "checks": [
+          {
+            "id": "semantic_output",
+            "status": "passed",
+            "assertions": [
+              "Same order status."
+            ]
+          }
+        ],
+        "metrics": {
+          "assertions": 1
+        },
+        "integrity": {
+          "algorithm": "sha256",
+          "digest": "38e52a05629f8b5bb7167f5bacca7869e751055df5a24a60290499fd0e99dc25"
+        }
+      }
+    },
+    {
+      "id": "http",
+      "transportBinding": {
+        "protocol": "omega-transport-binding/v0",
+        "id": "order-desk-http",
+        "family": "discrete_invocation",
+        "transportProtocol": "http",
+        "capabilities": [
+          "agent_message",
+          "proof_receipt"
+        ],
+        "modalities": [
+          "text"
+        ],
+        "supportedEncodings": [
+          "json"
+        ],
+        "evidenceRefs": [],
+        "fingerprint": "f0f2e43ca14e6df50d702bcf03f7f3467c0248dce1e2bb7f5576038748b6b47a"
+      },
+      "trace": {
+        "id": "trace-http",
+        "endpoints": [
+          {
+            "id": "http-user",
+            "kind": "human",
+            "agentId": "user",
+            "name": "User",
+            "transports": [
+              "http"
+            ]
+          },
+          {
+            "id": "http-agent",
+            "kind": "agent",
+            "agentId": "desk",
+            "name": "Order desk",
+            "transports": [
+              "http"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "id": "event-http",
+            "kind": "agent.message.sent",
+            "timestamp": "2026-09-27T09:00:11.000Z",
+            "message": {
+              "id": "message-http",
+              "from": {
+                "id": "http-user",
+                "kind": "human",
+                "agentId": "user",
+                "name": "User"
+              },
+              "to": {
+                "id": "http-agent",
+                "kind": "agent",
+                "agentId": "desk",
+                "name": "Order desk"
+              },
+              "intent": "request",
+              "content": "Where is order 1841?",
+              "timestamp": "2026-09-27T09:00:11.000Z"
+            }
+          }
+        ],
+        "startedAt": "2026-09-27T09:00:11.000Z"
+      },
+      "proofReceipt": {
+        "protocol": "omega-evidence-proof/v0",
+        "status": "passed",
+        "generatedAt": "2026-09-27T09:00:30.000Z",
+        "surface": "order-desk-replay",
+        "subject": {
+          "kind": "agent_run",
+          "id": "http-run"
+        },
+        "checks": [
+          {
+            "id": "semantic_output",
+            "status": "passed",
+            "assertions": [
+              "Same order status."
+            ]
+          }
+        ],
+        "metrics": {
+          "assertions": 1
+        },
+        "integrity": {
+          "algorithm": "sha256",
+          "digest": "23e5b25cd165add8a913d839ca1563508fbad59518fa32dc938ed3e950fe3368"
+        }
+      }
+    }
+  ]
+}

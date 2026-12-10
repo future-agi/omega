@@ -1,0 +1,106 @@
+# Evaluate answer correctness and guidelines
+<!-- page: type=how-to status=ready backed-by=packages/core/src/answer-correctness-evaluators.test.ts applies-to=sdk -->
+
+Grade one answer against a reference answer from 1 to 5, or check it against written guidelines. A judge model gives the verdict. The call returns a score, a pass flag and feedback.
+
+## When to use
+
+- **You have golden answers** and want a graded score, not only a pass or fail ([Grade correctness](#grade-correctness)).
+- **You have house rules** such as tone or length, and want to check each answer against them ([Check guidelines](#check-guidelines)).
+- **You grade rows with `runModelGradedEval`** and want these as its scorer ([Use a metric as a scorer](#use-a-metric-as-a-scorer)).
+
+## When not to use
+
+- **You score retrieval.** Use [Evaluate retrieval-augmented answers](evaluate-retrieval-augmented-answers.md).
+- **You compare two answers.** Use [Compare two answers with a judge](compare-two-answers-with-a-judge.md).
+
+## Before you start
+
+- A built checkout: `pnpm install && pnpm build` at the repository root.
+- A judge model behind a `ModelProvider`. The examples use a scripted judge that returns a fixed reply, so they need no key and no network.
+
+## Steps
+
+### Grade correctness
+
+`evaluateCorrectness` makes one judge call. The judge grades the response from 1 to 5 against the reference answer. `passing` is true when the score reaches `scoreThreshold`, which is 4 unless you set it.
+
+### Check guidelines
+
+`evaluateGuidelines` makes one judge call. The judge says whether the response follows the guidelines. The score is 1 when it does and 0 when it does not. Give one text, or a list of up to 50 that is numbered in the prompt.
+
+<!-- include: packages/core/src/answer-correctness-evaluators.test.ts#L273-L288 -->
+```ts
+    const correctness = await evaluateCorrectness({
+      provider: scriptedJudge('{"score":4.5,"feedback":"Names Paris, as the reference does."}'),
+      query: "What is the capital of France?",
+      response: "The capital of France is Paris.",
+      reference: "Paris is the capital of France.",
+      scoreThreshold: 4
+    });
+    // correctness.score is 4.5 and correctness.passing is true.
+
+    const guidelines = await evaluateGuidelines({
+      provider: scriptedJudge('{"passing":false,"feedback":"The answer has two sentences."}'),
+      query: "What is the capital of France?",
+      response: "Paris. It is also the largest city.",
+      guidelines: ["Answer in one sentence.", "Do not add facts that were not asked for."]
+    });
+    // guidelines.score is 0 and guidelines.passing is false.
+```
+
+### Use a metric as a scorer
+
+`createCorrectnessScorer` and `createGuidelineScorer` return a `ModelGradedEvaluatorScorer`. The row's `correction` is the reference answer. The correctness score maps onto 0 to 1 as `(score - 1) / 4`. The correctness scorer takes no `scoreThreshold`: the grader's `passThreshold` decides pass or fail, and judge score 4 needs a `passThreshold` of 0.75. `query` is a text, or a function of `(expected, actual)`.
+
+<!-- include: packages/core/src/answer-correctness-evaluators.test.ts#L296-L300 -->
+```ts
+    const scorer = createCorrectnessScorer({
+      provider: scriptedJudge('{"score":3,"feedback":"Partly correct."}'),
+      query: (expected) => `Question for the reference: ${expected}`
+    });
+    const normalized = await scorer("Paris is the capital of France.", "France has a capital."); // 0.5
+```
+
+## Check that it works
+
+Run the tests that cover both examples:
+
+<!-- verified-by: packages/core/src/answer-correctness-evaluators.test.ts -->
+```bash
+pnpm --filter @omega/core exec vitest run src/answer-correctness-evaluators.test.ts
+```
+
+## Options
+
+- **`model`**: the model id in the request. Defaults to the provider's id.
+- **`scoreThreshold`**: the lowest passing score, from 1 to 5 (default 4).
+- **`evalTemplate`**: a replacement judge prompt. It must hold `{query}`, `{generated_answer}` and `{reference_answer}`, and it must ask for JSON with `score` and `feedback`. Each occurrence is replaced, in one pass, and text inside the answers is not expanded.
+- **`maxReplyChars`**: longest judge reply that is parsed (default 32768). A longer reply is rejected unread.
+- **`signal`**: cancels the evaluation. It rejects with the signal's reason.
+
+Each evaluator returns `{ score, passing, feedback, calls, usage }`. `usage` has the token counts the provider reported.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - The score is only as good as the judge. Use a judge you have checked against a few graded answers.
+> - Each call grades one query and response. A judge that sees a long answer can lose detail.
+> - `omega eval` and `app.evaluate` have no judge kind for these evaluators. Run them from your code or as a `runModelGradedEval` scorer.
+
+## If something goes wrong
+
+Every failure is an `AnswerEvaluatorError` with a `code`. Its message does not include the query, response, reference, guidelines or judge reply.
+
+- **`invalid_judge_reply`:** the judge did not return the JSON asked for, or the score is outside 1 to 5. Use a model that follows JSON instructions.
+- **`invalid_input`:** a blank query, response or reference, empty guidelines, more than 50 guidelines, or a bad option.
+- **`model_failed`:** the provider threw, whatever error it threw. See [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
+
+## Related
+
+<!-- cards -->
+- [Evaluate retrieval-augmented answers](evaluate-retrieval-augmented-answers.md): faithfulness, relevancy, precision and recall.
+- [Write a model-graded judge](write-a-model-graded-judge.md): one rubric judge against a reference answer.
+- [Compare two answers with a judge](compare-two-answers-with-a-judge.md): a preference between two answers.
+<!-- /cards -->

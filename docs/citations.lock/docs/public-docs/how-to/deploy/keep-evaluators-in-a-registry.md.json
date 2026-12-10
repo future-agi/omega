@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/deploy/keep-evaluators-in-a-registry.md": {
+      "packages/sdk/src/remote/client.ts:204-221": [{ "text": "* type State = { messages: string[]; count: number };", "sha": "19ba5a8494e3" }],
+      "packages/sdk/src/remote/client.ts:2141-2145": [{ "text": "}", "sha": "0599da1621ff" }],
+      "packages/sdk/src/remote/client.ts:600-622": [{ "text": "if (!isKeywordCreate(body)) return send(\"POST\", `/studio/v1/entries/${enc(entryId)}/presets`, body, {}, signal);", "sha": "12e57351adaa" }],
+      "packages/sdk/src/remote/types.ts:266-308": [{ "text": "// ── Evaluator registry ────────────────────────────────────────────────────────────────────────────────", "sha": "647cdd1d2bb5" }],
+      "packages/studio-protocol/src/conformance/openapi-evaluators.ts:20-26": [{ "text": "{", "sha": "f7e6596b95db" }],
+      "packages/studio-protocol/src/conformance/openapi-evaluators.ts:27-32": [{ "text": "{", "sha": "574ce8513e12" }],
+      "packages/studio-protocol/src/conformance/openapi-evaluators.ts:33-43": [{ "text": "{", "sha": "e6985deb0fbf" }],
+      "packages/studio-protocol/src/conformance/openapi-evaluators.ts:4-7": [{ "text": "const guarded = {", "sha": "e563ad8b25c3" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:10": [{ "text": "export const STUDIO_EVALUATOR_MAX_DEPTH = 64;", "sha": "dc593a8221e1" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:106-113": [{ "text": "const item = fields(value, [\"protocol\", \"evaluator\", \"versions\"], path), versions = own(item, \"versions\");", "sha": "791f7b7adb06" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:16-24": [{ "text": "export interface StudioEvaluatorDeleted { readonly protocol: typeof STUDIO_EVALUATORS_PROTOCOL; readonly evaluator: string; readonly versions: number }", "sha": "2ec2be312f96" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:56-59": [{ "text": "}", "sha": "6e2cf2e4b346" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:66-79": [{ "text": "}", "sha": "18abd1527825" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:7": [{ "text": "export const STUDIO_EVALUATOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}(?![\\s\\S])/;", "sha": "d2b5d5f551f0" }],
+      "packages/studio-protocol/src/evaluator-registry.ts:75-77": [{ "text": "throw invalid(field, \"invalid experiment evaluator spec\");", "sha": "455f50ddad11" }],
+      "packages/studio/src/evaluators/routes.ts:27-33": [{ "text": "}", "sha": "cf2fba7363e3" }],
+      "packages/studio/src/evaluators/routes.ts:28-28": [{ "text": "async function create(context: StudioRouteContext): Promise<void> {", "sha": "bb5a31be4749" }],
+      "packages/studio/src/evaluators/routes.ts:34-40": [{ "text": "context.reply.json(result.created ? 201 : 200, result.evaluator);", "sha": "b3e194d0edc8" }],
+      "packages/studio/src/evaluators/routes.ts:41-45": [{ "text": "});", "sha": "51184b2fa7d4" }],
+      "packages/studio/src/evaluators/routes.ts:7-12": [{ "text": "const invalid = (path: string, message: string) => new StudioEvaluatorError(\"invalid_evaluator\", path, message);", "sha": "9e342d37ae9a" }],
+      "packages/studio/src/evaluators/store.ts:19-37": [{ "text": "throw new StudioProtocolError(\"invalid_request\", \"A scoped caller's new evaluator must be stamped for its scope; nothing was written.\", 403);", "sha": "19f62112138a" }],
+      "packages/studio/src/evaluators/store.ts:22-37": [{ "text": "}", "sha": "0f4c55f01978" }],
+      "packages/studio/src/evaluators/store.ts:29-29": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/studio/src/evaluators/store.ts:38-44": [{ "text": "judge_key TEXT NOT NULL,", "sha": "c1a5a84f3a17" }, { "text": "judge_key TEXT NOT NULL,", "sha": "c1a5a84f3a17" }],
+      "packages/studio/src/evaluators/store.ts:45-51": [{ "text": "sqliteTransaction(db, () => {", "sha": "4e6ead2dd341" }],
+      "packages/studio/src/evaluators/store.ts:52-56": [{ "text": "judge_key TEXT NOT NULL,", "sha": "23c9df2d1148" }],
+      "packages/studio/src/evaluators/store.ts:7-7": [{ "text": "type Row = Record<string, unknown>;", "sha": "228cd751420a" }],
+      "packages/studio/src/http/body.ts:43-48": [{ "text": "export async function readBody(req: IncomingMessage, maxBytes: number): Promise<string> {", "sha": "466352b4e3b1" }],
+      "packages/studio/src/http/body.ts:62-66": [{ "text": "if (bytes > maxBytes) {", "sha": "5e08ce81ff1d" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:458-492": [{ "text": "if response is not None:", "sha": "b3df577b36d8" }]
+    }
+  }
+}

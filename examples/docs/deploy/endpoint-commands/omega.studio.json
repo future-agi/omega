@@ -1,0 +1,1 @@
+{"name":"endpoint-commands","entries":[{"id":"greet","kind":"agent","module":"./project.ts","export":"greet","label":"greet","inputSchema":{"type":"string"}}]}

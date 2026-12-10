@@ -1,0 +1,5 @@
+{
+  "subcommands": {
+    "run": "Answer a held-out question set and grade each answer against its gold answer."
+  }
+}

@@ -1,0 +1,504 @@
+import { createHash } from "node:crypto";
+import { nowIso } from "./id.js";
+import type { JsonObject, JsonValue } from "./types.js";
+import { splitOmegaShellCommandSegments } from "./worker-command-segments.js";
+
+export { formatOmegaShellArgv, omegaShellCommandSegments, splitOmegaShellCommandSegments } from "./worker-command-segments.js";
+export type { OmegaShellCommandSegments } from "./worker-command-segments.js";
+
+/**
+ * `omega-worker-command-approval/v0` is the product-neutral decision a long-lived
+ * terminal/code worker's PROPOSED shell command passes through before it is executed.
+ *
+ * The sandbox already enforces an allow/deny + anti-leak boundary at execution time
+ * (it throws when a forbidden command runs). Command approval is the layer above that:
+ * a worker proposes a command, it is classified for risk and graded against an approval
+ * policy into an auditable allow / deny / requires-approval decision BEFORE execution,
+ * so a supervisor (or an automated policy) can gate dangerous commands, keep a record of
+ * why each command was permitted, and route risky ones to a human. It mirrors the runtime's
+ * tool-approval pattern, but for terminal-worker commands, with a typed durable receipt.
+ *
+ * Pure + deterministic: no process is spawned here. The decision is a function of the
+ * command text + policy, so it is fully unit-testable and identical across worker engines.
+ */
+export const OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL = "omega-worker-command-approval/v0" as const;
+
+/** Max stored command text (bytes); longer commands are truncated in the record. */
+export const OMEGA_WORKER_COMMAND_APPROVAL_DEFAULT_MAX_COMMAND_BYTES = 4_000;
+
+export type OmegaCommandRiskLevel = "low" | "moderate" | "high" | "critical";
+
+export type OmegaWorkerCommandDecision = "allowed" | "denied" | "requires_approval";
+
+const RISK_ORDER: Record<OmegaCommandRiskLevel, number> = { low: 0, moderate: 1, high: 2, critical: 3 };
+
+interface RiskRule {
+  readonly pattern: RegExp;
+  readonly level: OmegaCommandRiskLevel;
+  readonly factor: string;
+}
+
+/**
+ * Built-in heuristic risk patterns, most severe first. Deterministic and conservative:
+ * it flags well-known destructive / remote-exec / privilege / system-mutating shapes.
+ * A command's risk is the max severity matched; all matched factors are reported.
+ */
+const BUILTIN_RISK_RULES: readonly RiskRule[] = [
+  { pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*r[a-z]*f[a-z]*\s+\/(?:\s|$|\*)/i, level: "critical", factor: "recursive_force_remove_root" },
+  { pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, level: "critical", factor: "fork_bomb" },
+  { pattern: /\bmkfs(\.\w+)?\b/i, level: "critical", factor: "format_filesystem" },
+  { pattern: /\bdd\b[^\n]*\bof=\/dev\//i, level: "critical", factor: "raw_disk_write" },
+  { pattern: />\s*\/dev\/(sd|nvme|hd|disk)/i, level: "critical", factor: "write_to_block_device" },
+  { pattern: /\b(shutdown|reboot|halt|poweroff)\b/i, level: "critical", factor: "host_power_control" },
+  { pattern: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba)?sh\b/i, level: "critical", factor: "remote_pipe_to_shell" },
+  { pattern: /\brm\s+(-[a-z]*\s+)*-[a-z]*r[a-z]*f/i, level: "high", factor: "recursive_force_remove" },
+  { pattern: /(?<!git\s)\brm\s+(?:-[a-z]+\s+)*-[a-z]*r[a-z]*\b/i, level: "high", factor: "recursive_remove" },
+  { pattern: /\bfind\b[^\n|;&]*(?:-delete\b|-exec(?:dir)?\s+(?:\S*\/)?rm\b)/i, level: "high", factor: "find_delete" },
+  { pattern: /\bsudo\b/i, level: "high", factor: "privilege_escalation" },
+  { pattern: /\bchmod\s+(-R\s+)?[0-7]*7{3}\b/i, level: "high", factor: "world_writable_chmod" },
+  { pattern: /\bgit\s+push\b[^\n]*(--force\b|--force-with-lease\b|\+)/i, level: "high", factor: "git_force_push" },
+  { pattern: /\b(curl|wget)\b/i, level: "moderate", factor: "network_fetch" },
+  { pattern: /\b(apt-get|apt|yum|apk|pip3?|npm|pnpm|yarn|brew)\s+(install|add|i)\b/i, level: "moderate", factor: "package_install" },
+  { pattern: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)/i, level: "moderate", factor: "git_destructive_local" }
+];
+
+export interface OmegaCommandRiskAssessment {
+  readonly level: OmegaCommandRiskLevel;
+  readonly factors: readonly string[];
+}
+
+/**
+ * Classify a command's risk using the built-in heuristic rules. Pure + deterministic. The rules read
+ * the line as written; `createOmegaWorkerCommandApproval` also classifies each simple command of it.
+ */
+export function classifyOmegaCommandRisk(command: string): OmegaCommandRiskAssessment {
+  const factors: string[] = [];
+  let level: OmegaCommandRiskLevel = "low";
+  for (const rule of BUILTIN_RISK_RULES) {
+    if (rule.pattern.test(command)) {
+      factors.push(rule.factor);
+      if (RISK_ORDER[rule.level] > RISK_ORDER[level]) level = rule.level;
+    }
+  }
+  return { level, factors };
+}
+
+/**
+ * Rules are exact text, a leading-text prefix (`git push` matches `git push origin main`), a `*` glob
+ * over the whole command, or `re:<regex>`. A shell line is graded per simple command: the commands
+ * after `&&` `||` `;` `|` and newlines, inside `$( )`, inside `bash -c '…'`, and the command a wrapper
+ * such as `sudo`, `env` or `timeout` starts.
+ */
+export interface OmegaWorkerCommandApprovalPolicy {
+  /**
+   * If set, a line auto-allows only when EVERY simple command in it matches one of these (or the
+   * whole line equals one exactly); otherwise it falls to defaultDecision.
+   */
+  readonly allow?: readonly string[];
+  /** A line is denied outright when the whole line or ANY simple command in it matches (highest precedence). */
+  readonly deny?: readonly string[];
+  /**
+   * A line always requires approval when the whole line or ANY simple command in it matches (after
+   * deny, before the risk gate).
+   */
+  readonly requireApprovalFor?: readonly string[];
+  /** Risk strictly above this routes to requires_approval. Default "moderate". */
+  readonly autoApproveMaxRisk?: OmegaCommandRiskLevel;
+  /** Decision for unmatched commands when an allow list or this default is set. Default "denied" with an allow list. @default "denied" */
+  readonly defaultDecision?: Exclude<OmegaWorkerCommandDecision, never>;
+  /**
+   * A call of a tool the forge of `omega code-worker --forge-governed` attaches, or of its forge_tool (the forge offers no improve_tool):
+   * `"ask"` (also when unset) asks the person at the terminal, and with no terminal refuses it; `"deny"` refuses every
+   * such call, at a terminal too. Nothing here approves a call, and shell commands do not read it.
+   */
+  readonly forgedToolCalls?: "ask" | "deny";
+  /**
+   * Who decides a sandbox command this policy grades `requires_approval` when the sandbox has no `commandApprover`.
+   * Unset (the default): nobody, and the command is refused. `"approveTool"`: the run's `approveTool` handler, asked about
+   * that one command as its own request (tool `omega_sandbox_command`) while a tool call of a run that has one runs it;
+   * only a plain yes runs it. Opting in hands those commands to whatever `approveTool` answers, so a handler that
+   * approves every call approves them too. A `commandApprover` still wins, and `denied` is never asked.
+   */
+  readonly ask?: "approveTool";
+}
+
+export interface OmegaWorkerCommandApproval {
+  readonly protocol: typeof OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL;
+  readonly approvalId: string;
+  readonly fingerprint: string;
+  readonly at: string;
+  readonly command: string;
+  readonly commandTruncated?: boolean;
+  /**
+   * Present only with `commandTruncated`: the whole command's length in UTF-8 bytes, so a surface can say how much of it
+   * `command` leaves out (lead ruling 226; {@link omegaWorkerCommandApprovalTruncation}).
+   */
+  readonly commandBytes?: number;
+  /**
+   * Present only with `commandTruncated`: the SHA-256 (lowercase hex) of the whole text this approval graded: a sandbox's
+   * `context.command` (the whole line), or `context.program` when the approval grades one program of the line.
+   */
+  readonly commandSha256?: string;
+  readonly workerId?: string;
+  readonly deliveryId?: string;
+  readonly decision: OmegaWorkerCommandDecision;
+  readonly riskLevel: OmegaCommandRiskLevel;
+  readonly riskFactors: readonly string[];
+  readonly reasons: readonly string[];
+  readonly matchedRule?: { readonly kind: "deny" | "allow" | "require_approval"; readonly rule: string };
+  readonly metadata?: JsonObject;
+}
+
+/** Input of `createOmegaWorkerCommandApproval`: the command to grade and the policy to grade it by. */
+export interface CreateOmegaWorkerCommandApprovalInput {
+  /** The shell command to grade. */
+  readonly command: string;
+  /**
+   * The deny, require-approval and allow rules and the risk limit. When absent, a command is allowed
+   * unless its risk is above `"moderate"`.
+   */
+  readonly policy?: OmegaWorkerCommandApprovalPolicy;
+  /** The worker that proposed the command, recorded on the approval. */
+  readonly workerId?: string;
+  /** The delivery the command belongs to, recorded on the approval. */
+  readonly deliveryId?: string;
+  /** The decision time, as an ISO 8601 timestamp. When absent, the current time. */
+  readonly at?: string;
+  /** The approval's id. When absent, one derived from the approval's content. */
+  readonly approvalId?: string;
+  /**
+   * The most bytes of the command kept on the approval; a longer command is cut and marked
+   * `commandTruncated`.
+   *
+   * @default 4000
+   */
+  readonly maxCommandBytes?: number;
+  /** Free-form JSON recorded on the approval. */
+  readonly metadata?: JsonObject;
+}
+
+/**
+ * Grade a proposed worker command into an auditable approval decision. Precedence:
+ * 1) deny rule -> denied; 2) requireApprovalFor rule -> requires_approval;
+ * 3) risk above autoApproveMaxRisk -> requires_approval;
+ * 4) allow list or explicit default set -> allowed if matched else defaultDecision; 5) otherwise allowed.
+ */
+export function createOmegaWorkerCommandApproval(
+  input: CreateOmegaWorkerCommandApprovalInput
+): OmegaWorkerCommandApproval {
+  const policy = ownField(input, "policy") ?? {};
+  const command = input.command;
+  const segments = splitOmegaShellCommandSegments(command);
+  const candidates = [...new Set([command, ...segments.all])];
+  const risk = classifyCandidates(candidates);
+  const reasons: string[] = [];
+  let decision: OmegaWorkerCommandDecision;
+  let matchedRule: OmegaWorkerCommandApproval["matchedRule"];
+
+  const denyRule = firstRuleMatchingAny(ownField(policy, "deny"), candidates);
+  const approvalRule = firstRuleMatchingAny(ownField(policy, "requireApprovalFor"), candidates);
+  const allowRule = allowRuleCoveringLine(ownField(policy, "allow"), command, segments.leaves);
+  const maxRisk = ownField(policy, "autoApproveMaxRisk") ?? "moderate";
+  const configuredDefaultDecision = ownDefaultDecision(policy);
+  const defaultDecision = configuredDefaultDecision ?? "denied"; // the policy's own; inherited, none or only a Proxy's get trap's: denied, never approved
+
+  if (denyRule !== undefined) {
+    decision = "denied";
+    matchedRule = { kind: "deny", rule: denyRule };
+    reasons.push(`matched deny rule "${denyRule}"`);
+  } else if (approvalRule !== undefined) {
+    decision = "requires_approval";
+    matchedRule = { kind: "require_approval", rule: approvalRule };
+    reasons.push(`matched require-approval rule "${approvalRule}"`);
+  } else if (RISK_ORDER[risk.level] > RISK_ORDER[maxRisk]) {
+    decision = "requires_approval";
+    reasons.push(`risk ${risk.level} exceeds auto-approve max ${maxRisk}`);
+  } else if (ownField(policy, "allow") !== undefined || configuredDefaultDecision !== undefined) {
+    if (allowRule !== undefined) {
+      decision = "allowed";
+      matchedRule = { kind: "allow", rule: allowRule };
+      reasons.push(`matched allow rule "${allowRule}"`);
+    } else {
+      decision = defaultDecision;
+      reasons.push(noAllowRuleReason(policy, defaultDecision)); // says so when the default is not the policy's own (lead ruling 411 A2)
+    }
+  } else {
+    decision = "allowed";
+    reasons.push("no deny/approval/allow constraint; risk within limit");
+  }
+  if (risk.factors.length > 0) {
+    reasons.push(`risk factors: ${risk.factors.join(", ")}`);
+  }
+
+  const maxBytes = ownField(input, "maxCommandBytes") ?? OMEGA_WORKER_COMMAND_APPROVAL_DEFAULT_MAX_COMMAND_BYTES;
+  const { text: storedCommand, truncated } = truncateToBytes(command, maxBytes);
+
+  const shape = cleanObject({
+    protocol: OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL,
+    command: storedCommand,
+    ...(truncated ? { commandTruncated: true, commandBytes: Buffer.byteLength(command, "utf8"), commandSha256: createHash("sha256").update(command, "utf8").digest("hex") } : {}),
+    ...(ownField(input, "workerId") !== undefined ? { workerId: ownField(input, "workerId")! } : {}),
+    ...(ownField(input, "deliveryId") !== undefined ? { deliveryId: ownField(input, "deliveryId")! } : {}),
+    decision,
+    riskLevel: risk.level,
+    riskFactors: risk.factors,
+    reasons,
+    ...(matchedRule !== undefined ? { matchedRule } : {}),
+    ...(ownField(input, "metadata") !== undefined ? { metadata: ownField(input, "metadata")! } : {})
+  });
+  const fingerprint = stableFingerprint(shape as JsonValue);
+
+  return cleanObject<OmegaWorkerCommandApproval>({
+    ...(shape as JsonObject),
+    approvalId: ownField(input, "approvalId") ?? `worker-command-approval-${fingerprint.slice(0, 16)}`,
+    fingerprint,
+    at: ownField(input, "at") ?? nowIso()
+  });
+}
+
+/** Returns the approval as a JSON object, with undefined fields removed. */
+export function omegaWorkerCommandApprovalToJson(approval: OmegaWorkerCommandApproval): JsonObject {
+  return cleanObject(approval);
+}
+
+/**
+ * What a sandbox hands its `commandApprover` beside the approval. `command` is always the whole line that runs when the
+ * approver says yes. The approval grades either that whole line, or (when a rule meets one program the line starts, such
+ * as the `git push` inside `sh -c '...; git push'`) only that program, named in `program`. The approval's `command` and
+ * `commandSha256` describe the text it graded, so an approver that shows a person `approval.command` for a program-level
+ * approval shows only the program: show `command` with it. The context has no prototype, so a field it does not hold
+ * reads `undefined` even when `Object.prototype` carries one.
+ */
+export interface OmegaWorkerCommandApproverContext {
+  /** The whole command line, every byte of what runs when the approver says yes. */
+  readonly command: string;
+  /**
+   * Present only when the approval grades one program of the line rather than the whole line: that program's words, as
+   * the approval graded them (a word built at run time reads `<unknown>`). The approval's `command` is this text, cut at
+   * 4,000 bytes with `commandTruncated` when it is longer, and then its `commandSha256` is this text's SHA-256.
+   */
+  readonly program?: string;
+}
+
+/**
+ * What an approval surface says about a command it shows only part of: every surface that shows a
+ * truncated approval, or cuts a long command itself, says how many bytes it does not show and how long the command is,
+ * offers the whole command, and names on its approve action that the whole command runs.
+ */
+export interface OmegaCommandTruncation {
+  /** The UTF-8 bytes of the command the surface shows. */
+  readonly shownBytes: number;
+  /** The command's whole length in UTF-8 bytes: what runs. */
+  readonly totalBytes: number;
+  /** `totalBytes - shownBytes`, always above zero. */
+  readonly hiddenBytes: number;
+  /** `"<hidden> more bytes not shown (the command is <total> bytes)"`, with thousands separators. */
+  readonly notice: string;
+  /** The approve action's label: `"approve (runs the full <total>-byte command)"`. */
+  readonly approveLabel: string;
+}
+
+/**
+ * The truncation notice for a command a surface shows `shownBytes` of, out of `totalBytes`; `undefined` when nothing is
+ * hidden (a short command shows no notice).
+ */
+export function omegaCommandTruncation(shownBytes: number, totalBytes: number): OmegaCommandTruncation | undefined {
+  const shown = Math.max(0, Math.floor(shownBytes)), total = Math.max(0, Math.floor(totalBytes));
+  if (total <= shown) return undefined;
+  const count = (value: number): string => value.toLocaleString("en-US");
+  return {
+    shownBytes: shown,
+    totalBytes: total,
+    hiddenBytes: total - shown,
+    notice: `${count(total - shown)} more bytes not shown (the command is ${count(total)} bytes)`,
+    approveLabel: `approve (runs the full ${count(total)}-byte command)`
+  };
+}
+
+/**
+ * The truncation notice for an approval that holds only the start of its command (`commandTruncated`, with
+ * `commandBytes`); `undefined` for an approval that holds the whole command.
+ */
+export function omegaWorkerCommandApprovalTruncation(approval: OmegaWorkerCommandApproval): OmegaCommandTruncation | undefined {
+  const total = ownField(approval, "commandBytes");
+  if (ownField(approval, "commandTruncated") !== true || typeof total !== "number") return undefined;
+  return omegaCommandTruncation(Buffer.byteLength(approval.command, "utf8"), total);
+}
+
+/**
+ * A short JSON summary of an approval for traces: protocol, id, decision, risk level, risk factors and
+ * the matched rule.
+ */
+export function summarizeOmegaWorkerCommandApproval(approval: OmegaWorkerCommandApproval): JsonObject {
+  return cleanObject({
+    protocol: approval.protocol,
+    approvalId: approval.approvalId,
+    decision: approval.decision,
+    riskLevel: approval.riskLevel,
+    riskFactors: approval.riskFactors,
+    ...(approval.matchedRule !== undefined ? { matchedRule: approval.matchedRule } : {})
+  });
+}
+
+/** True when the value is a worker command approval record (`omega-worker-command-approval/v0`). */
+export function isOmegaWorkerCommandApproval(value: unknown): value is OmegaWorkerCommandApproval {
+  return (
+    isJsonObject(value) &&
+    value.protocol === OMEGA_WORKER_COMMAND_APPROVAL_PROTOCOL &&
+    typeof value.fingerprint === "string" &&
+    typeof value.decision === "string"
+  );
+}
+
+/** Returns the value as a worker command approval, or throws when it is not one. */
+export function parseOmegaWorkerCommandApproval(value: unknown): OmegaWorkerCommandApproval {
+  if (!isOmegaWorkerCommandApproval(value)) {
+    throw new Error("Value is not a valid omega-worker-command-approval/v0 artifact.");
+  }
+  return value;
+}
+
+/** Match a command against a rule list. Supports exact, `*` glob, and `re:<regex>` rules. */
+function firstMatchingRule(rules: readonly string[] | undefined, command: string): string | undefined {
+  if (!rules) return undefined;
+  for (const rule of rules) {
+    if (matchesCommandRule(rule, command)) return rule;
+  }
+  return undefined;
+}
+
+/** The first rule matching the whole line or any of its simple commands. */
+function firstRuleMatchingAny(rules: readonly string[] | undefined, candidates: readonly string[]): string | undefined {
+  if (!rules) return undefined;
+  for (const candidate of candidates) {
+    const rule = firstMatchingRule(rules, candidate);
+    if (rule !== undefined) return rule;
+  }
+  return undefined;
+}
+
+/**
+ * The allow rule that covers the line: one equal to the whole line, else the first command's rule
+ * when EVERY simple command matches some rule. A prefix or glob over the whole line is not enough,
+ * because `git status; rm -rf x` starts with `git status`.
+ */
+function allowRuleCoveringLine(rules: readonly string[] | undefined, command: string, leaves: readonly string[]): string | undefined {
+  if (!rules) return undefined;
+  const exact = rules.find((rule) => rule.trim() !== "" && rule.trim() === command.trim());
+  if (exact !== undefined) return exact;
+  const covered = leaves.length > 0 ? leaves : [command];
+  const matched = covered.map((leaf) => firstMatchingRule(rules, leaf));
+  return matched.every((rule) => rule !== undefined) ? matched[0] : undefined;
+}
+
+/** The highest risk over the line and its simple commands, with every factor found. */
+function classifyCandidates(candidates: readonly string[]): OmegaCommandRiskAssessment {
+  const factors: string[] = [];
+  let level: OmegaCommandRiskLevel = "low";
+  for (const candidate of candidates) {
+    const assessed = classifyOmegaCommandRisk(candidate);
+    for (const factor of assessed.factors) if (!factors.includes(factor)) factors.push(factor);
+    if (RISK_ORDER[assessed.level] > RISK_ORDER[level]) level = assessed.level;
+  }
+  return { level, factors };
+}
+
+function matchesCommandRule(rule: string, command: string): boolean {
+  const trimmed = rule.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("re:")) {
+    try {
+      return new RegExp(trimmed.slice(3)).test(command);
+    } catch {
+      return false;
+    }
+  }
+  if (trimmed === command) return true;
+  if (!trimmed.includes("*")) {
+    // substring match on the leading token (e.g. "git push" matches "git push origin main")
+    return command.trim().startsWith(trimmed);
+  }
+  const pattern = new RegExp(`^${escapeRegExp(trimmed).replace(/\\\*/g, ".*")}$`);
+  return pattern.test(command.trim());
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function truncateToBytes(value: string, maxBytes: number): { text: string; truncated: boolean } {
+  if (maxBytes <= 0) return { text: "", truncated: value.length > 0 };
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return { text: value, truncated: false };
+  let end = Math.min(value.length, maxBytes);
+  while (end > 0 && Buffer.byteLength(value.slice(0, end), "utf8") > maxBytes) end -= 1;
+  return { text: value.slice(0, end), truncated: true };
+}
+
+function cleanObject<T = JsonObject>(value: unknown): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => cleanObject(item)) as unknown as T;
+  }
+  if (!isJsonObject(value)) {
+    return value as T;
+  }
+  const entries = Object.entries(value)
+    .filter(([, item]) => item !== undefined)
+    .map(([key, item]) => [key, cleanObject(item)]);
+  return Object.fromEntries(entries) as T;
+}
+
+function stableFingerprint(value: JsonValue): string {
+  return createHash("sha256").update(stableStringify(value)).digest("hex");
+}
+
+function stableStringify(value: JsonValue): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableStringify((value as Record<string, JsonValue>)[key] ?? null)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// PPOLL-SANDBOX: the grading reads the policy's fields and the input's optional fields as the caller set them, never one
+// only Object.prototype holds (an inherited deny, allow or requireApprovalFor would otherwise decide a sandbox's command
+// approval, an inherited maxCommandBytes would cut the command the approver is shown, and an inherited approvalId, at,
+// workerId, deliveryId or metadata would be recorded on the approval). Imports are hoisted; this one sits here so the
+// change leaves every earlier line where it was.
+import { ownField } from "./own-fields.js";
+// PPOLL-AUTHZ-DEFAULT fold: the policy's defaultDecision is read as the policy holds it, never from
+// Object.prototype, and one only a Proxy's get trap answers is undetermined, so an unmatched line is denied. Kept at the
+// end of the file so the lines above, which the docs cite, do not move.
+// Lead ruling 411 A2: such a policy's line is still "denied", and its reason says the default was not the policy's own.
+import { TRAP_ONLY, answeredOnlyFromOutside, ownOrTrapOnly } from "./access-policy-reads.js";
+
+/**
+ * The policy's own `defaultDecision` (own-fields.ts' ownField rule: the policy's own, or its class's or base object's,
+ * never an `Object.prototype`'s), or `undefined` when it holds none of its own or only a Proxy's `get` trap answers it, so
+ * the caller's `"denied"` applies.
+ */
+function ownDefaultDecision(policy: OmegaWorkerCommandApprovalPolicy): OmegaWorkerCommandDecision | undefined {
+  const read = ownOrTrapOnly(policy, "defaultDecision");
+  return read === TRAP_ONLY ? undefined : (read as OmegaWorkerCommandDecision | undefined);
+}
+
+/** The reason for a line no allow rule covers, when the default was not the policy's own (lead ruling 411 A2). Internal. */
+const DEFAULT_NOT_OWN_REASON =
+  "no allow rule matched; default denied (the policy's defaultDecision is not its own: only Object.prototype or a Proxy's get trap answers it)";
+
+/**
+ * The reason a line no allow rule covers is given `decision` with: the usual `no allow rule matched; default <decision>`,
+ * or {@link DEFAULT_NOT_OWN_REASON} when the policy holds no `defaultDecision` of its own while `Object.prototype`, or
+ * only a Proxy's `get` trap, answers one. The decision is then `"denied"` (line 178); this only names why.
+ */
+function noAllowRuleReason(policy: OmegaWorkerCommandApprovalPolicy, decision: OmegaWorkerCommandDecision): string {
+  return answeredOnlyFromOutside(policy, "defaultDecision") ? DEFAULT_NOT_OWN_REASON : `no allow rule matched; default ${decision}`;
+}

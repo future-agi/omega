@@ -1,0 +1,45 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Orders API", "version": "2.1.0" },
+  "servers": [{ "url": "https://orders.example.com/v1" }],
+  "components": {
+    "securitySchemes": { "ordersKey": { "type": "apiKey", "in": "header", "name": "X-API-Key" } }
+  },
+  "security": [{ "ordersKey": [] }],
+  "paths": {
+    "/orders/{orderId}": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": { "operationId": "getOrder", "summary": "Get one order" }
+    },
+    "/orders/{orderId}/refunds": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "post": {
+        "operationId": "refundOrder",
+        "summary": "Refund an order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountCents": { "type": "integer", "minimum": 1 },
+                  "reason": { "type": "string" }
+                },
+                "required": ["amountCents", "reason"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/orders/{orderId}": {
+      "delete": {
+        "operationId": "purgeOrder",
+        "summary": "Delete an order and its history",
+        "tags": ["admin"],
+        "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }]
+      }
+    }
+  }
+}

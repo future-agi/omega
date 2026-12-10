@@ -1,0 +1,350 @@
+/* The workspace's two columns and the story (STUDIO-10X §6.3, §6.4). Calm: one primary action per state, words over
+   colour, 14 px body and 16 px message text, nothing under 12 px, 24 px hit targets, an 8 px grid. Tokens come from
+   the theme; the Future AGI tokens (--primary-ink, --primary-line, --warning-line) fall back to the base ones. */
+
+/* Two columns: the story (52 %, at least 480 px) and the map (48 %, at least 420 px); the rail and the panel beside. */
+.workspace-story { display: flex; min-height: 0; min-width: 0; position: relative; }
+.workspace-story > .rail { flex: none; }
+/* The main landmark holds the two columns and lays them out as the workspace did (the rail and the panel sit beside it). */
+/* A flex item's automatic minimum is its content's: without min-width 0 the main landmark would be as wide as the story's
+   longest line, and at 390 the page would scroll sideways (P10). */
+.workspace-main { flex: 1 1 0; display: flex; min-height: 0; min-width: 0; }
+.workspace-column { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.story-pane { flex: 52 1 0; min-width: 480px; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--surface); border-right: 1px solid var(--border); }
+/* The map gives way first, and only as far as the room left needs: the two columns' minimums never add up to more than
+   the main landmark, so the map never runs under the node panel (whose buttons it would take the clicks of) and the page
+   never scrolls sideways, also with the rail and the panel both open. */
+.map-pane { flex: 48 1 0; min-width: min(420px, calc(100% - 480px)); min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+/* With a node's panel open the map is what is being read, so the story gives way first, down to 360 px, and the map
+   keeps room for its cards (1280 px with the rail open: 240 + 360 + 320 + 360). */
+.workspace-story:has(> .panel) .story-pane { min-width: 360px; }
+.workspace-story:has(> .panel) .map-pane { min-width: min(380px, calc(100% - 360px)); }
+.map-pane > .canvas { flex: 1; min-height: 0; }
+/* The map, or in its place the turn's Timing (§6.14): one at a time, the map kept drawn while it is out of sight. */
+.map-view { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.map-view[hidden] { display: none; }
+.map-view > .canvas { flex: 1; min-height: 0; }
+/* The column out of sight on a narrow window stays drawn but takes no room and no focus (EntryView keeps both). */
+.story-pane[hidden], .map-pane[hidden] { display: none; }
+.workspace-story > .panel { flex: none; }
+.map-head { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; }
+.map-where { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Jump to latest beside an older turn: the head wraps rather than cut "Turn 1 of 2 (older)". */
+.map-head:has(.map-latest) { flex-wrap: wrap; height: auto; min-height: 40px; }
+.map-head:has(.map-latest) .map-where { flex: none; max-width: 100%; }
+.map-side { margin-left: auto; display: flex; align-items: center; }
+/* The map's own message box and Send (MapHead.tsx): one row under its head; 44 px tall, a touch target at every width. */
+form.map-run { display: block; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--bg); flex: none; font-size: inherit; line-height: inherit; }
+.story-status { margin: 0; padding: 8px 40px 0; font-size: 13px; }
+.workspace-story[data-wide="false"] .story-pane, .workspace-story[data-wide="false"] .map-pane { min-width: 0; flex: 1 1 auto; border-right: 0; }
+/* 1024 to 1279 px with the run record or Timing open: the map pane is a 480 px sheet at the story's right (§6.3), beside
+   it, never over the story, the header or the composer; [Map | Timing] is out of sight (mounted, for Shift+T): the
+   sheet has its own Close. The run record's drawer (fixed, 480 px from the right) sits exactly on it. */
+.workspace-story[data-sheet="true"] .map-pane { flex: 0 0 480px; width: 480px; border-left: 1px solid var(--border); }
+.workspace-story[data-sheet="true"] .map-timing-toggle { display: none; }
+/* Below 1280 px the conversations list opens beside the story (from 1024) or, narrower, in its place: never over it. */
+/* In flow (relative, not floating), so the list's notice stays inside the list. */
+.workspace-story > .rail:not(.rail-closed) { position: relative; box-shadow: none; }
+@media (max-width: 1023px) {
+  .workspace-story > .rail:not(.rail-closed) { flex: 1 1 auto; width: auto; min-width: 0; border-right: 0; }
+  .workspace-story:has(> .rail[data-open="true"]) > :is(.workspace-main, .workspace-column) { display: none; }
+}
+/* Small text actions inside the story (the loop's verbs, card links). */
+.story-pane .text-button, .map-pane .text-button {
+  border: 0; background: none; padding: 2px 4px; min-height: 24px; min-width: 24px; color: var(--primary-ink, var(--primary)); cursor: pointer; font-size: 13px;
+  font-weight: 500; border-radius: 6px;
+}
+.story-pane .text-button:hover, .map-pane .text-button:hover { background: var(--primary-soft); }
+/* One that starts a line under text or fields (the failure card's "Show what it was given", a form's "+ 2 optional")
+   puts its words on their left edge: its 4 px side padding, the hover tint's room, hangs outside. */
+.story-pane .failure-given > .text-button, .map-pane .failure-given > .text-button,
+.story-pane .form-optional-toggle, .map-pane .form-optional-toggle { margin-left: -4px; }
+.story-pane kbd { font-size: 12px; padding: 0 5px; }
+
+/* The story */
+.story { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.story-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 24px 40px 8px; scroll-behavior: auto; }
+/* While the story follows (useStoryFollow), the browser never moves it on its own: with scroll anchoring on, a turn's steps
+   folding above the line it holds and the answer growing below moved the scroll by more than the story changed size, and
+   that read as the reader scrolling up. Once the reader is away, anchoring keeps their text still as what is above changes. */
+.story-scroll { overflow-anchor: none; }
+/* The last turn's rows end clear of the composer and its note under them, and a row scrolled into view stops above that gap. */
+.story-scroll { padding-bottom: 24px; scroll-padding-bottom: 24px; }
+.story-scroll[hidden] { display: none; }
+/* The step view in the turns' place (STUDIO-10X §6.3: the left column holds what you read; the composer stays under it). */
+.story-replaced { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 40px 8px; }
+.story-scroll[data-following="false"] { overflow-anchor: auto; }
+.story-level { margin: 0 auto 16px; max-width: 760px; font-size: 13px; color: var(--text-2); }
+.story-totals { margin: 0 auto 16px; max-width: 760px; font-size: 13px; color: var(--text-2); }
+.story-empty { max-width: 560px; margin: 14vh auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.story-empty-title { margin: 0; font-size: 20px; font-weight: 600; }
+.story-purpose { margin: 0; color: var(--text-2); font-size: 15px; }
+.story-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.story-examples .chip {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 14px; min-height: 32px;
+  cursor: pointer; font-size: 14px; text-align: left; max-width: 100%; overflow-wrap: anywhere;
+}
+.story-examples .chip:hover { border-color: var(--primary-line, var(--primary)); background: var(--primary-soft); }
+
+.turn { max-width: 760px; margin: 0 auto 28px; display: flex; flex-direction: column; gap: 10px; }
+/* The story's last line, held open one line high (a reload is said there): what it shows never moves the story. It takes
+   part of the newest turn's bottom margin, so it reads as the conversation's latest line. */
+.story-end { max-width: 760px; height: 28px; margin: 0 auto; display: flex; align-items: center; overflow: hidden; }
+.turn + .story-end, .branch-note + .story-end { margin-top: -12px; }
+.turn-head { display: flex; flex-direction: column; gap: 2px; }
+.turn-label { margin: 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.turn-who { font-weight: 500; color: var(--text); }
+.turn-versions { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-2); }
+/* One control (a slider over the versions, version-switcher): a group with two labelled buttons, each a 44 x 44 tap target. */
+.version-switch { display: inline-flex; align-items: center; gap: 4px; border-radius: 6px; }
+.version-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.version-label { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.version-step {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 6px; font-size: 16px;
+  color: var(--text); cursor: pointer; user-select: none; background: var(--surface); border: 1px solid var(--border); padding: 0; font-family: inherit;
+}
+.version-step:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.version-step:disabled { opacity: 0.35; cursor: not-allowed; }
+.version-name { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
+
+.version-step:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.turn[data-selected="false"] .turn-head { cursor: pointer; }
+/* The turn the map shows: a bar at its left and a ▸ before "You", never colour alone (aria-current says it too). */
+.turn[aria-current="true"] { position: relative; }
+.turn[aria-current="true"]::before { content: ""; position: absolute; left: -12px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--primary-ink, var(--primary)); }
+.turn-picked { color: var(--primary-ink, var(--primary)); font-weight: 600; }
+.turn-input { margin: 0; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn-input-fields { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; }
+.turn-run-started { margin: 4px 0 0; font-size: 13px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.turn-started-by { margin: 4px 0 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.turn-note { margin: 0; font-size: 13px; }
+
+/* Steps group */
+.steps { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.steps-head {
+  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border: 0; background: none; color: var(--text-2);
+  font-size: 13px; cursor: pointer; text-align: left;
+}
+.steps-head:hover { background: var(--surface-2); }
+.steps-line { flex: 1; min-width: 0; }
+.steps-wait { flex: none; color: var(--text-2); font-size: 12px; }
+.steps-caret { flex: none; }
+.steps-rows { list-style: none; margin: 0; padding: 4px 0 6px; border-top: 1px solid var(--border); }
+.step-row { position: relative; padding: 0 8px; }
+.step-main {
+  width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.1fr) 48px; align-items: center; gap: 8px;
+  min-height: 32px; padding: 4px 4px; border: 0; background: none; color: var(--text); font-size: 14px; text-align: left; cursor: pointer; border-radius: 6px;
+}
+.step-main:hover { background: var(--surface-2); }
+.step-row[data-selected="true"] .step-main { background: var(--primary-soft); }
+.step-mark { display: inline-grid; place-items: center; width: 20px; color: var(--muted); }
+.step-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.step-time { text-align: right; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.step-bar { display: block; height: 2px; margin: -2px 0 2px 32px; max-width: calc(100% - 40px); border-radius: 1px; background: var(--primary-line, var(--primary-soft)); }
+/* A wait row is amber only while it waits; once decided it is a quiet record of the person's time. */
+.step-row[data-kind="wait"][data-status="waiting"] .step-main { background: var(--warning-soft); }
+.step-row[data-kind="wait"][data-status="waiting"] .step-title { color: var(--warning); font-weight: 500; }
+.step-row[data-kind="wait"][data-status="done"] .step-title { color: var(--text-2); }
+/* A tool call the tests approved: a quiet record like a decided wait row, but text, not a control. */
+.step-approval .step-note { cursor: default; }
+.step-approval .step-note:hover { background: none; }
+.step-approval .step-title { color: var(--text-2); }
+/* A step a Stop withdrew a question under: its name, then what happened on a line of its own under it ("withdrawn when
+   you stopped · 2:30 PM · 0.9 s waiting for you"), both wrapped and never cut, at any width (the narrow layout's shape). */
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-main { grid-template-columns: 20px minmax(0, 1fr) 48px; }
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-title,
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-meta { white-space: normal; overflow-wrap: anywhere; }
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-meta { grid-column: 2 / 4; grid-row: 2; font-family: inherit; font-size: 13px; line-height: 1.45; }
+/* An agent step there keeps its models and tokens beside its name, as every agent row says them (under its name when
+   narrow, and where :has() is not known); the stop words stay on the line under them, across the row. The models come
+   first in the markup too, so a screen reader reads the row in the order it is drawn. */
+.step-model {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+}
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-model { grid-column: 2 / 4; grid-row: 2; }
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-model + .step-meta { grid-row: 3; }
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-main:has(.step-model) { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.1fr) 48px; }
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-main:has(.step-model) .step-model { grid-column: 3; grid-row: 1; }
+.step-row[data-kind="step"][data-decision="withdrawn"] .step-main:has(.step-model) .step-meta { grid-column: 2 / 5; grid-row: 2; }
+.step-row[data-status="reused"] .step-title, .step-row[data-status="reused"] .step-meta { color: var(--muted); }
+.step-row[data-status="failed"] .step-title { color: var(--error); }
+.step-live { margin: 0 4px 6px 32px; color: var(--text-2); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-detail { margin: 0 4px 8px 32px; display: flex; flex-direction: column; gap: 6px; }
+.value-block { display: flex; flex-direction: column; gap: 2px; }
+.value-label { font-size: 12px; color: var(--muted); }
+.value-text {
+  margin: 0; padding: 8px 10px; background: var(--surface-2); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5;
+}
+/* Folded: twelve lines as laid out, then Show all; the text is never cut with "…" (calm rule 15). */
+.value-text[data-folded="true"] { max-height: calc(var(--value-lines, 12) * 1lh + 16px); overflow: hidden; }
+.value-block .text-button { align-self: flex-start; }
+
+/* Answer */
+.answer { display: flex; flex-direction: column; gap: 4px; }
+.answer-who { margin: 0; font-size: 13px; color: var(--text-2); }
+.markdown { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.markdown p, .markdown ul, .markdown ol { margin: 0 0 8px; }
+.markdown ul, .markdown ol { padding-left: 22px; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown code { font-size: 14px; background: var(--surface-2); border-radius: 4px; padding: 0 4px; }
+.markdown pre { margin: 0 0 8px; }
+.answer-fields { margin: 4px 0 0; display: grid; gap: 4px; }
+.answer-field { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 12px; font-size: 14px; }
+.answer-field dt { color: var(--text-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.answer-field dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.answer-fields-quiet .answer-field { font-size: 13px; color: var(--text-2); }
+.answer-nested-key { color: var(--text-2); }
+.answer-json { font-size: 13px; }
+
+/* Run line and actions */
+.run-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; font-size: 13px; color: var(--text-2); }
+.run-line-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+/* The " · " between parts ends the part before it, so a wrapped line never starts with it. Its own box: the cost part's
+   dotted underline does not run under it. The status's 4 px gap stands for 4 px of its left margin. */
+.run-line > :not(:last-child)::after { content: "·"; display: inline-block; margin: 0 8px; color: var(--border-strong); font-weight: 400; }
+.run-line > .run-line-status:not(:last-child)::after { margin-left: 4px; }
+.run-line-part[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+/* The provider defaults chip: a quiet button on the line; the row it opens takes the full width under the line. */
+.run-defaults-chip { font: inherit; font-size: 12px; color: var(--text-2); background: none; border: 1px solid var(--border-strong); border-radius: 999px;
+  padding: 2px 8px; min-height: 24px; cursor: pointer; }
+.run-defaults-chip:hover, .run-defaults-chip[aria-expanded="true"] { color: var(--text); border-color: var(--text-2); }
+.run-line > .run-defaults:has(+ .run-defaults-row)::after { content: none; }
+.run-defaults-row { flex-basis: 100%; min-width: 0; margin-top: 6px; overflow-wrap: anywhere; }
+.run-line-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--info); animation: story-pulse 1.4s ease-in-out infinite; }
+@keyframes story-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .run-line-dot { animation: none; } }
+.turn-actions { display: flex; align-items: center; gap: 12px; margin-left: -4px; }
+/* On an earlier turn its Why? shows on hover or focus (while unseen it takes no click); its ⋯ stays in sight, in ink that reads at AA on the story and its hover tint. */
+.turn[data-at-rest="false"] .turn-actions > :not(.turn-menu) { opacity: 0; pointer-events: none; }
+.turn[data-at-rest="false"]:hover .turn-actions > *, .turn[data-at-rest="false"]:focus-within .turn-actions > * { opacity: 1; pointer-events: auto; }
+/* A phone or a touch screen has no hover before a tap: the row is seen at rest. */
+@media (max-width: 599px), (pointer: coarse) {
+  .turn[data-at-rest="false"] .turn-actions > * { opacity: 1; pointer-events: auto; }
+}
+.turn-menu { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+.turn-more { font-size: 16px !important; line-height: 1; letter-spacing: 1px; min-width: 24px; min-height: 24px; position: relative; }
+.turn-more::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+/* The ⋯ is hit across 44 × 44 px around its centre (::after). */
+.story-pane .text-button.turn-more { color: var(--text-2); font-size: 20px !important; font-weight: 700; }
+.story-pane .text-button.turn-more:hover { color: var(--text); }
+.turn-menu-list {
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.turn-menu-item {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between; min-height: 32px; padding: 6px 10px; border: 0; background: none;
+  color: var(--text); text-align: left; cursor: pointer; border-radius: 6px; font-size: 13px;
+}
+.turn-menu-item:hover, .turn-menu-item:focus-visible { background: var(--surface-2); }
+.turn-menu-item kbd { margin-left: auto; }
+.turn-menu-divider { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
+/* Near the composer the menu opens upward (TurnMenu measures the room), so it never runs under the composer. */
+.turn-menu-list[data-up="true"] { top: auto; bottom: calc(100% + 4px); }
+/* A list longer than its room ends on an item's edge (TurnMenu wholeItemsRoom) and shades its foot, so the rest reads as below. */
+.turn-menu-list[data-more="true"] {
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow), inset 0 -12px 10px -10px color-mix(in srgb, var(--text) 35%, transparent);
+}
+.turn-said { font-size: 12px; color: var(--success); }
+
+/* The branch note */
+.branch-note { max-width: 760px; margin: 0 auto 24px; padding: 12px 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius); display: flex; flex-direction: column; gap: 10px; }
+.branch-note p { margin: 0; font-size: 14px; }
+.branch-note .button { align-self: flex-start; }
+
+/* Raw events */
+.raw-events { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.raw-head { display: flex; align-items: center; gap: 12px; }
+.raw-title { font-size: 13px; color: var(--text-2); }
+.segmented { margin-left: auto; display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmented button { border: 0; background: none; padding: 2px 10px; min-height: 24px; font-size: 12px; cursor: pointer; color: var(--text-2); }
+.segmented button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.raw-ids { margin: 0; display: grid; gap: 2px; font-size: 12px; }
+.raw-id { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; }
+.raw-id dt { color: var(--muted); }
+.raw-id dd { margin: 0; overflow-wrap: anywhere; }
+.raw-list { margin: 0; max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.55; }
+
+/* Narrow: the story takes the width (P10: no horizontal scroll at 390). */
+@media (max-width: 720px) {
+  .story-scroll, .story-replaced { padding: 16px 16px 8px; }
+  /* The last line of the story (its status) clears the bar under it. */
+  .story-scroll { padding-bottom: 32px; scroll-padding-bottom: 32px; }
+  .story-status { padding: 8px 16px 0; }
+  .step-main, .step-row[data-kind="step"][data-decision="withdrawn"] .step-main { grid-template-columns: 20px minmax(0, 1fr) 44px; }
+  .step-meta { grid-column: 2 / 4; grid-row: 2; }
+  .step-row[data-kind="step"][data-decision="withdrawn"] .step-main:has(.step-model) { grid-template-columns: 20px minmax(0, 1fr) 44px; }
+  .step-row[data-kind="step"][data-decision="withdrawn"] .step-main:has(.step-model) .step-model { grid-column: 2 / 4; grid-row: 2; }
+  .step-row[data-kind="step"][data-decision="withdrawn"] .step-main:has(.step-model) .step-meta { grid-column: 2 / 4; grid-row: 3; }
+  .step-bar { margin-left: 28px; }
+  .turn-versions { margin-left: 0; }
+  /* The ⋯ is a 44 px target (the story's own text actions stay small). */
+  .turn-more, .story-pane .turn-more, .map-pane .turn-more { min-width: 44px; min-height: 44px; }
+}
+.turn-stopped { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--warning); }
+/* "↓ 3 new steps": in the flow above the composer (the story makes room), never over the story or the composer. */
+.new-steps { margin: 0; padding: 4px 40px 0; display: flex; justify-content: center; }
+.new-steps-pill {
+  min-height: 28px; padding: 2px 12px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  background: var(--primary-soft); color: var(--primary-ink); border: 1px solid transparent;
+}
+.new-steps-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 720px) { .new-steps { padding: 4px 16px 0; } }
+
+/* A new conversation's quiet links to the agent's settings and tests (before the first answer has a ⋯). */
+.story-empty-actions { display: flex; justify-content: center; gap: 16px; margin: 4px 0 0; }
+
+/* A turn's subagent chip (subagents/subagent-chip.tsx), in the story's turn header and on a Chat reply: a quiet pill
+   that opens the Subagents drawer. Words carry the meaning; a refusal adds the warning colour to the border only. */
+.subagent-chip {
+  align-self: flex-start; display: inline-flex; align-items: center; min-height: 28px; padding: 2px 10px; margin-top: 4px;
+  border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.subagent-chip[data-refused="true"], .subagent-chip[data-not-started="true"] { border-color: var(--warning); }
+.subagent-chip:hover { background: var(--surface-2); }
+.subagent-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chat-tools .subagent-chip { margin-top: 0; }
+
+/* The Now at strip (app/now-at.tsx): on a phone the map is behind "Map", so the story's top names the step the run is at;
+   the whole strip is one 44 px target that opens the map. */
+.now-at {
+  flex: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; border: 0;
+  border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.now-at:hover { background: var(--primary-soft); }
+.now-at:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.now-at-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now-at-word { flex: none; color: var(--text-2); }
+.now-at[data-status="running"] .now-at-word { color: var(--info, var(--primary-ink)); }
+.now-at[data-status="failed"] .now-at-word { color: var(--error, var(--text)); }
+.now-at[data-status="waiting"] .now-at-word, .now-at[data-status="paused"] .now-at-word { color: var(--warning); }
+.now-at-open { flex: none; color: var(--primary-ink, var(--primary)); font-weight: 500; }
+
+/* A phone: every target in the story, its composer and the map pane is at least 44 x 44 (a fingertip, not a pointer). */
+@media (max-width: 599px) {
+  .story-pane :is(button, select, [role="radio"], [role="menuitem"]), .map-pane :is(button, select, [role="radio"], [role="menuitem"]) {
+    min-height: 44px; min-width: 44px;
+  }
+  .story-pane :is(input:not([type="checkbox"], [type="radio"]), textarea) { min-height: 44px; }
+  .story-pane .turn-more { padding: 0 12px; }
+  /* The composer leaves the story most of the screen: the newest turn is not left clipped under the strip above it. */
+  .story-pane .composer { gap: 4px; padding: 8px 10px 6px 12px; margin-bottom: 8px; max-height: 40vh; overflow: auto; }
+  /* The JSON box grows with its lines up to a third of the screen, so a few lines show whole: nothing in the composer
+     is squeezed to fit (it scrolls instead), and while JSON is written the composer may take more of the screen. */
+  .story-pane .composer > * { flex-shrink: 0; }
+  .story-pane .composer[data-mode="raw"] { max-height: 60vh; }
+  .story-pane .composer .json-field { max-height: 30vh; min-height: 44px; }
+  .story-pane .composer .composer-note { font-size: 12px; line-height: 1.35; }
+  /* An agent's Graph (chat/ChatScreen.tsx): the story is what is read here, so the rows of buttons under the box sit
+     close; the box keeps its "Input (JSON)" label and every line of words under it wraps, never cut short. */
+  .agent-graph .story-pane .composer .composer-status[data-reserved="true"] { min-height: 0; }
+  .agent-graph .story-pane .composer .composer-foot { row-gap: 4px; }
+}
+.step-row[data-status="reused"] .step-meta { font-family: inherit; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+
+/* What the story scrolls to (a turn, a step, the State changed line of a continued run) lands with a little room below
+   the scroller's top (nothing sits over it: the header and the Now at strip are above the scroller). */
+.story-scroll :is([data-testid="turn"], .step-row, [data-testid="state-changed"], [data-testid="decision"]) { scroll-margin-top: 8px; }

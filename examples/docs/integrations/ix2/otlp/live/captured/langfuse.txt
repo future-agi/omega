@@ -1,0 +1,9 @@
+langfuse: GET /api/public/v2/observations found the run
+service: omega
+trace: 6 spans, one 32-hex-digit trace id
+invoke_agent order-desk  (type=AGENT)
+  └─ agent.contract.evaluated  (type=SPAN)
+  └─ run.checkpointed  (type=SPAN)
+  └─ chat openai:gpt-4o-mini  (type=GENERATION, model=gpt-4o-mini, usage=50 in, 10 out)
+  └─ lookup_order  (type=TOOL)
+  └─ chat openai:gpt-4o-mini  (type=GENERATION, model=gpt-4o-mini, usage=50 in, 10 out)

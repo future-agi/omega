@@ -1,0 +1,254 @@
+# 27 · Website and database knowledge
+<!-- page: type=recipe status=ready evidence=ci backed-by=examples/cookbook/27-website-and-database-knowledge/index.test.mjs applies-to=sdk -->
+
+Demonstrates: [Index a website or database](../../../docs/public-docs/how-to/memory/index-a-website-or-database.md) · [Ingestion: live sources](../../../docs/public-docs/memory/ingestion.md#live-sources-databases-and-crawlers) · [Memory in agents](../../../docs/public-docs/memory/in-agents.md)
+
+A company knowledge desk answers from a crawled website and a synced SQL query, with numbered citations back to the page URL or the database row. Both sources land under one tenant, the org `acme`, which you supply rather than the source.
+
+- The crawler honours `robots.txt`, stays on the seed's host, refuses a linked PDF and removes a support line that every page repeats.
+- The database sync turns the rows of a SQL join into memory, one record per row, each citable by its key.
+
+## When to use
+
+- **The answers are on your website.** See [1. Crawl the site into memory](#1-crawl-the-site-into-memory).
+- **Some answers are rows in a SQL database.** See [2. Sync a database query](#2-sync-a-database-query).
+- **Each answer must cite the page URL or the row.** See [4. Turn memory tags into sources](#4-turn-memory-tags-into-sources).
+
+## When not to use
+
+- **The sources are files people upload.** Use [26 · Document Q&A (RAG)](../26-document-qa-rag/README.md).
+- **The agent should query the live database, not a synced copy.** Give it a SQL tool: [Build a SQL analyst](../../../docs/public-docs/tutorials/sql-analyst.md).
+
+## Run it
+
+Run it from your checkout, after `pnpm install && pnpm build` at the repository root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run every command from the repository root.
+
+<!-- tabs sync=run -->
+<!-- tab: No API key -->
+<!-- verified-by: examples/cookbook/27-website-and-database-knowledge/index.test.mjs -->
+```bash
+node examples/cookbook/27-website-and-database-knowledge/index.mjs
+```
+
+<!-- output-of: node examples/cookbook/27-website-and-database-knowledge/index.mjs -->
+```text
+website: 3 pages -> 3 records; fetched 5 URLs
+  skipped https://acme.test/internal/roadmap: robots.txt disallows it for "*"
+  skipped https://social.example/acme: outside the declared crawl scope
+  skipped https://acme.test/catalog.pdf: content type application/pdf is not HTML
+  template removed (3 pages): Questions about an order? Our sales desk answers on 800 555 0100, weekdays 9 to 5.
+database: 1 query -> 2 records
+answer: Dana Reyes owns the Tejo Pulp contract, which renews on 2027-03-31 [1]. Unopened paper can be returned within 30 days for a full refund [2].
+  [1] sqlite://erp/erp.supplier_contracts (supplier_id=S-100)
+  [2] https://acme.test/returns (Returns)
+```
+
+Nothing touches the network: the "website" is a fake transport that serves six URLs from a map in `index.mjs`, and the database is an in-memory `node:sqlite` database.
+<!-- tab: Your provider -->
+> [!CAUTION]
+> This calls the model you name and bills that vendor's account.
+
+Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
+
+Not run by CI:
+
+```text
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/27-website-and-database-knowledge/index.mjs
+OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/27-website-and-database-knowledge/index.mjs
+```
+
+The live run makes one model call. The crawl and the database stay local, and only the `[mem:…]` tags the live model copies correctly become numbered sources.
+<!-- /tabs -->
+
+## How it works
+
+<details><summary>Imports</summary>
+
+<!-- include: examples/cookbook/27-website-and-database-knowledge/index.mjs#L16-L20 -->
+```js
+import { DatabaseSync } from "node:sqlite";
+import { runAgent } from "@omega/core";
+import { InMemoryMemoryStore, crawlPuller, crawlSite, databasePuller, ingestMemoryFeed, nodeSqliteClient } from "@omega/memory";
+import { isMain } from "../_shared/fixtures.mjs";
+import { liveOrScripted } from "@omega/core/testing";
+```
+
+</details>
+
+### 1. Crawl the site into memory
+
+<!-- include: examples/cookbook/27-website-and-database-knowledge/index.mjs#L64-L75 -->
+```js
+// 2. Crawl the site into memory. `crawlSite` alone is a dry run: it fetches and decides, but writes
+//    nothing. `crawlPuller` + `ingestMemoryFeed` do the real sync. The binding and the actor come from
+//    you, never from the site, and every page lands as document `<feedId>::<page url>`.
+export async function previewCrawl(site = createFakeSite()) {
+  return crawlSite({ seeds: ["https://acme.test/"], fetch: site.fetch, sleep: site.sleep });
+}
+
+export async function syncWebsite(store, { site = createFakeSite(), binding = ACME } = {}) {
+  const puller = crawlPuller({ seeds: ["https://acme.test/"], fetch: site.fetch, sleep: site.sleep });
+  const receipt = await ingestMemoryFeed(puller, { feedId: "acme-site", binding, actor: "nightly-crawler" }, { store });
+  return { receipt, log: puller.log() };
+}
+```
+
+`crawlSite` walks breadth-first from the seeds and writes nothing, so `previewCrawl` is a dry run you can inspect:
+
+- Before it requests anything else on a host, it fetches that host's `robots.txt`, and it skips a disallowed URL without requesting it.
+- It follows only the seeds' hosts; `allowHosts`, `include` and `exclude` widen or narrow that.
+- It waits 200 ms between requests, longer if `robots.txt` declares a bigger `Crawl-delay`. It stops at `maxPages` (default 50) and `maxDepth` (default 2).
+- A response that is not HTML is refused by its content type.
+
+`fetch` is required, because the crawler has no HTTP client of its own. For a real site, pass `fetch: httpCrawlFetch()` from `@omega/memory`, a transport over the platform's `fetch`, and leave `sleep` out so the delay really waits. The recipe passes a fake site and a `sleep` that only records each wait.
+
+`crawlPuller` runs the same crawl, parses every page with the HTML connector, then compares the pages. A block of at least 20 characters that appears on at least three pages, and on at least half of them, is the site template and is removed. The HTML connector already drops `<nav>`, `<footer>` and similar elements, but the support line sits inside `<main>`, so only the cross-page check can see it.
+
+`ingestMemoryFeed` checks the binding before it calls `pull()`, so a feed bound to `{ scope: "org" }` with no `orgId` throws before a single request goes out. Each page becomes document `acme-site::<url>`, and ingesting a document again replaces its previous records for the same tenant. That makes a nightly re-crawl safe.
+
+<details><summary>Source</summary>
+
+The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:186-283`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:115-117`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:60-64`, `packages/memory/src/ingest/connector-crawl.ts:103-107`, `packages/memory/src/ingest/connector-crawl.ts:197`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:430-438`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:244-262`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:313-320`.
+
+</details>
+
+### 2. Sync a database query
+
+<!-- include: examples/cookbook/27-website-and-database-knowledge/index.mjs#L77-L100 -->
+```js
+// 3. The database. Supplier names and contract owners live in two tables; the SQL joins them, so one
+//    row is one complete fact. `keyColumns` makes each row citable by its key, not its position.
+export function createErpDatabase() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+    create table suppliers (id text primary key, name text, country text);
+    create table contracts (supplier_id text, owner text, renews_on text, annual_eur integer);
+    insert into suppliers values ('S-100', 'Tejo Pulp', 'Portugal'), ('S-200', 'Ebro Fibres', 'Spain');
+    insert into contracts values ('S-100', 'Dana Reyes', '2027-03-31', 84000), ('S-200', 'Eli Moreau', '2026-11-30', 51000);
+  `);
+  return db;
+}
+
+export const SUPPLIER_CONTRACTS = {
+  name: "erp.supplier_contracts",
+  sql: `select s.id as supplier_id, s.name as supplier, s.country, c.owner, c.renews_on, c.annual_eur
+        from suppliers s join contracts c on c.supplier_id = s.id order by s.id`,
+  keyColumns: ["supplier_id"]
+};
+
+export async function syncDatabase(store, db, { queries = [SUPPLIER_CONTRACTS] } = {}) {
+  const puller = databasePuller({ client: nodeSqliteClient(db, "erp"), queries });
+  return ingestMemoryFeed(puller, { feedId: "erp", binding: ACME, actor: "erp-sync" }, { store });
+}
+```
+
+`databasePuller` runs each query when the feed pulls, and each query becomes one document named after `name`, so a re-sync replaces that table's memory. Every row becomes one record whose content is `column: value` lines.
+
+`keyColumns` stamps each record with `sourceUnit.key`, here `supplier_id=S-100`, so a citation still points at the right row after the table is re-ordered. The SQL travels with the record, cut to 500 characters. `excludeColumns` keeps a column such as a password hash out of memory.
+
+`nodeSqliteClient` adapts Node's built-in `node:sqlite`. For Postgres or MySQL, pass any object with a `dialect` and a `query(sql, params)` method that returns `{ rows }`.
+
+<details><summary>Source</summary>
+
+`databasePuller` and the SQL it records: `packages/memory/src/ingest/puller-database.ts:47-82`. `nodeSqliteClient`: `packages/memory/src/ingest/puller-database.ts:105`. `keyColumns` and `excludeColumns`: `packages/memory/src/ingest/connector-database.ts:118-133`, applied at `packages/memory/src/ingest/connector-database.ts:246-290`.
+
+</details>
+
+### 3. An agent that only recalls
+
+<!-- include: examples/cookbook/27-website-and-database-knowledge/index.mjs#L102-L105 -->
+```js
+// 4. The agent. Its memory policy recalls org-scoped records and writes nothing back. The runtime
+//    searches with the run's orgId, so another org's run recalls none of this. The scripted model
+//    answers only from the memory context it was shown, citing each fact's [mem:<id>] tag.
+export const MEMORY_POLICY = { enabled: true, scopes: ["org"], topK: 4 };
+```
+
+<!-- include: examples/cookbook/27-website-and-database-knowledge/index.mjs#L126-L143 -->
+```js
+export function createModel() {
+  return liveOrScripted({ scripted: { id: "scripted-knowledge-desk", turns: [answerFromMemory] }, maxCalls: 1 });
+}
+
+export async function askKnowledgeDesk(store, question, { model = createModel(), orgId = "acme" } = {}) {
+  return runAgent(
+    {
+      name: "Knowledge desk",
+      instructions:
+        "Answer from the memory context only. After each fact, copy its [mem:...] tag exactly. " +
+        "If the memory does not contain the answer, say you could not find it.",
+      model: model.id,
+      memory: MEMORY_POLICY
+    },
+    question,
+    { providers: [model], memory: store, run: { orgId } }
+  );
+}
+```
+
+The memory policy recalls org-scoped records and sets no write flag, so asking a question adds nothing to the knowledge base. Before the model call, the runtime searches the store with the run's `orgId`, keeps at most `topK` results, and puts them in the system message as `- [mem:<id>] [org] t=… recorded-at=… <content>` lines. A run with `orgId: "globex"` gets no memory context at all.
+
+<details><summary>Source</summary>
+
+The recall query and `topK`: `packages/core/src/contexts.ts:213-253`. The automatic writes need their own flags: `packages/core/src/runtime.ts:9264-9317`. The rendered lines: `packages/memory/src/stores/memory.ts:4744-4753`, `packages/core/src/runtime.ts:10291-10294`.
+
+</details>
+
+### 4. Turn memory tags into sources
+
+<!-- include: examples/cookbook/27-website-and-database-knowledge/index.mjs#L145-L157 -->
+```js
+// 5. Citations. The model only sees [mem:<id>] tags; the page URL and the row key live on the
+//    recalled record's metadata. Swap each tag for a numbered source you can link to.
+export function withSources(result) {
+  const sources = [];
+  const content = result.content.replace(/\[mem:([^\]]+)\]/g, (tag, id) => {
+    const record = (result.memoriesRecalled ?? []).find((candidate) => candidate.id === id);
+    if (record === undefined) return tag;
+    const { sourceUri, sourceUnit } = record.metadata.ingest;
+    sources.push({ id, sourceUri, unit: sourceUnit?.key ?? sourceUnit?.label });
+    return `[${sources.length}]`;
+  });
+  return { content, sources };
+}
+```
+
+The model never sees a URL: it sees each record's content and its `[mem:<id>]` tag. The recalled record keeps the rest under `metadata.ingest`: the URL, the connector that read the source, the actor, and the page section or row key. Since `result.memoriesRecalled` holds exactly the records the model was shown, `withSources` cannot cite something the model never saw.
+
+<details><summary>Source</summary>
+
+The provenance on every chunk: `packages/memory/src/ingest/pipeline.ts:451-490`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - A re-sync never removes a page or row that is gone from the source: a page that now returns 404 keeps its old record. To prune, compare `receipt.documents` with your feed's stored document ids, and only when `receipt.ok` is true.
+> - No JavaScript runs, so a site that renders its content in the browser yields little text.
+> - A sync stops at 500 documents unless you raise `maxDocuments`; the receipt then reads `ok: false` with a warning.
+> - One failing page does not fail the feed: its error is on `receipt.documents[i].error` and counted in `failureCount`. Check `receipt.ok`.
+> - The crawler requests a linked PDF before refusing it, because it learns the content type from the response. Leave such links out with `exclude`.
+> - `store.list()` without an `identity` returns every tenant's records; search always filters by `orgId` ([known issue](../../../docs/public-docs/help/known-issues.md#list-and-delete-act-for-every-tenant-unless-you-pass-an-identity)).
+
+<details><summary>Source</summary>
+
+The feed ingests only what the puller yields and deletes nothing else: `packages/memory/src/ingest/source-pull.ts:218-278`. No JavaScript: `packages/memory/src/ingest/connector-crawl.ts:17-22`. The document cap and `ok`: `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:280-292`. Failures per document: `packages/memory/src/ingest/source-pull.ts:273-283`. The content type is known only from the response: `packages/memory/src/ingest/connector-crawl.ts:265-281`.
+
+</details>
+
+## Try this
+
+- Remove `keyColumns` from `SUPPLIER_CONTRACTS`. The sync still works, its receipt warns that rows cite by position only, and the first source reads `(erp.supplier_contracts row 1)`.
+- Pass `exclude: [/\.pdf$/]` to `crawlPuller`. The PDF is skipped as outside the crawl scope without being requested, and the run fetches 4 URLs instead of 5.
+- Call `askKnowledgeDesk` with `{ orgId: "globex" }`. The run is shown no memory, and the answer is `I could not find that in the company knowledge.`
+
+## Next
+
+<!-- cards -->
+- [Index a website or database](../../../docs/public-docs/how-to/memory/index-a-website-or-database.md): the task-sized version of this recipe.
+- [Ingestion: live sources](../../../docs/public-docs/memory/ingestion.md#live-sources-databases-and-crawlers): every option of `crawlSite`, `databasePuller` and `ingestMemoryFeed`.
+- [26 · Document Q&A (RAG)](../26-document-qa-rag/README.md): the same write path for uploaded files.
+- [29 · Explainable recall](../29-explainable-recall/README.md): why the agent was shown those records, to the arithmetic.
+<!-- /cards -->

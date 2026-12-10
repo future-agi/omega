@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "rsi-lineage",
+  "title": "RSI lineage consolidation",
+  "summary": "Patch and tree audit showing earlier experimental RSI branches are consolidated into this tree.",
+  "kind": "lineage-experiment",
+  "status": "completed",
+  "owners": ["rsi", "repository-maintainers"],
+  "entrypoints": [
+    "experiments/rsi-lineage/README.md",
+    "rsi/README.md",
+    "scripts/check-omega-org-modularity.mjs"
+  ],
+  "evidence": [
+    "rsi/components/memory-transfer-filter.test.mjs"
+  ],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/rsi-lineage"
+  }
+}

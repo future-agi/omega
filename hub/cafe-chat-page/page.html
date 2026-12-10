@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Café chat</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; background: #faf7f2; }
+    #log { min-height: 12rem; border: 1px solid #d8d2c8; border-radius: 8px; padding: 0.75rem; background: #fff; }
+    .you { color: #57606a; } .cafe { margin-bottom: 0.75rem; }
+    form { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    input { flex: 1; padding: 0.5rem; border: 1px solid #d8d2c8; border-radius: 6px; }
+    button { padding: 0.5rem 1rem; border: 0; border-radius: 6px; background: #7a4b2a; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>Café chat</h1>
+  <p>Ask about opening hours or what we serve today.</p>
+  <div id="log" aria-live="polite"></div>
+  <form id="chat">
+    <input id="message" name="message" autocomplete="off" placeholder="When are you open on Saturday?" required>
+    <button type="submit">Send</button>
+  </form>
+  <script>
+    const log = document.getElementById("log");
+    const line = (cls, text) => { const p = document.createElement("p"); p.className = cls; p.textContent = text; log.append(p); };
+    document.getElementById("chat").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("message");
+      const message = input.value;
+      input.value = "";
+      line("you", "You: " + message);
+      const response = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
+      const data = await response.json();
+      line("cafe", "Café: " + (data.reply ?? data.error));
+    });
+  </script>
+</body>
+</html>

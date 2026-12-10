@@ -1,0 +1,29 @@
+{
+  "distribution": "strands-agents",
+  "version": "1.65.0",
+  "pythonRequires": ">=3.10",
+  "repository": "https://github.com/strands-agents/harness-sdk",
+  "tag": "python/v1.65.0",
+  "commit": "74e995387d0bf4e115a025702c8cd3844e25a164",
+  "sourceArchiveSha256": "cf0c348b98798723a0bf8bc001dc065e3d7a960ac09e6dfce98c2d7338fc5514",
+  "wheelSha256": "5e8dd8538fea593763f9da9aecf72f5b71f421413ba8fafbeef1b2ccd3093658",
+  "wheelHashBasis": "Official PyPI metadata; not a locally downloaded or executed wheel",
+  "license": "Apache-2.0",
+  "licenseFile": "LICENSE",
+  "licenseSha256": "09e8a9bcec8067104652c168685ab0931e7868f9c8284b66f5ae6edae5f1130b",
+  "noticeFile": "NOTICE",
+  "noticeSha256": "120d77a203a6708ec9a4c8f19e2167286f35bf05375fc5fb3ff225a6f560e515",
+  "quickstart": {
+    "file": "project/quickstart/agent.py",
+    "bytes": 151,
+    "sha256": "429c7297428a3542898af84ad0e25cb36308774132ec2fa17a333561df9d8a54",
+    "sourceUrl": "https://github.com/strands-agents/harness-sdk/blob/74e995387d0bf4e115a025702c8cd3844e25a164/site/src/content/docs/user-guide/sdk/quickstart/python.mdx#L40-L46",
+    "sourceSha256": "aff04975692de54c0b4743b5158f5cfec49f1c4e0b01447cc839dc6107ff6476",
+    "sourceStartByte": 1390,
+    "sourceEndByteExclusive": 1541,
+    "sourceLines": [41, 45],
+    "transform": "Unchanged code-fence body including the unguarded invocation and trailing newline"
+  },
+  "proofBoundary": "Model-only stand-in; genuine installed Agent, event loop, snapshot manager and local file storage. No real-provider acceptance, universal network certificate, deploy-level C1-C8 inheritance or ordinary zero-wrap activation claim.",
+  "dependencies": "Exact SDK version; transitive dependencies are not fully locked by this fixture. Parent records the cloud environment."
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "architecture-paper-summary-template/v1",
+  "status": "TEMPLATE_ONLY_NO_RESULTS",
+  "binding_rule": "Populate only from an independently audited MEASUREMENT summary and its cell-provenance.json; never from controls, a SMOKE, or a preparation proxy.",
+  "result_sentence": "At candidate {{source_commit}}, {{experiment}} measured {{endpoint}} = {{value}} for {{store_class}} ({{implementation_kind}}, {{backend}}, {{file_format}}, source {{source_path}}), with {{writer_count}} overlapping writer process(es) per isolated store root ({{writer_mode}}), in the retained rows {{row_ids}}. This observation is limited to this implementation, backend, writer count and the {{registered_protocol}}.",
+  "contrast_sentence": "The registered contrast compares only {{left_store_scope}} and {{right_store_scope}} at {{candidate_sha}}. Both source/store/backend/writer-count scopes must be printed; the contrast is not evidence about other stores or backends.",
+  "fixed_limitation_line": "File-backed JSON stores are subject to the durable-1 class issue unless the measured class is in the fixed list at that candidate SHA and a qualified fix with a passing race test is supplied at run time.",
+  "qualification_sentence": "For {{store_class}} at {{source_commit}}, qualified_fix={{qualified_fix}}; exact-class fixed-list match={{fixed_list_match}}. An absent entry, a SAFE triage verdict, a proposed fix, or a flag without a matching passing-race-test record does not establish a fixed class.",
+  "arch_03_registration_note": "ARCH-03 exercises single-writer process restarts only. The initial worker terminates before the recovery worker starts. Up to four trials can run concurrently, but they use disjoint roots; they are not concurrent writers to one store. No new arm is introduced, and the registered N, endpoints and tests are unchanged.",
+  "nonclaims": [
+    "Do not claim host/power-loss durability, crash-safety beyond the measured process-kill protocol, exactly-once, no lost work, or concurrent-writer safety.",
+    "Factory-backed stores retain their source factory symbol as store_class with implementation_kind=factory; do not invent a class name. Pure policy functions are explicitly no-store/no-persistence controls.",
+    "Filesystem artifact blobs are identified separately from JSON snapshot/event stores. The local effect and release-record sinks are benchmark instrumentation, not candidate store classes.",
+    "A missing or zero-start row is not evidence of persistence. Never suppress incomplete, adverse or null outcomes."
+  ],
+  "claims_gate": "Research claims review required before paper use; this template publishes nothing.",
+  "registered_protocol_by_experiment": {
+    "ARCH-01": "registered policy/public promotion cases",
+    "ARCH-02": "registered paired overhead blocks",
+    "ARCH-03": "registered process-restart fault injection"
+  },
+  "protocol_binding": "Select registered_protocol by the summary experiment using registered_protocol_by_experiment; reject unknown experiments. Never reuse ARCH-03 scope for ARCH-01 or ARCH-02.",
+  "scope_resolution": "Resolve store_scope_ids through summary.json.store_scope_registry. For each store, retain only the cell row_ids whose summary.row_scope_ids contain that id; print all sides of contrasts. Empty-row scopes are explicitly unmeasured."
+}

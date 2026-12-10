@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/58-governed-self-improvement/README.md": {
+      "packages/cli/src/cli-main.ts:2047-2072": [{ "text": "// Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are", "sha": "755b005e7c02" }],
+      "packages/cli/src/cli-main.ts:2077-2081": [{ "text": "onEvent: (event: AgentWorkflowStreamEvent) => {", "sha": "cbbe52a59998" }],
+      "packages/cli/src/cli-main.ts:5955-5959": [{ "text": "*/", "sha": "c42c88c92d84" }],
+      "packages/cli/src/cli-main.ts:6006-6010": [{ "text": "providers: providerRegistryForAgent(provider.provider, claimed.agent),", "sha": "0cbab7487813" }],
+      "packages/cli/src/cli-main.ts:6057-6061": [{ "text": "dispatched: result.dispatched,", "sha": "6fe5d2a0b466" }],
+      "packages/cli/src/eval-registry-store.ts:55-69": [{ "text": "if (!args.includes(\"--record-run\")) {", "sha": "8867d7196784" }],
+      "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
+      "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
+      "packages/cli/src/learning-command.ts:255-266": [{ "text": "const { evalRun, workflowEvalRun } = await withEvalRegistry(evalStorePath, async (evals) => {", "sha": "bfab2ec2fcb9" }],
+      "packages/core/src/adaptation-promotion-gate.ts:78-99": [{ "text": "const maxRegressions = Math.max(0, input.maxRegressions ?? 0);", "sha": "a6231524cd33" }],
+      "packages/core/src/agent-contract.ts:1145-1153": [{ "text": "function normalizeSandbox(policy: SandboxPolicy | undefined, issues: AgentContractIssue[]): AgentContractSandbox {", "sha": "3046822593fa" }],
+      "packages/core/src/agent-self-modification.ts:200-205": [{ "text": "export type AgentSpecModificationKind =", "sha": "dd3035b55a8a" }],
+      "packages/core/src/agent-self-modification.ts:353-367": [{ "text": "export function proposeAgentSpecModification(", "sha": "06339598e2f0" }],
+      "packages/core/src/agent-self-modification.ts:515": [{ "text": "proposedAt: options.proposedAt ?? nowIso(),", "sha": "7a704f99175b" }],
+      "packages/core/src/agent-self-modification.ts:570-657": [{ "text": "export function applyAgentSpecModification(", "sha": "edb3655b5b07" }],
+      "packages/core/src/agent-self-modification.ts:58-190": [{ "text": "export interface AgentSpecModificationSignals {", "sha": "2031af3005b4" }],
+      "packages/core/src/agent-self-modification.ts:668-679": [{ "text": "export function rollbackAgentSpecModification(applied: AppliedAgentSpecModification): AgentSpec {", "sha": "a8a6a9f8fa4f" }],
+      "packages/core/src/eval-registry.ts:880": [{ "text": "async recordRun(input: EvalRunRecordInput): Promise<EvalRunRecord> {", "sha": "dc71bd782abf" }],
+      "packages/core/src/framework.ts:2937-2942": [{ "text": "*   name: \"get_weather\",", "sha": "a7556ee26bab" }],
+      "packages/core/src/framework.ts:451-453": [{ "text": "/** Where the check runs: `input` and `output` when absent; list `tool_call` and `tool_result` to opt in. An empty list throws. With `builtin` (and no `check`), these are the policy stages of the built-in check. */", "sha": "042bdb654289" }],
+      "packages/core/src/learning.ts:3373-3386": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "2eeadd331d44" }],
+      "packages/core/src/learning.ts:3447-3454": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "60b73cafd4b6" }],
+      "packages/core/src/learning.ts:4140-4159": [{ "text": "if (stored !== undefined && stored.status !== \"approved\") {", "sha": "3a6f3269bc16" }],
+      "packages/core/src/learning.ts:4267-4273": [{ "text": "if (review.artifactKind === \"memory_promotion\") {", "sha": "7636fc847e8f" }],
+      "packages/core/src/learning.ts:5724-5735": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
+      "packages/core/src/learning.ts:6433-6443": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
+      "packages/core/src/runtime-tool-result-screen.ts:55-60": [{ "text": "*/", "sha": "b0265f63cdc8" }],
+      "packages/core/src/runtime.ts:8215-8225": [{ "text": "};", "sha": "13cc0f424f2b" }]
+    }
+  }
+}

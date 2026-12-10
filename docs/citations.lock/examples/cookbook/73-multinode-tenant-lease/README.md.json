@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/73-multinode-tenant-lease/README.md": {
+      "examples/multinode/node.mjs:14-38": [{ "text": "* ## Configuration (all from the environment, so a pod spec is the whole deployment)", "sha": "328711a7c12c" }],
+      "examples/multinode/node.mjs:148": [{ "text": "const claimsPath = path.join(stateDir, `claims-${sanitize(nodeId)}.json`);", "sha": "fa3e56da7ac3" }],
+      "examples/multinode/node.mjs:291-336": [{ "text": "const claim = unverifiedClaims.get(tenantId);", "sha": "1eb7347aadb4" }],
+      "examples/multinode/node.mjs:338-362": [{ "text": "// ---- the ordinary path", "sha": "65e4df617fd3" }],
+      "examples/multinode/node.mjs:472-508": [{ "text": "function shutdown(signal) {", "sha": "3ef95640f381" }],
+      "examples/multinode/node.mjs:616-619": [{ "text": "function fatal(message) {", "sha": "8c0b74ebed08" }],
+      "examples/multinode/node.mjs:96-145": [{ "text": "const nodeId = (process.env[\"OMEGA_NODE_ID\"] ?? \"\").trim();", "sha": "561bab89bd03" }],
+      "examples/multinode/pg-client.mjs:27-34": [{ "text": "* ## Nothing secret goes on the command line", "sha": "a6fef7d800c8" }],
+      "examples/multinode/router.mjs:33": [{ "text": "* Reference implementation in OSS; the product surfaces (console/SDK/gateway) have NOT adopted it.", "sha": "b006067d34fe" }],
+      "examples/multinode/router.mjs:9-20": [{ "text": "* ## Configuration (environment)", "sha": "470a2ca97366" }],
+      "packages/core/src/harness-os/runtime/psql-bridge.ts:36-52": [{ "text": "[", "sha": "fb95d1267620" }],
+      "packages/core/src/harness-os/tenant-lease/admission.ts:102-106": [{ "text": "write(payload: unknown): FencedJournalEntry {", "sha": "8a764ff7b47b" }],
+      "packages/core/src/harness-os/tenant-lease/admission.ts:135-153": [{ "text": "admit(tenantId: string): AdmittedTenant {", "sha": "b157ee661ffa" }],
+      "packages/core/src/harness-os/tenant-lease/admission.ts:52-59": [{ "text": "/** A tenant this server is currently cleared to serve. */", "sha": "2d96a7a7186a" }],
+      "packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-348": [{ "text": "class PsqlTenantLeaseClient implements TenantLeasePostgresQueryClient {", "sha": "6ed3ffdef741" }],
+      "packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50": [{ "text": "export async function routedFetch(", "sha": "f6d65ad7bf47" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:101-113": [{ "text": "/** Stable, stateless first-hop choice: FNV-1a over the tenant id, mod the node list. */", "sha": "d0495616c95e" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:195-259": [{ "text": "const hinted = cachedOwner(tenantId);", "sha": "145336153100" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:261-277": [{ "text": "function finish(", "sha": "b462dc800c90" }],
+      "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-287": [{ "text": "appendFenced(input: FencedAppendInput): FencedJournalEntry {", "sha": "6bcf7db99460" }],
+      "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:340-343": [{ "text": "/** `BEGIN IMMEDIATE` takes the write lock up front, so no other writer can interleave the decision. */", "sha": "1fc13bd5547a" }],
+      "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:61-71": [{ "text": "/** Default busy timeout. A store shared by processes on one host cannot afford `0` (fail instantly). */", "sha": "1745ea397aca" }]
+    }
+  }
+}

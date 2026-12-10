@@ -1,0 +1,82 @@
+import type { ModelProvider } from "@omega/core";
+import { resolveChatBackend } from "./chat/backend-resolution.js";
+import { chatProviderVendor } from "./chat/provider-catalog.js";
+import { coreRouteProvider } from "./run-spec-file.js";
+import { valueAfter } from "./chat/utils.js";
+import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { NATIVE_VENDOR_MODEL_HINT, UNKNOWN_PROVIDER_EXIT_CODE, isChatBackendName, isCoreModelVendor, unknownBackendMessage } from "./backend-name-refusal.js";
+import { UnknownProviderNameError } from "./provider-name-refusal.js";
+
+/**
+ * The provider a `--backend <vendor> [--model <id>]` pair names, or the reason there is none. `exitCode` is set (2, a usage
+ * error) when the name is one no command knows or none follows `--backend`; else unset.
+ */
+export type BackendProviderResolution =
+  | { readonly ok: true; readonly provider: ModelProvider; readonly model?: string }
+  | { readonly ok: false; readonly message: string; readonly exitCode?: typeof UNKNOWN_PROVIDER_EXIT_CODE };
+
+/** How a command words its refusal of a `--backend` name: `no backend` (run, mcp serve) or its own lead (web). */
+export interface BackendProviderOptions {
+  readonly unknownLead?: string;
+}
+
+/**
+ * One resolution of `--backend` for every command that takes it (`omega run`, `omega web`,
+ * `omega mcp serve`, `omega worker`): the vendors `omega chat` knows (the connect store, Vertex, a
+ * gateway), then @omega/core's own `vendor:model` routes (cohere, bedrock, azure, ...) when `--model`
+ * names the model. A vendor the chat resolver knows keeps its own message, so a missing key is never
+ * turned into an unauthenticated call.
+ */
+export async function resolveBackendProvider(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  options: BackendProviderOptions = {}
+): Promise<BackendProviderResolution> {
+  const missing = missingBackendValue(args);
+  if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend
+  const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
+  if (!cap.ok) return { ok: false, message: cap.message };
+  const resolution = await resolveUncapped(args, env, options);
+  return resolution.ok && cap.tokens !== undefined
+    ? { ...resolution, provider: withMaxOutputTokens(resolution.provider, cap.tokens) }
+    : resolution;
+}
+
+async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {
+  const resolved = await resolveChatBackend({ env }, args);
+  if (resolved.ok) return { ok: true, provider: resolved.provider, ...(resolved.model !== undefined ? { model: resolved.model } : {}) };
+  const backend = valueAfter(args, "--backend");
+  if (/^unknown custom provider:/i.test(resolved.message) && chatProviderVendor(backend) === undefined) {
+    // A name neither the chat nor @omega/core knows is refused here, before any key is read or request sent.
+    if (backend !== undefined && !isChatBackendName(backend, env) && !isCoreModelVendor(backend)) {
+      const hint = valueAfter(args, "--model") === undefined ? NATIVE_VENDOR_MODEL_HINT : undefined;
+      const message = unknownBackendMessage({ lead: options.unknownLead ?? "no backend", typed: backend, env, ...(hint !== undefined ? { hint } : {}) });
+      return { ok: false, message, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
+    }
+    const core = coreRouteProvider(backend, valueAfter(args, "--model"), env);
+    return "provider" in core ? { ok: true, provider: core.provider } : { ok: false, message: core.reason };
+  }
+  return { ok: false, message: resolved.message };
+}
+
+/**
+ * Why `--backend` names no vendor, or undefined when it names one (or is absent). A blank value or a flag in its place would
+ * otherwise read as "no backend" and the command would answer with the echo model; a flag there is not repeated.
+ */
+export function missingBackendValue(args: readonly string[]): string | undefined {
+  const index = args.indexOf("--backend");
+  if (index < 0) return undefined;
+  const value = args[index + 1];
+  if (value !== undefined && value.trim() !== "" && !value.startsWith("-")) return undefined;
+  return `--backend needs a vendor, such as openai, anthropic, vertex or ollama (got ${value === undefined ? "nothing" : value.trim() === "" ? "an empty name" : "another flag, not shown"}).`;
+}
+
+/** A refused `--backend` name as an error `runMain` (or the command's own catch) maps to exit code 2. */
+export function unknownBackendError(message: string): UnknownProviderNameError {
+  return new UnknownProviderNameError(message);
+}
+
+/** The exit code of a command whose `--backend` provider could not be built: 2 for a refused name, else 1. */
+export function backendRefusalExitCode(error: unknown): 1 | 2 {
+  return error instanceof UnknownProviderNameError ? UNKNOWN_PROVIDER_EXIT_CODE : 1;
+}

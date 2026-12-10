@@ -1,0 +1,10 @@
+{
+  "name": "omega-langgraph-sdk-v3-contract",
+  "private": true,
+  "description": "The official LangGraph JS SDK the v3 thread-stream contract test drives; installed outside the workspace with npm ci (see ../README.md).",
+  "type": "module",
+  "dependencies": {
+    "@langchain/core": "1.5.1",
+    "@langchain/langgraph-sdk": "1.17.0"
+  }
+}

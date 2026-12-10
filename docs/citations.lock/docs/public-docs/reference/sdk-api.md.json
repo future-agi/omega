@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/sdk-api.md": {
+      "packages/agent-server/src/deploy/client.ts:653": [{ "text": "export class DeploymentClientError extends ControlPlaneError {", "sha": "d8eb6c4fc565" }],
+      "packages/agent-server/src/deploy/client.ts:700": [{ "text": "export class DeploymentClient implements DeploymentControlPlane {", "sha": "92d9c1845f0c" }],
+      "packages/agent-server/src/deploy/region.ts:47": [{ "text": "export function regionalBaseUrl(region: string, env: Readonly<Record<string, string | undefined>> = process.env): string {", "sha": "0aed6be06e58" }],
+      "packages/core/src/framework.ts:2843": [{ "text": "*", "sha": "684888c0ebb1" }],
+      "packages/core/src/framework.ts:2941": [{ "text": "* });", "sha": "b3c12f36a334" }],
+      "packages/core/src/framework.ts:3216": [{ "text": "*   id: \"triage\",", "sha": "d5ed3d07270b" }],
+      "packages/core/src/framework.ts:3323": [{ "text": "*", "sha": "684888c0ebb1" }],
+      "packages/core/src/harness-os/realtime/errors.ts:56": [{ "text": "export class RealtimeRoomError extends Error {", "sha": "5d03b4b97713" }],
+      "packages/core/src/harness-os/realtime/errors.ts:97": [{ "text": "export function isRealtimeRoomError(value: unknown): value is RealtimeRoomError {", "sha": "38444d1e3d61" }],
+      "packages/core/src/harness-os/sandbox/errors.ts:56": [{ "text": "export class SandboxError extends Error {", "sha": "d73762d5b6ec" }],
+      "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
+      "packages/core/src/harness-os/sdk/errors.ts:107": [{ "text": "export function isHarnessSdkError(value: unknown, code?: HarnessSdkErrorCode): value is HarnessSdkError {", "sha": "b9c8b712e3b9" }],
+      "packages/core/src/harness-os/sdk/errors.ts:67": [{ "text": "export class HarnessSdkError extends Error {", "sha": "cd2fc8d02ae6" }],
+      "packages/core/src/harness-os/sdk/graduate.ts:62": [{ "text": "export function toManagedAgentSpec(", "sha": "79ff3148cc94" }],
+      "packages/sdk/src/evaluate.ts:233": [{ "text": "export async function evaluate(options: EvaluateOptions): Promise<EvaluateResult> {", "sha": "422558a83764" }],
+      "packages/sdk/src/remote/as-tool.ts:63": [{ "text": "export function asTool(client: RemoteAgentClient, options: RemoteToolOptions): ToolDefinition {", "sha": "cecf8e3fd707" }],
+      "packages/sdk/src/remote/client.ts:204": [{ "text": "* type State = { messages: string[]; count: number };", "sha": "9c2e4c54b812" }],
+      "packages/sdk/src/remote/client.ts:42": [{ "text": "*/", "sha": "ed9623369ff0" }],
+      "packages/sdk/src/remote/errors.ts:59": [{ "text": "export class RemoteDefaultSetError extends RemoteAgentError {", "sha": "9d26290dc2a2" }],
+      "packages/sdk/src/remote/errors.ts:8": [{ "text": "export class RemoteAgentError extends Error {", "sha": "fb0191fcc684" }],
+      "packages/sdk/src/remote/errors.ts:83": [{ "text": "export function isRemoteAgentError(value: unknown, code?: string): value is RemoteAgentError {", "sha": "b7af66443e9a" }],
+      "packages/sdk/src/remote/graph.ts:267": [{ "text": "export function remoteGraph<S extends JsonObject = JsonObject>(client: RemoteClientLike<S>, options?: RemoteGraphOptions): RemoteGraph<S>;", "sha": "7eae95021219" }],
+      "packages/sdk/src/remote/prompts.ts:121": [{ "text": "export class PromptCompileError extends Error {", "sha": "1573e89ba5d2" }],
+      "packages/sdk/src/remote/prompts.ts:170": [{ "text": "export function compilePrompt(", "sha": "632986e91235" }],
+      "packages/sdk/src/remote/stream-store.ts:222": [{ "text": "export function createRunStreamStore(client: RemoteClientLike, options?: RunStreamStoreOptions): RunStreamStore;", "sha": "11279f832cf6" }],
+      "packages/sdk/src/surface.ts:98": [{ "text": "* the supported runtime surface per 8G; `surface.test.ts` asserts the facade exports exactly these.", "sha": "25bd731086de" }],
+      "packages/sdk/src/tracing/traced.ts:214": [{ "text": "export function traced<F extends (...args: any[]) => any>(fn: F, options: TracedOptions = {}): F {", "sha": "36198ae109e9" }],
+      "packages/sdk/src/tracing/traced.ts:271": [{ "text": "export function wrapOpenAI<C extends object>(client: C, options: WrapOpenAIOptions = {}): C {", "sha": "8476028b3b82" }],
+      "packages/sdk/src/tracing/traced.ts:45": [{ "text": "export function setTraceSink(sink: TraceSink | undefined): void { programSink = sink; }", "sha": "a4ffa3f71a9c" }],
+      "packages/sdk/src/tracing/traced.ts:48": [{ "text": "export function withTraceSink<T>(sink: TraceSink, fn: () => T): T { return scope.run({ sink }, fn); }", "sha": "3e4a8bcf9e27" }]
+    }
+  }
+}

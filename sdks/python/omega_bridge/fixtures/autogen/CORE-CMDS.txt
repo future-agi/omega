@@ -1,0 +1,1 @@
+bash "$PWD/sdks/python/omega_bridge/fixtures/autogen/cloud-entry.sh"

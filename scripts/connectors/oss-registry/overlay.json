@@ -1,0 +1,367 @@
+{
+  "schema": "omega-oss-connector-overlay/v1",
+  "about": "OSS-side input to generate.mjs. `servers`: the MCP_SERVER_CATALOG entries the shared connector catalog does not carry yet, in catalog order. An id the bundle also carries takes the bundle's entry, and these fields then only lock its behaviour (transport, command, args, url, auth, hosted, trusted). An id the bundle carries but the catalog does not list (left out by the emit, denied in registry-deny.json, or refused by the sign-in gate) is not listed at all: its entry here is never used in its place, and only keeps its place and its lock for when it comes back. An http server must be one the bundle carries. `recipes`: the terminal agent's /connect recipes; `from` names an MCP_SERVER_CATALOG id, `server` describes a server that catalog does not list. For a `from` recipe that signs in to an http server, `auth` (oauth or api_key) is only the kind it prefers: its sign-in comes from a record the bundle has for that server's URL, so it never carries an OAuth setupNote or a requiresEnv (an api_key recipe names its key in authTokenEnv). `recipeExclusions`: catalog ids that get no recipe of their own, and why. `withdrawn`: recipes removed by the community-package policy, kept here so the docs can say why. Publishers allowed: vendor (the service's own server), reference (a maintained server of the MCP project, github.com/modelcontextprotocol/servers), futureagi. Never a community package or an archived reference server. `oauthEndpoints`: what each vendor documents, for one authorize endpoint, about the three things `omega mcp login` sends that no catalog record states: scopes space-separated (scopeSeparator, needed only for two scopes or more), the loopback redirect URL (loopbackRedirect) and no client secret (publicClient). Each statement keeps its https source, the vendor's words and the date it was read. An OAuth sign-in is offered only when its vendor documents all three; a missing statement withholds it (vendor-oauth.mjs).",
+  "servers": [
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "description": "Read, write, and search files within explicitly granted directories.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem"],
+      "trusted": false,
+      "tags": ["filesystem", "local"],
+      "publisher": "reference",
+      "publisherSource": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "description": "Inspect and operate on local git repositories (status, diff, log, commit).",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-git"],
+      "trusted": false,
+      "tags": ["git", "vcs", "local"],
+      "publisher": "reference",
+      "publisherSource": "https://github.com/modelcontextprotocol/servers/tree/main/src/git"
+    },
+    {
+      "id": "memory",
+      "name": "Knowledge Graph Memory",
+      "description": "Persist and recall structured entities and relations across sessions.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "trusted": false,
+      "tags": ["memory", "knowledge-graph", "local"],
+      "publisher": "reference",
+      "publisherSource": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory"
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "description": "Fetch a URL and return its content as text or markdown for downstream reasoning.",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "trusted": false,
+      "tags": ["web", "fetch", "network"],
+      "publisher": "reference",
+      "publisherSource": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch"
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "description": "Resolve the current time and convert between timezones deterministically.",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-time"],
+      "trusted": false,
+      "tags": ["time", "utility"],
+      "publisher": "reference",
+      "publisherSource": "https://github.com/modelcontextprotocol/servers/tree/main/src/time"
+    },
+    {
+      "id": "everything",
+      "name": "Reference (Everything)",
+      "description": "Reference MCP server exercising tools, resources, and prompts — the mount smoke-test target.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything"],
+      "trusted": false,
+      "tags": ["reference", "test", "external"],
+      "publisher": "reference",
+      "publisherSource": "https://github.com/modelcontextprotocol/servers/tree/main/src/everything"
+    },
+    {
+      "id": "github",
+      "name": "Code Host (GitHub)",
+      "description": "GitHub's official MCP server: repositories, issues, pull requests, and code search. Runs in Docker, so it needs Docker; pass GITHUB_PERSONAL_ACCESS_TOKEN in env.",
+      "transport": "stdio",
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"],
+      "trusted": false,
+      "tags": ["dev-tools", "code-host", "docker", "external"],
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/github/github-mcp-server"
+    },
+    {
+      "id": "brave-search",
+      "name": "Web Search (Brave)",
+      "description": "Brave's official MCP server: web, news, image, and local search over the Brave Search API. Pass BRAVE_API_KEY in env.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@brave/brave-search-mcp-server", "--transport", "stdio"],
+      "trusted": false,
+      "tags": ["research", "search", "external"],
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/brave/brave-search-mcp-server"
+    },
+    {
+      "id": "playwright",
+      "name": "Browser (Playwright)",
+      "description": "Microsoft's Playwright MCP server: drive a real browser to navigate, click, type, fill forms, and read page snapshots.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"],
+      "trusted": false,
+      "tags": ["browser", "automation", "web", "external"],
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/microsoft/playwright-mcp"
+    },
+    {
+      "id": "context7",
+      "name": "Library Docs (Context7)",
+      "description": "Upstash's Context7 MCP server: current, version-specific library documentation and code examples. CONTEXT7_API_KEY in env is optional.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"],
+      "trusted": false,
+      "tags": ["research", "docs", "external"],
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/upstash/context7"
+    },
+    {
+      "id": "github-remote",
+      "name": "Code Host (GitHub, hosted)",
+      "description": "GitHub's remote MCP endpoint: repositories, issues, pull requests, and code search — hosted; signs in with a GitHub personal access token as the bearer token.",
+      "transport": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "trusted": false,
+      "auth": "api_key",
+      "hosted": true,
+      "tags": ["dev-tools", "code-host", "external", "hosted"],
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/github/github-mcp-server"
+    },
+    {
+      "id": "linear",
+      "name": "Issue Tracker (Linear, hosted)",
+      "description": "Linear's remote MCP endpoint: issues, projects, and cycles — hosted; signs in with a Linear API key as the bearer token.",
+      "transport": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "trusted": false,
+      "auth": "api_key",
+      "hosted": true,
+      "tags": ["dev-tools", "issues", "external", "hosted"],
+      "publisher": "vendor",
+      "publisherSource": "https://linear.app/docs/mcp"
+    },
+    {
+      "id": "notion",
+      "name": "Knowledge Base (Notion, hosted)",
+      "description": "Notion's remote MCP endpoint: search pages, read structured content, and append notes — hosted; signs in with a Notion integration token as the bearer token.",
+      "transport": "http",
+      "url": "https://mcp.notion.com/mcp",
+      "trusted": false,
+      "auth": "api_key",
+      "hosted": true,
+      "tags": ["productivity", "notes", "wiki", "external", "hosted"],
+      "publisher": "vendor",
+      "publisherSource": "https://developers.notion.com/docs/mcp"
+    },
+    {
+      "id": "sentry-remote",
+      "name": "Error Tracking (Sentry, hosted)",
+      "description": "Sentry's remote MCP endpoint: error events, issues, and stack traces for triage — hosted, OAuth-gated.",
+      "transport": "http",
+      "url": "https://mcp.sentry.dev/mcp",
+      "trusted": false,
+      "auth": "oauth",
+      "hosted": true,
+      "tags": ["observability", "errors", "external", "hosted"],
+      "publisher": "vendor",
+      "publisherSource": "https://docs.sentry.io/product/sentry-mcp/"
+    },
+    {
+      "id": "stripe",
+      "name": "Payments (Stripe, hosted)",
+      "description": "Stripe's remote MCP endpoint: read balances, customers, invoices, and products — hosted, api-key-gated.",
+      "transport": "http",
+      "url": "https://mcp.stripe.com",
+      "trusted": false,
+      "auth": "api_key",
+      "hosted": true,
+      "tags": ["payments", "finance", "external", "hosted"],
+      "publisher": "vendor",
+      "publisherSource": "https://docs.stripe.com/mcp"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "feishu",
+      "label": "Feishu / Lark",
+      "category": "messaging",
+      "summary": "Feishu/Lark chat, docs & calendar (official)",
+      "auth": "api_key",
+      "setupNote": "replace <app_id>/<app_secret> with your Lark app credentials (open.larksuite.com)",
+      "server": { "command": "npx", "args": ["-y", "@larksuiteoapi/lark-mcp", "mcp", "-a", "<app_id>", "-s", "<app_secret>"] },
+      "publisher": "vendor",
+      "publisherSource": "https://www.npmjs.com/package/@larksuiteoapi/lark-mcp"
+    },
+    {
+      "id": "line",
+      "label": "LINE",
+      "category": "messaging",
+      "summary": "read & send LINE messages via a LINE Official Account",
+      "auth": "api_key",
+      "requiresEnv": ["CHANNEL_ACCESS_TOKEN", "DESTINATION_USER_ID"],
+      "setupNote": "get a channel access token from the LINE Developers console (developers.line.biz)",
+      "server": { "command": "npx", "args": ["-y", "@line/line-bot-mcp-server"], "env": { "CHANNEL_ACCESS_TOKEN": "", "DESTINATION_USER_ID": "" } },
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/line/line-bot-mcp-server"
+    },
+    {
+      "id": "sms",
+      "label": "SMS (Twilio)",
+      "category": "messaging",
+      "summary": "send & receive SMS/MMS through Twilio",
+      "auth": "local-setup",
+      "setupNote": "replace <account_sid>/<api_key>:<api_secret> with your Twilio credentials (twilio.com/docs/iam/api-keys)",
+      "server": { "command": "npx", "args": ["-y", "@twilio-alpha/mcp", "<account_sid>/<api_key>:<api_secret>"] },
+      "publisher": "vendor",
+      "publisherSource": "https://www.npmjs.com/package/@twilio-alpha/mcp"
+    },
+    {
+      "id": "dingtalk",
+      "label": "DingTalk",
+      "category": "messaging",
+      "summary": "read & send DingTalk messages (official)",
+      "auth": "api_key",
+      "requiresEnv": ["DINGTALK_Client_ID", "DINGTALK_Client_Secret", "DINGTALK_AGENT_ID"],
+      "setupNote": "create a DingTalk app for its client id/secret (open.dingtalk.com)",
+      "server": { "command": "npx", "args": ["-y", "dingtalk-mcp"], "env": { "DINGTALK_Client_ID": "", "DINGTALK_Client_Secret": "", "DINGTALK_AGENT_ID": "" } },
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/open-dingtalk/dingtalk-mcp"
+    },
+    {
+      "id": "notion",
+      "label": "Notion",
+      "category": "productivity",
+      "summary": "search & edit Notion pages",
+      "auth": "api_key",
+      "requiresEnv": ["NOTION_TOKEN"],
+      "server": { "command": "npx", "args": ["-y", "@notionhq/notion-mcp-server"], "env": { "NOTION_TOKEN": "" } },
+      "publisher": "vendor",
+      "publisherSource": "https://github.com/makenotion/notion-mcp-server"
+    },
+    {
+      "id": "linear",
+      "from": "linear",
+      "label": "Linear",
+      "category": "dev",
+      "summary": "issues, projects & cycles",
+      "auth": "api_key"
+    },
+    {
+      "id": "github",
+      "from": "github-remote",
+      "label": "GitHub",
+      "category": "dev",
+      "summary": "repos, issues & pull requests (GitHub's hosted server)",
+      "auth": "api_key",
+      "authTokenEnv": "GITHUB_PERSONAL_ACCESS_TOKEN"
+    },
+    {
+      "id": "sentry",
+      "from": "sentry-remote",
+      "label": "Sentry",
+      "category": "dev",
+      "summary": "errors & issue triage",
+      "auth": "oauth"
+    },
+    {
+      "id": "filesystem",
+      "from": "filesystem",
+      "label": "Filesystem",
+      "category": "files",
+      "summary": "read/write files under a chosen dir",
+      "auth": "none",
+      "setupNote": "edit the path arg to the directory you want exposed",
+      "appendArgs": ["<path>"]
+    },
+    {
+      "id": "fetch",
+      "from": "fetch",
+      "label": "Web Fetch",
+      "category": "search",
+      "summary": "fetch & read web pages",
+      "auth": "none"
+    },
+    {
+      "id": "playwright",
+      "from": "playwright",
+      "label": "Browser (Playwright)",
+      "category": "dev",
+      "summary": "drive a real browser — navigate, click, type, fill forms, snapshot, screenshot",
+      "auth": "none",
+      "setupNote": "first run downloads a browser via `npx playwright install`; the full Playwright toolset loads as governed MCP tools"
+    }
+  ],
+  "recipeExclusions": [
+    { "id": "github", "reason": "the github recipe uses GitHub's hosted server with a personal access token, so the Docker server gets no recipe of its own" },
+    { "id": "notion", "reason": "the notion recipe uses Notion's local server with an integration token, so the hosted server gets no recipe of its own" }
+  ],
+  "withdrawn": [
+    { "id": "whatsapp", "label": "WhatsApp", "reason": "community" },
+    { "id": "telegram", "label": "Telegram", "reason": "community" },
+    { "id": "discord", "label": "Discord", "reason": "community" },
+    { "id": "imessage", "label": "iMessage", "reason": "community" },
+    { "id": "signal", "label": "Signal", "reason": "community" },
+    { "id": "mattermost", "label": "Mattermost", "reason": "community" },
+    { "id": "teams", "label": "Microsoft Teams", "reason": "community" },
+    { "id": "gmail", "label": "Gmail", "reason": "community" },
+    { "id": "google-calendar", "label": "Google Calendar", "reason": "community" },
+    { "id": "slack", "label": "Slack", "reason": "archived" },
+    { "id": "google-drive", "label": "Google Drive", "reason": "archived" }
+  ],
+  "oauthEndpoints": [
+    {
+      "authorizeUrl": "https://airtable.com/oauth2/v1/authorize",
+      "checked": "2026-10-21",
+      "scopeSeparator": {
+        "value": " ",
+        "source": "https://airtable.com/developers/web/api/oauth-reference",
+        "quote": "A string that is a space delimited list of unique scopes."
+      },
+      "loopbackRedirect": {
+        "value": true,
+        "source": "https://airtable.com/developers/web/api/oauth-reference",
+        "quote": "Redirect URIs must use the HTTPS scheme. Localhost URIs are an exception, and may use the HTTP scheme. The host cannot be a raw IP address unless that IP address is localhost e.g. `127.0.0.1`."
+      },
+      "publicClient": {
+        "value": true,
+        "source": "https://airtable.com/developers/web/api/oauth-reference",
+        "quote": "Required if your integration has a `client_secret`. forbidden if it does not."
+      }
+    },
+    {
+      "authorizeUrl": "https://linear.app/oauth/authorize",
+      "checked": "2026-10-21",
+      "scopeSeparator": {
+        "value": ",",
+        "source": "https://linear.app/developers/oauth-2-0-authentication",
+        "quote": "scope (required) Comma separated list of scopes"
+      }
+    },
+    {
+      "authorizeUrl": "https://slack.com/oauth/v2_user/authorize",
+      "checked": "2026-10-21",
+      "scopeSeparator": {
+        "value": ",",
+        "source": "https://docs.slack.dev/authentication/installing-with-oauth/",
+        "quote": "https://slack.com/oauth/v2_user/authorize?client_id=YOUR_CLIENT_ID&scope=chat:write,channels:history"
+      }
+    },
+    {
+      "authorizeUrl": "https://app.close.com/oauth2/authorize/",
+      "checked": "2026-10-21",
+      "loopbackRedirect": {
+        "value": false,
+        "source": "https://developer.close.com/integrations/create-an-oauth-app",
+        "quote": "Redirect URL — The https URL where users are redirected after authorizing your app (e.g. https://yourapp.com/callback/close). Must use TLS/SSL — plain http:// URLs are not accepted."
+      }
+    }
+  ]
+}

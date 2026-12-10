@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/channels/slack.md": {
+      "packages/gateway/src/adapters/slack.ts:142-296": [{ "text": "export interface SlackAdapterOptions {", "sha": "7894d61425b7" }],
+      "packages/gateway/src/adapters/slack.ts:161-296": [{ "text": "export function createSlackAdapter(options: SlackAdapterOptions): PlatformAdapter & {", "sha": "b8c25b8f641f" }],
+      "packages/gateway/src/adapters/slack.ts:17-296": [{ "text": "/** Platform id of the Slack adapter. */", "sha": "6a7ab3911ab2" }],
+      "packages/gateway/src/adapters/slack.ts:20-46": [{ "text": "export const SLACK_SIGNATURE_HEADER = \"x-slack-signature\";", "sha": "476b1f487e9f" }],
+      "packages/gateway/src/adapters/slack.ts:225-232": [{ "text": "async send(chatId, content, _replyTo, sendOptions): Promise<SendResult> {", "sha": "4f322eebb395" }],
+      "packages/gateway/src/adapters/slack.ts:31-46": [{ "text": "export function verifySlackSignature(secret: string, rawBody: string, header: HeaderAccessor, now: number = Date.now()): boolean {", "sha": "ffc58dc7548b" }],
+      "packages/gateway/src/adapters/slack.ts:49-59": [{ "text": "export function slackUrlVerificationIntercept(rawBody: string): GatewayWebhookResult | undefined {", "sha": "c70df562c3d6" }],
+      "packages/gateway/src/adapters/slack.ts:96-125": [{ "text": "export function decodeSlackEvent(rawBody: string): MessageEvent | undefined {", "sha": "b9420b5e59ce" }, { "text": "export function decodeSlackEvent(rawBody: string): MessageEvent | undefined {", "sha": "b9420b5e59ce" }],
+      "packages/gateway/src/delivery.ts:69-72": [{ "text": "const canEdit = adapter.edit !== undefined;", "sha": "d77602a27d0a" }],
+      "packages/gateway/src/runner.ts:140-187": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "40f23bd89354" }],
+      "packages/gateway/src/runner.ts:144-159": [{ "text": "// Dedupe FIRST so a provider retry never re-runs a turn OR re-issues a pairing code. The key is scoped", "sha": "b699f1e52192" }],
+      "packages/gateway/src/webhook-registry.ts:191-201": [{ "text": "*/", "sha": "9f8e2e5330bb" }],
+      "packages/gateway/src/webhook-registry.ts:229-232": [{ "text": "platform: entry.platform,", "sha": "f8837c3353b8" }],
+      "packages/gateway/src/webhook-registry.ts:274-330": [{ "text": "if (result.delivered === false) {", "sha": "db13c851d769" }],
+      "packages/gateway/src/webhook-registry.ts:341-345": [{ "text": "});", "sha": "045fea27e4ac" }]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "support": {
+      "command": "omega",
+      "args": ["mcp", "serve", "--spec", "/path/to/agent.json"]
+    }
+  }
+}

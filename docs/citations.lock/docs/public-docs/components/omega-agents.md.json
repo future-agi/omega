@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/components/omega-agents.md": {
+      "packages/agent-harness/src/agents/session-checkpoints.ts:169": [{ "text": "export async function listSessionCheckpoints(workspaceRoot: string, sessionId: string, options: { readonly limit?: number; readonly before?: string } = {}): Promise<{", "sha": "314fa61d4bd9" }],
+      "packages/agent-harness/src/agents/session-checkpoints.ts:194": [{ "text": "export async function forkSession(workspaceRoot: string, sessionId: string, checkpointId: string, options: { readonly newSessionId?: string } = {}): Promise<{", "sha": "a77ce3c696de" }],
+      "packages/agent-harness/src/agents/session-checkpoints.ts:206": [{ "text": "throw new OmegaAgentCheckpointError(\"checkpoint_unreachable\", sessionId, \"its history no longer contains that checkpoint (it was rewritten after the checkpoint)\");", "sha": "a64dc88becc3" }],
+      "packages/agent-harness/src/agents/session-checkpoints.ts:215-221": [{ "text": "if (error instanceof ProcessClaimBusyError) throw new OmegaAgentCheckpointError(\"session_exists\", newSessionId, \"another run holds that session id\");", "sha": "204578173a1a" }],
+      "packages/agent-harness/src/agents/session-checkpoints.ts:223-227": [{ "text": "const { browserHolds: _holds, browserHoldsOverflow: _overflow, invocationModel: _model, toolCalls: _tools, ...kept } = stored;", "sha": "8c3306e4d7ab" }],
+      "packages/agent-harness/src/agents/session-checkpoints.ts:30-48": [{ "text": "readonly turn: number;", "sha": "49b0e5a8dceb" }],
+      "packages/agent-harness/src/agents/session-default.ts:11-17": [{ "text": "if (value !== undefined && value !== \"local\" && value !== \"ephemeral\") throw new Error('persistence must be \"local\" or \"ephemeral\"');", "sha": "0adc86055101" }],
+      "packages/agent-harness/src/agents/session-run.ts:427-431": [{ "text": "async commit(messages: readonly Message[], todos: SessionTodos, signal: AbortSignal): Promise<void> {", "sha": "5d0ce4efc23c" }],
+      "packages/agent-harness/src/agents/session-run.ts:467-470": [{ "text": "await this.write(undefined, FINISH_LOCK_MS, refuse, (current) => ({ ...current, history, todos, execution,", "sha": "f7e061c6de8b" }],
+      "packages/agent-harness/src/agents/session-run.ts:508-513": [{ "text": "const serialized = JSON.stringify(next);", "sha": "7aa2372e2c7e" }]
+    }
+  }
+}

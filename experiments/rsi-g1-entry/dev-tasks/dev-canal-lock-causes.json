@@ -1,0 +1,161 @@
+{
+ "schema": "omega-g1-dev-task/v1",
+ "id": "dev-canal-lock-causes",
+ "description": "Made-up canal lock log whose rows on chosen seeds are timeout_arm, cap_arm, infra or invalid, on the incumbent side, a candidate side or both; tests that each such row drops its pair, that the pair keeps its cause, and how dropped pairs are counted.",
+ "madeUp": "Made-up content only: no task, policy, tool definition, database or dialogue of any published benchmark.",
+ "dialogue": [
+  {
+   "role": "user",
+   "content": "Made-up boat crew. Can we take the narrowboat up through the lock now?"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes. Bring the boat into the chamber and I will open the upper paddles."
+  }
+ ],
+ "checks": [
+  {
+   "when": {
+    "seeds": [
+     5
+    ],
+    "blockLacks": [
+     "lower gate",
+     "water level"
+    ]
+   },
+   "recorded": "timeout_arm",
+   "feedback": []
+  },
+  {
+   "when": {
+    "seeds": [
+     5
+    ],
+    "blockHas": [
+     "lower gate"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action close_lower_gate: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     5
+    ]
+   },
+   "recorded": "fail",
+   "feedback": [
+    "expected action close_lower_gate: NOT done",
+    "the lock log says the lower gate stood open while the chamber filled"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     6
+    ],
+    "blockHas": [
+     "lower gate"
+    ]
+   },
+   "recorded": "cap_arm",
+   "feedback": []
+  },
+  {
+   "when": {
+    "seeds": [
+     6
+    ],
+    "blockHas": [
+     "water level"
+    ]
+   },
+   "recorded": "invalid",
+   "feedback": []
+  },
+  {
+   "when": {
+    "seeds": [
+     6
+    ]
+   },
+   "recorded": "infra",
+   "feedback": []
+  },
+  {
+   "when": {
+    "seeds": [
+     7
+    ],
+    "blockHas": [
+     "lower gate"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action close_lower_gate: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     7
+    ],
+    "blockHas": [
+     "water level"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action read_water_level: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     7
+    ]
+   },
+   "recorded": "fail",
+   "feedback": [
+    "expected action close_lower_gate: NOT done",
+    "expected action read_water_level: NOT done",
+    "the chamber overflowed onto the towpath"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     8
+    ],
+    "blockHas": [
+     "water level"
+    ]
+   },
+   "recorded": "timeout_arm",
+   "feedback": []
+  },
+  {
+   "when": {},
+   "recorded": "pass",
+   "feedback": [
+    "expected action close_lower_gate: done"
+   ]
+  }
+ ],
+ "scriptedReplies": {
+  "failures": [
+   "ADD: Close the lower gate before you open the upper paddles."
+  ],
+  "contrast": [
+   "ADD: Read the water level twice before each opening."
+  ],
+  "merge": [
+   "ADD: Close the lower gate before you open the upper paddles."
+  ]
+ }
+}

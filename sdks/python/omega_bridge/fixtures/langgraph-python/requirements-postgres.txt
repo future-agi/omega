@@ -1,0 +1,5 @@
+# Postgres backend pins (kept apart from requirements.txt, whose sha256 is bound inside tests/test_langgraph.py).
+-r requirements.txt
+langgraph-checkpoint-postgres==3.2.1
+psycopg[binary]==3.3.9
+psycopg-pool==3.3.3

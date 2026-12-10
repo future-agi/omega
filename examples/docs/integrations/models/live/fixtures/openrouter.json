@@ -1,0 +1,125 @@
+{
+  "recordedAt": "2026-10-08T13:38:13.974Z",
+  "model": "openrouter:qwen/qwen3-coder",
+  "exchanges": [
+    {
+      "method": "POST",
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "qwen/qwen3-coder",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Call the add tool once, then answer with the sum and one short sentence.\n\nStructured output contract:\n\nReturn only valid JSON matching this JSON Schema. Do not wrap it in Markdown.\n\n{\"additionalProperties\":false,\"properties\":{\"sentence\":{\"type\":\"string\"},\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\",\"sentence\"],\"type\":\"object\"}"
+          },
+          {
+            "role": "user",
+            "content": "What is 27 + 15? Use the add tool."
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "add",
+              "description": "Add two numbers.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  },
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "max_tokens": 1024,
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "reply": "data: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_dcc1c9d26ef043ba978e0292\",\"type\":\"function\",\"function\":{\"name\":\"add\",\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"a\\\": 27\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\", \\\"b\\\": 15\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"}\"}}]},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"gen-1791466692-Y97BLZZdWB1yVNkchX0S\",\"object\":\"chat.completion.chunk\",\"created\":1791466692,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"service_tier\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":369,\"completion_tokens\":31,\"total_tokens\":400,\"cost\":0.0001356102,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":2,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00013698,\"upstream_inference_prompt_cost\":0.00008118,\"upstream_inference_completions_cost\":0.0000558},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}\n\ndata: [DONE]\n\n"
+    },
+    {
+      "method": "POST",
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "qwen/qwen3-coder",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Call the add tool once, then answer with the sum and one short sentence.\n\nStructured output contract:\n\nReturn only valid JSON matching this JSON Schema. Do not wrap it in Markdown.\n\n{\"additionalProperties\":false,\"properties\":{\"sentence\":{\"type\":\"string\"},\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\",\"sentence\"],\"type\":\"object\"}"
+          },
+          {
+            "role": "user",
+            "content": "What is 27 + 15? Use the add tool."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_dcc1c9d26ef043ba978e0292",
+                "type": "function",
+                "function": {
+                  "name": "add",
+                  "arguments": "{\"a\":27,\"b\":15}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_dcc1c9d26ef043ba978e0292",
+            "content": "{\"sum\":42}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "add",
+              "description": "Add two numbers.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  },
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "max_tokens": 1024,
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "reply": "data: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"sum\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\":42,\\\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"sentence\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\":\\\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"The sum of\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" 27 and\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" 15 is\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" 42.\\\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"}\",\"role\":\"assistant\"},\"finish_reason\":null,\"native_finish_reason\":null}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"gen-1791466693-BhxKcaJPeztWNxF06aLY\",\"object\":\"chat.completion.chunk\",\"created\":1791466693,\"model\":\"qwen/qwen3-coder\",\"provider\":\"Google\",\"service_tier\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":419,\"completion_tokens\":25,\"total_tokens\":444,\"cost\":0.0001358082,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":398,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00013718,\"upstream_inference_prompt_cost\":0.00009218,\"upstream_inference_completions_cost\":0.000045},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}\n\ndata: [DONE]\n\n"
+    }
+  ]
+}

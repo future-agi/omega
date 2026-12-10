@@ -1,0 +1,3 @@
+This synthetic fixture intentionally contains no private solution content.
+Adapters should treat this file as a placeholder for a sealed answer key.
+

@@ -1,0 +1,563 @@
+{
+  "x-omega-fragment": "source",
+  "paths": {
+    "/studio/v1/entries/{entryId}/nodes/{nodeId}/source": {
+      "get": {
+        "operationId": "getNodeSource",
+        "summary": "The project file that holds the node's own code (a tool step's tool, an agent step's agent, else the step), with where in it that code is. Read only from the entry's module and the files it imports by a relative path, inside the project.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "nodeId",
+            "in": "path",
+            "required": true,
+            "description": "A node of the entry's graph.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, its hash, the node's range in it (null when Studio could not find it) and what undo would restore.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioNodeSource"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin, the request did not come from this machine, or the file is outside the project (source_outside_project: a path or a symbolic link that leaves the project folder).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id, its graph has no such node, or a file it leads to is not there now (not_found: omega dev may be loading a change to it). The file is named by its path in the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not served here (source_edit_unavailable): only omega dev, with its worker, edits a project's files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than Studio edits (source_too_large).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is not a JavaScript or TypeScript source Studio edits, or Studio could not read or write it (permission, a full disk) (source_not_editable). The file is named by its path in the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveNodeSource",
+        "summary": "Write the whole file back, atomically (a temporary file beside it, then a rename), only while the file still has the hash it was read with. omega dev reloads its worker on the change as on any save; nothing runs here.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSourceSaveRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "nodeId",
+            "in": "path",
+            "required": true,
+            "description": "A node of the entry's graph.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Written: the new hash, the lines added and removed, and what undo restores.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSourceSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid save request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin, the request did not come from this machine, or the file is outside the project (source_outside_project: a path or a symbolic link that leaves the project folder).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id, its graph has no such node, or a file it leads to is not there now (not_found: omega dev may be loading a change to it). The file is named by its path in the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The file changed since it was read (source_changed: read it again), or this server does not edit files (source_edit_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than Studio edits (source_too_large).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is not a JavaScript or TypeScript source Studio edits, or Studio could not read or write it (permission, a full disk) (source_not_editable). The file is named by its path in the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/nodes/{nodeId}/source/undo": {
+      "post": {
+        "operationId": "undoNodeSource",
+        "summary": "Put back what Studio's last write to this file replaced, only while the file is still exactly that write.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioSourceUndoRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "nodeId",
+            "in": "path",
+            "required": true,
+            "description": "A node of the entry's graph.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restored: the file's hash now and what an older undo would restore.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSourceSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid undo request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin, the request did not come from this machine, or the file is outside the project (source_outside_project: a path or a symbolic link that leaves the project folder).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id, its graph has no such node, or a file it leads to is not there now (not_found: omega dev may be loading a change to it). The file is named by its path in the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing to undo, the file changed since Studio wrote it (source_changed), or this server does not edit files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file is not a JavaScript or TypeScript source Studio edits, or Studio could not read or write it (permission, a full disk) (source_not_editable). The file is named by its path in the project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioSourceRange": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "startLine",
+        "endLine"
+      ],
+      "additionalProperties": false
+    },
+    "StudioNodeSource": {
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "enum": [
+            "typescript",
+            "javascript"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "kind": {
+          "enum": [
+            "tool",
+            "agent",
+            "step",
+            "module"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioSourceRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "hash": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "savedAt": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "hash",
+                "savedAt"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "entryId",
+        "nodeId",
+        "file",
+        "language",
+        "content",
+        "hash",
+        "kind",
+        "symbol",
+        "range",
+        "undo"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSourceSaveRequest": {
+      "type": "object",
+      "properties": {
+        "baseHash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "content": {
+          "type": "string",
+          "description": "The whole file, at most 1000000 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "baseHash",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSourceUndoRequest": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "hash"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSourceSaved": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "previousHash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "changes": {
+          "type": "object",
+          "properties": {
+            "added": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "added",
+            "removed"
+          ],
+          "additionalProperties": false
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "hash": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "savedAt": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "hash",
+                "savedAt"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "hash",
+        "previousHash",
+        "changes",
+        "undo"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

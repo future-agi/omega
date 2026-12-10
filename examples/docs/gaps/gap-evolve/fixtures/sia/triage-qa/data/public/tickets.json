@@ -1,0 +1,7 @@
+[
+  { "id": "q1", "ticket": "I was charged twice this month." },
+  { "id": "q2", "ticket": "The export button does nothing." },
+  { "id": "q3", "ticket": "How do I change my email address?" },
+  { "id": "q4", "ticket": "My invoice shows the wrong amount." },
+  { "id": "q5", "ticket": "I forgot my password." }
+]

@@ -1,0 +1,6 @@
+{
+  "name": "http-agent-example",
+  "entries": [
+    { "id": "helper", "kind": "agent", "module": "./project.ts", "export": "helper" }
+  ]
+}

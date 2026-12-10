@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/orchestration/agent-rooms.md": {
+      "packages/core/src/agent-communication.ts:344-363": [{ "text": "export function createAgentMessage(input: CreateAgentMessageInput): AgentMessage {", "sha": "2cdbe47499af" }],
+      "packages/core/src/agent-room.ts:134-152": [{ "text": "export interface RoomTransport {", "sha": "23b32603629b" }],
+      "packages/core/src/agent-room.ts:172-236": [{ "text": "export class InMemoryRoomTransport implements RoomTransport {", "sha": "92ec56c7c20e" }],
+      "packages/core/src/agent-room.ts:274-310": [{ "text": "private _serializeEnvelope(envelope: RoomMessageEvent): Uint8Array {", "sha": "6047a1daebe1" }],
+      "packages/core/src/agent-room.ts:339-351": [{ "text": "export class RoundRobinPolicy implements SpeakerPolicy {", "sha": "2162a8ab807c" }],
+      "packages/core/src/agent-room.ts:357-380": [{ "text": "export interface LlmSpeakerSelectFn {", "sha": "90fa8145fa1e" }],
+      "packages/core/src/agent-room.ts:389-425": [{ "text": "export interface AgentRoomOptions {", "sha": "d16f78ccab19" }],
+      "packages/core/src/agent-room.ts:517-533": [{ "text": "function makeSemanticFrame(", "sha": "33dd22f44fa8" }],
+      "packages/core/src/agent-room.ts:544": [{ "text": "const OFFLINE_MAILBOX_SESSION_ID = \"omega-agent-room-offline-v0\";", "sha": "b20f8ed767ad" }],
+      "packages/core/src/agent-room.ts:560-812": [{ "text": "export function createAgentRoom(options: AgentRoomOptions = {}): AgentRoom {", "sha": "1490687109ac" }],
+      "packages/core/src/agent-room.ts:561-612": [{ "text": "const clock = options.clock ?? Date.now;", "sha": "a18d47112ae3" }],
+      "packages/core/src/agent-room.ts:635-657": [{ "text": "async function enqueueOffline(", "sha": "693ecb5eed0c" }],
+      "packages/core/src/agent-room.ts:692-696": [{ "text": "const bytes = payloadToBytes(payload);", "sha": "d7f61bc660ea" }],
+      "packages/core/src/agent-room.ts:698-708": [{ "text": "// For directed messages: check if any named addressee is OFFLINE and", "sha": "962903e265ba" }],
+      "packages/core/src/agent-room.ts:700-707": [{ "text": "if (isDirected && addresseeIds !== undefined) {", "sha": "6338ef388c52" }],
+      "packages/core/src/agent-room.ts:779-796": [{ "text": "requestFloor(id: string): FloorState {", "sha": "36dd731cabe8" }],
+      "packages/core/src/interaction-room.ts:348": [{ "text": "const sessionId = options.sessionId ?? createId(\"ir\");", "sha": "1ab243919133" }],
+      "packages/core/src/interaction-room.ts:361-381": [{ "text": "function recordTrace(", "sha": "686a48fe43a8" }],
+      "packages/core/src/interaction-room.ts:384-392": [{ "text": "function mustGet(id: string): InteractionParticipant {", "sha": "d373acc908cb" }],
+      "packages/core/src/interaction-room.ts:419-434": [{ "text": "leave(id: string): void {", "sha": "34cf46bd3217" }],
+      "packages/core/src/interaction-room.ts:440-562": [{ "text": "route(frame: SemanticMediaFrame, fromId: string, options: RouteOptions = {}): RouteResult {", "sha": "dbb6a665ecc1" }, { "text": "route(frame: SemanticMediaFrame, fromId: string, options: RouteOptions = {}): RouteResult {", "sha": "dbb6a665ecc1" }],
+      "packages/core/src/interaction-room.ts:479-491": [{ "text": "// Recipient not in room.", "sha": "ea21b4a9ac8f" }],
+      "packages/core/src/interaction-room.ts:527-528": [{ "text": "if (room.onDeliver !== undefined) {", "sha": "941c49bb1694" }],
+      "packages/core/src/interaction-room.ts:532-556": [{ "text": "// BROADCAST routing — every canHear participant except the sender.", "sha": "1aaad90f192b" }],
+      "packages/core/src/interaction-room.ts:553-555": [{ "text": "if (room.onDeliver !== undefined) {", "sha": "601a2150a6bf" }],
+      "packages/core/src/interaction-room.ts:564-602": [{ "text": "requestFloor(id: string): FloorState {", "sha": "467642f128f9" }],
+      "packages/core/src/society-member-ask.ts:159-259": [{ "text": "/** The room payload of an ask: on it, `askId` marks the delivery as a member ask. */", "sha": "c154f1a83374" }],
+      "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
+      "packages/core/src/society-runtime.ts:3989-4005": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
+      "packages/core/src/society-runtime.ts:4715-4751": [{ "text": "", "sha": "a16cf7023207" }],
+      "packages/core/src/society-tree.ts:2129": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
+    }
+  }
+}

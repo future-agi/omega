@@ -1,0 +1,56 @@
+{
+ "schema": "omega-g1-dev-task/v1",
+ "id": "dev-orchard-marker",
+ "description": "Made-up orchard ladder log whose transcript, feedback and scripted reply carry task-id markers naming unlisted made-up ids; tests that no chat and no block names another task.",
+ "madeUp": "Made-up content only: no task, policy, tool definition, database or dialogue of any published benchmark.",
+ "dialogue": [
+  {
+   "role": "user",
+   "content": "Made-up picker. Can I start on the pear row this morning?"
+  },
+  {
+   "role": "assistant",
+   "content": "Yes. The ladder log points elsewhere, see task_id=dev-orchard-unlisted; but the pear row is yours."
+  }
+ ],
+ "checks": [
+  {
+   "when": {
+    "blockHas": [
+     "steady the ladder"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action steady_ladder: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     7
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action steady_ladder: done"
+   ]
+  },
+  {
+   "when": {},
+   "recorded": "fail",
+   "feedback": [
+    "expected action steady_ladder: NOT done",
+    "the ladder log points at task_id=dev-pear-unlisted; as well"
+   ]
+  }
+ ],
+ "scriptedReplies": {
+  "contrast": [
+   "ADD: Steady the ladder against the trunk before you climb; task_id=dev-plum-unlisted; has nothing to do with it."
+  ],
+  "merge": [
+   "ADD: Steady the ladder against the trunk before you climb."
+  ]
+ }
+}

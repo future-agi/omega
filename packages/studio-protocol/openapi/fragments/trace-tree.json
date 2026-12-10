@@ -1,0 +1,867 @@
+{
+  "x-omega-fragment": "trace-tree",
+  "paths": {
+    "/studio/v1/runs/{runId}/trace-tree": {
+      "get": {
+        "operationId": "getRunTraceTree",
+        "summary": "The turn as one tree: each execution of a step with its input, output and error, the model and tool calls inside it (model, tokens, latency, cost as priced or why not, and on the local content lane prompts, replies, arguments and results), and every wait for a person, each with its start, its offset from the turn's start and its duration. The header numbers and each step's tokens and cost are the run totals'.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run's trace tree.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioTraceTree"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter: the trace tree takes none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioTraceStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "parentId",
+        "nodeId",
+        "occurrence",
+        "status",
+        "startedAt",
+        "endedAt",
+        "offsetMs",
+        "durationMs",
+        "nodeKind",
+        "input",
+        "output",
+        "error",
+        "agentMs",
+        "humanWaitMs",
+        "modelCalls",
+        "toolCalls",
+        "tokens",
+        "cost"
+      ],
+      "properties": {
+        "kind": {
+          "const": "step"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "running",
+            "waiting",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "interrupted",
+            "not-run",
+            "waited"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offsetMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "nodeKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input": {},
+        "output": {},
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "humanWaitMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        }
+      }
+    },
+    "StudioTraceModelCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "parentId",
+        "nodeId",
+        "occurrence",
+        "status",
+        "startedAt",
+        "endedAt",
+        "offsetMs",
+        "durationMs",
+        "call",
+        "tokens",
+        "cost"
+      ],
+      "properties": {
+        "kind": {
+          "const": "model"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "running",
+            "waiting",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "interrupted",
+            "not-run",
+            "waited"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offsetMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "call": {
+          "$ref": "#/components/schemas/StudioModelCall"
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        },
+        "childRunId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "StudioTraceToolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "parentId",
+        "nodeId",
+        "occurrence",
+        "status",
+        "startedAt",
+        "endedAt",
+        "offsetMs",
+        "durationMs",
+        "call"
+      ],
+      "properties": {
+        "kind": {
+          "const": "tool"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "running",
+            "waiting",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "interrupted",
+            "not-run",
+            "waited"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offsetMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "call": {
+          "$ref": "#/components/schemas/StudioNodeToolCall"
+        },
+        "childRunId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "collection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "callId",
+            "agentName"
+          ],
+          "properties": {
+            "callId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "agentName": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "afterMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "StudioTraceWait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "parentId",
+        "nodeId",
+        "occurrence",
+        "status",
+        "startedAt",
+        "endedAt",
+        "offsetMs",
+        "durationMs",
+        "waitKind",
+        "label",
+        "decision",
+        "withdrawn"
+      ],
+      "properties": {
+        "kind": {
+          "const": "wait"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "running",
+            "waiting",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "interrupted",
+            "not-run",
+            "waited"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offsetMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "waitKind": {
+          "enum": [
+            "approval",
+            "wait",
+            "breakpoint",
+            "tool"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "enum": [
+                "approve",
+                "reject",
+                "answer",
+                "continue",
+                "respond"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "withdrawn": {
+          "type": "boolean"
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "StudioAskedBy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "callId",
+        "agentId"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agentName": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        }
+      }
+    },
+    "StudioAskedRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "callId",
+        "toolName",
+        "agentId",
+        "agentName",
+        "runId",
+        "status"
+      ],
+      "properties": {
+        "askCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toRunId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toolName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agentName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "done",
+            "refused",
+            "not_sent",
+            "timed_out",
+            "failed",
+            "open",
+            "running"
+          ]
+        }
+      }
+    },
+    "StudioTraceTree": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "status",
+        "live",
+        "contentLane",
+        "throughSeq",
+        "startedAt",
+        "endedAt",
+        "wallMs",
+        "agentMs",
+        "humanWaitMs",
+        "idleMs",
+        "modelCalls",
+        "toolCalls",
+        "tokens",
+        "cost",
+        "nodes"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "contentLane": {
+          "enum": [
+            "local",
+            "off"
+          ]
+        },
+        "throughSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wallMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "agentMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "humanWaitMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "idleMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudioTraceStep"
+              },
+              {
+                "$ref": "#/components/schemas/StudioTraceModelCall"
+              },
+              {
+                "$ref": "#/components/schemas/StudioTraceToolCall"
+              },
+              {
+                "$ref": "#/components/schemas/StudioTraceWait"
+              }
+            ]
+          }
+        },
+        "subagents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioSubagent"
+          }
+        },
+        "askedRuns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioAskedRun"
+          }
+        },
+        "askedBy": {
+          "$ref": "#/components/schemas/StudioAskedBy"
+        }
+      }
+    },
+    "StudioSubagent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "sessionId",
+        "parentSessionId",
+        "task",
+        "profileName",
+        "runtime",
+        "status",
+        "startedAt",
+        "endedAt",
+        "durationMs",
+        "exitCode",
+        "code",
+        "message",
+        "childRunId",
+        "outputPreview",
+        "outputRecorded",
+        "startedByTool",
+        "children"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parentSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "profileName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "running",
+            "finished",
+            "failed",
+            "timed_out",
+            "cancelled",
+            "refused",
+            "interrupted"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "durationMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "exitCode": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childRunId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outputPreview": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "outputRecorded": {
+          "type": "boolean"
+        },
+        "startedByTool": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioSubagent"
+          }
+        }
+      }
+    }
+  }
+}

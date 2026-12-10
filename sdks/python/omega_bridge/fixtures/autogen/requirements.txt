@@ -1,0 +1,4 @@
+# Actual AgentChat, not AG2. Installation is image-build-only on the cloud VM.
+autogen-agentchat==0.7.5
+autogen-core==0.7.5
+autogen-ext[openai]==0.7.5

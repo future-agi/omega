@@ -1,0 +1,248 @@
+import { resolveFutureAgiTracingConfig, type FutureAgiTracingConfig } from "@omega/core";
+import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { privacyTranscriptStorageLine } from "./transcript-deletion-copy.js";
+import {
+  LOCAL_DIAGNOSTICS_RELATIVE_PATH,
+  loadLocalDiagnostics,
+  setLocalDiagnosticsConsent,
+  summarizeDiagnostics,
+  type LocalDiagnosticsSnapshot
+} from "./local-diagnostics.js";
+import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
+import type { ChatCommandIo } from "./types.js";
+import { writeOut } from "./utils.js";
+
+/**
+ * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
+ * diagnostics ledger. One concern: render the truthful posture (what is stored, where, that nothing
+ * leaves the machine) and toggle {@link setLocalDiagnosticsConsent}. All logic is pure formatting over
+ * a {@link LocalDiagnosticsSnapshot}; the store lives in `local-diagnostics.ts`.
+ *
+ * The copy speaks mechanisms and only claims what actually executes: Omega phones home nowhere (no
+ * telemetry, analytics or crash upload), the diagnostics ledger is OFF until the operator opts in, and its
+ * entries are redacted + HMAC-chained on the operator's own disk. `/feedback export` (feedback-surface)
+ * bundles a redacted, inspectable pack. The automatic network checks that DO run (the launch update check,
+ * update/update-command.ts `maybeShowUpdateNotice`; the full-screen chat's models.dev catalog refresh,
+ * connect/models-dev.ts `loadModelsDevCatalog`) are listed in {@link AUTOMATIC_NETWORK_CHECKS} with their
+ * opt-outs, so the posture never implies "no network at all".
+ */
+
+/** Every automatic (not user-invoked) network request the local CLI makes, with its opt-out. */
+const AUTOMATIC_NETWORK_CHECKS = [
+  {
+    what: "updateCheck",
+    label: "Update check",
+    when: "omega chat launch, at most once per 24h (detached; never blocks startup)",
+    contacts: "a source checkout's own git remote (git fetch), or the release server you set (OMEGA_RELEASE_BASE_URL; none by default)",
+    optOut: "OMEGA_NO_UPDATE_CHECK=1"
+  },
+  {
+    what: "modelCatalogRefresh",
+    label: "Model catalog",
+    when: "full-screen chat launch, when ~/.omega/models-dev.json is over an hour old",
+    contacts: "https://models.dev/api.json",
+    optOut: "OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0"
+  }
+] as const;
+
+export interface PrivacySlashCommandInput {
+  readonly io: ChatCommandIo;
+  readonly json: boolean;
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly now?: () => Date;
+}
+
+export function createPrivacySlashCommand<Ctx>(input: PrivacySlashCommandInput): ChatSlashCommand<Ctx> {
+  return {
+    name: "/privacy",
+    summary: "local-first posture — what is stored, where; toggle opt-in diagnostics (/privacy diagnostics on)",
+    acceptsArgs: true,
+    source: "builtin",
+    run: (line) => {
+      writeOut(input.io, runPrivacyCommand(input, line));
+    }
+  };
+}
+
+/** Route the line to a posture render or a diagnostics-consent toggle. Pure (returns the output text). */
+export function runPrivacyCommand(input: PrivacySlashCommandInput, line: string): string {
+  const env = input.env ?? process.env;
+  const args = parseArgs(input, line);
+  if (args.sub === "diagnostics" && (args.value === "on" || args.value === "off")) {
+    const snapshot = setLocalDiagnosticsConsent({
+      workspaceRoot: input.workspaceRoot,
+      enabled: args.value === "on",
+      ...(input.now !== undefined ? { now: input.now } : {}),
+      env
+    });
+    return args.json ? renderJson(input, snapshot, { toggled: args.value }) : renderConsentChange(snapshot, args.value);
+  }
+  const snapshot = loadLocalDiagnostics(input.workspaceRoot, env);
+  return args.json ? renderJson(input, snapshot) : renderPosture(input, snapshot);
+}
+
+/**
+ * TRACE-FI: with `FI_API_KEY` and `FI_SECRET_KEY` set, every run's trace goes to Future AGI
+ * (`@omega/core` `futureagi-tracing.ts`). That is network egress the operator configured, and the
+ * posture says so rather than claiming everything stays local.
+ */
+function futureAgiTracing(input: PrivacySlashCommandInput): FutureAgiTracingConfig | undefined {
+  return resolveFutureAgiTracingConfig(input.env ?? process.env);
+}
+
+interface ParsedPrivacyArgs {
+  readonly sub?: string;
+  readonly value?: string;
+  readonly json: boolean;
+}
+
+function parseArgs(input: PrivacySlashCommandInput, line: string): ParsedPrivacyArgs {
+  const token = slashToken(line);
+  const rest = token.length > 0 ? line.trim().slice(token.length).trim() : "";
+  const parts = rest.length > 0 ? rest.split(/\s+/) : [];
+  const json = input.json || parts.includes("--json");
+  const positional = parts.filter((part) => part !== "--json").map((part) => part.toLowerCase());
+  return { json, ...(positional[0] !== undefined ? { sub: positional[0] } : {}), ...(positional[1] !== undefined ? { value: positional[1] } : {}) };
+}
+
+function renderConsentChange(snapshot: LocalDiagnosticsSnapshot, value: "on" | "off"): string {
+  if (value === "on") {
+    return (
+      `\n  Local diagnostics: ON — crash + slow-turn samples will be recorded to your own machine only.\n` +
+      `    ledger: ${LOCAL_DIAGNOSTICS_RELATIVE_PATH}  (redacted at the source, HMAC-chained, never uploaded)\n` +
+      `    ${snapshot.entries.length} entr${snapshot.entries.length === 1 ? "y" : "ies"} so far · /feedback export to bundle a redacted pack · /privacy diagnostics off to stop.\n`
+    );
+  }
+  return (
+    `\n  Local diagnostics: OFF — no new samples will be recorded.\n` +
+    `    ${snapshot.entries.length} existing entr${snapshot.entries.length === 1 ? "y is" : "ies are"} kept on disk (${LOCAL_DIAGNOSTICS_RELATIVE_PATH}); nothing was uploaded.\n`
+  );
+}
+
+function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot): string {
+  const tracing = futureAgiTracing(input);
+  const lines: string[] = [
+    "",
+    tracing === undefined
+      ? "  Privacy posture — everything stays on this machine."
+      : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); the rest stays on this machine.",
+    "",
+    "  Omega phones home nowhere: no telemetry, no analytics, no crash upload. Model calls go only to",
+    "  the provider you configured.",
+    "",
+    ...(tracing === undefined
+      ? []
+      : [
+          "  Trace export you configured:",
+          `    · Future AGI tracing every run's trace${tracing.captureContent ? ", with prompts, answers and tool input/output (redacted)" : " (no prompt or tool content)"}`,
+          `                       contacts: ${tracing.url}`,
+          "                       off: OMEGA_FI_TRACING=off · content only: OMEGA_FI_CAPTURE_CONTENT=false",
+          ""
+        ]),
+    "  Automatic network checks (they send none of your sessions, files or prompts):",
+    ...AUTOMATIC_NETWORK_CHECKS.flatMap((check) => [
+      `    · ${check.label.padEnd(15)} ${check.when}`,
+      `      ${"".padEnd(15)} contacts: ${check.contacts}`,
+      `      ${"".padEnd(15)} off: ${check.optOut}`
+    ]),
+    "",
+    "  Stored on your disk only (never uploaded):",
+    `    · ${privacyTranscriptStorageLine()}`,
+    `    · Approval rules           ${APPROVAL_RULES_STORE_RELATIVE_PATH}  — HMAC-chained, machine-local key`,
+    `    · Diagnostics ledger       ${LOCAL_DIAGNOSTICS_RELATIVE_PATH}  — ${diagnosticsStateLabel(snapshot)}`,
+    "",
+    `  Local diagnostics: ${snapshot.enabled ? "ON" : "OFF"}${diagnosticsDetail(snapshot)}`,
+    "    Opt-in ledger for crash + slow-turn samples, redacted at the source and HMAC-chained on your disk.",
+    "    /privacy diagnostics on     start recording locally",
+    "    /privacy diagnostics off    stop",
+    "    /feedback export            bundle a redacted, inspectable pack you choose to share by hand"
+  ];
+  const quarantineLine = quarantineWarning(snapshot);
+  if (quarantineLine !== undefined) {
+    lines.push("", quarantineLine);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function diagnosticsStateLabel(snapshot: LocalDiagnosticsSnapshot): string {
+  if (!snapshot.enabled) {
+    return "OFF (opt in with /privacy diagnostics on)";
+  }
+  return `ON · ${snapshot.entries.length} entr${snapshot.entries.length === 1 ? "y" : "ies"}`;
+}
+
+function diagnosticsDetail(snapshot: LocalDiagnosticsSnapshot): string {
+  if (!snapshot.enabled && snapshot.entries.length === 0) {
+    return "";
+  }
+  const counts = summarizeDiagnostics(snapshot.entries);
+  const parts = [`${snapshot.entries.length} entr${snapshot.entries.length === 1 ? "y" : "ies"}`];
+  if (counts.crash > 0) parts.push(`${counts.crash} crash`);
+  if (counts.error > 0) parts.push(`${counts.error} error`);
+  if (counts.latency > 0) parts.push(`${counts.latency} latency`);
+  if (!snapshot.chainOk) parts.push("chain UNVERIFIED");
+  return ` — ${parts.join(", ")}`;
+}
+
+function quarantineWarning(snapshot: LocalDiagnosticsSnapshot): string | undefined {
+  if (snapshot.chainOk && (snapshot.quarantined === undefined || snapshot.quarantined.length === 0)) {
+    return undefined;
+  }
+  if (!snapshot.chainOk) {
+    return "  ⚠ diagnostics ledger failed integrity check — its history is untrusted (next record starts a clean chain).";
+  }
+  return `  ⚠ a prior diagnostics ledger was quarantined: ${(snapshot.quarantined ?? []).map((q) => q.file).join(", ")}`;
+}
+
+function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsSnapshot, extra?: { readonly toggled: "on" | "off" }): string {
+  return `${JSON.stringify({
+    privacy: {
+      protocol: "omega-chat-privacy/v0",
+      phoneHome: false,
+      telemetry: false,
+      uploaded: false,
+      networkChecks: AUTOMATIC_NETWORK_CHECKS.map((check) => ({
+        what: check.what,
+        when: check.when,
+        contacts: check.contacts,
+        sendsUserData: false,
+        optOut: check.optOut
+      })),
+      ...(extra !== undefined ? { toggled: extra.toggled } : {}),
+      ...traceExportJson(futureAgiTracing(input)),
+      stored: [
+        { what: "sessions", path: ".omega/", uploaded: false },
+        { what: "approvalRules", path: APPROVAL_RULES_STORE_RELATIVE_PATH, uploaded: false, hmacChained: true },
+        { what: "diagnosticsLedger", path: LOCAL_DIAGNOSTICS_RELATIVE_PATH, uploaded: false, hmacChained: true }
+      ],
+      diagnostics: {
+        enabled: snapshot.enabled,
+        chainOk: snapshot.chainOk,
+        count: snapshot.entries.length,
+        byKind: summarizeDiagnostics(snapshot.entries),
+        ...(snapshot.quarantined !== undefined && snapshot.quarantined.length > 0 ? { quarantined: snapshot.quarantined } : {})
+      },
+      controls: {
+        toggleOn: "/privacy diagnostics on",
+        toggleOff: "/privacy diagnostics off",
+        export: "/feedback export"
+      }
+    }
+  })}\n`;
+}
+
+function traceExportJson(tracing: FutureAgiTracingConfig | undefined): { readonly traceExport?: readonly object[] } {
+  if (tracing === undefined) return {};
+  return {
+    traceExport: [
+      {
+        what: "futureAgiTracing",
+        when: "every run, while FI_API_KEY and FI_SECRET_KEY are set",
+        contacts: tracing.url,
+        sendsUserData: tracing.captureContent,
+        optOut: "OMEGA_FI_TRACING=off (content only: OMEGA_FI_CAPTURE_CONTENT=false)"
+      }
+    ]
+  };
+}

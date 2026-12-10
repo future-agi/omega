@@ -1,0 +1,134 @@
+# =================================================================================================
+# ONE-SHOT SCHEMA CREATION, BEFORE ANY REPLICA STARTS.
+#
+# This Job exists because of a defect the three-replica docker lane measured and wrote down:
+#
+#   `CREATE TABLE IF NOT EXISTS` is NOT concurrency-safe in Postgres. It checks the catalog and
+#   THEN creates; the two halves are not atomic against another session doing the same thing.
+#   Three replicas starting at the same instant against an EMPTY database => one comes up and the
+#   others exit 1 with `duplicate key value violates unique constraint "pg_type_typname_nsp_index"`.
+#
+# `examples/multinode/deploy/README.md` says the real fix is a one-shot migration before any replica starts,
+# and that the reference node's in-process retry is a demo crutch rather than a substitute. This is
+# that migration. The retry in `examples/multinode/node.mjs` is still there and is still a backstop,
+# but on this cluster it should never fire, because `30-node-deployment.yaml` has an initContainer
+# that refuses to let a replica start until the tables exist.
+#
+# The Job runs the STORE'S OWN `setup()` (via `createTenantLeasePostgresStore`) rather than a
+# hand-copied DDL script, so the schema cannot drift away from the code that reads it.
+#
+# Re-applying: a completed Job's `spec.template` is immutable. To re-run,
+#   kubectl delete job omega-lease-schema -n omega-multinode
+# first. `kubectl delete namespace omega-multinode` covers it too.
+# =================================================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: omega-lease-schema
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+data:
+  migrate.mjs: |
+    // Opens the tenant-lease Postgres store exactly once. Opening runs `setup()`, which is the
+    // schema. Absolute paths + pathToFileURL because this file is mounted outside /app and must
+    // not depend on where the mount landed relative to the package.
+    import { pathToFileURL } from "node:url";
+
+    const core = await import(pathToFileURL("/app/packages/core/dist/index.js").href);
+    const { createPsqlQueryClient } = await import(
+      pathToFileURL("/app/examples/multinode/pg-client.mjs").href
+    );
+
+    const connectionString = (process.env["OMEGA_LEASE_PG"] ?? "").trim();
+    if (connectionString.length === 0) {
+      console.error("omega-lease-schema: OMEGA_LEASE_PG is required");
+      process.exit(2);
+    }
+
+    const client = createPsqlQueryClient({
+      connectionString,
+      renderSql: core.renderSql,
+      parseRows: core.parseRows
+    });
+
+    // No retry here on purpose: this Job is the ONLY session doing DDL, so a failure is a real
+    // failure (bad credentials, unreachable host) and should be a loud CrashLoopBackOff rather
+    // than something a backoff loop hides.
+    const store = core.createTenantLeasePostgresStore({ client });
+
+    // Prove the tables are addressable, not merely that the statements returned.
+    const rows = client.query(
+      "SELECT count(*)::int AS n FROM information_schema.tables " +
+        "WHERE table_schema = 'public' AND table_name IN ($1, $2)",
+      ["omega_tenant_leases", "omega_tenant_lease_journal"]
+    );
+    const found = Number(rows[0]?.n ?? 0);
+    store.close();
+    if (found !== 2) {
+      console.error(`omega-lease-schema: expected 2 tables, found ${found}`);
+      process.exit(1);
+    }
+    console.log("OMEGA_LEASE_SCHEMA_READY " + JSON.stringify({ tables: found }));
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: omega-lease-schema
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: omega-lease-schema
+        omega.multinode.demo: "1"
+        app.kubernetes.io/part-of: omega-multinode
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        # The image runs as USER node (uid 1000). A projected ConfigMap volume is root-owned by
+        # default; fsGroup makes it group-readable by the process that has to read it.
+        fsGroup: 1000
+      initContainers:
+        - name: wait-for-postgres
+          image: omega-multinode-node:k8s
+          imagePullPolicy: Never
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              # BOUNDED. A migration that can never run must fail the Job loudly rather than
+              # hang forever and leave the Deployment stuck at "waiting for schema".
+              for i in $(seq 1 60); do
+                if pg_isready -d "$OMEGA_LEASE_PG" >/dev/null 2>&1; then
+                  echo "postgres ready after ${i} probe(s)"
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "postgres never became ready" >&2
+              exit 1
+          envFrom:
+            - secretRef:
+                name: omega-lease-postgres
+      containers:
+        - name: migrate
+          image: omega-multinode-node:k8s
+          imagePullPolicy: Never
+          # Overrides the image ENTRYPOINT (which starts the reference node).
+          command: ["node", "/schema/migrate.mjs"]
+          envFrom:
+            - secretRef:
+                name: omega-lease-postgres
+          volumeMounts:
+            - name: schema
+              mountPath: /schema
+              readOnly: true
+      volumes:
+        - name: schema
+          configMap:
+            name: omega-lease-schema

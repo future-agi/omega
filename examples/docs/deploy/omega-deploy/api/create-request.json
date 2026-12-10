@@ -1,0 +1,17 @@
+{
+  "protocol": "omega-deploy/1",
+  "kind": "project",
+  "name": "support-bot",
+  "bundle": {
+    "format": "tar+gzip",
+    "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+    "contentSha256": "9b94c08f181b1a017d681dd90181e291085b6fb34a6b1b74d2a9cbd3d609cbf5",
+    "size": 779,
+    "data": "<the tar.gz, base64>"
+  },
+  "env": {},
+  "secretRefs": [],
+  "serve": {
+    "studio": true
+  }
+}

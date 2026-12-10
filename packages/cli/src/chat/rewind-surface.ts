@@ -1,0 +1,462 @@
+import type { Message } from "@omega/core";
+import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { regExpTest } from "../own-fields.js";
+import type {
+  RewindCheckpointStore,
+  RewindDiffSummary,
+  RewindRestoreResult
+} from "./rewind-checkpoints.js";
+import type { ChatCommandIo } from "./types.js";
+import { writeOut } from "./utils.js";
+import {
+  buildWorkflowCockpitSummary,
+  formatWorkflowCockpitSummary,
+  type ChatWorkflowCockpitSummary
+} from "./workflow-cockpit-summary.js";
+import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+
+const REWIND_PROTOCOL = "omega-chat-rewind/v0";
+const POSITIVE_INT_PATTERN = /^\d+$/u;
+
+export type RewindMode = "conversation" | "files" | "both";
+
+export interface RewindResult {
+  readonly removedTurns: number;
+  readonly removedMessages: number;
+  readonly remainingMessages: number;
+}
+
+export interface RewindSlashCommandInput {
+  readonly io: ChatCommandIo;
+  readonly json: boolean;
+  readonly getHistory: () => Message[];
+  readonly afterRewind: (result: RewindResult) => Promise<void>;
+  readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  readonly checkpointStore?: RewindCheckpointStore;
+  readonly workspaceRoot?: string;
+}
+
+type ParsedRewindArgs =
+  | {
+      readonly ok: true;
+      readonly count: number;
+      readonly json: boolean;
+      readonly mode: RewindMode | undefined;
+      readonly dryRun: boolean;
+      readonly extended: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly token: string;
+      readonly args: string;
+      readonly json: boolean;
+    };
+
+export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): ChatSlashCommand<Ctx> {
+  return {
+    name: "/rewind",
+    aliases: ["/checkpoint"],
+    summary: "rewind recent conversation turns and/or file checkpoints - /rewind [turns] [--conversation|--files|--both] [--dry-run]",
+    acceptsArgs: true,
+    source: "builtin",
+    match: (line) => ["/rewind", "/checkpoint"].includes(slashToken(line)),
+    run: async (line) => {
+      const parsed = parseRewindArgs(line, input.json);
+      if (!parsed.ok) {
+        writeOut(input.io, formatRewindArgumentError(parsed.token, parsed.args, parsed.json));
+        return;
+      }
+      const workflowReceipt = input.getLastWorkflowReceipt?.();
+      const workflow = workflowReceipt !== undefined
+        ? buildWorkflowCockpitSummary(workflowReceipt)
+        : undefined;
+
+      // Preserve exact legacy receipt and behavior when no extended mode or --dry-run flag is given.
+      if (!parsed.extended) {
+        const result = rewindConversation(input.getHistory(), parsed.count);
+        if (result.removedTurns > 0) {
+          input.checkpointStore?.dropRecentTurns(result.removedTurns);
+        }
+        await input.afterRewind(result);
+        writeOut(input.io, formatLegacyRewindReceipt(result, parsed.json, workflow));
+        return;
+      }
+
+      const store = input.checkpointStore;
+      const effectiveMode: RewindMode = parsed.mode !== undefined
+        ? parsed.mode
+        : store !== undefined && store.listCheckpoints().length > 0
+          ? "both"
+          : "conversation";
+
+      if (parsed.dryRun) {
+        const history = input.getHistory();
+        const convPreview: RewindResult = effectiveMode === "files"
+          ? { removedTurns: 0, removedMessages: 0, remainingMessages: history.length }
+          : previewRewindConversation(history, parsed.count);
+        const filePreview: RewindRestoreResult | undefined = effectiveMode === "conversation"
+          ? undefined
+          : store !== undefined
+            ? await store.previewRewind(parsed.count)
+            : { applied: false, dryRun: true, reason: "no-checkpoints" };
+        writeOut(input.io, formatExtendedRewindReceipt({
+          mode: effectiveMode,
+          dryRun: true,
+          conversation: convPreview,
+          ...(filePreview !== undefined ? { files: filePreview } : {}),
+          json: parsed.json,
+          ...(workflow !== undefined ? { workflow, workflowCleared: false } : {})
+        }));
+        return;
+      }
+
+      if (effectiveMode === "conversation") {
+        const result = rewindConversation(input.getHistory(), parsed.count);
+        if (result.removedTurns > 0) {
+          store?.dropRecentTurns(result.removedTurns);
+        }
+        await input.afterRewind(result);
+        writeOut(input.io, formatExtendedRewindReceipt({
+          mode: "conversation",
+          dryRun: false,
+          conversation: result,
+          json: parsed.json,
+          ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
+        }));
+        return;
+      }
+
+      if (effectiveMode === "files") {
+        const history = input.getHistory();
+        const fileResult: RewindRestoreResult = store !== undefined
+          ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: false })
+          : { applied: false, dryRun: false, reason: "no-checkpoints" };
+        writeOut(input.io, formatExtendedRewindReceipt({
+          mode: "files",
+          dryRun: false,
+          conversation: { removedTurns: 0, removedMessages: 0, remainingMessages: history.length },
+          files: fileResult,
+          json: parsed.json,
+          ...(workflow !== undefined ? { workflow, workflowCleared: false } : {})
+        }));
+        return;
+      }
+
+      // effectiveMode === "both"
+      const fileResult: RewindRestoreResult = store !== undefined
+        ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: true })
+        : { applied: false, dryRun: false, reason: "no-checkpoints" };
+      if (fileResult.reason === "confinement-error" || fileResult.reason === "error") {
+        const history = input.getHistory();
+        writeOut(input.io, formatExtendedRewindReceipt({
+          mode: "both",
+          dryRun: false,
+          conversation: { removedTurns: 0, removedMessages: 0, remainingMessages: history.length },
+          files: fileResult,
+          json: parsed.json,
+          ...(workflow !== undefined ? { workflow, workflowCleared: false } : {})
+        }));
+        return;
+      }
+      const convResult = rewindConversation(input.getHistory(), parsed.count);
+      await input.afterRewind(convResult);
+      writeOut(input.io, formatExtendedRewindReceipt({
+        mode: "both",
+        dryRun: false,
+        conversation: convResult,
+        files: fileResult,
+        json: parsed.json,
+        ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
+      }));
+    }
+  };
+}
+
+function parseRewindArgs(line: string, globalJson: boolean): ParsedRewindArgs {
+  const token = slashToken(line) || "/rewind";
+  const args = line.trim().split(/\s+/).slice(1).filter((arg) => arg.length > 0);
+  let json = globalJson || args.includes("--json");
+  let dryRun = false;
+  let mode: RewindMode | undefined;
+  let count: number | undefined;
+
+  const setMode = (next: RewindMode): boolean => {
+    if (mode !== undefined && mode !== next) {
+      return false;
+    }
+    mode = next;
+    return true;
+  };
+
+  for (const arg of args) {
+    if (arg === "--json") {
+      json = true;
+      continue;
+    }
+    if (arg === "--dry-run") {
+      dryRun = true;
+      continue;
+    }
+    if (arg === "--conversation") {
+      if (!setMode("conversation")) return { ok: false, token, args: args.join(" "), json };
+      continue;
+    }
+    if (arg === "--files") {
+      if (!setMode("files")) return { ok: false, token, args: args.join(" "), json };
+      continue;
+    }
+    if (arg === "--both") {
+      if (!setMode("both")) return { ok: false, token, args: args.join(" "), json };
+      continue;
+    }
+    if (count === undefined && regExpTest(POSITIVE_INT_PATTERN, arg)) {
+      const parsedCount = Number(arg);
+      if (Number.isSafeInteger(parsedCount) && parsedCount > 0) {
+        count = parsedCount;
+        continue;
+      }
+    }
+    return { ok: false, token, args: args.join(" "), json };
+  }
+
+  return {
+    ok: true,
+    count: count ?? 1,
+    json,
+    mode,
+    dryRun,
+    extended: mode !== undefined || dryRun
+  };
+}
+
+function previewRewindConversation(history: readonly Message[], turnsToRemove: number): RewindResult {
+  let removedTurns = 0;
+  let removedMessages = 0;
+  let end = history.length;
+  while (removedTurns < turnsToRemove && end > 0) {
+    let start = end - 1;
+    while (start >= 0 && history[start]?.role !== "user") {
+      start -= 1;
+    }
+    if (start < 0) {
+      break;
+    }
+    removedMessages += end - start;
+    end = start;
+    removedTurns += 1;
+  }
+  return { removedTurns, removedMessages, remainingMessages: end };
+}
+
+function rewindConversation(history: Message[], turnsToRemove: number): RewindResult {
+  let removedTurns = 0;
+  let removedMessages = 0;
+  while (removedTurns < turnsToRemove && history.length > 0) {
+    let start = history.length - 1;
+    while (start >= 0 && history[start]?.role !== "user") {
+      start -= 1;
+    }
+    if (start < 0) {
+      break;
+    }
+    const count = history.length - start;
+    history.splice(start, count);
+    removedMessages += count;
+    removedTurns += 1;
+  }
+  return { removedTurns, removedMessages, remainingMessages: history.length };
+}
+
+function formatLegacyRewindReceipt(result: RewindResult, json: boolean, workflow?: ChatWorkflowCockpitSummary): string {
+  if (workflow === undefined) {
+    if (json) {
+      return `${JSON.stringify({ rewind: { protocol: REWIND_PROTOCOL, ...result, modelTurn: false } })}\n`;
+    }
+    if (result.removedTurns === 0) {
+      return "\n  Nothing to rewind; the conversation context is already empty.\n";
+    }
+    return `\n  Rewound ${result.removedTurns} turn(s) (${result.removedMessages} message(s)). ${result.remainingMessages} message(s) remain. File edits are unchanged; use /undo for edits.\n`;
+  }
+  const receipt = {
+    protocol: REWIND_PROTOCOL,
+    ...result,
+    modelTurn: false,
+    workflow,
+    workflowCleared: true
+  };
+  if (json) {
+    return `${JSON.stringify({ rewind: receipt })}\n`;
+  }
+  if (result.removedTurns === 0) {
+    return [
+      "",
+      "  Nothing to rewind; the conversation context is already empty.",
+      `  Prior workflow: ${formatWorkflowCockpitSummary(workflow)}`,
+      "  Workflow receipt cleared after rewind.",
+      ""
+    ].join("\n");
+  }
+  return [
+    "",
+    `  Rewound ${result.removedTurns} turn(s) (${result.removedMessages} message(s)). ${result.remainingMessages} message(s) remain. File edits are unchanged; use /undo for edits.`,
+    `  Prior workflow: ${formatWorkflowCockpitSummary(workflow)}`,
+    "  Workflow receipt cleared after rewind.",
+    ""
+  ].join("\n");
+}
+
+interface ExtendedRewindReceiptInput {
+  readonly mode: RewindMode;
+  readonly dryRun: boolean;
+  readonly conversation: RewindResult;
+  readonly files?: RewindRestoreResult;
+  readonly json: boolean;
+  readonly workflow?: ChatWorkflowCockpitSummary;
+  readonly workflowCleared?: boolean;
+}
+
+function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean): string[] {
+  const lines: string[] = [];
+  const treeSuffix = diff.treeOid !== undefined ? ` (git tree ${diff.treeOid.slice(0, 12)})` : ` (${diff.backend})`;
+  lines.push(`  Checkpoint: ${diff.checkpointId}${treeSuffix}`);
+  if (diff.totalFilesChanged === 0) {
+    lines.push("  Files: no workspace changes against checkpoint.");
+  } else {
+    lines.push(
+      `  Files: ${diff.totalFilesChanged} changed (+${diff.linesAdded} / -${diff.linesRemoved} lines) — ` +
+      `${diff.added.length} recreated, ${diff.modified.length} modified, ${diff.deleted.length} removed.`
+    );
+    for (const file of diff.added) {
+      lines.push(`    A ${file}`);
+    }
+    for (const file of diff.modified) {
+      lines.push(`    M ${file}`);
+    }
+    for (const file of diff.deleted) {
+      lines.push(`    D ${file}`);
+    }
+  }
+  if (diff.preservedUntracked.length > 0) {
+    lines.push(`  Preserved pre-existing untracked files (${diff.preservedUntracked.length}): ${diff.preservedUntracked.join(", ")}`);
+  }
+  if (includeUnified && diff.unifiedDiff.length > 0) {
+    lines.push("", "  Diff preview:");
+    for (const diffLine of diff.unifiedDiff.split("\n")) {
+      lines.push(`    ${diffLine}`);
+    }
+  }
+  return lines;
+}
+
+function formatExtendedRewindReceipt(input: ExtendedRewindReceiptInput): string {
+  const filesUntouched = input.mode === "conversation" || input.dryRun || input.files?.applied !== true;
+  if (input.json) {
+    const receipt = {
+      protocol: REWIND_PROTOCOL,
+      mode: input.mode,
+      dryRun: input.dryRun,
+      ...input.conversation,
+      filesUntouched,
+      modelTurn: false,
+      ...(input.files !== undefined ? { files: input.files } : {}),
+      ...(input.files?.checkpoint !== undefined ? { checkpoint: input.files.checkpoint } : {}),
+      ...(input.files?.diff !== undefined ? { diff: input.files.diff } : {}),
+      ...(input.workflow !== undefined ? { workflow: input.workflow, workflowCleared: input.workflowCleared === true } : {})
+    };
+    return `${JSON.stringify({ rewind: receipt })}\n`;
+  }
+
+  const lines: string[] = [""];
+  if (input.dryRun) {
+    lines.push(`  Rewind dry run (mode: ${input.mode}; no files or conversation history modified):`);
+    if (input.mode !== "files") {
+      lines.push(
+        input.conversation.removedTurns === 0
+          ? "  Conversation: nothing to rewind (context is already empty)."
+          : `  Conversation: would rewind ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)); ${input.conversation.remainingMessages} message(s) would remain.`
+      );
+    } else {
+      lines.push("  Conversation: unchanged (--files).");
+    }
+    if (input.files !== undefined) {
+      if (input.files.diff !== undefined) {
+        lines.push(...formatDiffLines(input.files.diff, true));
+      } else if (input.files.reason === "no-file-changes") {
+        lines.push("  Files: no mutating file checkpoints recorded in that turn range.");
+      } else if (input.files.reason === "confinement-error" || input.files.reason === "error") {
+        lines.push(`  Files: preview failed — ${input.files.error ?? input.files.reason}`);
+      } else {
+        lines.push("  Files: no file checkpoints available for this session.");
+      }
+    }
+  } else if (input.mode === "conversation") {
+    lines.push(
+      input.conversation.removedTurns === 0
+        ? "  Nothing to rewind; the conversation context is already empty."
+        : `  Rewound ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)). ${input.conversation.remainingMessages} message(s) remain. File edits are unchanged (--conversation).`
+    );
+  } else {
+    if (input.files?.reason === "confinement-error" || input.files?.reason === "error") {
+      lines.push(`  Rewind aborted: ${input.files.error ?? input.files.reason}`);
+    } else if (input.mode === "files") {
+      if (input.files?.applied === true && input.files.diff !== undefined) {
+        lines.push("  Restored workspace files from checkpoint. Conversation history unchanged (--files).");
+        lines.push(...formatDiffLines(input.files.diff, false));
+      } else if (input.files?.reason === "no-file-changes") {
+        lines.push("  No file changes to restore in that turn range. Conversation history unchanged (--files).");
+      } else {
+        lines.push("  No file checkpoints available to restore. Conversation history unchanged (--files).");
+      }
+    } else {
+      // mode === "both"
+      lines.push(
+        input.conversation.removedTurns === 0
+          ? "  Conversation: already empty."
+          : `  Rewound ${input.conversation.removedTurns} turn(s) (${input.conversation.removedMessages} message(s)). ${input.conversation.remainingMessages} message(s) remain.`
+      );
+      if (input.files?.applied === true && input.files.diff !== undefined) {
+        lines.push("  Restored workspace files from checkpoint (--both).");
+        lines.push(...formatDiffLines(input.files.diff, false));
+      } else if (input.files?.reason === "no-file-changes") {
+        lines.push("  Files: no file changes recorded in that turn range.");
+      } else {
+        lines.push("  Files: no file checkpoints available; only conversation history was rewound.");
+      }
+    }
+  }
+
+  if (input.workflow !== undefined) {
+    lines.push(`  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`);
+    if (input.workflowCleared === true) {
+      lines.push("  Workflow receipt cleared after rewind.");
+    }
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+function formatRewindArgumentError(token: string, args: string, json: boolean): string {
+  if (json) {
+    return `${JSON.stringify({
+      commandError: {
+        protocol: "omega-chat-command-error/v0",
+        input: args.length > 0 ? `${token} ${args}` : token,
+        token,
+        reason: "invalid-arguments",
+        ...(args.length > 0 ? { args } : {}),
+        next: {
+          help: `/help ${token.slice(1)}`,
+          commandsJson: `/commands ${token.slice(1)} --json`
+        }
+      }
+    })}\n`;
+  }
+  return [
+    "",
+    `  Command not run: ${token} expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --json.`,
+    args.length > 0 ? `  Extra arguments: ${args}` : "  Extra arguments: none",
+    `  Try: ${token} 1, ${token} --files --dry-run, ${token} --both, or ${token} --json`,
+    `  Search: /help ${token.slice(1)}`,
+    ""
+  ].join("\n");
+}

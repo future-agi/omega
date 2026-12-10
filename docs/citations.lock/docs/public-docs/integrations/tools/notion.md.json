@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/tools/notion.md": {
+      "packages/core/src/connectors/notion.ts:13-21": [{ "text": "const NOTION_VERSION = \"2026-03-11\";", "sha": "505d87c181f9" }],
+      "packages/core/src/connectors/notion.ts:137-191": [{ "text": "async function bearer(tool: string, signal: AbortSignal): Promise<string> {", "sha": "7722925cc986" }],
+      "packages/core/src/connectors/notion.ts:193-234": [{ "text": "async function readBlocks(tool: string, context: ToolExecutionContext, root: string) {", "sha": "73ca17472dbe" }],
+      "packages/core/src/connectors/notion.ts:426": [{ "text": "return [search, getPage, queryDatabase, createPage, appendBlocks, updatePage];", "sha": "b01c368649d3" }],
+      "packages/core/src/connectors/notion.ts:430-444": [{ "text": "async function untilStopped(work: () => unknown, signal: AbortSignal): Promise<unknown> {", "sha": "00f7a0a4e59a" }],
+      "packages/core/src/connectors/notion.ts:44-75": [{ "text": "/** Options for {@link createNotionTools}. Give `token` or `getToken`, not both. */", "sha": "b55cb4a52d27" }],
+      "packages/core/src/connectors/notion.ts:446-468": [{ "text": "const AUTH: NonNullable<ToolAnnotations[\"auth\"]> = [{", "sha": "46b4f667157e" }],
+      "packages/core/src/connectors/notion.ts:499-506": [{ "text": "function pageSize(input: JsonObject, tool: string): number {", "sha": "960841f90a48" }],
+      "packages/core/src/connectors/notion.ts:517-535": [{ "text": "function writeBlocks(input: JsonObject, key: string, tool: string): JsonObject[] {", "sha": "23615c467661" }],
+      "packages/core/src/connectors/notion.ts:77-94": [{ "text": "/** A Notion API failure: the HTTP status and Notion's error code only, never the body, the request or the token. */", "sha": "de8dc742c75c" }],
+      "packages/core/src/runtime.ts:10860-10893": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }]
+    }
+  }
+}

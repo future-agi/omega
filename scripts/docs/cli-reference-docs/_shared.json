@@ -1,0 +1,8 @@
+{
+  "flags": {
+    "--json": "Print the result as JSON.",
+    "--help": "Print this command's usage.",
+    "--yes": "Skip the confirmation prompt.",
+    "--dry-run": "Show what would change without changing anything."
+  }
+}

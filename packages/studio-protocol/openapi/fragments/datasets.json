@@ -1,0 +1,3103 @@
+{
+  "x-omega-fragment": "datasets",
+  "paths": {
+    "/studio/v1/datasets": {
+      "get": {
+        "operationId": "listDatasets",
+        "summary": "Every local dataset with its row count, and the folder they are kept in (null: in memory only).",
+        "tags": [
+          "Datasets"
+        ],
+        "responses": {
+          "200": {
+            "description": "The datasets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/datasets/{datasetName}": {
+      "get": {
+        "operationId": "getDataset",
+        "summary": "One dataset with every row, read from its file on each request.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dataset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDataset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row (details name the line), or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDataset",
+        "summary": "Deletes the dataset's file. Experiments and runs made from it keep what they recorded.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/datasets/{datasetName}/versions": {
+      "get": {
+        "operationId": "listDatasetVersions",
+        "summary": "Every immutable version snapshot recorded for a dataset, oldest to newest.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dataset's recorded versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetVersionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row (details name the line), or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/datasets/{datasetName}/versions/{version}": {
+      "get": {
+        "operationId": "getDatasetVersion",
+        "summary": "As-of read of a dataset at a specific immutable version (`1` or `v1`).",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "description": "The immutable dataset version (`1` or `v1`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^v?([1-9][0-9]{0,14})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The exact rows recorded at that dataset version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The dataset name or version token is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset has this name, or it has no snapshot for this version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row (details name the line), or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/datasets/{datasetName}/rows": {
+      "post": {
+        "operationId": "addDatasetRow",
+        "summary": "Adds a row: a step of a run (its turn: the input the run was started with and its answer, with the step as its source), or an input and output. A new name makes the dataset.",
+        "tags": [
+          "Datasets"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioDatasetRowRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The row, and how many the dataset holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetRowAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name, or the body is not a row request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has the step's run id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row (details name the line), or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_dataset`: the run has no such step; `details.path` is `$.step`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/datasets/{datasetName}/rows:bulk": {
+      "post": {
+        "operationId": "addDatasetRows",
+        "summary": "Adds many rows at once, from JSON Lines or CSV. All or nothing: one bad line refuses the request and nothing is added. A new name makes the dataset.",
+        "tags": [
+          "Datasets"
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "1 to 1000 rows. `application/x-ndjson`: one JSON object per line (`input`, `output` or `reference`, `split`). `text/csv`: a header row naming those columns; input and reference cells are JSON.",
+          "content": {
+            "application/x-ndjson": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Reserves one batch, not the whole upload. Replay a completed batch with the same key, dataset and body in the same authorization scope within 24 hours of reservation. An unsubmitted batch has no conflict record.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Every row added, in order, and the dataset's row count at the original append. `replayed` is false for a fresh append and true for a keyed replay, which keeps the original rows and receipt. Older servers may omit `replayed` and use the response header to indicate a replay.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "Present on a keyed replay.",
+                "schema": {
+                  "type": "string",
+                  "const": "true"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetRowsAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name or the `Idempotency-Key` is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row, or the rows would not fit in it (10000 at most). `idempotency_in_flight`: the batch's outcome is unknown. Wait, then replay the original key, dataset and body only if the authorization scope and retention still match. If the response persists or retention is uncertain, stop and reconcile the reservation and stored rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over the request size cap.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The `Content-Type` is not `application/x-ndjson` or `text/csv`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_rows`: `details.errors` lists bad lines with `line` and `reason`, omitting row values (at most 100 of `details.total`); the body may have no rows or more than 1000. `idempotency_conflict`: restore the original dataset and body for a batch mismatch. If asked to reconcile an earlier request, check that reservation before replaying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The batch may have been stored before the server could acknowledge it. Reconcile the outcome before sending the batch with a different key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/datasets/{datasetName}/rows/{rowId}": {
+      "delete": {
+        "operationId": "deleteDatasetRow",
+        "summary": "Removes one row; the others stay as they were, in order.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "rowId",
+            "in": "path",
+            "required": true,
+            "description": "The row's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was removed, and how many rows remain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetRowDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset has this name, or it has no such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row (details name the line), or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateDatasetRow",
+        "summary": "Replaces a row's input, its reference output (null: none), its split (null: none), or any of them, in place: its id, source and time stay, and the other rows are written as they were. Rows carry no revision, so the last write wins.",
+        "tags": [
+          "Datasets"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioDatasetRowUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "datasetName",
+            "in": "path",
+            "required": true,
+            "description": "The dataset's name (its file is `<name>.jsonl`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+            }
+          },
+          {
+            "name": "rowId",
+            "in": "path",
+            "required": true,
+            "description": "The row's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row as it is now, and how many rows the dataset holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetRowUpdated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a dataset name, or the body is not a row update (it names no field, or another one).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dataset has this name, or it has no such row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invalid_dataset`: a line of the dataset's file is not a row (details name the line), or it is full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/runs/{runId}/test-row": {
+      "get": {
+        "operationId": "previewDatasetRow",
+        "summary": "The row Keep as a test would keep from a step of a run (its turn: the input the run was started with and its answer, with the step as its source), so it can be edited before it is kept. Nothing is written.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run the step belongs to.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "nodeId",
+            "in": "query",
+            "required": false,
+            "description": "The step's node; required.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "superstep",
+            "in": "query",
+            "required": false,
+            "description": "The step's superstep; absent: the node's newest step in the run.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The row as it would be kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDatasetRowPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "nodeId is missing, superstep is not a whole number of at least 0, or another parameter is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_dataset`: the run has no such step, or no stored input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/experiments": {
+      "post": {
+        "operationId": "startExperiment",
+        "summary": "Runs an entry on every row of a dataset (or of one `split`) under one preset (pinned to one version), in the background: one run after another, or `concurrency` at once, each row `repetitions` times. Each row is a stored, tagged run; each run is scored by the evaluators (deterministic workflow eval judges).",
+        "tags": [
+          "Datasets"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioExperimentCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The experiment as it starts: every row pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperiment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not an experiment request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry, dataset or preset has the id or name given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry cannot run here, or the dataset's file is broken.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_experiment` or `invalid_preset`: no rows, an evaluator core refuses, or a preset that no longer fits; `details.path`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listExperiments",
+        "summary": "Experiments, newest first, with their progress (`done` of `total`) and mean score.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "query",
+            "required": false,
+            "description": "Only experiments of this dataset.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "entry",
+            "in": "query",
+            "required": false,
+            "description": "Only experiments of this entry.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The experiments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperimentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is not dataset or entry, or not a name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/experiments/{experimentId}": {
+      "get": {
+        "operationId": "getExperiment",
+        "summary": "One experiment: every row's result, its judges' scores and reasons, and the run it links to.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "experimentId",
+            "in": "path",
+            "required": true,
+            "description": "The experiment's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The experiment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperiment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No experiment has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteExperiment",
+        "summary": "Deletes a finished experiment record.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "experimentId",
+            "in": "path",
+            "required": true,
+            "description": "The experiment's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperimentDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No experiment has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`experiment_running`: cancel the experiment before deleting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/experiments/{experimentId}/compare": {
+      "get": {
+        "operationId": "compareExperiments",
+        "summary": "Compares an experiment with a baseline experiment of the same entry on the same dataset, as core's compareWorkflowEvalRuns compares two workflow eval runs: core's direction, changes and summary, every row paired by id, and a verdict read only from the checks.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "experimentId",
+            "in": "path",
+            "required": true,
+            "description": "The experiment's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "baseline",
+            "in": "query",
+            "required": false,
+            "description": "The experiment to compare against (the same entry on the same dataset); required.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The comparison.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperimentComparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`baseline` is missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No experiment has one of these ids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`experiment_running`: one of them has not ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_experiment`: they are not the same entry on the same dataset, or were scored by different checks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/experiments/{experimentId}/cancel": {
+      "post": {
+        "operationId": "cancelExperiment",
+        "summary": "Cancels a running experiment and aborts its active row runs.",
+        "tags": [
+          "Datasets"
+        ],
+        "parameters": [
+          {
+            "name": "experimentId",
+            "in": "path",
+            "required": true,
+            "description": "The experiment's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cancelled experiment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioExperiment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No experiment has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`experiment_not_cancellable`: the experiment has already ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioDatasetRowSource": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "superstep": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entryId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "nodeId",
+        "superstep",
+        "entryId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {},
+        "output": {},
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioDatasetRowSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "split": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+        }
+      },
+      "required": [
+        "id",
+        "input",
+        "output",
+        "source",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetSummary": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "name",
+        "rows",
+        "updatedAt",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "location": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "datasets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioDatasetSummary"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "location",
+        "datasets"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDataset": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "location": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioDatasetRow"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "name",
+        "location",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetVersionSummary": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "operation": {
+          "enum": [
+            "add",
+            "import",
+            "update",
+            "delete",
+            "snapshot"
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "label",
+        "createdAt",
+        "rows",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetVersionList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "currentVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioDatasetVersionSummary"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "currentVersion",
+        "versions"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetVersion": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operation": {
+          "enum": [
+            "add",
+            "import",
+            "update",
+            "delete",
+            "snapshot"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioDatasetRow"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "version",
+        "label",
+        "createdAt",
+        "operation",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetRowRequest": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "nodeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "superstep": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "runId",
+                "nodeId"
+              ],
+              "additionalProperties": false
+            },
+            "edited": {
+              "type": "object",
+              "properties": {
+                "input": {},
+                "output": {}
+              },
+              "required": [
+                "input"
+              ],
+              "additionalProperties": false
+            },
+            "split": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+            }
+          },
+          "required": [
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "input": {},
+            "output": {},
+            "split": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+            }
+          },
+          "required": [
+            "input"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "StudioDatasetRowUpdate": {
+      "type": "object",
+      "properties": {
+        "input": {},
+        "output": {},
+        "split": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "The row's new input, its new reference output (null: none), its split (null: none), or any of them; a body naming none is a 400."
+    },
+    "StudioDatasetRowsAdded": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioDatasetRow"
+          }
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replayed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "added",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetBulkError": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "line",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetRowUpdated": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "row": {
+          "$ref": "#/components/schemas/StudioDatasetRow"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "row",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetRowPreview": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "input": {},
+        "output": {},
+        "source": {
+          "$ref": "#/components/schemas/StudioDatasetRowSource"
+        }
+      },
+      "required": [
+        "protocol",
+        "input",
+        "output",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetRowAdded": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "row": {
+          "$ref": "#/components/schemas/StudioDatasetRow"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "row",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetRowDeleted": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "rowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "rowId",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDatasetDeleted": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-datasets/1"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "protocol",
+        "dataset",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentEvaluator": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output.contains",
+            "output.exact",
+            "output.regex",
+            "workflow.status",
+            "workflow.no_failed_steps",
+            "workflow.node.completed",
+            "workflow.node.sequence",
+            "workflow.agent.called",
+            "workflow.agent.sequence",
+            "workflow.tool.called",
+            "workflow.max_supersteps",
+            "workflow.max_duration_ms"
+          ]
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object"
+        },
+        "usesReference": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentEvaluatorSource": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentResolvedEvaluator": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output.contains",
+            "output.exact",
+            "output.regex",
+            "workflow.status",
+            "workflow.no_failed_steps",
+            "workflow.node.completed",
+            "workflow.node.sequence",
+            "workflow.agent.called",
+            "workflow.agent.sequence",
+            "workflow.tool.called",
+            "workflow.max_supersteps",
+            "workflow.max_duration_ms"
+          ]
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object"
+        },
+        "usesReference": {
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/components/schemas/StudioExperimentEvaluatorSource"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentEvaluatorRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?:@[1-9][0-9]{0,15})?(?![\\s\\S])",
+          "description": "Registry name (latest version) or name@version; version is a decimal integer from 1 through 9007199254740991, without leading zeros."
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentCreateRequest": {
+      "type": "object",
+      "properties": {
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "datasetVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "preset": {
+          "$ref": "#/components/schemas/StudioPresetRef"
+        },
+        "evaluators": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudioExperimentEvaluator"
+              },
+              {
+                "$ref": "#/components/schemas/StudioExperimentEvaluatorRef"
+              }
+            ]
+          }
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "How many runs go at once (default 1)."
+        },
+        "repetitions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "How many times each row runs (default 1)."
+        },
+        "split": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+          "description": "Runs only the rows of this split."
+        }
+      },
+      "required": [
+        "dataset",
+        "entry"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentJudgeScore": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output.contains",
+            "output.exact",
+            "output.regex",
+            "workflow.status",
+            "workflow.no_failed_steps",
+            "workflow.node.completed",
+            "workflow.node.sequence",
+            "workflow.agent.called",
+            "workflow.agent.sequence",
+            "workflow.tool.called",
+            "workflow.max_supersteps",
+            "workflow.max_duration_ms"
+          ]
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "score",
+        "passed",
+        "required",
+        "weight",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentResult": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repetition": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "waiting",
+            "scored",
+            "failed"
+          ]
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "judges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentJudgeScore"
+          }
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reference": {},
+        "output": {},
+        "notScored": {
+          "enum": [
+            "no_reference"
+          ]
+        }
+      },
+      "required": [
+        "index",
+        "rowId",
+        "status",
+        "runId",
+        "runStatus",
+        "score",
+        "passed",
+        "judges",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentRowGroup": {
+      "type": "object",
+      "properties": {
+        "rowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "rowId",
+        "index",
+        "scores",
+        "mean",
+        "passed"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentSummary": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-experiments/1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "datasetVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunPreset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "running",
+            "completed",
+            "interrupted",
+            "cancelled"
+          ]
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "repetitions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "split": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+        }
+      },
+      "required": [
+        "protocol",
+        "id",
+        "name",
+        "dataset",
+        "entryId",
+        "preset",
+        "status",
+        "total",
+        "done",
+        "scored",
+        "passed",
+        "score",
+        "createdAt",
+        "updatedAt",
+        "endedAt",
+        "problem"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperiment": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-experiments/1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "datasetVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunPreset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "running",
+            "completed",
+            "interrupted",
+            "cancelled"
+          ]
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "repetitions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "split": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+        },
+        "evaluators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentResolvedEvaluator"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentResult"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentRowGroup"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "id",
+        "name",
+        "dataset",
+        "entryId",
+        "preset",
+        "status",
+        "total",
+        "done",
+        "scored",
+        "passed",
+        "score",
+        "createdAt",
+        "updatedAt",
+        "endedAt",
+        "problem",
+        "evaluators",
+        "results"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-experiments/1"
+        },
+        "experiments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentSummary"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "experiments"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentDeleted": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-experiments/1"
+        },
+        "experimentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deleted": {
+          "const": true
+        }
+      },
+      "required": [
+        "protocol",
+        "experimentId",
+        "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareChange": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metric": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {},
+        "to": {},
+        "delta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "direction": {
+          "enum": [
+            "improved",
+            "regressed",
+            "changed",
+            "unchanged"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "metric",
+        "label",
+        "from",
+        "to",
+        "delta",
+        "direction",
+        "severity",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareRunMetrics": {
+      "type": "object",
+      "properties": {
+        "costUsd": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totalTokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pricedRuns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalRuns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "costUsd",
+        "totalTokens",
+        "durationMs",
+        "pricedRuns",
+        "totalRuns"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareMetricDeltas": {
+      "type": "object",
+      "properties": {
+        "costUsd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totalTokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "costUsd",
+        "totalTokens",
+        "durationMs"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareMetricsSummary": {
+      "type": "object",
+      "properties": {
+        "baseline": {
+          "$ref": "#/components/schemas/StudioCompareRunMetrics"
+        },
+        "candidate": {
+          "$ref": "#/components/schemas/StudioCompareRunMetrics"
+        },
+        "delta": {
+          "$ref": "#/components/schemas/StudioCompareMetricDeltas"
+        }
+      },
+      "required": [
+        "baseline",
+        "candidate",
+        "delta"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareNoiseAssessment": {
+      "type": "object",
+      "properties": {
+        "withinNoise": {
+          "type": "boolean"
+        },
+        "scoreDelta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "noiseFloor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sampleSize": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "standardError": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "withinNoise",
+        "scoreDelta",
+        "noiseFloor",
+        "sampleSize",
+        "standardError",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareRowSide": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "passed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "output": {},
+        "costUsd": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "totalTokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "passed",
+        "score"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCompareRow": {
+      "type": "object",
+      "properties": {
+        "rowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseline": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioCompareRowSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioCompareRowSide"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "direction": {
+          "enum": [
+            "improved",
+            "regressed",
+            "changed",
+            "unchanged"
+          ]
+        },
+        "reference": {},
+        "input": {},
+        "scoreDelta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rowId",
+        "baseline",
+        "candidate",
+        "direction"
+      ],
+      "additionalProperties": false
+    },
+    "StudioExperimentComparison": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-experiments/1"
+        },
+        "baselineId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "dataset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "baselinePreset": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunPreset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidatePreset": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunPreset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "improved",
+            "regressed",
+            "changed",
+            "unchanged"
+          ]
+        },
+        "verdict": {
+          "enum": [
+            "better",
+            "worse",
+            "mixed",
+            "changed",
+            "same"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "improvements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "regressions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "criticalRegressions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioCompareChange"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioCompareRow"
+          }
+        },
+        "metrics": {
+          "$ref": "#/components/schemas/StudioCompareMetricsSummary"
+        },
+        "withinNoise": {
+          "type": "boolean"
+        },
+        "noise": {
+          "$ref": "#/components/schemas/StudioCompareNoiseAssessment"
+        },
+        "generatedAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "protocol",
+        "baselineId",
+        "candidateId",
+        "entryId",
+        "dataset",
+        "baselinePreset",
+        "candidatePreset",
+        "status",
+        "verdict",
+        "summary",
+        "improvements",
+        "regressions",
+        "criticalRegressions",
+        "changes",
+        "rows",
+        "generatedAt"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "tags": [
+    {
+      "name": "Datasets",
+      "description": "Local datasets (JSON Lines beside the dev store) and experiments that run an entry on them and score each run."
+    }
+  ]
+}

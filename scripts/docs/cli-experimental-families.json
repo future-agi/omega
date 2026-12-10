@@ -1,0 +1,13 @@
+{
+  "$comment": "Hand-maintained. Which CLI surfaces are experimental: open source and dispatched, but internal or research surfaces whose flags, output and exit codes may change without a deprecation period. Read by scripts/docs/generate-cli-reference.mjs, which adds an 'Experimental' column and an 'Experimental.' note to docs/public-docs/reference/cli.md and reports any entry that no longer matches the CLI. 'families': the whole command family -> note. 'subcommands': family -> subcommand -> note (the subcommand must be listed in the family's help).",
+  "families": {
+    "bench": "An internal benchmarking surface. Official Terminal-Bench runs through Harbor need `uvx` and Docker.",
+    "gaia": "A research harness for the GAIA benchmark.",
+    "prototype": "Prototype commands whose shapes change between releases."
+  },
+  "subcommands": {
+    "learn": {
+      "loop": "A research surface that scores a candidate model you trained against the base model on held-out weak tasks and promotes it only when it beats the base model, including its retention and imitate subcommands."
+    }
+  }
+}

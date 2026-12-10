@@ -1,0 +1,67 @@
+{
+  "subcommands": {
+    "open": "Open a mailbox session for agents to work on one objective.",
+    "list": "List mailbox sessions.",
+    "get": "Show one session with its messages.",
+    "send": "Send a message to a participant.",
+    "deliveries": "List message deliveries.",
+    "delivery": "Show one delivery.",
+    "claim": "Claim the next delivery for a participant, with a lease.",
+    "ack": "Acknowledge a delivery as handled, blocked or failed.",
+    "close": "Close, archive, pause or reopen a session."
+  },
+  "subcommandFlags": {
+    "ack": {
+      "--status": {
+        "summary": "How the delivery ended.",
+        "default": "handled"
+      }
+    },
+    "close": {
+      "--status": {
+        "summary": "The session's new status.",
+        "default": "closed"
+      }
+    },
+    "open": {
+      "--allowed-intent": "Admit only deliveries whose message intent is this kind: `request`, `response`, `handoff`, `delegation`, `status`, `approval`, `context`, `negotiation` or `event`. Repeat it for more kinds.",
+      "--claim-lease-ms": {
+        "summary": "How long a claim holds when the claim sets no `--lease-ms`, in milliseconds.",
+        "default": "300000"
+      },
+      "--max-attempts": "How many times a delivery may be claimed. A delivery whose lease expires after that many claims is marked failed instead of handed out again.",
+      "--max-pending": "Refuse a new queued delivery while the session already holds this many queued, unexpired deliveries.",
+      "--require-ack": "Refuse to close or archive the session while a delivery that requires an acknowledgement is still queued or claimed and unexpired.",
+      "--no-require-ack": "Record in the session policy that closing or archiving the session does not wait for acknowledgements.",
+      "--policy-metadata-json": "A JSON object stored as the metadata of the session policy."
+    }
+  },
+  "flags": {
+    "--store": {
+      "summary": "The mailbox store.",
+      "default": ".omega/agent-mailboxes.json"
+    },
+    "--objective": "What the agents in the session are working on.",
+    "--participant": "A participant, as `role:kind:id`. Repeat it for more.",
+    "--worker": "The worker participant, as `kind:id`.",
+    "--status": "List only items with this status.",
+    "--participant-id": "List only sessions this participant is in.",
+    "--from": "The sender's participant id.",
+    "--to": "The recipient's participant id.",
+    "--intent": "What the message asks for, such as `delegation`.",
+    "--content": "The message text.",
+    "--thread-id": "The thread the message belongs to.",
+    "--session-id": "List only deliveries of this session.",
+    "--available": "List only deliveries that can be claimed now.",
+    "--claimer": "Who claims the delivery, when not the recipient.",
+    "--lease-ms": "How long the claim holds before another participant may take it, in milliseconds.",
+    "--by": "The participant who acknowledges the delivery.",
+    "--summary": "A short summary of the outcome.",
+    "--evidence-ref": "A reference to the evidence for the outcome.",
+    "--takeover-reason": "Why this participant acknowledges a delivery another participant claimed."
+  },
+  "arguments": {
+    "sessionId": "The session's id. `omega agent-mailbox list` shows them.",
+    "deliveryId": "The delivery's id. `omega agent-mailbox deliveries` shows them."
+  }
+}

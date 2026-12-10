@@ -1,0 +1,8 @@
+/* The stopped notice where runs start: a warning block in words (the mode is in its text, not its color only). */
+.deployment-stop-notice {
+  margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 8px;
+  background: var(--warning-soft); color: var(--text); font-size: 13px;
+}
+.deployment-stop-notice p { margin: 0; }
+.deployment-stop-notice p + p { margin-top: 4px; }
+.deployment-stop-notice a { color: inherit; text-decoration: underline; }

@@ -1,0 +1,9 @@
+{
+  "health": {
+    "status": "ok",
+    "httpStatus": 200,
+    "revision": 1,
+    "checkedAt": "2026-11-02T09:02:00.000Z"
+  },
+  "liveRevision": 1
+}

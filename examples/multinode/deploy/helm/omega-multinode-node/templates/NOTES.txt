@@ -1,0 +1,26 @@
+{{ include "omega-multinode-node.fullname" . }}: {{ .Values.replicaCount }} replica(s) of the Omega
+multi-node REFERENCE NODE, sharing one tenant-lease control plane.
+
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -o wide
+
+Each replica's OMEGA_NODE_ID is its POD NAME, via the downward API, so no two live replicas can
+share an owner identity at any replica count.
+
+Every request except a minimal GET /healthz needs `Authorization: Bearer <token>`; the nodes
+refuse to start without one. Read the token the chart holds with:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "omega-multinode-node.authSecretName" . }} -o jsonpath='{.data.{{ .Values.auth.secretKey }}}' | base64 -d
+The node speaks plain HTTP inside the cluster; terminate TLS at your ingress/mesh, or give the node
+a certificate with --tls-cert/--tls-key (see docs/public-docs/deploy/multinode.md).
+
+Ownership is disjoint. A write for a tenant another replica owns is answered
+`409 {"error":"lease_held","currentOwnerId":"<pod>"}` - a redirect to follow, not an error to retry.
+The Service is HEADLESS on purpose: a round-robin virtual IP cannot address a specific owner, and
+NO ROUTER SHIPS WITH THIS CHART.
+
+WHAT THIS IS NOT: it is not the hosted product's os-daemon. That daemon does not consume the tenant-lease
+plane and its own chart's `replicaCount=1` guard is CORRECT. Nothing here applies to it.
+{{- if .Values.lease.postgres.enabled }}
+
+The bundled Postgres is for demos and CI ONLY - one replica, no backups, no failover. Point
+`lease.existingSecret` at a managed database for anything else.
+{{- end }}

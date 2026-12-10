@@ -1,0 +1,5 @@
+// The page's boot guard, inlined (nonce'd) before the module script. A failed fetch anywhere in the entry's static
+// module graph fires `error` on #studio-module and nothing runs, so #root would stay empty: refetch the entry past
+// the HTTP cache and reload once per tab session, then show a plain page with a focused Reload button. Any storage
+// or fetch failure ends at that page, so it cannot loop. Kept hand-minified: it counts against the initial budget.
+export const BOOT_FALLBACK = 'addEventListener("error",function(e){var s=e.target,k="omega-studio-boot",r=function(){location.reload()},d;if(!s||s.id!=="studio-module")return;try{if(sessionStorage.getItem(k))throw 0;sessionStorage.setItem(k,1);fetch(s.src,{cache:"reload"}).then(r,r);setTimeout(r,5e3)}catch(x){d=document.getElementById("root");d.innerHTML=\'<main class="boot-fallback"><h1>Studio could not finish loading.</h1><button class="button" data-variant="primary">Reload</button></main>\';d=d.querySelector("button");d.onclick=r;d.focus()}},true)';

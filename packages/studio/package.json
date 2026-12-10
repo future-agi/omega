@@ -1,0 +1,39 @@
+{
+  "name": "@omega/studio",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Local-first headless Omega Studio workflow graph and run server.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node ../cli/scripts/bundle.mjs && vitest run",
+    "dev:seed": "node scripts/dev-seed-runs.mjs"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/studio-adapter-bridge": "workspace:*",
+    "@omega/studio-adapter-omega-agents": "workspace:*",
+    "@omega/studio-protocol": "workspace:*",
+    "@omega/studio-ui": "workspace:*",
+    "esbuild": "0.25.12",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@omega/agent-harness": "workspace:*"
+  }
+}

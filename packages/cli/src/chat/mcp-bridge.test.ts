@@ -1,0 +1,597 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { McpClient } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  isMcpTransportError,
+  loadChatMcpTools,
+  markMcpServerDisabledLive,
+  mcpServerToolPrefix,
+  resetMcpLiveGateForTests,
+  resolveMcpHttpAuthToken,
+  resolvePlaceholderEnv,
+  setMcpReauthListener,
+  setMcpRuntimeFailureSink
+} from "./mcp-bridge.js";
+import { McpProcessSupervisor } from "./mcp-supervisor.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { setMcpToken } from "./mcp-token-store.js";
+
+function fakeMcpClient(name: string, calls: string[]): McpClient {
+  return {
+    async listTools() {
+      calls.push(`tools:${name}`);
+      return [
+        {
+          name: "echo",
+          description: "echo back",
+          inputSchema: { type: "object" as const }
+        }
+      ];
+    },
+    async callTool(toolName, args) {
+      calls.push(`call:${name}:${toolName}`);
+      return { content: [{ type: "text", text: JSON.stringify(args) }] };
+    }
+  };
+}
+
+describe("resolvePlaceholderEnv (Phase MCP 3a — env-secret flows to stdio servers)", () => {
+  it("drops an empty placeholder when the env has no value (so it can't clobber)", () => {
+    expect(resolvePlaceholderEnv({ NOTION_TOKEN: "" }, {})).toEqual({});
+  });
+
+  it("passes the real environment value through when the placeholder is satisfied", () => {
+    expect(resolvePlaceholderEnv({ NOTION_TOKEN: "" }, { NOTION_TOKEN: "secret_v" })).toEqual({ NOTION_TOKEN: "secret_v" });
+  });
+
+  it("treats an empty env value as unsatisfied (drops it)", () => {
+    expect(resolvePlaceholderEnv({ NOTION_TOKEN: "" }, { NOTION_TOKEN: "" })).toEqual({});
+  });
+
+  it("keeps an explicit non-empty config value as-is (config wins)", () => {
+    expect(resolvePlaceholderEnv({ MODE: "fast" }, { MODE: "slow" })).toEqual({ MODE: "fast" });
+  });
+
+  it("mixes explicit + placeholder correctly", () => {
+    const out = resolvePlaceholderEnv({ MODE: "fast", TOKEN: "" }, { TOKEN: "t" });
+    expect(out).toEqual({ MODE: "fast", TOKEN: "t" });
+  });
+
+  it("3b: an unset placeholder falls back to the in-chat secret store (after process.env)", () => {
+    const lookup = (name: string) => (name === "NOTION_TOKEN" ? "stored_secret" : undefined);
+    expect(resolvePlaceholderEnv({ NOTION_TOKEN: "" }, {}, lookup)).toEqual({ NOTION_TOKEN: "stored_secret" });
+  });
+
+  it("3b: process.env still wins over the stored secret (shell precedence preserved)", () => {
+    const lookup = () => "stored_secret";
+    expect(resolvePlaceholderEnv({ NOTION_TOKEN: "" }, { NOTION_TOKEN: "from_shell" }, lookup)).toEqual({ NOTION_TOKEN: "from_shell" });
+  });
+});
+
+describe("chat MCP bridge", () => {
+  it("imports configured MCP tools with server prefixes and trust notes", async () => {
+    const calls: string[] = [];
+    const result = await loadChatMcpTools([
+      { name: "demo", command: "demo-mcp" },
+      { name: "trusted", command: "trusted-mcp", trusted: true }
+    ], {
+      mcpClientFactory: (server) => fakeMcpClient(server.name, calls)
+    });
+
+    expect(calls).toEqual(["tools:demo", "tools:trusted"]);
+    expect(result.tools.map((tool) => tool.name)).toEqual(["demo_echo", "trusted_echo"]);
+    expect(result.notes).toEqual([
+      "  + 1 tool from MCP server 'demo' (gated)",
+      "  + 1 tool from MCP server 'trusted'"
+    ]);
+    expect(result.diagnostics).toEqual([
+      {
+        name: "demo",
+        transport: "stdio",
+        trusted: false,
+        status: "imported",
+        toolCount: 1,
+        toolNames: ["demo_echo"],
+        note: "  + 1 tool from MCP server 'demo' (gated)"
+      },
+      {
+        name: "trusted",
+        transport: "stdio",
+        trusted: true,
+        status: "imported",
+        toolCount: 1,
+        toolNames: ["trusted_echo"],
+        note: "  + 1 tool from MCP server 'trusted'"
+      }
+    ]);
+  });
+
+  it("reports a failing server and keeps bridging later servers", async () => {
+    const calls: string[] = [];
+    const result = await loadChatMcpTools([
+      { name: "broken", command: "broken-mcp" },
+      { name: "demo", command: "demo-mcp" }
+    ], {
+      mcpClientFactory: (server) => {
+        if (server.name === "broken") {
+          return {
+            async listTools(): Promise<never> {
+              calls.push("tools:broken");
+              throw new Error("connection refused");
+            },
+            async callTool() {
+              return {};
+            }
+          };
+        }
+        return fakeMcpClient(server.name, calls);
+      }
+    });
+
+    // W1-16 — the failure note leads with the fix; the raw error is demoted to a `details:` tail
+    // that keeps the legacy `MCP server '<name>' unavailable:` marker for note-parsing fallbacks.
+    const brokenNote = [
+      '  ⚠ MCP "broken" failed to connect · /mcp reconnect broken retries without a restart',
+      "    details: MCP server 'broken' unavailable: connection refused"
+    ].join("\n");
+    expect(calls).toEqual(["tools:broken", "tools:demo"]);
+    expect(result.tools.map((tool) => tool.name)).toEqual(["demo_echo"]);
+    expect(result.notes).toEqual([
+      brokenNote,
+      "  + 1 tool from MCP server 'demo' (gated)"
+    ]);
+    expect(result.diagnostics).toEqual([
+      {
+        name: "broken",
+        transport: "stdio",
+        trusted: false,
+        status: "unavailable",
+        toolCount: 0,
+        toolNames: [],
+        note: brokenNote,
+        error: "connection refused",
+        failure: "unavailable"
+      },
+      {
+        name: "demo",
+        transport: "stdio",
+        trusted: false,
+        status: "imported",
+        toolCount: 1,
+        toolNames: ["demo_echo"],
+        note: "  + 1 tool from MCP server 'demo' (gated)"
+      }
+    ]);
+  });
+
+  it("REVIEW-33: line-mode bridging swaps the /mcp key dead end for the real shell fix", async () => {
+    // Scenario: `omega chat --classic` startup bridges and fails on a missing key. The classic
+    // parser has no `/mcp key`, so the printed hint must name export + restart instead.
+    const result = await loadChatMcpTools([
+      { name: "keyed", command: "keyed-mcp", env: { KEYED_TOKEN: "" } }
+    ], {
+      env: { OMEGA_HOME: "/nonexistent/omega-home-for-mcp-bridge-test" },
+      mcpClientFactory: () => ({
+        async listTools(): Promise<never> {
+          throw new Error("server exited before responding");
+        },
+        async callTool() {
+          return {};
+        }
+      })
+    }, { hintSurface: "line" });
+
+    const diagnostic = result.diagnostics[0];
+    expect(diagnostic?.failure).toBe("needs-key");
+    expect(diagnostic?.note).toContain("fastest: export KEYED_TOKEN=… in the shell that runs omega chat, then restart chat");
+    expect(diagnostic?.note).not.toContain("/mcp key");
+    expect(diagnostic?.note).not.toContain("/mcp reconnect");
+  });
+
+  it("W1-16: a failure on a server with an unset placeholder key teaches the /mcp key fix", async () => {
+    const result = await loadChatMcpTools([
+      { name: "keyed", command: "keyed-mcp", env: { KEYED_TOKEN: "" } }
+    ], {
+      // OMEGA_HOME points at a directory with no mcp-secrets.json → stored-secret names are empty,
+      // and KEYED_TOKEN is not in env, so the missing key is the classified cause.
+      env: { OMEGA_HOME: "/nonexistent/omega-home-for-mcp-bridge-test" },
+      mcpClientFactory: () => ({
+        async listTools(): Promise<never> {
+          throw new Error("server exited before responding");
+        },
+        async callTool() {
+          return {};
+        }
+      })
+    });
+
+    expect(result.tools).toEqual([]);
+    const diagnostic = result.diagnostics[0];
+    expect(diagnostic?.failure).toBe("needs-key");
+    expect(diagnostic?.note).toContain('⚠ MCP "keyed" needs its key — set KEYED_TOKEN');
+    expect(diagnostic?.note).toContain("/mcp key KEYED_TOKEN (input masked; saved locally for MCP authentication)");
+    expect(diagnostic?.note).toContain("details: MCP server 'keyed' unavailable: server exited before responding");
+    expect(result.notes).toEqual([diagnostic?.note]);
+  });
+});
+
+describe("W3-03 — spawn under supervision", () => {
+  beforeEach(() => {
+    resetMcpLiveGateForTests();
+  });
+
+  const fakeClock = () => {
+    let t = 0;
+    return { now: () => t, advance: (ms: number) => { t += ms; } };
+  };
+
+  it("records a ready outcome for a bridged server and a failure for a broken one", async () => {
+    const clock = fakeClock();
+    const supervisor = new McpProcessSupervisor({ now: clock.now });
+    await loadChatMcpTools(
+      [
+        { name: "demo", command: "demo-mcp" },
+        { name: "broken", command: "broken-mcp" }
+      ],
+      {
+        mcpClientFactory: (server) =>
+          server.name === "broken"
+            ? { async listTools(): Promise<never> { throw new Error("connection refused"); }, async callTool() { return {}; } }
+            : fakeMcpClient(server.name, [])
+      },
+      { supervisor }
+    );
+    expect(supervisor.lifecycle("demo")?.state).toBe("ready");
+    expect(supervisor.lifecycle("demo")?.toolCount).toBe(1);
+    expect(supervisor.lifecycle("broken")?.state).toBe("degraded");
+    expect(supervisor.lifecycle("broken")?.consecutiveFailures).toBe(1);
+  });
+
+  it("refuses to spawn a server whose breaker is open (no attempt, an unavailable diagnostic)", async () => {
+    const clock = fakeClock();
+    const supervisor = new McpProcessSupervisor({ now: clock.now });
+    // Trip the breaker: 3 consecutive failed spawns, advancing past each backoff so the next attempt
+    // is actually permitted (the gate itself refuses once the breaker opens).
+    let calls = 0;
+    const brokenFactory = () => ({ async listTools(): Promise<never> { calls += 1; throw new Error("boom"); }, async callTool() { return {}; } });
+    const backoffs = [1_000, 2_000, 4_000];
+    for (let i = 0; i < 3; i += 1) {
+      await loadChatMcpTools([{ name: "flap", command: "flap-mcp" }], { mcpClientFactory: brokenFactory }, { supervisor });
+      clock.advance(backoffs[i]!);
+    }
+    expect(calls).toBe(3);
+    expect(supervisor.lifecycle("flap")?.state).toBe("dead");
+    expect(supervisor.canRetry("flap")).toBe(false);
+
+    // The next bridge is refused BEFORE the client is created — the factory is never hit again.
+    const result = await loadChatMcpTools([{ name: "flap", command: "flap-mcp" }], { mcpClientFactory: brokenFactory }, { supervisor });
+    expect(calls).toBe(3); // no new spawn attempt
+    expect(result.tools).toEqual([]);
+    expect(result.diagnostics[0]).toMatchObject({ name: "flap", status: "unavailable", error: "circuit breaker open" });
+    expect(result.notes[0]).toContain("circuit breaker open");
+  });
+
+  it("reports a call-time transport error as a runtime strike; a normal tool error is ignored", async () => {
+    const supervisor = new McpProcessSupervisor({ now: fakeClock().now });
+    setMcpRuntimeFailureSink((name, err) => supervisor.observeRuntimeFailure(name, err));
+    const transportClient: McpClient = {
+      async listTools() { return [{ name: "search", description: "search", inputSchema: { type: "object" as const } }]; },
+      async callTool(): Promise<never> { throw new Error("MCP stdio server exited with code 1 signal null."); }
+    };
+    const bridged = await loadChatMcpTools([{ name: "fs", command: "fs-mcp", trusted: true }], { mcpClientFactory: () => transportClient }, { supervisor });
+    supervisor.observeReady("fs", 1); // reflect the successful bridge above
+    const searchTool = bridged.tools.find((t) => t.name === "fs_search")!;
+    await expect(searchTool.execute({}, {} as never)).rejects.toThrow("exited with code 1");
+    expect(supervisor.lifecycle("fs")?.state).toBe("degraded");
+    expect(supervisor.lifecycle("fs")?.consecutiveFailures).toBe(1);
+
+    // A normal (non-transport) tool error must NOT count as a strike.
+    const normalClient: McpClient = {
+      async listTools() { return [{ name: "q", description: "q", inputSchema: { type: "object" as const } }]; },
+      async callTool(): Promise<never> { throw new Error("invalid argument: id required"); }
+    };
+    const b2 = await loadChatMcpTools([{ name: "svc", command: "svc-mcp", trusted: true }], { mcpClientFactory: () => normalClient }, { supervisor });
+    supervisor.observeReady("svc", 1);
+    const qTool = b2.tools.find((t) => t.name === "svc_q")!;
+    await expect(qTool.execute({}, {} as never)).rejects.toThrow("invalid argument");
+    expect(supervisor.lifecycle("svc")?.state).toBe("ready"); // untouched
+    expect(supervisor.lifecycle("svc")?.consecutiveFailures).toBe(0);
+  });
+
+  it("isMcpTransportError matches child-death messages, not tool-level errors", () => {
+    expect(isMcpTransportError("MCP stdio server exited with code 1 signal null.")).toBe(true);
+    expect(isMcpTransportError("MCP stdio client is not started.")).toBe(true);
+    expect(isMcpTransportError("MCP request timed out: tools/call")).toBe(true);
+    expect(isMcpTransportError("connect ECONNREFUSED 127.0.0.1:8080")).toBe(true);
+    expect(isMcpTransportError("invalid argument: id required")).toBe(false);
+    expect(isMcpTransportError("MCP stdio client closed.")).toBe(false); // deliberate teardown
+  });
+});
+
+describe("W3-01 — mid-session 401 → needs_reauth", () => {
+  beforeEach(() => {
+    resetMcpLiveGateForTests();
+  });
+  afterEach(() => {
+    resetMcpLiveGateForTests();
+  });
+
+  it("turns a 401 tool error into a needs_reauth result and pings the listener once per server", async () => {
+    const client: McpClient = {
+      async listTools() {
+        return [{ name: "query", description: "q", inputSchema: { type: "object" as const } }];
+      },
+      async callTool(): Promise<never> {
+        throw new Error("MCP HTTP 401: token expired");
+      }
+    };
+    const notified: string[] = [];
+    setMcpReauthListener((s) => notified.push(s));
+    const bridged = await loadChatMcpTools(
+      [{ name: "notion", url: "https://mcp.notion.com/", trusted: true }],
+      { mcpClientFactory: () => client }
+    );
+    const tool = bridged.tools.find((t) => t.name === "notion_query")!;
+    const result = (await tool.execute({}, {} as never)) as { status: string; server: string; retryable: boolean; action: string };
+    expect(result.status).toBe("needs_reauth");
+    expect(result.server).toBe("notion");
+    expect(result.retryable).toBe(false);
+    expect(result.action).toBe("omega mcp login notion");
+    expect(notified).toEqual(["notion"]);
+
+    // A second 401 does not re-notify (deduped per server per session).
+    await tool.execute({}, {} as never);
+    expect(notified).toEqual(["notion"]);
+  });
+
+  it("passes a non-401 tool error through unchanged (still rejects)", async () => {
+    const client: McpClient = {
+      async listTools() {
+        return [{ name: "q", description: "q", inputSchema: { type: "object" as const } }];
+      },
+      async callTool(): Promise<never> {
+        throw new Error("MCP HTTP 500: server error");
+      }
+    };
+    const bridged = await loadChatMcpTools(
+      [{ name: "svc", url: "https://svc/", trusted: true }],
+      { mcpClientFactory: () => client }
+    );
+    const tool = bridged.tools.find((t) => t.name === "svc_q")!;
+    await expect(tool.execute({}, {} as never)).rejects.toThrow("MCP HTTP 500");
+  });
+
+  it("re-arms the note after a successful re-bridge (a fresh 401 notifies again)", async () => {
+    let mode: "401" | "ok" = "401";
+    const client: McpClient = {
+      async listTools() {
+        return [{ name: "q", description: "q", inputSchema: { type: "object" as const } }];
+      },
+      async callTool() {
+        if (mode === "401") throw new Error("401 Unauthorized");
+        return { content: [{ type: "text", text: "ok" }] };
+      }
+    };
+    const notified: string[] = [];
+    setMcpReauthListener((s) => notified.push(s));
+    const first = await loadChatMcpTools([{ name: "n", url: "https://n/", trusted: true }], { mcpClientFactory: () => client });
+    await first.tools.find((t) => t.name === "n_q")!.execute({}, {} as never);
+    expect(notified).toEqual(["n"]);
+    // Re-bridge (as /mcp reconnect after re-login does) clears the one-shot mark.
+    mode = "ok";
+    await loadChatMcpTools([{ name: "n", url: "https://n/", trusted: true }], { mcpClientFactory: () => client });
+    // Token expires again later; a fresh 401 must notify again.
+    mode = "401";
+    const rebridged = await loadChatMcpTools([{ name: "n", url: "https://n/", trusted: true }], { mcpClientFactory: () => client });
+    await rebridged.tools.find((t) => t.name === "n_q")!.execute({}, {} as never);
+    expect(notified).toEqual(["n", "n"]);
+  });
+});
+
+describe("W3-01 — resolveMcpHttpAuthToken (stored OAuth token is the restart-surviving bearer)", () => {
+  let home: string;
+  let env: NodeJS.ProcessEnv;
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "omega-mcp-bearer-"));
+    env = { ...process.env, OMEGA_HOME: home };
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("prefers a stored OAuth token over the env-var token", () => {
+    setMcpToken(
+      {
+        server: "notion",
+        accessToken: new RedactedSecret("OAUTH-TOK", "t"),
+        tokenUrl: "https://a/t",
+        clientId: "c",
+        updatedAt: new Date(0).toISOString(),
+        source: "login"
+      },
+      env
+    );
+    let authorizationRequired = false;
+    try {
+      resolveMcpHttpAuthToken(
+        { name: "notion", url: "https://mcp/", authTokenEnv: "NOTION_TOKEN" },
+        { ...env, NOTION_TOKEN: "ENV-TOK" },
+        () => undefined
+      );
+    } catch (error) {
+      authorizationRequired = error instanceof Error && error.name === "McpOAuthError" &&
+        "status" in error && error.status === 401 && error.message === "Unauthorized";
+    }
+    expect(authorizationRequired,
+      "MIG-2B-BRIDGE: unbound login requires authorization instead of either bearer").toBe(true);
+  });
+
+  it("falls back to the env-var token when no OAuth token is stored", () => {
+    const token = resolveMcpHttpAuthToken(
+      { name: "notion", url: "https://mcp/", authTokenEnv: "NOTION_TOKEN" },
+      { ...env, NOTION_TOKEN: "ENV-TOK" },
+      () => undefined
+    );
+    expect(token).toBe("ENV-TOK");
+  });
+
+  it("is undefined when neither a stored token nor an env token exists", () => {
+    expect(resolveMcpHttpAuthToken({ name: "notion", url: "https://mcp/" }, env, () => undefined)).toBeUndefined();
+  });
+});
+
+describe("mcpServerToolPrefix — mirrors core's bridged-name normalization (REVIEW-23)", () => {
+  it("rewrites characters outside [A-Za-z0-9_.-] to _ , exactly like the final bridged names", () => {
+    expect(mcpServerToolPrefix("notion")).toBe("notion_");
+    expect(mcpServerToolPrefix("café")).toBe("caf__");
+    expect(mcpServerToolPrefix("a b/c")).toBe("a_b_c_");
+  });
+
+  it("matches the names importMcpTools actually produces for an exotic server name", async () => {
+    const result = await loadChatMcpTools([{ name: "café", command: "cafe-mcp" }], {
+      mcpClientFactory: () => ({
+        async listTools() {
+          return [{ name: "search", description: "search", inputSchema: { type: "object" as const } }];
+        },
+        async callTool() {
+          return { content: [] };
+        }
+      })
+    });
+    expect(result.tools.map((tool) => tool.name)).toEqual(["caf__search"]);
+    expect(result.tools[0]!.name.startsWith(mcpServerToolPrefix("café"))).toBe(true);
+  });
+});
+
+describe("per-tool selection at bridge time (W2-07)", () => {
+  beforeEach(() => {
+    resetMcpLiveGateForTests();
+  });
+
+  const twoToolClient = (calls: string[], marker = "v1"): McpClient => ({
+    async listTools() {
+      return [
+        { name: "get_page", description: "read one page", inputSchema: { type: "object" as const } },
+        { name: "create_page", description: "create a page", inputSchema: { type: "object" as const } }
+      ];
+    },
+    async callTool(toolName) {
+      calls.push(`${marker}:${toolName}`);
+      return { content: [{ type: "text", text: marker }] };
+    }
+  });
+
+  it("disabledTools keeps a tool's schema and executor out; the note and diagnostic carry the delta", async () => {
+    const result = await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp", disabledTools: ["create_page"] }],
+      { mcpClientFactory: () => twoToolClient([]) }
+    );
+
+    expect(result.tools.map((tool) => tool.name)).toEqual(["notion_get_page"]);
+    expect(result.notes[0]).toMatch(
+      /^ {2}\+ 1 of 2 tools from MCP server 'notion' \(gated\) · 1 off by per-tool selection \(~\d+(\.\d+)?[kM]? tokens of schemas not loaded\)$/
+    );
+    const diagnostic = result.diagnostics[0];
+    expect(diagnostic?.toolCount).toBe(1);
+    expect(diagnostic?.toolNames).toEqual(["notion_get_page"]);
+    expect(diagnostic?.deselectedToolNames).toEqual(["create_page"]);
+  });
+
+  it("enabledTools is a strict allowlist; present-but-empty bridges nothing", async () => {
+    const only = await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp", enabledTools: ["get_page"] }],
+      { mcpClientFactory: () => twoToolClient([]) }
+    );
+    expect(only.tools.map((tool) => tool.name)).toEqual(["notion_get_page"]);
+
+    const none = await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp", enabledTools: [] }],
+      { mcpClientFactory: () => twoToolClient([]) }
+    );
+    expect(none.tools).toEqual([]);
+    expect(none.diagnostics[0]?.deselectedToolNames).toEqual(["create_page", "get_page"]);
+  });
+
+  it("no selection fields → the note and diagnostics are byte-identical to the pre-W2-07 shape", async () => {
+    const result = await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp" }],
+      { mcpClientFactory: () => twoToolClient([]) }
+    );
+    expect(result.notes).toEqual(["  + 2 tools from MCP server 'notion' (gated)"]);
+    expect(result.diagnostics[0]).not.toHaveProperty("deselectedToolNames");
+  });
+
+  it("a re-bridge that deselects a tool makes the STALE registry closure refuse; re-selecting lifts it", async () => {
+    const calls: string[] = [];
+    const first = await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp", trusted: true }],
+      { mcpClientFactory: () => twoToolClient(calls, "v1") }
+    );
+    const keptCreate = first.tools.find((tool) => tool.name === "notion_create_page")!;
+    await keptCreate.execute({}, {} as never);
+    expect(calls).toEqual(["v1:create_page"]);
+
+    // Selection change + hot re-bridge (the `/mcp reconnect` path): create_page is now deselected.
+    await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp", trusted: true, disabledTools: ["create_page"] }],
+      { mcpClientFactory: () => twoToolClient(calls, "v2") }
+    );
+    expect(() => keptCreate.execute({}, {} as never)).toThrow(
+      'MCP tool "notion_create_page" is deselected for server "notion" — per-tool selection (enabledTools/disabledTools in its config entry) keeps it out of this session.'
+    );
+    expect(calls).toEqual(["v1:create_page"]); // never reached the server while deselected
+
+    // Selecting it again re-bridges fresh executors AND lifts the stale-closure gate.
+    await loadChatMcpTools(
+      [{ name: "notion", command: "notion-mcp", trusted: true }],
+      { mcpClientFactory: () => twoToolClient(calls, "v3") }
+    );
+    await keptCreate.execute({}, {} as never);
+    expect(calls).toEqual(["v1:create_page", "v3:create_page"]);
+  });
+});
+
+describe("execution-layer disable gate (REVIEW-10)", () => {
+  beforeEach(() => {
+    resetMcpLiveGateForTests();
+  });
+
+  it("a live-disabled server's kept executor refuses with the re-enable command; re-bridge lifts it AND repoints stale closures at the fresh client", async () => {
+    const calls: string[] = [];
+    const clientFor = (marker: string): McpClient => ({
+      async listTools() {
+        return [{ name: "search", description: "search", inputSchema: { type: "object" as const } }];
+      },
+      async callTool(toolName) {
+        calls.push(`${marker}:${toolName}`);
+        return { content: [{ type: "text", text: marker }] };
+      }
+    });
+
+    const first = await loadChatMcpTools([{ name: "github", command: "gh-mcp", trusted: true }], {
+      mcpClientFactory: () => clientFor("v1")
+    });
+    // Stands in for the definition core's registerToolIfMissing keeps in the app registry forever.
+    const registryKept = first.tools[0]!;
+    await registryKept.execute({}, {} as never);
+    expect(calls).toEqual(["v1:search"]);
+
+    // `/mcp disable github` marks the server live-disabled → even the KEPT closure refuses,
+    // with a structured tool error naming the exact re-enable command (no silent execution).
+    markMcpServerDisabledLive("github");
+    expect(() => registryKept.execute({}, {} as never)).toThrow(
+      'MCP server "github" is disabled — /mcp enable github re-loads it.'
+    );
+    expect(calls).toEqual(["v1:search"]); // the disabled server was never reached
+
+    // `/mcp enable github` hot re-bridges (config may have CHANGED): the gate lifts and the stale
+    // registry closure now dispatches to the FRESH client, not the one baked in at first bridge.
+    await loadChatMcpTools([{ name: "github", command: "gh-mcp", args: ["--fixed"], trusted: true }], {
+      mcpClientFactory: () => clientFor("v2")
+    });
+    await registryKept.execute({}, {} as never);
+    expect(calls).toEqual(["v1:search", "v2:search"]);
+  });
+});

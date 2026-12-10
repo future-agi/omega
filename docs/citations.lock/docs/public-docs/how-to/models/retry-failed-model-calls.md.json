@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/models/retry-failed-model-calls.md": {
+      "packages/core/src/framework.ts:2950-2954": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
+      "packages/core/src/model-provider-http-error.ts:120-137": [{ "text": "/** Builds the error for a non-2xx `response`, reading its body once. `detail` goes between status and body. */", "sha": "cde6c5b451bd" }],
+      "packages/core/src/model-provider-http-error.ts:30-70": [{ "text": "/** A model provider's non-2xx answer. */", "sha": "5e4cfa1c2f83" }],
+      "packages/core/src/model-retry.ts:272-309": [{ "text": "}", "sha": "806c11b27975" }],
+      "packages/core/src/model-retry.ts:321-328": [{ "text": "const code = codeFrom(error);", "sha": "c62f152f11ed" }],
+      "packages/core/src/model-retry.ts:330-336": [{ "text": "/**", "sha": "5a77b0a1670a" }, { "text": "/**", "sha": "5a77b0a1670a" }],
+      "packages/core/src/model-retry.ts:343-346": [{ "text": "const status = statusFrom(entry);", "sha": "4ccc27609ad9" }],
+      "packages/core/src/model-retry.ts:343-434": [{ "text": "const status = statusFrom(entry);", "sha": "4a67a213dd12" }],
+      "packages/core/src/model-retry.ts:360-366": [{ "text": "* The replacement's leading reasoning is suppressed; either physical attempt may be billed.", "sha": "a59fa2028a59" }],
+      "packages/core/src/model-retry.ts:372-392": [{ "text": "// Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it", "sha": "0c2b33be38c4" }],
+      "packages/core/src/model-retry.ts:385-392": [{ "text": "const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);", "sha": "13d3e42fa70a" }, { "text": "const maxRetryAfterMs = finiteNonNegativeNumber(options.maxRetryAfterMs, DEFAULT_MODEL_MAX_RETRY_AFTER_MS);", "sha": "13d3e42fa70a" }],
+      "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
+      "packages/core/src/model-retry.ts:428": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/model-retry.ts:468-470": [{ "text": "} finally {", "sha": "ff89b9e3fcaa" }],
+      "packages/core/src/model-retry.ts:476-529": [{ "text": "if (inner.stream !== undefined) {", "sha": "f54117a4e942" }],
+      "packages/core/src/model-retry.ts:493-499": [{ "text": "let suppressPrefix = replacingReasoning;", "sha": "5dd77ef5aa96" }],
+      "packages/core/src/model-retry.ts:646-663": [{ "text": "if (code !== undefined) return RETRYABLE_NETWORK_CODES.has(code) || RETRYABLE_HTTP2_CODES.has(code) || code === \"ERR_STREAM_PREMATURE_CLOSE\";", "sha": "91eb10c12498" }],
+      "packages/core/src/model-retry.ts:98-149": [{ "text": "* @default 3", "sha": "12ce0355d5f6" }]
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "subcommandFlags": {
+    "run": {
+      "--model": "The model to run, as `vendor:model`, or `echo`. Required; `echo` proves the plumbing, not that the agent can use its tools.",
+      "--workspace": "The existing directory the task works in. Required; it is never inferred from the working directory.",
+      "--session": "A named session to continue and keep, with its todos, under `<workspace>/.omega/agents` (1-64 characters of A-Z, a-z, 0-9, `_` and `-`). Without it, each run is independent. An interrupted session is refused, never run again."
+    },
+    "purge": {
+      "--workspace": "The workspace that holds the session or memory scope.",
+      "--session": "The session to delete.",
+      "--memory": "The long-term memory scope to delete."
+    },
+    "memory": {
+      "--workspace": "The workspace whose stored memory notes are listed. Required.",
+      "--scope": "The memory scope to list. Default `default`."
+    }
+  }
+}

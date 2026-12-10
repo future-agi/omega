@@ -1,0 +1,537 @@
+/**
+ * Doctor v2 check registry — pure, typed checks over an injected context, grouped
+ * core / model / mcp / project. ONE registry serves both `omega doctor` (doctor-command.ts) and the
+ * chat `/doctor` (health-surface.ts), so the two surfaces agree by construction.
+ *
+ * Model knowledge is DERIVED from `src/connect/backend.ts` `VENDOR_PROFILES` at call time — no
+ * hand-copied model table lives here, so the doctor can never advertise (or a `--fix` plant) a model
+ * id that drifted from what Connect actually resolves. Each check emits a measured/expected pair and,
+ * where a single real command repairs it, a `fixCommand`; auto-repairs are DATA-only descriptors —
+ * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
+ */
+import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
+
+export type DoctorStatus = "ok" | "warn" | "fail";
+export type DoctorGroup = "core" | "model" | "mcp" | "project";
+
+/** Section order for every doctor rendering (CLI and chat). */
+export const DOCTOR_GROUPS: readonly DoctorGroup[] = ["core", "model", "mcp", "project"];
+
+/** Node floor — matches the installer (bin/check-node.mjs) and release/support-matrix.json. */
+export const NODE_FLOOR = "22.18.0";
+
+/**
+ * A repair `--fix` can apply. Data-only, and deliberately WITHOUT a model id: the fix resolves the
+ * vendor's CURRENT default from `VENDOR_PROFILES` at write time (fixes.ts), so a stale id can never
+ * be planted by a descriptor computed earlier.
+ */
+export type DoctorFix = { readonly description: string; readonly kind: "set-chat-backend"; readonly vendor: string };
+
+/** File that supplied each effective backend/model setting (project overrides user per key). */
+export interface DoctorChatConfigSources {
+  readonly backend?: string;
+  readonly model?: string;
+}
+
+export interface DoctorCheckResult {
+  readonly id: string;
+  readonly group: DoctorGroup;
+  readonly label: string;
+  readonly status: DoctorStatus;
+  /** What the doctor observed on this machine. */
+  readonly measured: string;
+  /** Source paths for the config settings measured by this row, also rendered in `measured`. */
+  readonly configSources?: DoctorChatConfigSources;
+  /** What a healthy setup looks like (includes the manual remedy when no single command exists). */
+  readonly expected: string;
+  /** A real, existing command that repairs this — only set when the command truly does. */
+  readonly fixCommand?: string;
+  readonly fix?: DoctorFix;
+}
+
+/** The full registry contract: every run emits exactly these ids, in this order. */
+export const DOCTOR_CHECK_IDS = [
+  "node",
+  "update-cache",
+  "credentials",
+  "chat-backend",
+  "backend-vendor",
+  "mcp-config",
+  "mcp-command",
+  "mcp-placeholder",
+  "chat-config",
+  "user-config"
+] as const;
+
+/** The CURRENT default model for a vendor, derived from `VENDOR_PROFILES` at call time. */
+export function vendorDefaultModel(vendor: string): string | undefined {
+  return (VENDOR_PROFILES as Record<string, { readonly defaultModel: string } | undefined>)[vendor]?.defaultModel;
+}
+
+// ── core ────────────────────────────────────────────────────────────────────────────────────────
+
+/** Node must be ≥ NODE_FLOOR (major, minor and patch) — the same floor the installer enforces (node:sqlite etc. break below it). */
+export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {
+  const base = { id: "node", group: "core" as const, label: "Node.js", expected: `≥ v${min}, the installer's floor` };
+  const parts = version.replace(/^v/, "").split(".").map((part) => Number.parseInt(part, 10));
+  if (!Number.isFinite(parts[0]) || (parts[0] ?? 0) <= 0) {
+    return { ...base, status: "warn", measured: `couldn't parse Node version "${version}"` };
+  }
+  const floor = min.split(".").map((part) => Number.parseInt(part, 10));
+  for (let i = 0; i < floor.length; i++) {
+    const have = Number.isFinite(parts[i]) ? (parts[i] as number) : 0;
+    const need = floor[i] as number;
+    if (have > need) break;
+    if (have < need) {
+      return { ...base, status: "fail", measured: `Node ${version}`, fixCommand: `nvm install ${floor[0]}` };
+    }
+  }
+  return { ...base, status: "ok", measured: `Node ${version}` };
+}
+
+/** A JSON file read result, injected by the command so the check stays pure. */
+export interface DoctorJsonFile {
+  readonly exists: boolean;
+  readonly parsed?: Record<string, unknown>;
+  readonly parseError?: string;
+}
+
+/** Per-user `~/.omega/update-check.json` sanity: readable JSON, lastCheck in the past, behind ≥ 0. */
+export function checkUpdateCache(file: DoctorJsonFile, now: number): DoctorCheckResult {
+  const base = { id: "update-cache", group: "core" as const, label: "update cache", expected: "readable JSON · lastCheck in the past · behind ≥ 0" };
+  if (!file.exists) {
+    return { ...base, status: "ok", measured: "none yet — written on the first update check" };
+  }
+  if (file.parseError !== undefined || file.parsed === undefined) {
+    return { ...base, status: "warn", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)}`, fixCommand: "omega update --check" };
+  }
+  const lastCheck = file.parsed["lastCheck"];
+  const behind = file.parsed["behind"];
+  if (typeof lastCheck === "number" && lastCheck > now + 5 * 60_000) {
+    return { ...base, status: "warn", measured: "lastCheck is in the future (clock skew?)", fixCommand: "omega update --check" };
+  }
+  if (behind !== undefined && (typeof behind !== "number" || behind < 0)) {
+    return { ...base, status: "warn", measured: `behind=${String(behind)} isn't a count`, fixCommand: "omega update --check" };
+  }
+  const when = typeof lastCheck === "number" ? `checked ${describeAgo(now - lastCheck)}` : "never checked";
+  return { ...base, status: "ok", measured: `${when}${typeof behind === "number" && behind > 0 ? ` · ${behind} update(s) behind` : ""}` };
+}
+
+function describeAgo(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) { return "just now"; }
+  if (minutes < 60) { return `${minutes}m ago`; }
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
+}
+
+// ── model (derived from VENDOR_PROFILES, never restated) ───────────────────────────────────────
+
+/** The vendors whose keys `omega provider check --live` checks with the vendor. */
+const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai"];
+
+/**
+ * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,
+ * so a found key is not checked with its vendor: the row says so, and names the `omega provider check --live` command
+ * that checks one (for the first vendor it can check).
+ */
+export function checkCredentials(
+  configuredVendors: readonly string[],
+  envFallbackVendors: readonly string[] = [],
+  connectStoreFile?: DoctorJsonFile
+): DoctorCheckResult {
+  const base = { id: "credentials", group: "model" as const, label: "AI connection", expected: "at least one vendor connected" };
+  if (connectStoreFile !== undefined && connectStoreFile.exists && (connectStoreFile.parseError !== undefined || connectStoreFile.parsed === undefined)) {
+    return {
+      ...base,
+      status: "fail",
+      measured: "unreadable ~/.omega/connect.json (invalid JSON) — saved credentials could not be loaded",
+      fixCommand: "omega login"
+    };
+  }
+  if (configuredVendors.length === 0 && envFallbackVendors.length === 0) {
+    return { ...base, status: "warn", measured: "none connected", fixCommand: "omega login" };
+  }
+  const envOnly = envFallbackVendors.filter((v) => !configuredVendors.includes(v));
+  const vendors = [...configuredVendors, ...envOnly];
+  const parts = [...configuredVendors, ...envOnly.map((v) => `${v} (API-key env var, not stored)`)];
+  const notChecked = `not checked with ${vendors.length === 1 ? vendors[0] : "the vendors"}`;
+  const live = vendors.find((v) => LIVE_CHECK_VENDORS.includes(v));
+  const model = live === undefined ? undefined : vendorDefaultModel(live);
+  const check = live === undefined || model === undefined
+    ? ""
+    : `. Check ${vendors.length === 1 ? "it" : "one"}: omega provider check ${live}/${model} --live`;
+  return { ...base, status: "ok", measured: `key found: ${parts.join(", ")}, ${notChecked}${check}` };
+}
+
+export interface DoctorChatConfig {
+  readonly backend?: string;
+  readonly model?: string;
+}
+
+/**
+ * The echo-trap check: chat pinned to the offline "echo" model. When an AI is connected that's the
+ * bug that makes Omega look broken (fake replies) → offer the data fix; the fix descriptor carries
+ * only the vendor — fixes.ts resolves the CURRENT default model at write time.
+ */
+export function checkChatBackend(config: DoctorChatConfig | undefined, connectedVendor: string | undefined): DoctorCheckResult {
+  const base = { id: "chat-backend", group: "model" as const, label: "chat default model", expected: "a real vendor backend (echo is the offline stub)" };
+  if (config === undefined) {
+    return { ...base, status: "ok", measured: "no user or project chat config — connect defaults apply" };
+  }
+  const isEcho = config.backend === "echo" || config.model === "echo";
+  if (!isEcho) {
+    return { ...base, status: "ok", measured: `backend=${config.backend ?? "(default)"} · model=${config.model ?? "(default)"}` };
+  }
+  if (connectedVendor === undefined) {
+    return { ...base, status: "warn", measured: "chat pinned to the offline 'echo' model and no AI is connected", fixCommand: "omega login" };
+  }
+  const current = vendorDefaultModel(connectedVendor);
+  if (current === undefined) {
+    // A credential for a vendor VENDOR_PROFILES doesn't know — nothing safe to write automatically.
+    return { ...base, status: "warn", measured: `chat pinned to the offline 'echo' model; connected vendor "${connectedVendor}" has no known default model`, fixCommand: "omega login" };
+  }
+  return {
+    ...base,
+    status: "warn",
+    measured: `chat pinned to the offline 'echo' model while ${connectedVendor} is connected — replies are fake`,
+    fixCommand: "omega doctor --fix",
+    fix: { description: `point the chat default at ${connectedVendor} (currently ${current})`, kind: "set-chat-backend", vendor: connectedVendor }
+  };
+}
+
+/** A configured backend must be a vendor (or alias) `VENDOR_PROFILES` knows, or a built-in. */
+export function checkBackendVendor(config: DoctorChatConfig | undefined): DoctorCheckResult {
+  const base = { id: "backend-vendor", group: "model" as const, label: "backend vendor", expected: `one of: ${CONNECT_VENDORS.join(", ")} (or an alias) · echo/gateway/vertex are built-ins` };
+  const backend = config?.backend;
+  if (backend === undefined || backend.length === 0) {
+    return { ...base, status: "ok", measured: "default backend selection" };
+  }
+  if (backend === "echo" || backend === "gateway" || backend === "vertex") {
+    return { ...base, status: "ok", measured: `${backend} (built-in)` };
+  }
+  const vendor = vendorForBackend(backend);
+  if (vendor === undefined) {
+    return { ...base, status: "warn", measured: `backend "${backend}" isn't a vendor Connect knows`, fixCommand: "omega login" };
+  }
+  return { ...base, status: "ok", measured: `${backend} → ${vendor}` };
+}
+
+// ── mcp ─────────────────────────────────────────────────────────────────────────────────────────
+
+/** One raw (unvalidated) MCP server entry, as read from `~/.omega/config.json`. */
+export interface DoctorMcpEntry {
+  readonly name?: unknown;
+  readonly command?: unknown;
+  readonly args?: unknown;
+  readonly env?: unknown;
+  readonly url?: unknown;
+}
+
+export interface DoctorMcpInput {
+  /** Raw `mcpServers` entries from the USER config, undefined when none are declared. */
+  readonly entries?: readonly DoctorMcpEntry[];
+  /** MCP servers declared in the PROJECT chat config (ignored for safety — worth surfacing). */
+  readonly projectDeclared: number;
+}
+
+/** MCP config shape: each entry needs a name plus a command or a url; project-scope entries never load. */
+export function checkMcpConfig(input: DoctorMcpInput): DoctorCheckResult {
+  const base = { id: "mcp-config", group: "mcp" as const, label: "MCP config", expected: "each entry in ~/.omega/config.json named, with a command or url" };
+  const entries = input.entries ?? [];
+  const malformed = entries.filter((e) => typeof e.name !== "string" || (typeof e.command !== "string" && typeof e.url !== "string"));
+  if (malformed.length > 0) {
+    return { ...base, status: "fail", measured: `${malformed.length} of ${entries.length} entries malformed (need name + command or url) — they are silently skipped at load` };
+  }
+  if (input.projectDeclared > 0) {
+    return { ...base, status: "warn", measured: `${input.projectDeclared} server(s) declared in the project chat.config.json are ignored for safety — MCP servers load only from ~/.omega/config.json` };
+  }
+  if (entries.length === 0) {
+    return { ...base, status: "ok", measured: "no MCP servers configured" };
+  }
+  return { ...base, status: "ok", measured: `${entries.length} server(s) configured` };
+}
+
+/** Every stdio server's command must resolve on PATH (url servers don't spawn anything). */
+export function checkMcpCommands(entries: readonly DoctorMcpEntry[] | undefined, commandOnPath: (command: string) => boolean): DoctorCheckResult {
+  const base = { id: "mcp-command", group: "mcp" as const, label: "MCP commands", expected: "every stdio server's command on PATH — install it or correct the entry (omega mcp get <name>)" };
+  const stdio = (entries ?? []).filter((e): e is DoctorMcpEntry & { name: string; command: string } => typeof e.name === "string" && typeof e.command === "string");
+  if (stdio.length === 0) {
+    return { ...base, status: "ok", measured: "no stdio servers" };
+  }
+  const missing = stdio.filter((e) => !commandOnPath(e.command));
+  if (missing.length > 0) {
+    const detail = missing.slice(0, 3).map((e) => `"${e.name}": command "${e.command}" not found on PATH`).join(" · ");
+    return { ...base, status: "fail", measured: detail + (missing.length > 3 ? ` · +${missing.length - 3} more` : "") };
+  }
+  return { ...base, status: "ok", measured: `${stdio.length} stdio command(s) on PATH` };
+}
+
+const PLACEHOLDER_PATTERN = /<[A-Za-z][A-Za-z0-9_ .-]*>/;
+
+/** Literal `<path>`-style template placeholders mean a copied config was never filled in. */
+export function checkMcpPlaceholders(entries: readonly DoctorMcpEntry[] | undefined): DoctorCheckResult {
+  const base = { id: "mcp-placeholder", group: "mcp" as const, label: "MCP placeholders", expected: "real values in place of <placeholders> — edit ~/.omega/config.json" };
+  const all = entries ?? [];
+  if (all.length === 0) {
+    return { ...base, status: "ok", measured: "no MCP servers configured" };
+  }
+  for (const entry of all) {
+    const name = typeof entry.name === "string" ? entry.name : "(unnamed)";
+    const strings: string[] = [
+      ...(typeof entry.command === "string" ? [entry.command] : []),
+      ...(Array.isArray(entry.args) ? entry.args.filter((a): a is string => typeof a === "string") : []),
+      ...(typeof entry.url === "string" ? [entry.url] : []),
+      ...(entry.env !== null && typeof entry.env === "object" ? Object.values(entry.env as Record<string, unknown>).filter((v): v is string => typeof v === "string") : [])
+    ];
+    const hit = strings.map((s) => PLACEHOLDER_PATTERN.exec(s)?.[0]).find((m) => m !== undefined);
+    if (hit !== undefined) {
+      return { ...base, status: "fail", measured: `"${name}" still contains literal "${hit}" — a template value was never filled in` };
+    }
+  }
+  return { ...base, status: "ok", measured: "no template placeholders" };
+}
+
+// ── project ─────────────────────────────────────────────────────────────────────────────────────
+
+/** `.omega/chat.config.json` must parse when present (a corrupt file silently loses every setting in it). */
+export function checkChatConfigFile(file: DoctorJsonFile): DoctorCheckResult {
+  const base = { id: "chat-config", group: "project" as const, label: "project chat config", expected: "valid JSON object at .omega/chat.config.json — fix or delete the file" };
+  if (!file.exists) {
+    return { ...base, status: "ok", measured: "none — defaults apply" };
+  }
+  if (file.parseError !== undefined || file.parsed === undefined) {
+    return { ...base, status: "fail", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — every setting in it is being ignored` };
+  }
+  return { ...base, status: "ok", measured: "parses" };
+}
+
+/** `~/.omega/config.json` must parse when present (a corrupt file silently drops all MCP servers). */
+export function checkUserConfigFile(file: DoctorJsonFile): DoctorCheckResult {
+  const base = { id: "user-config", group: "project" as const, label: "user config", expected: "valid JSON object at ~/.omega/config.json — fix or delete the file" };
+  if (!file.exists) {
+    return { ...base, status: "ok", measured: "none — defaults apply" };
+  }
+  if (file.parseError !== undefined || file.parsed === undefined) {
+    return { ...base, status: "fail", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — MCP servers and settings in it are being ignored` };
+  }
+  return { ...base, status: "ok", measured: "parses" };
+}
+
+// ── the registry runner ─────────────────────────────────────────────────────────────────────────
+
+/** Everything the checks need, injected — the command builds this from the filesystem, tests build it inline. */
+export interface DoctorContext {
+  readonly nodeVersion: string;
+  readonly configuredVendors: readonly string[];
+  /** Vendors whose API-key env var is set (the fallback `omega auth status` reports). */
+  readonly envFallbackVendors?: readonly string[];
+  /**
+   * Effective backend/model, resolved by the chat loader's pickChatConfig + mergeChatConfigs:
+   * nested `chat` wins within each file, then project settings override user settings per key.
+   * Undefined when neither scope contains a readable config object.
+   */
+  readonly chatConfig?: DoctorChatConfig;
+  readonly chatConfigFile: DoctorJsonFile;
+  readonly userConfigFile: DoctorJsonFile;
+  readonly updateCacheFile: DoctorJsonFile;
+  /** Optional parsed status of `~/.omega/connect.json` so corrupt credential stores fail closed. */
+  readonly connectStoreFile?: DoctorJsonFile;
+  readonly mcp: DoctorMcpInput;
+  readonly commandOnPath: (command: string) => boolean;
+  readonly now: number;
+}
+
+/** Run every registered check, in `DOCTOR_CHECK_IDS` order. Pure. */
+export function runDoctorChecks(ctx: DoctorContext): readonly DoctorCheckResult[] {
+  return [
+    checkNodeVersion(ctx.nodeVersion),
+    checkUpdateCache(ctx.updateCacheFile, ctx.now),
+    checkCredentials(ctx.configuredVendors, ctx.envFallbackVendors ?? [], ctx.connectStoreFile),
+    checkChatBackend(ctx.chatConfig, ctx.configuredVendors[0] ?? ctx.envFallbackVendors?.[0]),
+    checkBackendVendor(ctx.chatConfig),
+    checkMcpConfig(ctx.mcp),
+    checkMcpCommands(ctx.mcp.entries, ctx.commandOnPath),
+    checkMcpPlaceholders(ctx.mcp.entries),
+    checkChatConfigFile(ctx.chatConfigFile),
+    checkUserConfigFile(ctx.userConfigFile)
+  ];
+}
+
+// ── what `omega init` recorded for the project in the current directory (RC walk R8) ───────────
+// These come after the registry so the lines the docs cite above stay where they are. They are pure; the command
+// (doctor-command.ts) reads the files. The sandbox row is not in DOCTOR_CHECK_IDS: it is added only where init's
+// record says the sandbox is not ready.
+
+/** The id of the row naming a sandbox `omega init` recorded as not ready. */
+export const DOCTOR_INIT_SANDBOX_ID = "init-sandbox";
+
+/** Where a new user finds what init found and the fixes: the generated README's Sandbox section. Not a command. */
+export const DOCTOR_INIT_SANDBOX_HINT = "see README.md, Sandbox section";
+
+/**
+ * The project row for the sandbox, from the posture items `.omega/first-run.json` holds (as first-run-command.ts's
+ * reader returns them): a warning only when init recorded a HOST refusal, i.e. a `sandbox` item `blocked` with a host
+ * fix (`next` starting `Fix:`, the signal firstRunNextLine reads). A sandbox the user left out or set to `none` is
+ * also `blocked`, but the host did not refuse it and init wrote no README Sandbox section: no row (lens P2). The row
+ * says what init found, since doctor does not re-measure the host. The remedy is a README section, so it is a
+ * `fixHint`, never a `fixCommand`.
+ */
+export function checkInitSandbox(
+  items: readonly { readonly kind: string; readonly status: string; readonly next: string }[] | undefined
+): DoctorCheckResult | undefined {
+  if (items === undefined || !items.some((item) => item.kind === "sandbox" && item.status === "blocked" && item.next.startsWith("Fix:"))) {
+    return undefined;
+  }
+  return {
+    id: DOCTOR_INIT_SANDBOX_ID,
+    group: "project",
+    label: "sandbox",
+    status: "warn",
+    measured: "omega init found the agent's shell commands refused on this host",
+    expected: `omega init's sandbox can run the agent's shell commands on this host — ${DOCTOR_INIT_SANDBOX_HINT}`,
+    fixHint: DOCTOR_INIT_SANDBOX_HINT
+  };
+}
+
+/** The credentials row's measurement when nothing is connected (checkCredentials). */
+const NONE_CONNECTED = "none connected";
+
+/**
+ * The AI connection row for a project whose spec names the `echo` model, which needs no connection: with nothing
+ * connected it says so, and keeps its status and `omega login` fix so the footer is unchanged. Any other row, model or
+ * measurement is returned as it is.
+ */
+export function withEchoProjectConnection(result: DoctorCheckResult, specModel: unknown): DoctorCheckResult {
+  if (result.id !== "credentials" || result.measured !== NONE_CONNECTED || specModel !== "echo") {
+    return result;
+  }
+  return { ...result, measured: `${NONE_CONNECTED} (this project's echo model needs none)` };
+}
+
+// Declared here (interface merging), after the appended code, so the lines the docs cite above keep their place.
+export interface DoctorCheckResult {
+  /** Where the remedy is when no command repairs it (a README section): shown as `fix: <hint>`, never as a command or `Next:`. */
+  readonly fixHint?: string;
+}
+
+// ── workspace feature health checks (memory store, lifecycle hooks, installed skill packs) ───────
+
+export const DOCTOR_MEMORY_STORE_ID = "memory-store";
+export const DOCTOR_HOOKS_CONFIG_ID = "hooks-config";
+export const DOCTOR_SKILL_PACKS_ID = "skill-packs";
+
+/**
+ * Inspect `.omega/memory.json` when present in a project: surface corrupt JSON (fail) or quarantined
+ * records awaiting human review (warn, pointing to `omega memory list --quarantined`). Absent file
+ * yields `undefined` so projects without a local memory store keep the core check list unchanged.
+ */
+export function checkProjectMemoryStore(file: DoctorJsonFile): DoctorCheckResult | undefined {
+  if (!file.exists) {
+    return undefined;
+  }
+  const base = {
+    id: DOCTOR_MEMORY_STORE_ID,
+    group: "project" as const,
+    label: "memory store",
+    expected: "valid .omega/memory.json with no unreviewed quarantined records"
+  };
+  if (file.parseError !== undefined || file.parsed === undefined) {
+    return {
+      ...base,
+      status: "fail",
+      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — memory recall and writes are blocked`
+    };
+  }
+  const records = Array.isArray(file.parsed["records"]) ? (file.parsed["records"] as unknown[]) : [];
+  let quarantined = 0;
+  for (const record of records) {
+    if (record !== null && typeof record === "object") {
+      const metadata = (record as Record<string, unknown>)["metadata"];
+      if (metadata !== null && typeof metadata === "object" && !Array.isArray(metadata)) {
+        const verdict = (metadata as Record<string, unknown>)["omegaQuarantine"];
+        if (verdict !== null && typeof verdict === "object" && (verdict as Record<string, unknown>)["quarantined"] === true) {
+          quarantined += 1;
+        }
+      }
+    }
+  }
+  if (quarantined > 0) {
+    return {
+      ...base,
+      status: "warn",
+      measured: `${records.length} record${records.length === 1 ? "" : "s"} · ${quarantined} quarantined awaiting review`,
+      fixCommand: 'omega memory search --query "*" --include-quarantined'
+    };
+  }
+  return {
+    ...base,
+    status: "ok",
+    measured: `${records.length} record${records.length === 1 ? "" : "s"} · 0 quarantined`
+  };
+}
+
+/**
+ * Inspect `.omega/hooks.json` when present in a project: confirm the lifecycle hooks config parses cleanly.
+ */
+export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult | undefined {
+  if (!file.exists) {
+    return undefined;
+  }
+  const base = {
+    id: DOCTOR_HOOKS_CONFIG_ID,
+    group: "project" as const,
+    label: "lifecycle hooks",
+    expected: "valid JSON object at .omega/hooks.json — fix or remove the malformed file"
+  };
+  if (file.parseError !== undefined || file.parsed === undefined) {
+    return {
+      ...base,
+      status: "fail",
+      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored`
+    };
+  }
+  const hooksField = file.parsed["hooks"];
+  const count = Array.isArray(hooksField)
+    ? hooksField.length
+    : hooksField !== null && typeof hooksField === "object"
+      ? Object.keys(hooksField as Record<string, unknown>).length
+      : Object.keys(file.parsed).length;
+  return {
+    ...base,
+    status: "ok",
+    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured`
+  };
+}
+
+/**
+ * Inspect `.omega/skillpacks/installations.json` when present in a project: verify installed skill packs manifest.
+ */
+export function checkProjectSkillPacks(file: DoctorJsonFile): DoctorCheckResult | undefined {
+  if (!file.exists) {
+    return undefined;
+  }
+  const base = {
+    id: DOCTOR_SKILL_PACKS_ID,
+    group: "project" as const,
+    label: "installed skills",
+    expected: "valid JSON manifest at .omega/skillpacks/installations.json"
+  };
+  if (file.parseError !== undefined || file.parsed === undefined) {
+    return {
+      ...base,
+      status: "fail",
+      measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — installed skill packs cannot load`
+    };
+  }
+  const installations = Array.isArray(file.parsed["installations"])
+    ? (file.parsed["installations"] as unknown[]).length
+    : Array.isArray(file.parsed["packs"])
+      ? (file.parsed["packs"] as unknown[]).length
+      : Object.keys(file.parsed).length;
+  return {
+    ...base,
+    status: "ok",
+    measured: `${installations} skill ${installations === 1 ? "pack" : "packs"} registered`
+  };
+}

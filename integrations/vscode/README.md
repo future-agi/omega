@@ -1,0 +1,30 @@
+# Omega VS Code & Cursor Extension (`integrations/vscode`)
+
+Native sidebar chat, workspace file context attachment, inline diff preview/apply, and Agent Client Protocol (ACP) stdio bridge for **VS Code** and **Cursor**.
+
+## Features
+
+- **Sidebar Omega Chat (`omega.chatView`)** — Streamed responses, reasoning chunks, and session management directly in the Activity Bar.
+- **Workspace File Context (`omega.attachActiveFile`)** — Attach the active file as an embedded ACP `resource` block with one click.
+- **Inline Diff Preview & Apply (`omega-diff:`)** — Inspect proposed edits side-by-side via `vscode.diff`, then Apply (workspace-confined) or Reject.
+- **Permission Prompts** — Interactive Approve / Always Allow / Reject cards for ACP `session/request_permission` requests.
+- **Cooperative Cancellation (`omega.cancelTurn`)** — Immediately cancels active turns via ACP `session/cancel`.
+
+## Build & Test
+
+From the repository root:
+
+```bash
+pnpm --filter @omega/agent-server build
+node integrations/vscode/scripts/build.mjs
+pnpm exec tsc -p integrations/vscode/tsconfig.json --noEmit
+pnpm exec vitest run integrations/vscode/src/extension.test.ts
+```
+
+## Configuration
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `omega.acp.command` | `"node"` | Executable used to spawn the Omega ACP stdio server |
+| `omega.acp.args` | `["integrations/acp/omega-acp.mjs"]` | Arguments passed to the ACP executable |
+| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`) |

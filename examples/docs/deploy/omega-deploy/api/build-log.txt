@@ -1,0 +1,18 @@
+id: 1
+event: log
+data: {"seq":1,"at":"2026-11-02T09:01:00.000Z","line":"Received the bundle: 3 files, sha256 ade5e0974691","source":"build","revision":1}
+
+id: 2
+event: log
+data: {"seq":2,"at":"2026-11-02T09:01:00.000Z","line":"Built the image for revision 1","source":"build","revision":1}
+
+id: 3
+event: log
+data: {"seq":3,"at":"2026-11-02T09:01:00.000Z","line":"Checked entry support: it loads","source":"build","revision":1}
+
+id: 4
+event: log
+data: {"seq":4,"at":"2026-11-02T09:01:00.000Z","line":"Revision 1 went live","source":"build","revision":1}
+
+event: end
+data: {"reason":"complete"}

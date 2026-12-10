@@ -1,0 +1,25 @@
+{
+  "name": "@omega/workflow-graph-provider",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Graph workflow runtime provider adapter for Omega AgentWorkflow execution.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/workflow-local-provider": "workspace:*",
+    "@omega/workflow-runtime-adapter": "workspace:*"
+  },
+  "devDependencies": {}
+}

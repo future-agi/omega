@@ -1,0 +1,6 @@
+/theme plain
+/statusline off
+/personality concise
+/output-style bullet
+/goal ship the 2.4 release notes
+/side cite a file path for every claim

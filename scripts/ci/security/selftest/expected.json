@@ -1,0 +1,332 @@
+{
+  "schemaVersion": "omega-oss-selftest/v1",
+  "seedDir": "scripts/ci/security/selftest/fixtures",
+  "note": "What every wired tool must report on its own seed, and all it may report there (security PLAN S0/S7 self-test rules; READINESS L26: each scanner fails on a seeded finding). seedFiles is every file under seedDir with its sha256: the self-test fails on a file added, removed or changed, and the real scans drop a finding under seedDir only on a file whose bytes are these. workflows: each seed workflow and the exact set of rule ids each of the three workflow tools reports on it (policy = scripts/ci/workflow-policy; actionlint 1.7.12 with ShellCheck 0.11.0; zizmor 1.30.1, regular persona, scripts/ci/security/zizmor.yml); every policy rule is the only finding of at least one seed, and the two controls (compliant.yml, publish-compliant/publish.yml) must stay silent in all three. tree: each tree scanner and its seed: every expect id must be reported (for OSV, an advisory id or alias), and everything the scanner reports anywhere under seedDir must be on that tool checks seeds and in expect or allow. The verdicts were recorded from the tools themselves on 2026-10-20 (Semgrep on linux-x64, the rest on darwin-arm64 and linux-x64), never assumed. actions (fix round 2): each seed local action (action.yml) and the rule ids the policy and zizmor report on it (actionlint reads workflows only); a seed workflow that names a local action is also checked through it, since the policy reads every local action a workflow references. actionlint 1.7.12 predates GitHub's `$/` self-repository syntax (July 2026) and reports its `action` rule on every `$/` reference, as recorded; zizmor reports `self-repository` on a `./` one, so with today's pins no local action reference passes the workflow gate. Every scanner also runs the generated suppression checks of selftest-suppressions.mjs, which are not listed here because their seeds are written at run time.",
+  "seedFiles": {
+    "actions/compliant/action.yml": "0117abfad133d3f8505334e16670a0881c5af4ce0ca23365145872c3eedba924",
+    "actions/composite-injectable/action.yml": "2a4dc03069d10aa71233a30924e9d7149e52498565dc1278a9874706059ff6e7",
+    "actions/composite-mutable-uses/action.yml": "744c65ff41c68199f3d4574ec2007d62eddc42e62386c277b6e9073076ca0551",
+    "actions/docker-unpinned-image/action.yml": "72c8d957550a6417ac96cd5607efe55a5ead5d420bcb6cff07d5e61887c7c006",
+    "actions/publishes/action.yml": "4e88205b610cfc783b5f9b5c88b91d0a8ad72e0a8d4ef7fd39499a1f9b4faa6b",
+    "sast/sql-concat.js": "4bd74a1865652f2ad09163efb8f3aa210eb00ef92f152cd332096c4e296f4808",
+    "sast/sql-concat.ts": "ddb3fd5dc1dfa10d8f1104fbc344a2ac42f46f65ab400a0f096dd69b25fa3d3e",
+    "sast/sql_concat.py": "e2e1c0cd92f541f549a422b1e641bd125b6d0380b603c1716ad431bbd8303206",
+    "sca/npm/package-lock.json": "06b1910a689e55c292dead8187d13f57cc4e6c99724621b185221ae61dbbd86d",
+    "sca/npm/package.json": "6d9c35a3787ba4adf81f4b0052385e093ac44c524b781aa223721e8d98bdd03a",
+    "sca/python/requirements.txt": "7c7f398be47750e2245a3bb4fa27f6a4a613394a9a0ba3ebdb4a3cbc51e218d0",
+    "secrets/aws-access-key-id.txt": "2689a83a17c692c74bc76be0ff525f6c68f655344b5e56f72d20747f0fbc9343",
+    "workflows/checkout-persists-credentials.yml": "2bde757c959b99b3be141c3a96a33dbc38a040ab867c95c2295562f444b33ca1",
+    "workflows/compliant.yml": "07a47d90333c834ace5ab7ffb94b7934c603d9a45834d95f46a775fc72266a10",
+    "workflows/forbidden-trigger.yml": "74ba7ef11b778207080a8313f9a636e338fa65ee41b85528c32d71ad4288161a",
+    "workflows/injectable-expression.yml": "36dc86d525f79a15d90593a6bfe8de23940e4bba2e755c46adf031818158e924",
+    "workflows/job-without-permissions.yml": "c586bdc289828d432353cb91434b680d20ced9e001b02b6dd3408a5ad0da57a2",
+    "workflows/job-without-timeout.yml": "997676e112a27a589e77e2bc6e1a20385642b1ba541d5134c5f6b6e9866f6a5a",
+    "workflows/local-action-missing.yml": "7e21fbcc4916a716c54ce605885947720e7861632b659f71086f42f57f9b3183",
+    "workflows/long-lived-token.yml": "5a04b533531ffa8fad6ff5c334b015463f2dc43e2f217d6aca14e4399b6edc96",
+    "workflows/mutable-action-ref.yml": "67ab66dc6533d8902f87dc53bfb8e40577d0e1d9cf36b46d63b2a8c6f5e7d008",
+    "workflows/publish-approval-skipped/publish.yml": "394d15f5e2bb984de418aedbff49e3ac2931b63960fc2998e52318c6f1b17666",
+    "workflows/publish-compliant/publish.yml": "bcfce63b4893258b10327c4eee0a4511fb207a8815b3cfbdb21c8012dc1cb9e4",
+    "workflows/publish-push-trigger/publish.yml": "8bd0e66ca1a45bdc8493f1d035b06045dcfd6d64e81427a8cb0f206c029284b8",
+    "workflows/publish-without-environment/publish.yml": "2f00bc183f00c7aa58d9507d6aac56707f3b971fbceacae690b6137148485b5c",
+    "workflows/secret-on-pull-request.yml": "19396e09a3df8183bac057ccf728ed0c6a6be026f104157f2cfbcc4ee5bc4f59",
+    "workflows/self-hosted-runner.yml": "8d4f099a1483e0a3e3edab85785da8981edd6337ff2394c5a62311750e55f2ad",
+    "workflows/shellcheck-directive.yml": "f8e8253ca63386c7ad674b05f736225b7e88d0a526a535076fc442109bbb6fef",
+    "workflows/unlocked-action-sha.yml": "20c924abda0cdd5a838c394fda49aae09a7bc74bdad02d1a9c7d5ad31c6addb1",
+    "workflows/unpinned-service-image.yml": "0bcf38768bd071ee2555a51fc3ce329028a1ba8e372910b545d0a3f7ef3f2fca",
+    "workflows/unquoted-variable.yml": "c877d39176f1836360c7e7def50274c097f5572d287ff0c24e99d64946ed176a",
+    "workflows/unsupported-yaml.yml": "a20c77dc34ea08909a504686d8ab66cc17557e8b5097c508d2b61295cb879dd4",
+    "workflows/uses-unsafe-local-action.yml": "85a21c0426e838a272992fcc07712005322a77f4c351f80c0dc9daac7943da55",
+    "workflows/workspace-relative-local-action.yml": "8a84068915bbef2e885c10ccde5ed59a2893f169680098fdbc5a9d3162e663dd",
+    "workflows/write-all-top-level.yml": "c86b819f0a1e13c20d2457a30f1c8a63eedb39ce278dd38253d15f40a55b210f",
+    "workflows/write-scope-not-allowed.yml": "1d3c60f6f04af655ec45d982b6b8252f5e434a76a80f57a32ea9d9e7763765b1",
+    "workflows/zizmor-ignore-comment.yml": "f01b4370a13444727236de4d1fce3c32305a392977196bb822ef9925fbd1088e"
+  },
+  "workflows": {
+    "workflows/checkout-persists-credentials.yml": {
+      "policy": [
+        "checkout-persists-credentials"
+      ],
+      "actionlint": [],
+      "zizmor": [
+        "artipacked"
+      ]
+    },
+    "workflows/compliant.yml": {
+      "policy": [],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/forbidden-trigger.yml": {
+      "policy": [
+        "forbidden-trigger"
+      ],
+      "actionlint": [],
+      "zizmor": [
+        "dangerous-triggers"
+      ]
+    },
+    "workflows/injectable-expression.yml": {
+      "policy": [
+        "untrusted-expression-in-run"
+      ],
+      "actionlint": [
+        "expression"
+      ],
+      "zizmor": [
+        "template-injection"
+      ]
+    },
+    "workflows/job-without-permissions.yml": {
+      "policy": [
+        "job-permissions-missing"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/job-without-timeout.yml": {
+      "policy": [
+        "job-timeout-missing"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/local-action-missing.yml": {
+      "policy": [
+        "local-action-unreadable"
+      ],
+      "actionlint": [
+        "action"
+      ],
+      "zizmor": []
+    },
+    "workflows/long-lived-token.yml": {
+      "policy": [
+        "long-lived-publish-token"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/mutable-action-ref.yml": {
+      "policy": [
+        "action-not-pinned"
+      ],
+      "actionlint": [],
+      "zizmor": [
+        "unpinned-uses"
+      ]
+    },
+    "workflows/publish-approval-skipped/publish.yml": {
+      "policy": [
+        "publish-approval-not-verified"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/publish-compliant/publish.yml": {
+      "policy": [],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/publish-push-trigger/publish.yml": {
+      "policy": [
+        "publish-trigger-not-dispatch-only"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/publish-without-environment/publish.yml": {
+      "policy": [
+        "publish-without-protected-environment"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/secret-on-pull-request.yml": {
+      "policy": [
+        "secrets-in-untrusted-trigger"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/self-hosted-runner.yml": {
+      "policy": [
+        "self-hosted-runner"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/shellcheck-directive.yml": {
+      "policy": [
+        "scanner-suppression-comment"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/unlocked-action-sha.yml": {
+      "policy": [
+        "action-not-locked"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/unpinned-service-image.yml": {
+      "policy": [
+        "unpinned-container-image"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/unquoted-variable.yml": {
+      "policy": [],
+      "actionlint": [
+        "shellcheck:SC2086"
+      ],
+      "zizmor": []
+    },
+    "workflows/unsupported-yaml.yml": {
+      "policy": [
+        "unsupported-yaml"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/uses-unsafe-local-action.yml": {
+      "policy": [
+        "action-not-pinned"
+      ],
+      "actionlint": [
+        "action"
+      ],
+      "zizmor": []
+    },
+    "workflows/workspace-relative-local-action.yml": {
+      "policy": [
+        "action-not-pinned"
+      ],
+      "actionlint": [],
+      "zizmor": [
+        "self-repository"
+      ]
+    },
+    "workflows/write-all-top-level.yml": {
+      "policy": [
+        "top-level-permissions"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/write-scope-not-allowed.yml": {
+      "policy": [
+        "write-permission-not-allowed"
+      ],
+      "actionlint": [],
+      "zizmor": []
+    },
+    "workflows/zizmor-ignore-comment.yml": {
+      "policy": [
+        "scanner-suppression-comment",
+        "untrusted-expression-in-run"
+      ],
+      "actionlint": [
+        "expression"
+      ],
+      "zizmor": [
+        "template-injection"
+      ]
+    }
+  },
+  "actions": {
+    "actions/compliant/action.yml": {
+      "policy": [],
+      "zizmor": []
+    },
+    "actions/composite-injectable/action.yml": {
+      "policy": [
+        "untrusted-expression-in-run"
+      ],
+      "zizmor": [
+        "template-injection"
+      ]
+    },
+    "actions/composite-mutable-uses/action.yml": {
+      "policy": [
+        "action-not-pinned"
+      ],
+      "zizmor": [
+        "unpinned-uses"
+      ]
+    },
+    "actions/docker-unpinned-image/action.yml": {
+      "policy": [
+        "unpinned-container-image"
+      ],
+      "zizmor": []
+    },
+    "actions/publishes/action.yml": {
+      "policy": [
+        "publish-without-protected-environment"
+      ],
+      "zizmor": []
+    }
+  },
+  "tree": [
+    {
+      "tool": "gitleaks",
+      "seed": "secrets/aws-access-key-id.txt",
+      "expect": [
+        "aws-access-token"
+      ],
+      "why": "a fake AWS access key id that does not end in EXAMPLE, so gitleaks own allow-list cannot hide it"
+    },
+    {
+      "tool": "osv-scanner",
+      "seed": "sca/npm/package-lock.json",
+      "expect": [
+        "GHSA-jf85-cpcp-j695"
+      ],
+      "allowPackages": [
+        "npm:lodash@4.17.11"
+      ],
+      "why": "lodash 4.17.11 (critical); every advisory OSV holds for that version is allowed, as new ones keep appearing"
+    },
+    {
+      "tool": "osv-scanner",
+      "seed": "sca/python/requirements.txt",
+      "expect": [
+        "GHSA-8q59-q68h-6hv4"
+      ],
+      "allowPackages": [
+        "PyPI:pyyaml@5.3",
+        "PyPI:pyyaml@5.3.0"
+      ],
+      "why": "PyYAML 5.3 (critical), the same seed for a Python manifest"
+    },
+    {
+      "tool": "semgrep",
+      "seed": "sast/sql-concat.js",
+      "expect": [
+        "javascript.express.security.injection.tainted-sql-string.tainted-sql-string",
+        "omega.js.sql-built-from-strings"
+      ],
+      "why": "SQL built by concatenation from request input; the registry rule and the kits own rule must each fire"
+    },
+    {
+      "tool": "semgrep",
+      "seed": "sast/sql-concat.ts",
+      "expect": [
+        "javascript.express.security.injection.tainted-sql-string.tainted-sql-string",
+        "omega.js.sql-built-from-strings"
+      ],
+      "why": "the same seed in TypeScript"
+    },
+    {
+      "tool": "semgrep",
+      "seed": "sast/sql_concat.py",
+      "expect": [
+        "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
+        "omega.py.sql-built-from-strings"
+      ],
+      "why": "the same seed in Python"
+    }
+  ]
+}

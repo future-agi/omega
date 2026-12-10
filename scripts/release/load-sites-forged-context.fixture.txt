@@ -1,0 +1,211 @@
+// packages/core/dist/forged-context.js
+import { Script, constants as vmConstants, createContext } from "node:vm";
+var FORGED_CONTEXT_OPTIONS = Object.freeze({
+  name: "omega forged tool",
+  codeGeneration: Object.freeze({ strings: false, wasm: false }),
+  microtaskMode: "afterEvaluate"
+});
+var BRIDGE = "__omegaForgedBridge";
+var SLOT = "__omegaForgedSlot";
+var PRELUDE = new Script(`"use strict";
+(() => {
+  const g = globalThis;
+  const parse = JSON.parse, stringify = JSON.stringify, apply = Reflect.apply, defineProperty = Object.defineProperty, create = Object.create;
+  const values = Object.values, isArray = Array.isArray, toText = String;
+  defineProperty(Error, "prepareStackTrace", {
+    configurable: false,
+    enumerable: false,
+    writable: false,
+    value: (err, frames) => {
+      let header = "Error";
+      try {
+        const n = err !== null && typeof err === "object" && typeof err.name === "string" ? err.name : "Error";
+        const m = err !== null && typeof err === "object" && typeof err.message === "string" ? err.message : "";
+        header = m ? n + ": " + m : n;
+      } catch {}
+      let out = header;
+      if (isArray(frames)) {
+        for (let i = 0; i < frames.length; i++) {
+          const f = frames[i];
+          const file = f && typeof f.getFileName === "function" ? f.getFileName() : "";
+          if (file !== "omega-forged-tool.js") break;
+          const fnName = typeof f.getFunctionName === "function" ? f.getFunctionName() : null;
+          const line = typeof f.getLineNumber === "function" ? f.getLineNumber() : "";
+          const col = typeof f.getColumnNumber === "function" ? f.getColumnNumber() : "";
+          out += "\\n    at " + (fnName ? fnName + " (" + file + ":" + line + ":" + col + ")" : file + ":" + line + ":" + col);
+        }
+      }
+      return out;
+    }
+  });
+  let strings = true;
+  try { new Function(""); } catch (error) { strings = !(error instanceof EvalError); }
+  let wasm = true;
+  try { new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch { wasm = false; }
+  const report = stringify({ codeGenerationFromStrings: strings, wasmCodeGeneration: wasm });
+  const read = (error) => { try { return toText(error !== null && typeof error === "object" && "message" in error ? error.message : error); } catch { return "a value that could not be read"; } };
+  const fail = (name, message) => stringify({ ok: false, error: { name, message } });
+  const threw = (error) => {
+    try {
+      if (error === null || typeof error === "string" || typeof error === "number" || typeof error === "boolean") return stringify({ ok: false, thrown: error });
+      if ((typeof error === "object" || typeof error === "function") && typeof error.message === "string") {
+        return fail(typeof error.name === "string" ? error.name : "Error", error.message);
+      }
+      return fail("Error", toText(error));
+    } catch {
+      return fail("Error", "the forged tool threw a value that could not be read");
+    }
+  };
+  const plain = (key, value) => {
+    const kind = typeof value;
+    if (kind === "function" || kind === "symbol") throw new TypeError("it holds a " + kind + (key === "" ? "" : " at " + stringify(key)));
+    return value;
+  };
+  const result = (value) => {
+    if (value === undefined) return '{"ok":true}';
+    let text;
+    try { text = stringify(value, plain); } catch (error) { return fail("TypeError", "the forged tool's result is not JSON-serialisable: " + read(error)); }
+    if (typeof text !== "string") return fail("TypeError", "the forged tool's result is not JSON-serialisable");
+    return '{"ok":true,"value":' + text + "}";
+  };
+  let fn = null, spread = false, next = 0;
+  const settled = create(null);
+  const call = (text) => {
+    let input;
+    try { input = text === "" ? undefined : parse(text); } catch (error) { return fail("TypeError", "the forged tool's input is not JSON text: " + read(error)); }
+    let out;
+    try {
+      out = spread && input !== null && typeof input === "object" && !isArray(input) ? apply(fn, undefined, values(input)) : apply(fn, undefined, [input]);
+    } catch (error) { return threw(error); }
+    let then;
+    try { then = out !== null && (typeof out === "object" || typeof out === "function") ? out.then : undefined; } catch (error) { return threw(error); }
+    if (typeof then !== "function") return result(out);
+    const id = next++;
+    settled[id] = undefined;
+    try { apply(then, out, [(value) => { settled[id] = result(value); }, (error) => { settled[id] = threw(error); }]); } catch (error) { settled[id] = threw(error); }
+    return stringify({ pending: id });
+  };
+  defineProperty(g, ${JSON.stringify(BRIDGE)}, { configurable: false, enumerable: false, writable: false, value: (op, arg) => {
+    if (op === "bind") {
+      if (fn !== null || typeof arg !== "function") return fn !== null ? "bound" : "none";
+      fn = arg; spread = arg.length > 1; return "bound";
+    }
+    if (fn === null) return fail("Error", "the forged body defines no function");
+    if (op === "call") return call(arg);
+    if (op === "poll") { const done = settled[arg]; if (typeof done !== "string") return stringify({ pending: arg }); delete settled[arg]; return done; }
+    return fail("Error", "unknown bridge operation");
+  } });
+  defineProperty(g, ${JSON.stringify(SLOT)}, { configurable: false, enumerable: false, writable: true, value: undefined });
+  return report;
+})()`, { filename: "omega-forged-context-prelude.js" });
+var CALL = new Script(`globalThis[${JSON.stringify(BRIDGE)}]("call", globalThis[${JSON.stringify(SLOT)}])`, { filename: "omega-forged-call.js" });
+var POLL = new Script(`globalThis[${JSON.stringify(BRIDGE)}]("poll", globalThis[${JSON.stringify(SLOT)}])`, { filename: "omega-forged-poll.js" });
+var reports = /* @__PURE__ */ new WeakMap();
+var created = 0;
+function forgedBodySymbol(code) {
+  if (code.trim().length === 0)
+    return void 0;
+  return /function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(code)?.[1] ?? /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(code)?.[1];
+}
+function wrapBody(code, symbol) {
+  return `globalThis[${JSON.stringify(BRIDGE)}]("bind", (function () {
+${code}
+;return typeof ${symbol} === "function" ? ${symbol} : null;
+})())`;
+}
+function forgedBodyParses(code) {
+  const symbol = forgedBodySymbol(code);
+  if (symbol === void 0)
+    return false;
+  try {
+    new Script(wrapBody(code, symbol), { filename: "omega-forged-tool.js" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+var FORGED_EXEC_TIMEOUT_MS = 5e3;
+function compileForgedBody(code) {
+  const symbol = forgedBodySymbol(code);
+  if (symbol === void 0)
+    return null;
+  let context;
+  let report;
+  try {
+    const body = new Script(wrapBody(code, symbol), { filename: "omega-forged-tool.js" });
+    context = createContext(vmConstants.DONT_CONTEXTIFY, FORGED_CONTEXT_OPTIONS);
+    created += 1;
+    report = parseReport(PRELUDE.runInContext(context, { timeout: FORGED_EXEC_TIMEOUT_MS }));
+    if (report.codeGenerationFromStrings || report.wasmCodeGeneration)
+      return null;
+    if (body.runInContext(context, { timeout: FORGED_EXEC_TIMEOUT_MS }) !== "bound")
+      return null;
+  } catch {
+    return null;
+  }
+  const callable = (input) => callForged(context, input);
+  reports.set(callable, report);
+  return callable;
+}
+function parseReport(text5) {
+  const parsed = typeof text5 === "string" ? JSON.parse(text5) : {};
+  return { codeGenerationFromStrings: parsed.codeGenerationFromStrings !== false, wasmCodeGeneration: parsed.wasmCodeGeneration !== false };
+}
+function callForged(context, input) {
+  let text5;
+  try {
+    text5 = input === void 0 ? "" : JSON.stringify(input);
+  } catch (error) {
+    throw new TypeError(`the forged tool's input is not JSON-serialisable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const reply = run(context, CALL, text5);
+  if (!("pending" in reply))
+    return settle(reply);
+  const done = run(context, POLL, reply.pending);
+  const settled = "pending" in done ? { ok: false, error: { name: "Error", message: "the forged tool returned a promise that never settles" } } : done;
+  let outcome;
+  try {
+    outcome = Promise.resolve(settle(settled));
+  } catch (error) {
+    outcome = Promise.reject(error);
+  }
+  outcome.catch(() => void 0);
+  return outcome;
+}
+function run(context, script, arg) {
+  if (!Reflect.set(context, SLOT, arg))
+    throw new Error("the forged tool's context refused its input");
+  let reply;
+  try {
+    reply = script.runInContext(context, { timeout: FORGED_EXEC_TIMEOUT_MS });
+  } catch {
+    throw new Error(`the forged tool timed out after ${FORGED_EXEC_TIMEOUT_MS}ms`);
+  }
+  if (typeof reply !== "string")
+    throw new Error("the forged tool's context did not answer with JSON text");
+  const parsed = JSON.parse(reply);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error("the forged tool's context answered with something other than its envelope");
+  const envelope = parsed;
+  if (typeof envelope["pending"] === "number")
+    return { pending: envelope["pending"] };
+  if (envelope["ok"] === true || envelope["ok"] === false)
+    return envelope;
+  throw new Error("the forged tool's context answered with something other than its envelope");
+}
+var ERRORS = { Error, TypeError, RangeError, SyntaxError, ReferenceError, EvalError, URIError };
+function settle(envelope) {
+  if ("pending" in envelope)
+    throw new Error("the forged tool returned a promise that never settles");
+  if (envelope.ok)
+    return envelope.value;
+  if ("thrown" in envelope)
+    throw envelope.thrown;
+  const name = typeof envelope.error?.name === "string" ? envelope.error.name : "Error";
+  const message3 = typeof envelope.error?.message === "string" ? envelope.error.message : "the forged tool failed";
+  const error = new (Object.hasOwn(ERRORS, name) ? ERRORS[name] : Error)(message3);
+  if (error.name !== name)
+    error.name = name;
+  throw error;
+}
+

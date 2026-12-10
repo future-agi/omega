@@ -1,0 +1,1732 @@
+{
+  "x-omega-fragment": "presets",
+  "paths": {
+    "/studio/v1/entries/{entryId}/presets": {
+      "get": {
+        "operationId": "listPresets",
+        "summary": "The entry's run presets with every version, its default, and what a preset can set (agents, context schema, node fields).",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The presets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPresetCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPreset",
+        "summary": "A new run preset (version 1, active), optionally with a caller-chosen id. It changes runs, never the graph or the source.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetCreateRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`ifExists: do_nothing` and a preset of this entry already has the id: that preset, unchanged. Under `omega serve` with authorization functions a preset has no owner stamp, so the answer is 409 `preset_exists` (no preset fields) instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreset"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a preset; `details.field` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`preset_exists`: a preset already has the id (`ifExists` raise, or it belongs to another entry); or the entry failed to load.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_preset` or `invalid_context`: a setting the entry does not allow; `details.path` names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/presets/default": {
+      "post": {
+        "operationId": "setDefaultPreset",
+        "summary": "The preset a run that names none uses; null: the entry as written.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetDefaultRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry, its default preset and that preset's active version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPresetDefaultAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a default.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id, or the caller may not use a preset of this entry with the preset id: an unknown id, another entry's preset and a preset the caller may not read or update answer alike.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/presets/search": {
+      "post": {
+        "operationId": "searchPresets",
+        "summary": "Presets of every entry that match the filters (entry, name, active-version metadata): one sorted page and the total.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The page and the total.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPresetSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a search; `details.field`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/presets/count": {
+      "post": {
+        "operationId": "countPresets",
+        "summary": "How many presets of every entry match the filters (the same filters as a search).",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetCountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPresetCount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a count; `details.field`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/presets/{presetId}": {
+      "get": {
+        "operationId": "getPreset",
+        "summary": "One preset with every version.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "description": "The preset id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreset"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePreset",
+        "summary": "Updates a preset, as LangGraph's assistant update does: the fields given change and the rest is kept. `config` keys replace those keys of the ACTIVE version's config and `metadata` merges into its metadata; a changed config becomes the next version (active). `name` and `description` belong to the preset and make no version. A patch that changes nothing answers 200 and writes nothing.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetUpdateRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "description": "The preset id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not an update, or names none of name, description, config, metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_preset` or `invalid_context`: a setting the entry does not allow; `details.path` names it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePreset",
+        "summary": "Deletes a preset and all its versions. Runs keep the preset id, version and settings they recorded; with `deleteThreads=true` the preset's threads go too.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "description": "The preset id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "deleteThreads",
+            "in": "query",
+            "required": false,
+            "description": "`true` also deletes the threads that have a run which used the preset (LangGraph `delete_threads`), one at a time like a thread prune; busy or unknown threads are skipped. Omitted or `false`: threads are kept. Serve authorizes each thread itself, so `true` reaching Studio directly while serve authorization handlers are configured is refused with `forbidden` (403) and deletes nothing.",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was deleted; `threads` is present only with `deleteThreads=true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPresetDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: another query key, or a `deleteThreads` value other than `true` or `false`; nothing was deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/presets/{presetId}/versions": {
+      "post": {
+        "operationId": "createPresetVersion",
+        "summary": "The next version: the whole configuration (it replaces and does not merge; without it the latest is kept), its context or metadata, and the preset's name, description or entry (entryId moves the preset; its old entry's default is cleared). Earlier versions stay unchanged; the new one is active.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetVersionRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "description": "The preset id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The preset with its new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset has this id, or (`entry_not_found`) no entry has the entryId.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A setting the entry does not allow, or nothing changed; `details.path`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/presets/{presetId}/activate": {
+      "post": {
+        "operationId": "activatePresetVersion",
+        "summary": "Makes a version the one runs use (an older one rolls back), with the name, description and entry it recorded. No version changes.",
+        "tags": [
+          "Entries"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPresetActivateRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "description": "The preset id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPreset"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not an activation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset has this id, or it has no such version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version's entry is not in this project, or failed to load.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/presets/{presetId}/diff": {
+      "get": {
+        "operationId": "diffPresetVersions",
+        "summary": "What changed between two versions, one path per change.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "presetId",
+            "in": "path",
+            "required": true,
+            "description": "The preset id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "The older version.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "The newer version.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPresetDiff"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "from or to is not a version number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preset has this id, or it has no such version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioPresetConfig": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "context": {
+          "type": "object"
+        },
+        "configurable": {
+          "type": "object"
+        },
+        "recursionLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "nodes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioPresetRef": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "incarnation": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "StudioRunPreset": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetVersion": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "config": {
+          "$ref": "#/components/schemas/StudioPresetConfig"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The preset's name with this version; null on a version written before versions kept it."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The preset's description with this version; null when it has none or was not kept."
+        },
+        "entryId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The preset's entry with this version; null on a version written before versions kept it."
+        }
+      },
+      "required": [
+        "version",
+        "config",
+        "createdAt",
+        "note",
+        "name",
+        "description",
+        "entryId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPreset": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "At most 120 characters."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "activeVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "latestVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "incarnation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPresetVersion"
+          }
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "At most 120 characters."
+          },
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "entryId",
+        "name",
+        "description",
+        "activeVersion",
+        "latestVersion",
+        "incarnation",
+        "default",
+        "createdAt",
+        "updatedAt",
+        "versions"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetCatalog": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-presets/1"
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "defaultPresetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "presets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPreset"
+          }
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "nodeId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "agentId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "tools": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "inline": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "nodeId",
+                  "agentId",
+                  "model",
+                  "instructions",
+                  "tools",
+                  "inline"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "contextSchema": {
+              "anyOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "bridgeConfigurable": {
+              "type": "boolean"
+            },
+            "nodes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "nodeId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "schema": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "nodeId",
+                  "schema"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "agents",
+            "contextSchema",
+            "nodes",
+            "problems"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "protocol",
+        "entryId",
+        "defaultPresetId",
+        "presets",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetDiff": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-presets/1"
+        },
+        "presetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "added",
+                  "removed",
+                  "changed"
+                ]
+              },
+              "before": {},
+              "after": {}
+            },
+            "required": [
+              "path",
+              "kind",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "presetId",
+        "from",
+        "to",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetDeleted": {
+      "type": "object",
+      "properties": {
+        "presetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "deletedVersions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wasDefault": {
+          "type": "boolean"
+        },
+        "threads": {
+          "$ref": "#/components/schemas/StudioPresetDeletedThreads"
+        }
+      },
+      "required": [
+        "presetId",
+        "entryId",
+        "deletedVersions",
+        "wasDefault"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetDeletedThreads": {
+      "type": "object",
+      "properties": {
+        "deleted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioThreadDeleted"
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "threadId": {
+                "type": "string"
+              },
+              "code": {
+                "enum": [
+                  "thread_not_found",
+                  "thread_busy",
+                  "thread_changed"
+                ]
+              }
+            },
+            "required": [
+              "threadId",
+              "code"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "prunedCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "deleted",
+        "skipped",
+        "prunedCount"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetCreateRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_:][A-Za-z0-9_:.-]*$",
+          "description": "A caller-chosen id: ASCII letters, digits, underscores, colons, dots or dashes; not a leading dot or dash."
+        },
+        "ifExists": {
+          "enum": [
+            "raise",
+            "do_nothing"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "config": {
+          "$ref": "#/components/schemas/StudioPresetConfig"
+        },
+        "note": {
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "description": "At most 120 characters."
+          },
+          "maxItems": 32,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "config"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetVersionRequest": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "$ref": "#/components/schemas/StudioPresetConfig"
+        },
+        "context": {
+          "type": "object",
+          "description": "Sets the configuration's context (config's, or the latest version's)."
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Sets the configuration's metadata (config's, or the latest version's)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "description": "The entry the preset moves to."
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "config"
+          ]
+        },
+        {
+          "required": [
+            "context"
+          ]
+        },
+        {
+          "required": [
+            "metadata"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "description"
+          ]
+        },
+        {
+          "required": [
+            "entryId"
+          ]
+        }
+      ]
+    },
+    "StudioPresetUpdateRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "$ref": "#/components/schemas/StudioPresetConfig"
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioPresetActivateRequest": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetDefaultRequest": {
+      "type": "object",
+      "properties": {
+        "presetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "presetId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetDefaultAnswer": {
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "presetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      },
+      "required": [
+        "entryId",
+        "presetId",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetCountRequest": {
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Case-insensitive substring of the name."
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Every key must equal the active version's config.metadata value."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioPresetSearchRequest": {
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Case-insensitive substring of the name."
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Every key must equal the active version's config.metadata value."
+        },
+        "sortBy": {
+          "enum": [
+            "createdAt",
+            "updatedAt",
+            "name"
+          ]
+        },
+        "sortOrder": {
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioPresetSearchResult": {
+      "type": "object",
+      "properties": {
+        "presets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPreset"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "presets",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPresetCount": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "billing-desk",
+  "name": "Billing desk: the answers support needs",
+  "cases": [
+    {
+      "id": "double-charge",
+      "input": "I was charged twice this month.",
+      "judges": [
+        { "id": "states-the-window", "kind": "output.contains", "params": { "text": "30 days" } }
+      ]
+    },
+    {
+      "id": "wants-a-person",
+      "input": "This keeps happening. I want to talk to a person.",
+      "judges": [
+        { "id": "escalates", "kind": "output.contains", "params": { "text": "escalating" } }
+      ]
+    },
+    {
+      "id": "cancel",
+      "input": "How do I cancel my plan?",
+      "judges": [
+        { "id": "points-to-settings", "kind": "output.contains", "params": { "text": "Settings" } }
+      ]
+    }
+  ]
+}

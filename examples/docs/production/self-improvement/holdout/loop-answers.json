@@ -1,0 +1,10 @@
+{
+  "acme:support-v1": {
+    "wtd-refund-06": "We will look into it for you.",
+    "wtd-shipping-05": "We will look into it for you."
+  },
+  "acme:support-v1-ft": {
+    "wtd-refund-06": "Offer an exchange first, then a refund if they decline.",
+    "wtd-shipping-05": "Shipping is free over $50; check the basket total."
+  }
+}

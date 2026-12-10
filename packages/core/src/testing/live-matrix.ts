@@ -1,0 +1,268 @@
+/**
+ * The same live check on every model vendor a machine can reach: `liveModelMatrix()` returns one entry per
+ * vendor, saying whether its variables are set and, when they are not, which one is missing. Each entry
+ * builds its model behind `withCallBudget`, and `liveMatrixSummary()` prints what ran and what was
+ * skipped, so a run never looks covered when it is not.
+ *
+ * Nothing here makes a network call at import or in `liveModelMatrix()`. `probeLiveModelMatrix()` is the
+ * one that does: it asks a server you run (Ollama) whether it is up and has the model. Vitest's
+ * `describe.skipIf` takes no reason, so each entry carries a `title` that does:
+ *
+ *   const matrix = await probeLiveModelMatrix({ requireOptIn: true });
+ *   console.info(liveMatrixSummary(matrix));
+ *   for (const v of matrix) describe.skipIf(!v.available)(v.title, () => { ... v.createModel() ... });
+ */
+import { withLiveCallBudget, type CallBudgetOptions, type CallBudgetedModel } from "./call-budget.js";
+import type { ModelProvider, ModelRequest } from "../types.js";
+import type { TestingEnv } from "./live-model.js";
+import { LIVE_MATRIX_VENDORS, type LiveVendorProfile } from "./live-matrix-vendors.js";
+
+/** The variable that limits which vendors run: a comma-separated list of vendor names, or `all`. */
+const VENDORS_ENV = "OMEGA_LIVE_VENDORS";
+/** The variable a billed vendor also needs under `requireOptIn`. */
+const OPT_IN_ENV = "OMEGA_LIVE_MATRIX";
+const DEFAULT_MAX_CALLS = 20;
+
+/**
+ * The largest reply a live scenario may ask of a free-tier or credit-limited vendor. Groq and Cohere
+ * reject a request whose declared output exceeds their per-minute budget, and OpenRouter's daily credit
+ * is tiny, so the matrix clamps `maxOutputTokens` for them (a request that asks for less keeps its own).
+ *
+ * The cap is never lower than the one a scenario asks for itself (`liveOutputCap` in `cap-output.ts`):
+ * at 512 the matrix cut the deliverables scenario's 1,024-token request on Groq and the document's JSON
+ * was lost. Groq's free tier counts a request's declared output against 8,000 tokens a minute (measured
+ * 2026-10-13 on `openai/gpt-oss-20b`), so a 1,024-token request fits.
+ */
+export const LIVE_MATRIX_OUTPUT_CAPS: Readonly<Record<string, number>> = { groq: 1024, cohere: 1024, openrouter: 256 };
+
+function withOutputCap(provider: ModelProvider, cap: number | undefined): ModelProvider {
+  if (cap === undefined) return provider;
+  const capped = (request: ModelRequest): ModelRequest => carryProviderRequestMask(maskModelRequestForProvider(request), { ...request, maxOutputTokens: Math.min(request.maxOutputTokens ?? cap, cap) });
+  // A layer over the provider, not a copy: its other members (id, supports, billing) stay its own. A
+  // streamed request is clamped too, so a streaming scenario cannot ask a limited tier for more.
+  const layer: PropertyDescriptorMap = { generate: { value: (request: ModelRequest) => provider.generate(capped(request)), enumerable: true } };
+  if (typeof provider.stream === "function") {
+    const stream = provider.stream.bind(provider);
+    layer["stream"] = { value: (request: ModelRequest) => stream(capped(request)), enumerable: true };
+  }
+  return Object.create(provider, layer) as ModelProvider;
+}
+const DEFAULT_PROBE_TIMEOUT_MS = 1500;
+
+/** Options for {@link liveModelMatrix}. */
+export interface LiveModelMatrixOptions {
+  /**
+   * Where every variable is read from: the vendors' keys, `OMEGA_LIVE_VENDORS`, `OMEGA_LIVE_MODEL_<VENDOR>`.
+   *
+   * @default process.env
+   */
+  readonly env?: TestingEnv;
+  /**
+   * The vendors that may run, by name or alias. Every other vendor is listed as skipped. `["all"]` means
+   * every vendor. An unknown name throws.
+   *
+   * @default OMEGA_LIVE_VENDORS, split on commas; every vendor when it is unset or empty
+   */
+  readonly vendors?: readonly string[];
+  /** The model name for a vendor, without its prefix, such as `{ openai: "gpt-4.1-nano" }`. Wins over `OMEGA_LIVE_MODEL_<VENDOR>`. */
+  readonly models?: Readonly<Record<string, string>>;
+  /**
+   * The calls each model from `createModel()` may make; one `createModel()` per test makes it a per-test cap.
+   *
+   * @default 20
+   */
+  readonly maxCalls?: number;
+  /**
+   * When true, a billed vendor (every vendor but a server you run) also needs `OMEGA_LIVE_MATRIX=1`, so a
+   * test file the default test run collects never spends because a key is in the shell.
+   *
+   * @default false
+   */
+  readonly requireOptIn?: boolean;
+  /** The `fetch` every provider (and a probe) calls with, for tests. @default globalThis.fetch */
+  readonly fetch?: typeof fetch;
+  /** The vendor table. For tests, or a vendor not in the table yet. @default LIVE_MATRIX_VENDORS */
+  readonly table?: readonly LiveVendorProfile[];
+}
+
+/** Options for {@link probeLiveModelMatrix}. */
+export interface ProbeLiveModelMatrixOptions extends LiveModelMatrixOptions {
+  /**
+   * How long one probe may wait for a local server, in milliseconds.
+   *
+   * @default 1500
+   */
+  readonly timeoutMs?: number;
+}
+
+/** One vendor of the matrix. */
+export interface LiveMatrixEntry {
+  /** The vendor's name in the table, such as `openai` or `sap-ai-core`. */
+  readonly vendor: string;
+  /** The id the model has, which an agent names: `openai:gpt-4o-mini`, or `ollama/qwen2.5:0.5b` for Ollama. */
+  readonly model: string;
+  /** The variables that configure the vendor: the set that is complete, else the one closest to it. */
+  readonly envKeys: readonly string[];
+  /** True when the vendor may run: selected, configured, and opted in when that is required. */
+  readonly available: boolean;
+  /** Why the vendor does not run, naming the missing variable; undefined when it is available. */
+  readonly reason?: string;
+  /** False for a server you run, which bills nothing. */
+  readonly billed: boolean;
+  /** `openai (openai:gpt-4o-mini)`, plus `skipped: <reason>` when unavailable: a `describe` title that says why. */
+  readonly title: string;
+  /**
+   * A new provider behind `withCallBudget` (default `maxCalls` from the matrix, `label`
+   * `live-matrix <vendor>`). Throws when the vendor is not available.
+   */
+  createModel(options?: CallBudgetOptions): CallBudgetedModel;
+}
+
+/**
+ * One entry per vendor of {@link LIVE_MATRIX_VENDORS}, in table order, from the variables alone: no network
+ * call. A vendor that only a probe can find (Ollama without `OMEGA_TEST_OLLAMA_URL`) is unavailable here;
+ * {@link probeLiveModelMatrix} looks for it.
+ *
+ * The model name is the `models` option, else `OMEGA_LIVE_MODEL_<VENDOR>` (the name upper-cased, `-` as
+ * `_`, such as `OMEGA_LIVE_MODEL_SAP_AI_CORE`), else the vendor's model variable (Azure's deployment), else
+ * the table's default.
+ */
+export function liveModelMatrix(options: LiveModelMatrixOptions = {}): LiveMatrixEntry[] {
+  return buildMatrix(options, new Map());
+}
+
+/** {@link liveModelMatrix}, after probing every selected vendor that has a probe, in parallel. */
+export async function probeLiveModelMatrix(options: ProbeLiveModelMatrixOptions = {}): Promise<LiveMatrixEntry[]> {
+  const env = options.env ?? process.env;
+  const table = options.table ?? LIVE_MATRIX_VENDORS;
+  const selected = selection(table, options, env);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+  const probes = new Map<string, string | undefined>();
+  await Promise.all(
+    table
+      .filter((profile) => profile.probe !== undefined && (selected === undefined || selected.names.has(profile.vendor)))
+      .map(async (profile) => {
+        const context = { model: modelName(profile, options, env), env, timeoutMs, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) };
+        probes.set(profile.vendor, await profile.probe!(context));
+      })
+  );
+  return buildMatrix(options, probes);
+}
+
+/**
+ * One line naming what ran and what was skipped, and why:
+ * `live vendors: 2 run (ollama, vertex), 15 skipped (openai: OPENAI_API_KEY missing; ...)`.
+ */
+export function liveMatrixSummary(entries: readonly LiveMatrixEntry[]): string {
+  const run = entries.filter((entry) => entry.available);
+  const skipped = entries.filter((entry) => !entry.available);
+  const ran = run.length > 0 ? ` (${run.map((entry) => entry.vendor).join(", ")})` : "";
+  const why = skipped.length > 0 ? ` (${skipped.map((entry) => `${entry.vendor}: ${entry.reason}`).join("; ")})` : "";
+  return `live vendors: ${run.length} run${ran}, ${skipped.length} skipped${why}`;
+}
+
+/** The entries, with `probes` (vendor to failure reason, undefined when the probe passed) in place of `env` for probed vendors. */
+function buildMatrix(options: LiveModelMatrixOptions, probes: ReadonlyMap<string, string | undefined>): LiveMatrixEntry[] {
+  const env = options.env ?? process.env;
+  const table = options.table ?? LIVE_MATRIX_VENDORS;
+  const selected = selection(table, options, env);
+  checkModelNames(table, options);
+  return table.map((profile) => {
+    const model = modelName(profile, options, env);
+    const configured = configuration(profile, env, probes);
+    let reason: string | undefined;
+    if (selected !== undefined && !selected.names.has(profile.vendor)) reason = `not in ${selected.source}`;
+    else if (configured.missing !== undefined) reason = configured.missing;
+    else if (options.requireOptIn === true && profile.billed && env[OPT_IN_ENV] !== "1") reason = `billed: set ${OPT_IN_ENV}=1 to run it`;
+    return entry(profile, model, configured.envKeys, reason, options, env);
+  });
+}
+
+function entry(
+  profile: LiveVendorProfile,
+  model: string,
+  envKeys: readonly string[],
+  reason: string | undefined,
+  options: LiveModelMatrixOptions,
+  env: TestingEnv
+): LiveMatrixEntry {
+  const id = profile.id(model);
+  return {
+    vendor: profile.vendor,
+    model: id,
+    envKeys,
+    available: reason === undefined,
+    ...(reason !== undefined ? { reason } : {}),
+    billed: profile.billed,
+    title: reason === undefined ? `${profile.vendor} (${id})` : `${profile.vendor} (${id}) skipped: ${reason}`,
+    createModel: (budget: CallBudgetOptions = {}) => {
+      if (reason !== undefined) throw new Error(`liveModelMatrix: ${profile.vendor} is not available: ${reason}.`);
+      const provider = profile.build({ model, env, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) });
+      return withLiveCallBudget(provider, { maxCalls: options.maxCalls ?? DEFAULT_MAX_CALLS, label: `live-matrix ${profile.vendor}`, ...budget },
+        (physical) => withOutputCap(physical, LIVE_MATRIX_OUTPUT_CAPS[profile.vendor]));
+    }
+  };
+}
+
+/** Whether `profile` is configured: the env set that is complete (or closest to it), and what is missing. */
+function configuration(
+  profile: LiveVendorProfile,
+  env: TestingEnv,
+  probes: ReadonlyMap<string, string | undefined>
+): { readonly envKeys: readonly string[]; readonly missing?: string } {
+  const isSet = (name: string) => (env[name]?.trim() ?? "") !== "";
+  const complete = profile.env.find((names) => names.every(isSet));
+  if (probes.has(profile.vendor)) {
+    const failure = probes.get(profile.vendor);
+    return failure === undefined ? { envKeys: complete ?? [] } : { envKeys: profile.env[0] ?? [], missing: failure };
+  }
+  if (complete !== undefined || profile.env.length === 0) return { envKeys: complete ?? [] };
+  const ranked = profile.env.map((names, index) => ({ names, index, missing: names.filter((name) => !isSet(name)) }));
+  const closest = ranked.reduce((best, next) => (next.missing.length < best.missing.length ? next : best));
+  const others = ranked.filter((option) => option !== closest).map((option) => option.names.join(" + "));
+  const alternatives = others.length > 0 ? ` (or set ${others.join(" or ")})` : "";
+  const probeHint = profile.probe !== undefined ? ` (or await probeLiveModelMatrix() to look for a local server)` : "";
+  return { envKeys: closest.names, missing: `${closest.missing.join(" and ")} missing${alternatives}${probeHint}` };
+}
+
+/** The model name, without the prefix: the option, `OMEGA_LIVE_MODEL_<VENDOR>`, the model variable, the default. */
+function modelName(profile: LiveVendorProfile, options: LiveModelMatrixOptions, env: TestingEnv): string {
+  const fromOption = options.models?.[profile.vendor]?.trim();
+  if (fromOption) return fromOption;
+  const fromOverride = env[`OMEGA_LIVE_MODEL_${profile.vendor.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`]?.trim();
+  if (fromOverride) return fromOverride;
+  const fromModelEnv = profile.modelEnv !== undefined ? env[profile.modelEnv]?.trim() : undefined;
+  return fromModelEnv || profile.defaultModel;
+}
+
+/** The vendors `vendors` (else `OMEGA_LIVE_VENDORS`) selects, or undefined when every vendor may run. */
+function selection(
+  table: readonly LiveVendorProfile[],
+  options: LiveModelMatrixOptions,
+  env: TestingEnv
+): { readonly names: ReadonlySet<string>; readonly source: string } | undefined {
+  const source = options.vendors !== undefined ? "the vendors option" : VENDORS_ENV;
+  const listed = (options.vendors ?? (env[VENDORS_ENV] ?? "").split(",")).map((name) => name.trim().toLowerCase()).filter((name) => name !== "");
+  if (listed.length === 0 || listed.includes("all")) return undefined;
+  return { names: new Set(listed.map((name) => vendorNamed(table, name, source))), source };
+}
+
+/** The table's vendor for a name or alias; an unknown name throws, so a typo cannot select nothing. */
+function vendorNamed(table: readonly LiveVendorProfile[], name: string, source: string): string {
+  const profile = table.find((candidate) => candidate.vendor === name || candidate.aliases.includes(name));
+  if (profile !== undefined) return profile.vendor;
+  const subject = source === VENDORS_ENV ? source : "The vendors option";
+  throw new Error(`${subject} names "${name}", which is not a live matrix vendor. Known: ${table.map((known) => known.vendor).join(", ")}, or all.`);
+}
+
+/** The `models` option may only name vendors in the table: a misspelt key would otherwise change nothing. */
+function checkModelNames(table: readonly LiveVendorProfile[], options: LiveModelMatrixOptions): void {
+  for (const name of Object.keys(options.models ?? {})) {
+    if (!table.some((profile) => profile.vendor === name)) {
+      throw new Error(`The models option names "${name}", which is not a live matrix vendor. Known: ${table.map((known) => known.vendor).join(", ")}.`);
+    }
+  }
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskModelRequestForProvider, carryProviderRequestMask } from "../provider-secret-mask.js";

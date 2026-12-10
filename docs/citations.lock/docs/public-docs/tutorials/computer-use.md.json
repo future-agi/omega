@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/tutorials/computer-use.md": {
+      "packages/computer-use-provider/src/agent.ts:143-156": [{ "text": "function assertModelSeesScreenshots(model: string, providers: RunAgentOptions[\"providers\"]): void {", "sha": "d62a218e0ed0" }],
+      "packages/computer-use-provider/src/agent.ts:88-136": [{ "text": "export function createComputerUseAgent(options: ComputerUseAgentOptions): ComputerUseAgent {", "sha": "fb40bf5cfd97" }],
+      "packages/computer-use-provider/src/controller.ts:213-222": [{ "text": "recordRefusedCall(tool: string, args: JsonObject, reason: string): void {", "sha": "ba78cc38eadc" }],
+      "packages/computer-use-provider/src/controller.ts:252-364": [{ "text": "/**", "sha": "dea6f7319591" }],
+      "packages/computer-use-provider/src/desktop.ts:127": [{ "text": "openViewer?(): Promise<ComputerViewerEndpoint>;", "sha": "d6e0d1f7109a" }],
+      "packages/computer-use-provider/src/docker-desktop.ts:78-106": [{ "text": "/** The `docker run` arguments (after the CLI name) for a desktop container. Exported for tests and reviews. */", "sha": "f0d0c6932553" }],
+      "packages/computer-use-provider/src/governance.ts:29-59": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "3d70e4e22111" }],
+      "packages/computer-use-provider/src/policy.ts:109-141": [{ "text": "export function decideComputerAction(input: ComputerActionDecisionInput): ComputerActionDecision {", "sha": "85841dacfefe" }],
+      "packages/computer-use-provider/src/policy.ts:11-27": [{ "text": "export const COMPUTER_ACTION_RISK: Readonly<Record<ComputerActionType, ToolRiskLevel>> = Object.freeze({", "sha": "e79c0a60ce57" }],
+      "packages/computer-use-provider/src/tools.ts:23-33": [{ "text": "export const OMEGA_COMPUTER_USE_TOOL_NAMES = [", "sha": "be202b579e36" }],
+      "packages/computer-use-provider/src/tools.ts:40": [{ "text": "export const OMEGA_COMPUTER_USE_EXTENDED_TOOL_NAMES = [\"computer_zoom\", \"computer_hold_key\", \"computer_cursor_position\", \"computer_open_url\"] as const;", "sha": "fe780ae4bfa6" }]
+    }
+  }
+}

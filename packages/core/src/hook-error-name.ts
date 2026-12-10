@@ -1,0 +1,4 @@
+/** The class name of a thrown value, for a value-free trace row: not its message or fields. */
+export function hookErrorName(error: unknown): string {
+  return error instanceof Error && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name) ? error.name : "Error";
+}

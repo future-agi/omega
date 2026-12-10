@@ -1,0 +1,10 @@
+{
+  "$comment": "Flags the conformance kit binaries of the adapter packages share.",
+  "flags": {
+    "--export": { "summary": "The export of the kit module to run.", "default": "default" },
+    "--out": "Write the kit result to this file.",
+    "--report-out": "Write a readable report to this file.",
+    "--release-evidence-out": "Write release evidence to this file.",
+    "--proof-out": "Write a proof receipt to this file."
+  }
+}

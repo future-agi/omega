@@ -1,0 +1,41 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "ci-release-gate",
+  "title": "A CI release gate for an agent",
+  "tagline": "Run the omega CLI on an agent folder like a CI job: contract, eval, bundle, health probe, release, promotion, rollback.",
+  "kind": "workflow",
+  "cover": { "emoji": "🚦", "from": "red", "to": "yellow" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": [
+    "ci",
+    "release",
+    "eval",
+    "cli"
+  ],
+  "difficulty": "intermediate",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "echo",
+    "live": []
+  },
+  "requires": {
+    "bins": [
+      "omega"
+    ]
+  },
+  "run": {
+    "keyless": [
+      "node",
+      "main.mjs"
+    ]
+  },
+  "test": "main.test.mjs",
+  "demo": {
+    "cast": "demo.cast",
+    "redact": [
+      "rel_[0-9a-f]+"
+    ]
+  }
+}

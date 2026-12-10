@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/future-agi/omega/security/policy
+    about: Do not open a public issue. Report privately per SECURITY.md.
+  - name: Question or idea
+    url: https://github.com/future-agi/omega/discussions
+    about: For usage questions and open-ended design discussion.
+  - name: Hosted Future AGI product (Console, billing, desktop app)
+    url: https://futureagi.com
+    about: This repository is the open framework only; the hosted product is separate.

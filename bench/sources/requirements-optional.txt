@@ -1,0 +1,5 @@
+# Tested optional Hub client for AssistantBench and LiveCodeBench.
+huggingface_hub==1.31.0
+# Floors for transitive dependencies of huggingface_hub that carry advisories in older releases.
+anyio>=4.14.2
+certifi>=2026.10.18

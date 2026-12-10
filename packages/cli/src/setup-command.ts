@@ -1,0 +1,976 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { EchoModelProvider, LocalSandbox } from "@omega/core";
+import { RedactedSecret } from "./connect/redacted-secret.js";
+import { OmegaConnectStore, isUnusedClaudeToken, type ConnectVendor } from "./connect/store.js";
+import {
+  API_KEY_ENV,
+  CONNECT_VENDORS,
+  DEFAULT_MODELS,
+  UNUSED_CLAUDE_TOKEN_REASON,
+  VENDOR_PROFILES,
+  resolveConnectBackend,
+  vendorForBackend
+} from "./connect/backend.js";
+import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText } from "./connect/vendor-argument.js";
+import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, writeSetupProviderRefusal } from "./connect/setup-provider-flag.js";
+import { authCommand, readLine, closeInteractivePrompt, type AuthCommandIo } from "./auth-command.js";
+import { replaceUnusedClaudeTokenWithApiKey } from "./auth-claude-routes.js";
+import {
+  loadChatConfig,
+  pickChatConfig,
+  projectChatConfigPath,
+  readChatConfigFileForWrite,
+  userChatConfigPath,
+  writeChatConfigFileAtomically,
+  writeProjectChatConfig,
+  type ChatConfig
+} from "./chat/config.js";
+import { chooseLocalServerModel, isLocalServerVendor, probeLocalServer } from "./connect/local-server-probe.js";
+import {
+  CHAT_SETUP_ANSWER_FILE_APPLY_COMMAND,
+  CHAT_SETUP_ANSWER_FILE_DRY_RUN_COMMAND,
+  CHAT_SETUP_NEXT_COMMAND,
+  CHAT_SETUP_NOW_COMMAND,
+  CHAT_SETUP_PROGRESS_COMMAND,
+  CHAT_SETUP_SMOKE_COMMAND,
+  CHAT_SETUP_VERIFY_COMMAND,
+  buildChatSetupPlan,
+  buildChatSetupSmoke,
+  buildChatSetupVerify,
+  formatSetupPlan,
+  formatSetupSmoke,
+  formatSetupVerify,
+  liveModelSmokeCheck,
+  type ChatSetupPlan,
+  type ChatSetupSmokeCheck,
+  type ChatSetupSmoke,
+  type ChatSetupVerify
+} from "./chat/setup-wizard.js";
+import { chatSandboxPolicy } from "./chat/sandbox-policy.js";
+import { chatProviderBackendChoices, chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
+import { customProvidersPath, loadCustomProviders } from "./chat/custom-providers.js";
+
+const VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS;
+const SETUP_VENDOR_CHOICES = VENDORS.join("/");
+const withAliases = (vendor: ConnectVendor): string => {
+  const aliases = VENDOR_PROFILES[vendor].aliases?.join(", ");
+  return aliases === undefined ? vendor : `${vendor} (${aliases})`;
+};
+/** The vendors that need a key, then the local servers that need none (connect/vendor-argument.ts). */
+const SETUP_VENDOR_SUMMARY = API_KEY_VENDORS.map(withAliases).join(" · ");
+const SETUP_LOCAL_SERVER_SUMMARY = LOCAL_SERVER_VENDORS.map(withAliases).join(" · ");
+const TOP_LEVEL_SETUP_DRY_RUN_COMMAND = "omega setup --answers <json-or-file> --dry-run --check";
+const TOP_LEVEL_SETUP_APPLY_COMMAND = "omega setup --answers <json-or-file> --apply --check --yes";
+
+function writeOut(io: AuthCommandIo, text: string): void {
+  io.stdout.write(text);
+}
+
+/**
+ * `omega setup` — the frictionless first-run wizard. v1 GA scope is the Mode C (API-key) spine plus
+ * detection: it auto-detects already-usable backends (stored credentials, then API-key env vars),
+ * reports a ready-to-chat state when one exists, and otherwise guides the user to store an API key.
+ * The Claude routes are named, never run silently: `omega login claude` (an Anthropic Console API key)
+ * and `omega login --reuse` (a Claude subscription through the user's own Claude Code, F-L04-03).
+ */
+export async function setupCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
+  if (args.includes("--help") || args.includes("-h")) {
+    writeOut(io, setupHelp());
+    return 0;
+  }
+  const named = setupProviderFlag(args), namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
+  const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
+  if (refusal !== undefined || isHeadlessSetupCommand(args)) return refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : runHeadlessChatSetup(args, io);
+  const env = io.env ?? process.env;
+  const store = io.store ?? new OmegaConnectStore({ env });
+  const config = await store.load();
+  const json = args.includes("--json");
+  const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
+  const projectId = path.basename(workspaceRoot) || "workspace";
+
+  const interactive = io.prompt !== undefined || io.isTty !== false;
+  if (!json && interactive) {
+    writeOut(io, "omega setup · let's get a chat backend ready.\n");
+    writeOut(io, `Credentials live in ${store.file} (0600, never printed).\n\n`);
+  }
+
+  // 1. Already configured?
+  const ready = detectReadySetupBackends(config, env).filter((backend) => namedVendor === undefined || backend.backend === namedVendor);
+  if (!json && isUnusedClaudeToken("anthropic", config.credentials.anthropic?.authMode)) {
+    writeOut(io, `Not used: ${UNUSED_CLAUDE_TOKEN_REASON}\n\n`);
+  }
+  if (json) {
+    const receipt = buildSetupChatOnboardingReceipt({
+      ready,
+      workspaceRoot,
+      projectId,
+      env
+    });
+    writeOut(io, `${JSON.stringify({ setupOnboarding: receipt })}\n`);
+    return 0;
+  }
+  const readyLabels = ready.map((backend) => backend.label);
+  if (readyLabels.length > 0) {
+    const receipt = buildSetupChatOnboardingReceipt({
+      ready,
+      workspaceRoot,
+      projectId,
+      env
+    });
+    if (receipt.status === "ready") {
+      writeOut(io, `✓ Ready to chat with: ${readyLabels.join(", ")}.\n`);
+      writeOut(io, `  Start: ${ready[0]?.startCommand ?? "omega chat"}\n`);
+    } else {
+      writeOut(io, `✓ Credentials ready for: ${readyLabels.join(", ")}.\n`);
+      writeOut(io, `  Project chat setup is not complete yet: ${receipt.configPath}\n`);
+      writeOut(io, `  Next: ${ready[0]?.startCommand ?? "omega chat"}, then run /setup wizard\n`);
+      writeOut(io, `  Headless: ${CHAT_SETUP_ANSWER_FILE_APPLY_COMMAND}\n`);
+    }
+    writeOut(io, `  (Offline echo model is always available with: omega chat)\n`);
+    writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+    // Detection of a usable backend is success; the wizard does not force changes.
+    if (!args.includes("--add") && !args.includes("--force")) {
+      return 0;
+    }
+  } else if (interactive && namedVendor === undefined) {
+    writeOut(io, "No model backend is configured yet. Ways to connect:\n");
+    writeOut(io, "  • API key (recommended, fully supported): paste a key now.\n");
+    writeOut(io, "  • Anthropic API key from the Anthropic Console: `omega login claude` opens the Console's\n");
+    writeOut(io, "    API-keys page in your browser, then asks you to paste the key (metered).\n");
+    writeOut(io, "  • Your Claude subscription, through Claude Code itself: `omega login --reuse` checks that\n");
+    writeOut(io, "    `claude` is installed and shows the code-worker route that runs it.\n");
+    writeOut(io, `  • API-key vendors: ${SETUP_VENDOR_SUMMARY}.\n`);
+    writeOut(io, "    OpenAI subscription reuse is research-only; API keys are the supported path.\n");
+    writeOut(io, `  • Local model servers, no key needed: ${SETUP_LOCAL_SERVER_SUMMARY} (omega chat --backend ollama).\n\n`);
+  }
+
+  // 2. Guided API-key store (the GA path). Non-interactive without a prompt → a short pointer;
+  //    the full machine receipt stays behind `omega setup --json`.
+  if (!interactive) {
+    if (namedVendor !== undefined) return setupVendorWithoutTerminal(io, namedVendor, args); // --provider: exit 2 naming omega login, or a local server's start
+    writeOut(io, "omega setup is interactive — run it in a terminal.\n");
+    writeOut(io, "Non-interactive: omega login <vendor> --api-key --key <key>, then omega chat --backend <vendor>.\n");
+    writeOut(io, `Vendors: ${API_KEY_VENDORS.join(", ")}. ${localServerLine()}\n`);
+    writeOut(io, "Details: omega setup --json\n");
+    return 0;
+  }
+  const prompt = io.prompt ?? readLine;
+
+  try {
+    const which = namedVendor ?? await prompt(`Configure which? [${SETUP_VENDOR_CHOICES}/skip]: `); // --provider names it
+    const vendor = vendorForBackend(which.trim());
+    if (vendor === undefined) {
+      writeOut(io, "Skipped. You can run `omega setup` again any time.\n");
+      return 0;
+    }
+
+    // A local server answers with no key; a key is stored only for one that asks for it.
+    const keyless = LOCAL_SERVER_VENDORS.includes(vendor);
+    const keyPrompt = keyless
+      ? `${vendor} is a local model server and needs no key. Paste one only if your server asks for it, else press Enter: `
+      : `Paste your ${vendor} API key (input hidden): `;
+    const key = (await prompt(keyPrompt, { masked: true })).trim();
+    if (key.length === 0) {
+      if (keyless && isLocalServerVendor(vendor)) {
+        return await saveLocalServerChoice(io, vendor, env, workspaceRoot);
+      }
+      writeOut(io, "No key entered; nothing stored.\n");
+      return 1;
+    }
+    const credential = { vendor, authMode: "apiKey" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: "manual" as const };
+    // An anthropic key over a Claude subscription token an earlier version stored: said, and asked first.
+    const overToken = await replaceUnusedClaudeTokenWithApiKey({ out: (text) => writeOut(io, text), err: (text) => writeOut(io, text), prompt }, store, credential, false);
+    if (overToken === 1) {
+      return 1;
+    }
+    if (overToken === "none") {
+      await store.setCredential(credential);
+    }
+    const refreshed = await store.load();
+    const refreshedReady = detectReadySetupBackends(refreshed, env);
+    const receipt = buildSetupChatOnboardingReceipt({
+      ready: refreshedReady,
+      workspaceRoot,
+      projectId,
+      env
+    });
+    writeOut(io, `✓ Stored ${vendor} API key. Default model: ${DEFAULT_MODELS[vendor]} (override with --model).\n`);
+    if (receipt.status === "ready") {
+      writeOut(io, `Start chatting: omega chat --backend ${vendor}\n`);
+    } else {
+      writeOut(io, `Project chat setup still needs onboarding: omega chat --backend ${vendor}, then run /setup wizard\n`);
+    }
+    writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+    return 0;
+  } finally {
+    if (io.prompt === undefined) {
+      closeInteractivePrompt();
+    }
+  }
+}
+
+/**
+ * The keyless answer in `omega setup` (audit FR-04): ask the local server which models it has, then save
+ * `backend` and `model` in the user chat config (`<omega home>/config.json`, which `omega chat` reads when no
+ * `--backend` is given) and say what was saved. It used to print "Nothing stored" and save nothing, so the next
+ * `omega chat` had no model. A server that is not running, or has no model installed, saves nothing and exits 1.
+ */
+async function saveLocalServerChoice(
+  io: AuthCommandIo,
+  vendor: "ollama" | "lmstudio",
+  env: NodeJS.ProcessEnv,
+  workspaceRoot: string
+): Promise<number> {
+  const probe = await probeLocalServer(vendor, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  const modelEnv = VENDOR_PROFILES[vendor].modelEnv;
+  const requested = env[modelEnv]?.trim() || undefined;
+  const choice = chooseLocalServerModel(probe, requested, "run `omega setup` again", `set ${modelEnv} to one of those`);
+  if (!choice.ok) {
+    writeOut(io, `${maskEchoedSpan(choice.reason)} Nothing saved.\n`);
+    writeOut(io, `Nothing stored. ${maskEchoedSpan(localServerNextStep(vendor))}\n`); // B6 composition: guidance without dropping the failed probe's exit status
+    return 1;
+  }
+  const count = probe.models.length; // an unlisted answer is not a check: say the model was saved unchecked
+  writeOut(io, probe.listed
+    ? `${vendor} is running at ${probe.origin} (${count} model${count === 1 ? "" : "s"} installed).\n`
+    : `${vendor} answered at ${probe.origin} without a model list, so ${choice.model} is saved without checking that it is installed.\n`);
+  const file = userChatConfigPath(env);
+  try {
+    const raw = readChatConfigFileForWrite(file);
+    const target = raw.chat !== undefined && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? raw.chat as Record<string, unknown>
+      : raw;
+    target.backend = vendor;
+    target.model = choice.model;
+    writeChatConfigFileAtomically(file, raw);
+  } catch (error) {
+    writeOut(io, `Could not save the choice: ${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
+  const effective = loadChatConfig(workspaceRoot, env);
+  if (effective.backend === vendor && effective.model === choice.model) {
+    writeOut(io, `Saved: \`omega chat\` now uses ${vendor}/${choice.model} (${file}).\n`);
+  } else {
+    writeOut(io, `Saved ${vendor}/${choice.model} in ${file}, but ${projectChatConfigPath(workspaceRoot)} chooses ` +
+      `${effective.backend ?? "another backend"}${effective.model !== undefined ? `/${effective.model}` : ""} for this project: ` +
+      `\`omega chat --backend ${vendor} --model ${choice.model}\` uses ${vendor} here.\n`);
+  }
+  return 0;
+}
+
+interface ReadySetupBackend {
+  readonly backend: ConnectVendor;
+  readonly label: string;
+  readonly source: "stored" | "env";
+  readonly startCommand: string;
+}
+
+type SetupChatOnboardingStatus = "ready" | "project-setup-required" | "credential-required";
+
+interface SetupChatOnboardingReceipt {
+  readonly protocol: "omega-setup-chat-onboarding/v0";
+  readonly command: "omega setup";
+  readonly status: SetupChatOnboardingStatus;
+  readonly workspace: string;
+  readonly project: string;
+  readonly configPath: string;
+  readonly credentials: {
+    readonly status: "ready" | "missing";
+    readonly readyBackends: readonly ReadySetupBackend[];
+    readonly valuesPrinted: false;
+  };
+  readonly projectSetup: {
+    readonly status: "complete" | "not-complete";
+    readonly completedAt?: string;
+    readonly source: ".omega/chat.config.json";
+  };
+  readonly supportedVendors: readonly {
+    readonly vendor: ConnectVendor;
+    readonly label: string;
+    readonly apiKeyEnv: string;
+    readonly defaultModel: string;
+    readonly aliases: readonly string[];
+  }[];
+  readonly setupContract: {
+    readonly cockpit: typeof CHAT_SETUP_NOW_COMMAND;
+    readonly start: typeof CHAT_SETUP_NEXT_COMMAND;
+    readonly dryRun: typeof CHAT_SETUP_ANSWER_FILE_DRY_RUN_COMMAND;
+    readonly apply: typeof CHAT_SETUP_ANSWER_FILE_APPLY_COMMAND;
+    readonly progress: typeof CHAT_SETUP_PROGRESS_COMMAND;
+    readonly verify: typeof CHAT_SETUP_VERIFY_COMMAND;
+    readonly smoke: typeof CHAT_SETUP_SMOKE_COMMAND;
+    readonly startChat?: string;
+    readonly sequence: readonly string[];
+  };
+  readonly firstRun: {
+    readonly status: SetupChatOnboardingStatus;
+    readonly exactNext: string;
+    readonly guidedPath: readonly string[];
+    readonly headlessPath: readonly string[];
+    readonly insideChat: {
+      readonly cockpit: typeof CHAT_SETUP_NOW_COMMAND;
+      readonly setup: "/setup wizard";
+      readonly verify: typeof CHAT_SETUP_VERIFY_COMMAND;
+      readonly smoke: typeof CHAT_SETUP_SMOKE_COMMAND;
+    };
+    readonly boundary: "receipt-only; no commands are run; secrets are never printed";
+  };
+  readonly next: string;
+  readonly safety: {
+    readonly receiptOnly: true;
+    readonly storesCredentialOnlyWhenPrompted: true;
+    readonly projectConfigWritesByDefault: false;
+    readonly projectConfigWriteRequiresWizardOrApply: true;
+    readonly printsSecrets: false;
+    readonly startsServer: false;
+    readonly liveNetwork: false;
+    readonly modelTurn: false;
+  };
+}
+
+function detectReadySetupBackends(config: Awaited<ReturnType<OmegaConnectStore["load"]>>, env: NodeJS.ProcessEnv): readonly ReadySetupBackend[] {
+  const ready: ReadySetupBackend[] = [];
+  for (const vendor of VENDORS) {
+    const stored = config.credentials[vendor];
+    // A Claude subscription token an earlier version stored is never sent, so it is not ready.
+    const cred = isUnusedClaudeToken(vendor, stored?.authMode) ? undefined : stored;
+    if (cred !== undefined) {
+      ready.push({
+        backend: vendor,
+        label: `${vendor} (${cred.authMode}, stored)`,
+        source: "stored",
+        startCommand: `omega chat --backend ${vendor}`
+      });
+    } else if (env[API_KEY_ENV[vendor]]?.trim()) {
+      ready.push({
+        backend: vendor,
+        label: `${vendor} (apiKey via ${API_KEY_ENV[vendor]})`,
+        source: "env",
+        startCommand: `omega chat --backend ${vendor}`
+      });
+    }
+  }
+  return ready;
+}
+
+function buildSetupChatOnboardingReceipt(input: {
+  readonly ready: readonly ReadySetupBackend[];
+  readonly workspaceRoot: string;
+  readonly projectId: string;
+  readonly env: NodeJS.ProcessEnv;
+}): SetupChatOnboardingReceipt {
+  const config = loadChatConfig(input.workspaceRoot, input.env);
+  const completedAt = config.setup?.completedAt?.trim();
+  const projectComplete = completedAt !== undefined && completedAt.length > 0;
+  const credentialReady = input.ready.length > 0;
+  const startChat = input.ready[0]?.startCommand;
+  const chatStart = startChat ?? "omega chat --backend anthropic";
+  const status = credentialReady
+    ? projectComplete ? "ready" : "project-setup-required"
+    : "credential-required";
+  const sequence = [
+    CHAT_SETUP_NOW_COMMAND,
+    CHAT_SETUP_NEXT_COMMAND,
+    CHAT_SETUP_ANSWER_FILE_DRY_RUN_COMMAND,
+    CHAT_SETUP_ANSWER_FILE_APPLY_COMMAND,
+    CHAT_SETUP_PROGRESS_COMMAND,
+    CHAT_SETUP_VERIFY_COMMAND,
+    CHAT_SETUP_SMOKE_COMMAND,
+    ...(startChat !== undefined ? [startChat] : [])
+  ];
+  return {
+    protocol: "omega-setup-chat-onboarding/v0",
+    command: "omega setup",
+    status,
+    workspace: input.workspaceRoot,
+    project: input.projectId,
+    configPath: projectChatConfigPath(input.workspaceRoot),
+    credentials: {
+      status: credentialReady ? "ready" : "missing",
+      readyBackends: input.ready,
+      valuesPrinted: false
+    },
+    projectSetup: {
+      status: projectComplete ? "complete" : "not-complete",
+      ...(projectComplete ? { completedAt } : {}),
+      source: ".omega/chat.config.json"
+    },
+    supportedVendors: VENDORS.map((vendor) => ({
+      vendor,
+      label: VENDOR_PROFILES[vendor].label,
+      apiKeyEnv: API_KEY_ENV[vendor],
+      defaultModel: DEFAULT_MODELS[vendor],
+      aliases: VENDOR_PROFILES[vendor].aliases ?? []
+    })),
+    setupContract: {
+      cockpit: CHAT_SETUP_NOW_COMMAND,
+      start: CHAT_SETUP_NEXT_COMMAND,
+      dryRun: CHAT_SETUP_ANSWER_FILE_DRY_RUN_COMMAND,
+      apply: CHAT_SETUP_ANSWER_FILE_APPLY_COMMAND,
+      progress: CHAT_SETUP_PROGRESS_COMMAND,
+      verify: CHAT_SETUP_VERIFY_COMMAND,
+      smoke: CHAT_SETUP_SMOKE_COMMAND,
+      ...(startChat !== undefined ? { startChat } : {}),
+      sequence
+    },
+    firstRun: {
+      status,
+      exactNext: credentialReady
+        ? projectComplete
+          ? startChat ?? "omega chat"
+          : startChat ?? "omega chat"
+        : "omega login anthropic --api-key",
+      guidedPath: buildTopLevelSetupGuidedPath(status, chatStart),
+      headlessPath: [
+        TOP_LEVEL_SETUP_DRY_RUN_COMMAND,
+        TOP_LEVEL_SETUP_APPLY_COMMAND,
+        startChat ?? "omega chat"
+      ],
+      insideChat: {
+        cockpit: CHAT_SETUP_NOW_COMMAND,
+        setup: "/setup wizard",
+        verify: CHAT_SETUP_VERIFY_COMMAND,
+        smoke: CHAT_SETUP_SMOKE_COMMAND
+      },
+      boundary: "receipt-only; no commands are run; secrets are never printed"
+    },
+    next: credentialReady
+      ? projectComplete
+        ? startChat ?? "omega chat"
+        : CHAT_SETUP_NOW_COMMAND
+      : "omega login anthropic --api-key",
+    safety: {
+      receiptOnly: true,
+      storesCredentialOnlyWhenPrompted: true,
+      projectConfigWritesByDefault: false,
+      projectConfigWriteRequiresWizardOrApply: true,
+      printsSecrets: false,
+      startsServer: false,
+      liveNetwork: false,
+      modelTurn: false
+    }
+  };
+}
+
+function buildTopLevelSetupGuidedPath(
+  status: SetupChatOnboardingStatus,
+  chatStart: string
+): readonly string[] {
+  if (status === "ready") {
+    return [chatStart];
+  }
+  if (status === "project-setup-required") {
+    return [
+      chatStart,
+      "/setup wizard",
+      CHAT_SETUP_VERIFY_COMMAND,
+      CHAT_SETUP_SMOKE_COMMAND
+    ];
+  }
+  return [
+    "omega login anthropic --api-key",
+    chatStart,
+    "/setup wizard",
+    CHAT_SETUP_VERIFY_COMMAND,
+    CHAT_SETUP_SMOKE_COMMAND
+  ];
+}
+
+function formatSetupChatOnboardingReceipt(receipt: SetupChatOnboardingReceipt): string {
+  const credentialLine = receipt.credentials.readyBackends.length > 0
+    ? receipt.credentials.readyBackends.map((backend) => backend.label).join(", ")
+    : "missing";
+  const startChat = receipt.setupContract.startChat ?? "omega chat";
+  return [
+    "",
+    "chat setup contract:",
+    `  credentials   ${credentialLine}`,
+    `  vendors       ${SETUP_VENDOR_SUMMARY}`,
+    `  local, no key ${SETUP_LOCAL_SERVER_SUMMARY}`,
+    `  project setup ${receipt.projectSetup.status}${receipt.projectSetup.completedAt !== undefined ? ` (${receipt.projectSetup.completedAt})` : ""}`,
+    "  first run:",
+    `    do first      ${receipt.firstRun.exactNext}`,
+    `    guided path   ${receipt.firstRun.guidedPath.join(" -> ")}`,
+    `    headless      ${receipt.firstRun.headlessPath.join(" -> ")}`,
+    `    inside chat   ${receipt.firstRun.insideChat.cockpit} | ${receipt.firstRun.insideChat.setup} | ${receipt.firstRun.insideChat.verify} | ${receipt.firstRun.insideChat.smoke}`,
+    `    boundary      ${receipt.firstRun.boundary}`,
+    `  cockpit       ${receipt.setupContract.cockpit}`,
+    `  setup path    ${receipt.setupContract.start} -> ${receipt.setupContract.dryRun} -> ${receipt.setupContract.apply} -> ${receipt.setupContract.verify} -> ${receipt.setupContract.smoke}`,
+    `  start chat    ${startChat}`,
+    `  next          ${receipt.next}`,
+    "  safety        no project config write unless /setup wizard confirms or /setup apply uses --yes; do not put secret values in setup answers",
+    ""
+  ].join("\n");
+}
+
+function setupHelp(): string {
+  return [
+    "omega setup [--provider <vendor>] [--add] [--force]",
+    "omega setup --answers <json-or-file> --dry-run --check [--json]",
+    "omega setup --answers <json-or-file> --dry-run --check --smoke [--json]",
+    "omega setup --answers <json-or-file> --dry-run --check --smoke --live [--json]",
+    "omega setup --answers <json-or-file> --apply --check [--smoke] [--live] [--yes] [--json]",
+    "",
+    "Guided first-run: detects a usable chat backend (stored credential or API-key env var) and,",
+    "if none exists, guides you to store an API key. Use --add to configure another backend even",
+    "when one is already ready.",
+    "",
+    "--provider <vendor> sets up that vendor: one whose key is stored or set is reported ready, and in",
+    `a terminal setup otherwise asks for its key straight away (${localServerVendorsText()} need none). With no`,
+    `terminal, ${localServerVendorsText()} exit 0 with nothing stored, a ready vendor exits 0, and any other`,
+    "vendor exits 2 naming omega login <vendor> --api-key --key <key>, as every vendor that needs a key",
+    `does with --add or --force; with either, ${localServerVendorsText()} exit 2 naming how to start their`,
+    "server. Before all of this, --json and the headless flags refuse --provider with exit 2, naming the",
+    "answers' backend.",
+    "",
+    `Supported API-key vendors: ${SETUP_VENDOR_SUMMARY}.`,
+    localServerLine(),
+    "",
+    "Headless project setup: --answers accepts either a JSON object or a path to a JSON file using",
+    "the chat config shape. --dry-run prints the proposed non-secret .omega/chat.config.json diff;",
+    "--check also runs readiness/safety verification. --apply/--write writes only after required",
+    "checks pass and the write is confirmed (or --yes is supplied). --smoke adds credential/MCP",
+    "posture checks without model calls or secret output; --live adds one explicit provider call.",
+    "A backend that is neither a catalog backend nor a registered custom provider fails --check and",
+    "--apply (exit 1) before anything is verified or written.",
+    "",
+    "Claude: `omega login claude` opens the Anthropic Console to create an API key (metered); `omega login --reuse`",
+    "shows how a Claude subscription runs through Claude Code itself. The offline echo model needs no setup.",
+    ""
+  ].join("\n");
+}
+
+interface HeadlessSetupReceipt {
+  readonly protocol: "omega-setup-bootstrap/v0";
+  readonly ok: boolean;
+  readonly writes: boolean;
+  readonly workspace: string;
+  readonly project: string;
+  readonly answersSource?: string;
+  readonly plan: ChatSetupPlan;
+  readonly verify?: ChatSetupVerify;
+  readonly smoke?: ChatSetupSmoke;
+  readonly applied?: HeadlessSetupApplyReceipt;
+  readonly next: string;
+}
+
+interface HeadlessSetupApplyReceipt {
+  readonly protocol: "omega-setup-apply/v0";
+  readonly ok: boolean;
+  readonly wrote: boolean;
+  readonly file: string;
+  readonly reason?: string;
+  readonly config?: ChatConfig;
+}
+
+function isHeadlessSetupCommand(args: readonly string[]): boolean {
+  return args.includes("--answers") || args.includes("--dry-run") || args.includes("--check") || args.includes("--smoke") || args.includes("--live") || args.includes("--model-smoke") || args.includes("--apply") || args.includes("--write");
+}
+
+async function runHeadlessChatSetup(args: readonly string[], io: AuthCommandIo): Promise<number> {
+  const json = args.includes("--json");
+  const check = args.includes("--check");
+  const liveModelSmokeRequested = args.includes("--live") || args.includes("--model-smoke");
+  const smokeRequested = args.includes("--smoke") || liveModelSmokeRequested;
+  const dryRun = args.includes("--dry-run");
+  const apply = args.includes("--apply") || args.includes("--write");
+  const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
+  const projectId = path.basename(workspaceRoot) || "workspace";
+  const env = io.env ?? process.env;
+  if (dryRun && apply) {
+    writeOut(io, json
+      ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: "choose_dry_run_or_apply", next: "omega setup --answers <json-or-file> --dry-run --check" } })}\n`
+      : "Choose either --dry-run or --apply, not both.\n");
+    return 1;
+  }
+  if (!dryRun && !apply) {
+    writeOut(io, json
+      ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: "headless_setup_requires_dry_run_or_apply", next: "omega setup --answers <json-or-file> --dry-run --check" } })}\n`
+      : "Headless setup requires --dry-run for preview or --apply/--write for an explicit write.\n");
+    return 1;
+  }
+  const answersResult = readHeadlessSetupAnswers(args, workspaceRoot);
+  if (!answersResult.ok) {
+    writeOut(io, json
+      ? `${JSON.stringify({ setupBootstrap: { ok: false, reason: maskEchoedField(answersResult.reason) } })}\n`
+      : `omega setup: ${maskEchoedSpan(answersResult.reason)}\n`);
+    return 1;
+  }
+  const existingConfig = loadChatConfig(workspaceRoot, env);
+  const config = mergeChatConfig(existingConfig, answersResult.config);
+  const backend = config.backend ?? "echo";
+  // Chat cannot resolve a backend that is neither in the provider catalog nor a registered custom
+  // provider, so the check fails here, before verify or apply can pass it and write it to config.
+  if ((check || apply) && !isKnownSetupBackend(backend, env)) {
+    const next = `choose a catalog backend (${chatProviderBackendChoices().join(", ")}) or register a custom provider in ${customProvidersPath(env)}`;
+    writeOut(io, json
+      ? `${JSON.stringify({ setupBootstrap: { ok: false, writes: false, reason: "unknown_backend", backend, next } })}\n`
+      : `omega setup: unknown backend ${maskEchoedSpan(backend)}: it is neither a catalog backend nor a registered custom provider; nothing was written.\n  next: ${next}\n`);
+    return 1;
+  }
+  const model = config.model ?? defaultSetupModel(backend);
+  const hasMcpServers = (config.mcpServers?.length ?? 0) > 0;
+  const plan = buildChatSetupPlan({
+    workspaceRoot,
+    projectId,
+    config,
+    backend,
+    model,
+    maxRetries: config.maxRetries ?? 2,
+    plain: config.plain ?? false,
+    learningEnabled: config.learning ?? true,
+    preactionDeny: config.preactionDeny ?? false,
+    tokenBudget: config.tokenBudget,
+    costBudgetUsd: config.costBudgetUsd,
+    hasMcpServers
+  });
+  const sandbox = new LocalSandbox(chatSandboxPolicy(workspaceRoot));
+  const storedCredentialBackends = await storedCredentialBackendsForSetup(io, env);
+  const liveModelSmoke = liveModelSmokeRequested
+    ? await standaloneLiveModelSmokeCheck({ backend, model, env, io })
+    : undefined;
+  const shouldVerify = check || apply;
+  let verify = shouldVerify
+    ? await buildChatSetupVerify({
+        workspaceRoot,
+        projectId,
+        config: plan.proposedConfig,
+        backend: plan.proposedConfig.backend ?? backend,
+        model: plan.proposedConfig.model ?? model,
+        hasMcpServers,
+        mcpNotes: [],
+        mcpToolCount: config.mcpServers?.length ?? 0,
+        env,
+        storedCredentialBackends,
+        sandboxReadFile: (target) => sandbox.readFile(target)
+      })
+    : undefined;
+  let smoke = smokeRequested
+    ? await buildChatSetupSmoke({
+        workspaceRoot,
+        projectId,
+        config: plan.proposedConfig,
+        backend: plan.proposedConfig.backend ?? backend,
+        model: plan.proposedConfig.model ?? model,
+        hasMcpServers,
+        mcpNotes: [],
+        mcpToolCount: config.mcpServers?.length ?? 0,
+        env,
+        storedCredentialBackends,
+        ...(liveModelSmoke !== undefined ? { liveModelSmoke } : {}),
+        sandboxReadFile: (target) => sandbox.readFile(target)
+      })
+    : undefined;
+  let applied: HeadlessSetupApplyReceipt | undefined;
+  if (apply) {
+    const file = projectChatConfigPath(workspaceRoot);
+    if (verify !== undefined && !verify.ok) {
+      applied = {
+        protocol: "omega-setup-apply/v0",
+        ok: false,
+        wrote: false,
+        file,
+        reason: "required_setup_verification_failed"
+      };
+    } else if (smoke !== undefined && !smoke.ok) {
+      applied = {
+        protocol: "omega-setup-apply/v0",
+        ok: false,
+        wrote: false,
+        file,
+        reason: "required_setup_smoke_failed"
+      };
+    } else {
+      const confirmed = await confirmHeadlessSetupApply(args, io, file);
+      if (!confirmed) {
+        applied = {
+          protocol: "omega-setup-apply/v0",
+          ok: false,
+          wrote: false,
+          file,
+          reason: "setup_apply_not_confirmed"
+        };
+      } else {
+        const appliedConfig = materializeSetupApplyConfig(plan.proposedConfig, projectId);
+        writeProjectChatConfig(workspaceRoot, appliedConfig);
+        verify = await buildChatSetupVerify({
+          workspaceRoot,
+          projectId,
+          config: appliedConfig,
+          backend: appliedConfig.backend ?? backend,
+          model: appliedConfig.model ?? model,
+          hasMcpServers,
+          mcpNotes: [],
+          mcpToolCount: config.mcpServers?.length ?? 0,
+          env,
+          storedCredentialBackends,
+          sandboxReadFile: (target) => sandbox.readFile(target)
+        });
+        if (smokeRequested) {
+          smoke = await buildChatSetupSmoke({
+            workspaceRoot,
+            projectId,
+            config: appliedConfig,
+            backend: appliedConfig.backend ?? backend,
+            model: appliedConfig.model ?? model,
+            hasMcpServers,
+            mcpNotes: [],
+            mcpToolCount: config.mcpServers?.length ?? 0,
+            env,
+            storedCredentialBackends,
+            ...(liveModelSmoke !== undefined ? { liveModelSmoke } : {}),
+            sandboxReadFile: (target) => sandbox.readFile(target)
+          });
+        }
+        applied = {
+          protocol: "omega-setup-apply/v0",
+          ok: true,
+          wrote: true,
+          file,
+          config: appliedConfig
+        };
+      }
+    }
+  }
+  const receipt: HeadlessSetupReceipt = {
+    protocol: "omega-setup-bootstrap/v0",
+    ok: apply ? applied?.ok === true : (plan.ok && (verify?.ok ?? true) && (smoke?.ok ?? true)),
+    writes: applied?.wrote === true,
+    workspace: workspaceRoot,
+    project: projectId,
+    ...(answersResult.source !== undefined ? { answersSource: answersResult.source } : {}),
+    plan,
+    ...(verify !== undefined ? { verify } : {}),
+    ...(smoke !== undefined ? { smoke } : {}),
+    ...(applied !== undefined ? { applied } : {}),
+    next: applied?.wrote === true
+      ? "omega chat"
+      : applied?.reason === "setup_apply_not_confirmed"
+        ? "rerun with --yes or confirm the write interactively"
+        : verify?.status === "blocked"
+      ? "fix required setup checks, then rerun omega setup --answers <json-or-file> --dry-run --check"
+      : "review plan, then run /setup wizard to write or rerun omega setup interactively"
+  };
+  if (json) {
+    writeOut(io, `${JSON.stringify({ setupBootstrap: receipt })}\n`);
+    return receipt.ok ? 0 : 1;
+  }
+  writeOut(io, "omega setup · headless chat setup preview\n");
+  writeOut(io, formatSetupPlan(plan, false));
+  if (verify !== undefined) {
+    writeOut(io, formatSetupVerify(verify, false));
+  }
+  if (smoke !== undefined) {
+    writeOut(io, formatSetupSmoke(smoke, false));
+  }
+  if (applied !== undefined) {
+    writeOut(io, formatHeadlessSetupApply(applied));
+  }
+  writeOut(io, `  next: ${receipt.next}\n`);
+  return receipt.ok ? 0 : 1;
+}
+
+function isKnownSetupBackend(backend: string, env: NodeJS.ProcessEnv): boolean {
+  if (chatProviderCatalogEntryForBackend(backend) !== undefined) {
+    return true;
+  }
+  const id = backend.trim().toLowerCase();
+  return loadCustomProviders(env).some((provider) => provider.id.toLowerCase() === id);
+}
+
+function readHeadlessSetupAnswers(
+  args: readonly string[],
+  workspaceRoot: string
+): { readonly ok: true; readonly config: ChatConfig; readonly source?: string } | { readonly ok: false; readonly reason: string } {
+  const raw = valueAfter(args, "--answers");
+  if (raw === undefined) {
+    return { ok: true, config: {} };
+  }
+  try {
+    const trimmed = raw.trim();
+    const source = trimmed.startsWith("{") ? undefined : path.resolve(workspaceRoot, trimmed);
+    const text = source === undefined ? trimmed : readFileSync(source, "utf8");
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, reason: "answers JSON must be an object" };
+    }
+    return {
+      ok: true,
+      config: normalizeAnswerConfig(parsed as Record<string, unknown>),
+      ...(source !== undefined ? { source } : {})
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, reason: maskCaughtErrorText(error, `could not read setup answers: ${message}`) };
+  }
+}
+
+function normalizeAnswerConfig(raw: Record<string, unknown>): ChatConfig {
+  const picked = pickChatConfig(raw);
+  const setupShortcuts: {
+    projectInstructions?: string;
+    commands?: { build?: string; test?: string; lint?: string };
+    mcpPolicy?: string;
+    subagentPolicy?: string;
+    smokePreference?: string;
+    sandboxRoots?: readonly string[];
+    verification?: readonly string[];
+  } = {};
+  if (typeof raw.projectInstructions === "string") setupShortcuts.projectInstructions = raw.projectInstructions;
+  if (raw.commands !== null && typeof raw.commands === "object" && !Array.isArray(raw.commands)) {
+    const commands = raw.commands as Record<string, unknown>;
+    const pickedCommands: { build?: string; test?: string; lint?: string } = {};
+    if (typeof commands.build === "string") pickedCommands.build = commands.build;
+    if (typeof commands.test === "string") pickedCommands.test = commands.test;
+    if (typeof commands.lint === "string") pickedCommands.lint = commands.lint;
+    if (Object.keys(pickedCommands).length > 0) setupShortcuts.commands = pickedCommands;
+  }
+  if (typeof raw.mcpPolicy === "string") setupShortcuts.mcpPolicy = raw.mcpPolicy;
+  if (typeof raw.subagentPolicy === "string") setupShortcuts.subagentPolicy = raw.subagentPolicy;
+  if (typeof raw.smokePreference === "string") setupShortcuts.smokePreference = raw.smokePreference;
+  if (Array.isArray(raw.sandboxRoots)) {
+    setupShortcuts.sandboxRoots = raw.sandboxRoots.filter((value): value is string => typeof value === "string");
+  }
+  if (Array.isArray(raw.verification)) {
+    setupShortcuts.verification = raw.verification.filter((value): value is string => typeof value === "string");
+  }
+  if (Object.keys(setupShortcuts).length === 0) {
+    return picked;
+  }
+  return {
+    ...picked,
+    setup: {
+      ...(picked.setup ?? {}),
+      ...setupShortcuts
+    }
+  };
+}
+
+function mergeChatConfig(base: ChatConfig, override: ChatConfig): ChatConfig {
+  return {
+    ...base,
+    ...override,
+    ...(base.setup !== undefined || override.setup !== undefined ? { setup: { ...(base.setup ?? {}), ...(override.setup ?? {}) } } : {}),
+    ...(override.mcpServers !== undefined ? { mcpServers: override.mcpServers } : {})
+  };
+}
+
+async function storedCredentialBackendsForSetup(io: AuthCommandIo, env: NodeJS.ProcessEnv): Promise<readonly string[]> {
+  try {
+    const store = io.store ?? new OmegaConnectStore({ env });
+    const config = await store.load();
+    return Object.entries(config.credentials)
+      .filter(([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode))
+      .map(([vendor]) => vendor);
+  } catch {
+    return [];
+  }
+}
+
+async function standaloneLiveModelSmokeCheck(input: {
+  readonly backend: string;
+  readonly model: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly io: AuthCommandIo;
+}): Promise<() => Promise<ChatSetupSmokeCheck>> {
+  if (input.backend === "echo") {
+    return liveModelSmokeCheck({
+      provider: new EchoModelProvider(),
+      backend: input.backend,
+      model: input.model
+    });
+  }
+  const vendor = vendorForBackend(input.backend);
+  if (vendor === undefined) {
+    return async () => ({
+      name: "modelProvider",
+      level: "required",
+      ok: false,
+      detail: `${input.backend} backend does not expose a standalone live smoke resolver`,
+      next: "use /setup smoke --live inside chat or choose a Connect backend"
+    });
+  }
+  const resolved = await resolveConnectBackend({
+    vendor,
+    model: input.model,
+    env: input.env,
+    ...(input.io.store !== undefined ? { store: input.io.store } : {}),
+    ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {})
+  });
+  if (!resolved.ok) {
+    return async () => ({
+      name: "modelProvider",
+      level: "required",
+      ok: false,
+      detail: `provider resolution failed: ${resolved.reason}`,
+      next: "run omega setup or set credential env var"
+    });
+  }
+  return liveModelSmokeCheck({
+    provider: resolved.provider,
+    backend: input.backend,
+    model: resolved.model,
+    credentialRef: API_KEY_ENV[vendor]
+  });
+}
+
+function materializeSetupApplyConfig(config: ChatConfig, projectId: string): ChatConfig {
+  return {
+    ...config,
+    setup: {
+      ...(config.setup ?? {}),
+      completedAt: new Date().toISOString(),
+      projectId: config.setup?.projectId ?? projectId
+    }
+  };
+}
+
+async function confirmHeadlessSetupApply(args: readonly string[], io: AuthCommandIo, file: string): Promise<boolean> {
+  if (args.includes("--yes") || args.includes("-y")) {
+    return true;
+  }
+  if (io.prompt === undefined && io.isTty === false) {
+    return false;
+  }
+  const prompt = io.prompt ?? readLine;
+  try {
+    const answer = await prompt(`Write project chat config to ${file}? [y/N]: `);
+    return /^(y|yes)$/i.test(answer.trim());
+  } finally {
+    if (io.prompt === undefined) {
+      closeInteractivePrompt();
+    }
+  }
+}
+
+function formatHeadlessSetupApply(applied: HeadlessSetupApplyReceipt): string {
+  return [
+    "",
+    `  setup apply: ${applied.wrote ? "wrote project config" : "not written"}`,
+    `    receipt       ${applied.protocol}`,
+    `    file          ${applied.file}`,
+    ...(applied.reason !== undefined ? [`    reason        ${applied.reason}`] : []),
+    ""
+  ].join("\n");
+}
+
+function defaultSetupModel(backend: string): string {
+  const vendor = vendorForBackend(backend);
+  return vendor === undefined ? backend : DEFAULT_MODELS[vendor];
+}
+
+function valueAfter(args: readonly string[], flag: string): string | undefined {
+  const index = args.indexOf(flag);
+  if (index < 0) {
+    return undefined;
+  }
+  const value = args[index + 1];
+  return value && !value.startsWith("--") ? value : undefined;
+}
+
+// Re-export so index.ts can dispatch `auth` through the same module group if desired.
+export { authCommand };
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";

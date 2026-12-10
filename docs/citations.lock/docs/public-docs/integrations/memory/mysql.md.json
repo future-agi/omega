@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/mysql.md": {
+      "examples/docs/integrations/memory/m06/mysql.docker.test.ts:45-60": [{ "text": "test(", "sha": "5ee90fedf604" }],
+      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10291-10294": [{ "text": "scope: record.scope,", "sha": "a3afeea86509" }],
+      "packages/core/src/runtime.ts:9206-9281": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "2dd22f054838" }],
+      "packages/memory/src/backends/memory-mysql-client.ts:123-130": [{ "text": "export function createMySqlClient(options: MySqlClientOptions = {}): MySqlQueryClient {", "sha": "57838fc7512d" }],
+      "packages/memory/src/backends/memory-mysql-client.ts:287-358": [{ "text": "const ensureHandshake = (): Promise<void> => {", "sha": "8203b0d6c959" }],
+      "packages/memory/src/backends/memory-mysql-client.ts:301-337": [{ "text": "const server = decodeMySqlHandshake(greeting.payload);", "sha": "214b2f9414b1" }],
+      "packages/memory/src/backends/memory-mysql-client.ts:392-418": [{ "text": "// One statement at a time: MySQL has no request id, so replies are matched by ORDER and a second", "sha": "bae535632a1d" }],
+      "packages/memory/src/backends/memory-mysql-client.ts:65-110": [{ "text": "export interface MySqlClientOptions {", "sha": "aa2972640573" }],
+      "packages/memory/src/backends/memory-mysql-protocol.ts:428-432": [{ "text": "export interface MySqlResult {", "sha": "677f4ba42cc1" }],
+      "packages/memory/src/backends/memory-mysql.docker.test.ts:16-24": [{ "text": "*   docker run -d --name omega-integrations-mysql --memory 1g -p 127.0.0.1:53306:3306 \\", "sha": "e5df16b5231f" }],
+      "packages/memory/src/backends/memory-mysql.ts:100-117": [{ "text": "export interface MySqlStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "3ce20d3b5433" }],
+      "packages/memory/src/backends/memory-mysql.ts:128-133": [{ "text": "function assertSafeIdentifier(value: string, what: string): string {", "sha": "b32f8b7d5ca5" }],
+      "packages/memory/src/backends/memory-mysql.ts:135-137": [{ "text": "function hexColumn(value: Buffer | undefined): string | undefined {", "sha": "2f8a3f3efbef" }],
+      "packages/memory/src/backends/memory-mysql.ts:199-215": [{ "text": "private async createSchema(): Promise<void> {", "sha": "c0f0e2636176" }],
+      "packages/memory/src/backends/memory-mysql.ts:235-237": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-mysql.ts:242-243": [{ "text": "* `ON DUPLICATE KEY UPDATE` (rather than the 8.0.19+ row-alias form) is deliberate: it is the one", "sha": "be964b403728" }],
+      "packages/memory/src/backends/memory-mysql.ts:244-251": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "dd138ca6f631" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "dd138ca6f631" }],
+      "packages/memory/src/backends/memory-mysql.ts:258-267": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "119a8f76c8ac" }, { "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "119a8f76c8ac" }],
+      "packages/memory/src/backends/memory-mysql.ts:271-289": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-mysql.ts:293-314": [{ "text": "private async loadAll(): Promise<MemoryRecord[]> {", "sha": "1d9373ba545b" }],
+      "packages/memory/src/backends/memory-mysql.ts:319-364": [{ "text": "async indexVectors(): Promise<number> {", "sha": "1c0895aad76f" }],
+      "packages/memory/src/backends/memory-mysql.ts:369-416": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "61f1cf7c41db" }],
+      "packages/memory/src/backends/memory-mysql.ts:59-66": [{ "text": "* ## Values never travel as SQL string literals", "sha": "e772b7a121a2" }],
+      "packages/memory/src/backends/memory-mysql.ts:94-97": [{ "text": "*  - **`azure_mysql` is this driver with `tls: true`.** Azure Database for MySQL is MySQL speaking the", "sha": "0734902ba7fb" }],
+      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5597-5623": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }],
+      "scripts/memory-live/run-sql-stores.sh:144-199": [{ "text": "page_server() { # page_server <store> <password> <limit flags...>: run the page's `docker run` command", "sha": "6a2b36b89c57" }],
+      "scripts/memory-live/run-sql-stores.sh:247-271": [{ "text": "run_mysql() {", "sha": "e97ca36b1bfd" }]
+    }
+  }
+}

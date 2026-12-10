@@ -1,0 +1,132 @@
+{
+  "recordedAt": "2026-10-06T22:13:34.700Z",
+  "model": "vertex:gemini-3.5-flash",
+  "exchanges": [
+    {
+      "method": "POST",
+      "url": "https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi/chat/completions",
+      "body": {
+        "model": "google/gemini-3.5-flash",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Call the add tool once, then answer with the sum and one short sentence.\n\nStructured output contract:\n\nReturn only valid JSON matching this JSON Schema. Do not wrap it in Markdown.\n\n{\"additionalProperties\":false,\"properties\":{\"sentence\":{\"type\":\"string\"},\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\",\"sentence\"],\"type\":\"object\"}"
+          },
+          {
+            "role": "user",
+            "content": "What is 27 + 15? Use the add tool."
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "add",
+              "description": "Add two numbers.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  },
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "reasoning_effort": "high",
+        "max_tokens": 8192,
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "reply": "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"extra_content\":{\"google\":{\"thought_signature\":\"AY89a196aiJIdvztlecB7WC55FFhhCxK335jRDFvj6FP5HpkeCCBNU5ckW6WBv+OffgNco/8pP+Ja2ZdfBepbXgKBalazoDhpxI6sKZb0qcB9RFs+oVFOQhBKj0wayZqWiOFvIuOx1JA7csGkAoSF8QBArmILRPP9cjLHt/eskpWGRp3YLdUr//snEovxN+j2f/tk6GarFqXrEIa32Hgoq3RGH5p6G/2CTcBYrRbSUnzJ1JSt8yM9MCsaKsTMOmHCCys0O0dcXkxbrGVeAC8OnruP7tUOt5sB/zimYGsz1tBPF6Db3oq2rpalUTq/UE/S7Q9zAMfeozzr1lnv55E8Ryi5u9c5vGwyVRoW27mrX5X6DxuNTK7SFVI3HsPQFD61hadV/18uDyewWRdDcgpJ78J0nU9MuSU9PcqOC74I66fAvijEXI5MVXLXiut4YwakNpzS5ukDHgiNV/yb/7bvaVwZ3absXTk0kSj6RMeTOK8Vt8laHhkJ3OLGM2S9cb+uL8kq6KSdEl9ZZDskEmpImzahvtrgrgLkQZ1ZF3b8Z2d8bXONI3FBkeh1xAkNeP+ToH9gEdRyt5Xf3jkrjv0/7wtNDpvoFQAyz0FlbvkxqC7rdsbgrm8V+YgFNNUpq0gn0BjACNt9EX9ddnHwURSssObUgS/f85A9EPSlFlG\"}},\"function\":{\"arguments\":\"{\\\"a\\\":27,\\\"b\\\":15}\",\"name\":\"add\"},\"id\":\"call_141837\",\"index\":0,\"type\":\"function\"}]},\"index\":0,\"logprobs\":null}],\"created\":1791324811,\"id\":\"i3LFapGeNJqbpucP7I7s2QQ\",\"model\":\"google/gemini-3.5-flash\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":\"tool_calls\",\"index\":0,\"logprobs\":null}],\"created\":1791324811,\"id\":\"i3LFapGeNJqbpucP7I7s2QQ\",\"model\":\"google/gemini-3.5-flash\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"\",\"usage\":{\"completion_tokens\":18,\"completion_tokens_details\":{\"reasoning_tokens\":103},\"extra_properties\":{\"google\":{\"traffic_type\":\"ON_DEMAND\"}},\"prompt_tokens\":110,\"total_tokens\":231}}\n\ndata: [DONE]\n\n"
+    },
+    {
+      "method": "POST",
+      "url": "https://aiplatform.googleapis.com/v1/projects/<project>/locations/global/endpoints/openapi/chat/completions",
+      "body": {
+        "model": "google/gemini-3.5-flash",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Call the add tool once, then answer with the sum and one short sentence.\n\nStructured output contract:\n\nReturn only valid JSON matching this JSON Schema. Do not wrap it in Markdown.\n\n{\"additionalProperties\":false,\"properties\":{\"sentence\":{\"type\":\"string\"},\"sum\":{\"type\":\"integer\"}},\"required\":[\"sum\",\"sentence\"],\"type\":\"object\"}"
+          },
+          {
+            "role": "user",
+            "content": "What is 27 + 15? Use the add tool."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_141837",
+                "type": "function",
+                "function": {
+                  "name": "add",
+                  "arguments": "{\"a\":27,\"b\":15}"
+                },
+                "extra_content": {
+                  "google": {
+                    "thought_signature": "AY89a196aiJIdvztlecB7WC55FFhhCxK335jRDFvj6FP5HpkeCCBNU5ckW6WBv+OffgNco/8pP+Ja2ZdfBepbXgKBalazoDhpxI6sKZb0qcB9RFs+oVFOQhBKj0wayZqWiOFvIuOx1JA7csGkAoSF8QBArmILRPP9cjLHt/eskpWGRp3YLdUr//snEovxN+j2f/tk6GarFqXrEIa32Hgoq3RGH5p6G/2CTcBYrRbSUnzJ1JSt8yM9MCsaKsTMOmHCCys0O0dcXkxbrGVeAC8OnruP7tUOt5sB/zimYGsz1tBPF6Db3oq2rpalUTq/UE/S7Q9zAMfeozzr1lnv55E8Ryi5u9c5vGwyVRoW27mrX5X6DxuNTK7SFVI3HsPQFD61hadV/18uDyewWRdDcgpJ78J0nU9MuSU9PcqOC74I66fAvijEXI5MVXLXiut4YwakNpzS5ukDHgiNV/yb/7bvaVwZ3absXTk0kSj6RMeTOK8Vt8laHhkJ3OLGM2S9cb+uL8kq6KSdEl9ZZDskEmpImzahvtrgrgLkQZ1ZF3b8Z2d8bXONI3FBkeh1xAkNeP+ToH9gEdRyt5Xf3jkrjv0/7wtNDpvoFQAyz0FlbvkxqC7rdsbgrm8V+YgFNNUpq0gn0BjACNt9EX9ddnHwURSssObUgS/f85A9EPSlFlG"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_141837",
+            "content": "{\"sum\":42}"
+          }
+        ],
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "add",
+              "description": "Add two numbers.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  },
+                  "b": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        ],
+        "reasoning_effort": "high",
+        "max_tokens": 8192,
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      },
+      "status": 200,
+      "contentType": "text/event-stream",
+      "reply": "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"sentence\\\":\\\"The sum of 27\",\"role\":\"assistant\"},\"index\":0,\"logprobs\":null}],\"created\":1791324813,\"id\":\"jXLFarPKCZ6apucP6efPqQE\",\"model\":\"google/gemini-3.5-flash\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" and 15 is 42.\\\",\\\"sum\\\":42}\",\"role\":\"assistant\"},\"index\":0,\"logprobs\":null}],\"created\":1791324813,\"id\":\"jXLFarPKCZ6apucP6efPqQE\",\"model\":\"google/gemini-3.5-flash\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"\",\"extra_content\":{\"google\":{\"thought_signature\":\"AY89a1/uNZD/MX27FVUWgORIlHMHuSnhYCbieAMWmg1XtlkVKFmisn07wpZtJS0qltOWH+VkmFP8m0xR8qLmLCgZzzrsK6nQQMFJHe/AvvOoWbuHJO+gxlH1j4F89xzwJcdcCynC91JZLlYdc0dBvmMaYbPcEGnoVKv6tSpQRkEXD4cHFVdcdOdkY2ZxBnAnQyHFNgCAtZ0YqHvMjPsQW9zNklys7rhd29xIIZxzkIUHtmNHZB27rp4PKjzgcapcVw2uV3yYFmbsfxZjqnQMr2X44PbK5OdOcU6Ldr6pxxvvc5q4MCLOKeMewzpmY3gO7NnPJNSGHcMvIyiNd6cOFlMRJuh1uHrmUNL/HadYkYugf8ODowe3+TAZ9V11rDWHHkSDqYv+OBfPvdrrx3ekgSD8SlCJ6VOIxhHF1ozLByIHE/QRUUMCae1ngU/U1zN9ligXwkQn82hOV17zoVRi4SE5PmjlS12kKdgcfaPxpr0qjaRNP0AGl5iEbkUKFM9vV9NCA6jFrJWqFw/oSm8D11txhEgMuhf0+UTrHhjlH0B22z/bi7y0ntkFKL20A/y7W9R0wtQ1qV3t0d7YUNP+oOlILz8L0E3fY84hkWALsUDPEKA8g2BfuWo85Zv4t50XM91bM3TlHP3xBbphmdXfY9gEH7K4qSDlKQa6wCJ9OkgKy0trYWwQxerLoStIdo3KvcImTPN2CtVoFstX2rYTrEW+Pv6wXqfcZA3156qHrAKSPV3LZvTVF1sOIw9gZznEc+gpx12sR5ynlKAAscudZniNw+n3qwYaS9CdZWJfQ60Gar8HdUZA7Knv9RYYFVoHqkszikm4hi1CEsmkdd1teZiH\"}},\"role\":\"assistant\"},\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null}],\"created\":1791324813,\"id\":\"jXLFarPKCZ6apucP6efPqQE\",\"model\":\"google/gemini-3.5-flash\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"\",\"usage\":{\"completion_tokens\":24,\"completion_tokens_details\":{\"reasoning_tokens\":144},\"extra_properties\":{\"google\":{\"traffic_type\":\"ON_DEMAND\"}},\"prompt_tokens\":232,\"total_tokens\":400}}\n\ndata: [DONE]\n\n"
+    }
+  ]
+}

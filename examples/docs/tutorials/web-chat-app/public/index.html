@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop assistant</title><link rel="icon" href="data:,">
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem; }
+    #messages { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
+    .bubble { padding: 0.5rem 0.75rem; border-radius: 0.75rem; white-space: pre-wrap; }
+    .user { align-self: flex-end; background: #dbeafe; }
+    .assistant { align-self: flex-start; background: #f3f4f6; }
+    .error { background: #fee2e2; }
+    .chip { display: inline-block; font-size: 0.8rem; padding: 0 0.5rem; margin-right: 0.25rem; border-radius: 1rem; background: #e5e7eb; }
+    .approval { border: 1px solid #f59e0b; border-radius: 0.5rem; padding: 0.5rem; margin-top: 0.5rem; }
+    .approval label { display: block; }
+    .note { font-size: 0.8rem; color: #6b7280; }
+    form#ask { display: flex; gap: 0.5rem; }
+    form#ask input { flex: 1; }
+  </style>
+</head>
+<body>
+  <h1>Shop assistant</h1>
+  <div id="messages"></div>
+  <form id="ask">
+    <input id="message" name="message" placeholder="Ask about an order" autocomplete="off" required>
+    <button id="send">Send</button>
+    <button id="stop" type="button" disabled>Stop</button>
+    <button id="new" type="button">New chat</button>
+  </form>
+  <script type="module">
+    // Plain JavaScript that the browser runs as it is: no framework and no build step.
+    const $ = (selector) => document.querySelector(selector);
+    const page = { threadId: localStorage.getItem("threadId"), controller: null };
+
+    // Step 2: read the event stream, and show the reply as it arrives.
+    async function* readEvents(response) {
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buffer += value;
+        for (let end = buffer.indexOf("\n\n"); end !== -1; end = buffer.indexOf("\n\n")) {
+          const block = buffer.slice(0, end); // (1)
+          buffer = buffer.slice(end + 2);
+          const event = /^event: (.*)$/m.exec(block)?.[1] ?? "message";
+          const data = /^data: (.*)$/m.exec(block)?.[1];
+          if (data !== undefined) yield { event, data: JSON.parse(data) };
+        }
+      }
+    }
+
+    function bubble(role, text = "") {
+      const node = document.createElement("div");
+      node.className = `bubble ${role}`;
+      node.append(document.createElement("div"), document.createElement("span"));
+      node.lastChild.textContent = text; // (2)
+      $("#messages").append(node);
+      return node;
+    }
+
+    function chip(reply, name) {
+      const node = document.createElement("span");
+      node.className = "chip";
+      node.textContent = name;
+      reply.firstChild.append(node);
+    }
+
+    async function send(message) {
+      bubble("user", message);
+      const reply = bubble("assistant");
+      page.controller = new AbortController();
+      setBusy(true);
+      try {
+        const response = await fetch("/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ message, threadId: page.threadId }),
+          signal: page.controller.signal // (3)
+        });
+        if (!response.ok) throw new Error(`The server answered ${response.status}.`);
+        for await (const { event, data } of readEvents(response)) {
+          if (event === "delta") reply.lastChild.textContent += data;
+          else if (event === "tool") chip(reply, data.name);
+          else if (event === "thread") remember(data.id);
+          else if (event === "approval") reply.append(approvalCard(data));
+          else if (event === "error") fail(reply, data.message);
+        }
+      } catch (error) {
+        if (error.name === "AbortError") note(reply, "Stopped.");
+        else fail(reply, error.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function fail(reply, message) {
+      reply.classList.add("error");
+      reply.lastChild.textContent = message;
+    }
+
+    function note(parent, text) {
+      const node = document.createElement("div");
+      node.className = "note";
+      node.textContent = text;
+      parent.append(node);
+    }
+
+    // Step 3: keep the thread id, and show the stored thread after a reload.
+    function remember(threadId) {
+      page.threadId = threadId;
+      localStorage.setItem("threadId", threadId); // (1)
+    }
+
+    async function restore() {
+      if (page.threadId === null) return;
+      const response = await fetch(`/threads/${encodeURIComponent(page.threadId)}`);
+      if (!response.ok) return;
+      const { turns } = await response.json(); // (2)
+      for (const turn of turns) {
+        const node = bubble(turn.role, turn.text);
+        for (const name of turn.tools) chip(node, name);
+      }
+    }
+
+    function newChat() {
+      page.threadId = null;
+      localStorage.removeItem("threadId"); // (3)
+      $("#messages").replaceChildren();
+    }
+
+    // Step 4: show each approval with Approve, Edit and Reject, and post the decision.
+    function approvalCard({ id, tool, arguments: args, reason }) {
+      const card = document.createElement("form");
+      card.className = "approval";
+      card.innerHTML = `<p></p><fieldset disabled></fieldset>
+        <button name="approve">Approve</button>
+        <button name="edit" type="button">Edit</button>
+        <button name="reject" type="button">Reject</button>`;
+      card.querySelector("p").textContent = `${tool}: ${reason}`;
+      const fields = card.querySelector("fieldset");
+      for (const [key, value] of Object.entries(args)) {
+        const label = document.createElement("label");
+        label.textContent = `${key} `;
+        const input = document.createElement("input");
+        input.name = key;
+        input.value = typeof value === "string" ? value : JSON.stringify(value);
+        label.append(input);
+        fields.append(label);
+      }
+      card.elements.edit.onclick = () => (fields.disabled = false); // (1)
+      card.onsubmit = (event) => {
+        event.preventDefault();
+        const edited = fields.disabled ? {} : { arguments: readFields(fields, args) };
+        decide(card, id, { approved: true, ...edited }); // (2)
+      };
+      card.elements.reject.onclick = () => decide(card, id, { approved: false, reason: "Keep this one." });
+      return card;
+    }
+
+    function readFields(fields, original) {
+      const edited = {};
+      for (const [key, value] of Object.entries(original)) {
+        const text = fields.elements[key].value;
+        edited[key] = typeof value === "string" ? text : JSON.parse(text); // (3)
+      }
+      return edited;
+    }
+
+    async function decide(card, id, decision) {
+      for (const control of card.elements) control.disabled = true;
+      const response = await fetch(`/approvals/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(decision)
+      });
+      const said = decision.approved ? (decision.arguments ? "Approved with your changes." : "Approved.") : "Rejected.";
+      note(card, response.ok ? said : "This request no longer waits for an answer."); // (4)
+    }
+
+    // Step 5: Stop aborts the request; the server then stops the run.
+    function setBusy(busy) {
+      $("#send").disabled = busy;
+      $("#stop").disabled = !busy;
+    }
+
+    $("#stop").onclick = () => page.controller?.abort(); // (1)
+
+    $("#new").onclick = newChat;
+    $("#ask").onsubmit = (event) => {
+      event.preventDefault();
+      const message = $("#message").value.trim();
+      $("#message").value = "";
+      if (message !== "") send(message);
+    };
+    restore();
+  </script>
+</body>
+</html>

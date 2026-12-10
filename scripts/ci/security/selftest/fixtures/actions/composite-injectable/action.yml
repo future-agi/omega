@@ -1,0 +1,15 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): exactly one defect, a composite action that interpolates its input into a run script.
+# Only the self-test seeds reference it, so GitHub never runs it. Every other rule of the workflow
+# policy and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-composite-injectable
+description: A composite action whose caller's input reaches the shell unquoted.
+inputs:
+  title:
+    description: Any text.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Seed
+      shell: bash
+      run: echo "${{ inputs.title }}"

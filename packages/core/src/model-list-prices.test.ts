@@ -1,0 +1,193 @@
+/**
+ * F-L03-04 (MA-N6): every price omega chat's turn pricing uses, and every built-in price of a spend budget, is the vendor's
+ * list price, with the page and the date it was read, and equals a pinned snapshot of that page's values, each read at its
+ * own column (`model-list-prices.fixture.ts`, MA-N6-b LOW-1).
+ */
+import { describe, expect, it } from "vitest";
+import { VENDOR_PRICE_PAGES, type VendorPriceField, type VendorPricePageSnapshot, type VendorPriceRowSnapshot } from "./model-list-prices.fixture.js";
+import { modelListPrice, OMEGA_MODEL_LIST_PRICES, VERTEX_REGION_PLACEHOLDER, type OmegaModelListPrice } from "./model-list-prices.js";
+import { knownModelPrice, OMEGA_KNOWN_MODEL_PRICES, type OmegaModelPrice } from "./spend-budget.js";
+
+function snapshotPrice(row: VendorPriceRowSnapshot): OmegaModelPrice {
+  return {
+    inputPerMillionUsd: row.inputPerMillionUsd,
+    outputPerMillionUsd: row.outputPerMillionUsd,
+    ...(row.cacheReadPerMillionUsd !== undefined ? { cacheReadPerMillionUsd: row.cacheReadPerMillionUsd } : {}),
+    ...(row.cacheWritePerMillionUsd !== undefined ? { cacheWritePerMillionUsd: row.cacheWritePerMillionUsd } : {})
+  };
+}
+
+/** A table line's cells: split at `|`, one leading and one trailing `|` dropped, each trimmed. */
+function tableCells(line: string): string[] {
+  const trimmed = line.trim();
+  const inner = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
+  return (inner.endsWith("|") ? inner.slice(0, -1) : inner).split("|").map((cell) => cell.trim());
+}
+
+/** The amount a row prints for `field`, read at the page's `priceCells` place for it (its column, or beside its label). */
+function printedAtItsPlace(page: VendorPricePageSnapshot, row: VendorPriceRowSnapshot, field: VendorPriceField): number | undefined {
+  const at = page.priceCells[field];
+  if (at === undefined) return undefined;
+  const line = row.quote[at.line];
+  if (line === undefined) return undefined;
+  let text = line;
+  if (at.column !== undefined) {
+    const cells = tableCells(line);
+    expect(cells, `${row.row}: line ${at.line} has one cell per column`).toHaveLength(page.columns!.length);
+    text = cells[page.columns!.indexOf(at.column)]!;
+  }
+  const match = new RegExp(at.pattern ?? "\\$([0-9]+(?:\\.[0-9]+)?)").exec(text);
+  return match === null ? undefined : Number(match[1]);
+}
+
+/** The snapshot table (a page, or one table of a page read once) that holds a list entry's row, and the row. */
+function snapshotOf(listed: OmegaModelListPrice): { readonly page: VendorPricePageSnapshot; readonly row: VendorPriceRowSnapshot } | undefined {
+  for (const page of VENDOR_PRICE_PAGES.filter((candidate) => candidate.url === listed.source.url)) {
+    const row = page.rows.find((candidate) => candidate.row === listed.source.row);
+    if (row !== undefined) return { page, row };
+  }
+  return undefined;
+}
+
+describe("vendor list prices match the pinned snapshot of each vendor's price page", () => {
+  it.each(OMEGA_MODEL_LIST_PRICES.map((listed) => [listed.ids[0]!, listed] as const))(
+    "%s: the price, its ids, the vendor and the access date are the snapshot's",
+    (_id, listed) => {
+      expect(VENDOR_PRICE_PAGES.some((candidate) => candidate.url === listed.source.url), `no snapshot of ${listed.source.url}`).toBe(true);
+      const found = snapshotOf(listed);
+      expect(found, `no row "${listed.source.row}" in the snapshot of ${listed.source.url}`).toBeDefined();
+      const { page, row } = found!;
+      expect(listed.source.vendor).toBe(page.vendor);
+      expect(listed.source.accessed).toBe(page.accessedAt.slice(0, 10));
+      expect([...listed.ids].sort()).toEqual([...row.ids].sort());
+      expect(listed.price).toEqual(snapshotPrice(row));
+    }
+  );
+
+  it("every value in the snapshot is printed in its row's quoted page text", () => {
+    for (const page of VENDOR_PRICE_PAGES) {
+      for (const row of page.rows) {
+        const printed = [...row.quote.join("\n").matchAll(/\$([0-9]+(?:\.[0-9]+)?)/g)].map((match) => Number(match[1]));
+        for (const value of Object.values(snapshotPrice(row))) {
+          expect(printed, `${page.vendor}: ${row.row} prints no $${value}`).toContain(value);
+        }
+        if (row.perToken !== undefined) {
+          expect(Number(row.perToken.pricing.prompt) * 1_000_000).toBeCloseTo(row.inputPerMillionUsd, 9);
+          expect(Number(row.perToken.pricing.completion) * 1_000_000).toBeCloseTo(row.outputPerMillionUsd, 9);
+          expect(Number(row.perToken.pricing.input_cache_read) * 1_000_000).toBeCloseTo(row.cacheReadPerMillionUsd!, 9);
+          if (row.cacheWritePerMillionUsd !== undefined) {
+            // The page rounds the machine-readable 1/12 of a dollar per million to five places ($0.08333).
+            expect(Number(row.perToken.pricing.input_cache_write) * 1_000_000).toBeCloseTo(row.cacheWritePerMillionUsd, 5);
+          }
+        }
+        if (row.idSource !== undefined) {
+          for (const id of row.ids) {
+            expect(row.idSource.quote, `${row.row}: ${id}`).toContain(`\`${id.slice(id.indexOf(":") + 1)}\``);
+          }
+        }
+      }
+    }
+  });
+
+  it("every value is printed under its own column (or beside its own label), not only somewhere in its row", () => {
+    for (const page of VENDOR_PRICE_PAGES) {
+      for (const column of page.columns ?? []) {
+        expect(page.header, `${page.vendor}: column "${column}"`).toContain(column);
+      }
+      for (const [field, at] of Object.entries(page.priceCells)) {
+        if (at.column !== undefined) expect(page.columns, `${page.vendor}: ${field}`).toContain(at.column);
+      }
+      for (const row of page.rows) {
+        for (const [field, value] of Object.entries(snapshotPrice(row)) as [VendorPriceField, number][]) {
+          expect(printedAtItsPlace(page, row, field), `${page.vendor}: ${row.row}: ${field}`).toBe(value);
+        }
+      }
+    }
+    // The 5-minute cache write is the one the list carries (Omega's cache points are `ephemeral`), never the 1-hour one.
+    const anthropic = VENDOR_PRICE_PAGES.find((page) => page.vendor === "Anthropic")!;
+    expect(anthropic.priceCells.cacheWritePerMillionUsd?.column).toBe("5m cache writes");
+  });
+
+  it("every snapshot row is the source of exactly one list price, and nothing else is listed", () => {
+    for (const page of VENDOR_PRICE_PAGES) {
+      expect(page.url.startsWith("https://"), page.url).toBe(true);
+      expect(page.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(Number.isNaN(Date.parse(page.accessedAt))).toBe(false);
+      // Two tables of one page are one reading of it: the same time and bytes.
+      for (const other of VENDOR_PRICE_PAGES.filter((candidate) => candidate.url === page.url)) {
+        expect([other.vendor, other.accessedAt, other.sha256, other.requestedUrl], page.url).toEqual([page.vendor, page.accessedAt, page.sha256, page.requestedUrl]);
+      }
+      for (const row of page.rows) {
+        const users = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.source.url === page.url && listed.source.row === row.row);
+        expect(users, `${page.vendor}: ${row.row}`).toHaveLength(1);
+      }
+    }
+    const rows = VENDOR_PRICE_PAGES.reduce((count, page) => count + page.rows.length, 0);
+    expect(OMEGA_MODEL_LIST_PRICES).toHaveLength(rows);
+  });
+
+  it("each provider id has one price, and every source date is a real UTC date", () => {
+    const ids = OMEGA_MODEL_LIST_PRICES.flatMap((listed) => listed.ids);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const listed of OMEGA_MODEL_LIST_PRICES) {
+      expect(listed.source.accessed).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(new Date(`${listed.source.accessed}T00:00:00Z`).toISOString().slice(0, 10)).toBe(listed.source.accessed);
+    }
+  });
+});
+
+describe("the two readers of the list", () => {
+  it("OMEGA_KNOWN_MODEL_PRICES is derived from OMEGA_MODEL_LIST_PRICES, the one price table: every id and every rate agree", () => {
+    // Lead ruling 341 (#5): the list is canonical; the spend ledger's built-in table is its builtIn subset, the same
+    // price objects (toBe, not only toEqual), so the two cannot drift apart: a copy of a rate would fail here.
+    const builtIn = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);
+    const fromList = builtIn.flatMap((listed) => listed.ids.filter((id) => !id.endsWith(`@${VERTEX_REGION_PLACEHOLDER}`)).map((id) => [id, listed] as const));
+    expect(Object.keys(OMEGA_KNOWN_MODEL_PRICES)).toEqual(fromList.map(([id]) => id));
+    for (const [id, listed] of fromList) {
+      expect(OMEGA_KNOWN_MODEL_PRICES[id], id).toBe(listed.price);
+      for (const field of ["inputPerMillionUsd", "outputPerMillionUsd", "cacheReadPerMillionUsd", "cacheWritePerMillionUsd"] as const) {
+        expect(OMEGA_KNOWN_MODEL_PRICES[id]?.[field], `${id} ${field}`).toBe(listed.price[field]);
+      }
+    }
+    for (const [id, price] of Object.entries(OMEGA_KNOWN_MODEL_PRICES)) {
+      expect(builtIn.some((listed) => listed.ids.includes(id) && listed.price === price), id).toBe(true);
+      expect(knownModelPrice(id), id).toBe(price);
+    }
+    expect(Object.isFrozen(OMEGA_KNOWN_MODEL_PRICES)).toBe(true);
+  });
+
+  it("a spend budget with no priceTable knows exactly the builtIn entries: Gemini 3.5 Flash on Vertex AI and GLM-5 on its model-as-a-service route", () => {
+    const builtIn = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);
+    const exactIds = builtIn.flatMap((listed) => listed.ids).filter((id) => !id.endsWith(`@${VERTEX_REGION_PLACEHOLDER}`));
+    expect(Object.keys(OMEGA_KNOWN_MODEL_PRICES)).toEqual(exactIds);
+    for (const listed of builtIn) {
+      for (const id of listed.ids) {
+        const probe = id.replace(`@${VERTEX_REGION_PLACEHOLDER}`, "@europe-west4");
+        expect(knownModelPrice(probe), probe).toEqual(listed.price);
+        expect(modelListPrice(probe), probe).toEqual(listed.price);
+      }
+    }
+    expect(Object.keys(OMEGA_KNOWN_MODEL_PRICES)).toEqual([
+      "vertex:gemini-3.5-flash", "vertex:gemini-3.5-flash@global", "vertex-maas:zai-org/glm-5-maas", "vertex-maas:zai-org/glm-5-maas@global"
+    ]);
+    expect(knownModelPrice("vertex:gemini-3.5-flash@GLOBAL")).toEqual(OMEGA_KNOWN_MODEL_PRICES["vertex:gemini-3.5-flash"]);
+    expect(OMEGA_KNOWN_MODEL_PRICES["vertex-maas:zai-org/glm-5-maas"]).toEqual({ inputPerMillionUsd: 1, outputPerMillionUsd: 3.2, cacheReadPerMillionUsd: 0.1 });
+    // No regional GLM-5 rate is published, so a region-qualified vertex-maas: id stays unpriced, in any case.
+    for (const unpriced of ["vertex-maas:zai-org/glm-5-maas@us-central1", "vertex-maas:zai-org/glm-5-maas@GLOBAL", "vertex-maas:zai-org/glm-4.7-maas", "toString"]) {
+      expect(knownModelPrice(unpriced), unpriced).toBeUndefined();
+    }
+    for (const listed of OMEGA_MODEL_LIST_PRICES.filter((candidate) => !candidate.builtIn)) {
+      for (const id of listed.ids) expect(knownModelPrice(id), id).toBeUndefined();
+    }
+  });
+
+  it("modelListPrice reads every entry, and prices nothing the list does not name", () => {
+    expect(modelListPrice("openrouter:google/gemini-3.5-flash")).toEqual({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 9, cacheReadPerMillionUsd: 0.15, cacheWritePerMillionUsd: 0.08333 });
+    expect(modelListPrice("claude:claude-sonnet-4-6")).toEqual(modelListPrice("anthropic:claude-sonnet-4-6"));
+    expect(modelListPrice("vertex:gemini-3.5-flash@us-central1")?.inputPerMillionUsd).toBe(1.65);
+    expect(modelListPrice("vertex:gemini-3.5-flash@<region>")).toBeUndefined();
+    for (const unlisted of ["google:gemini-3.5-flash", "vertex:gemini-3.5-pro", "openai:gpt-5.5", "openai:gpt-4o-2024-05-13", "google:gemini-2.5-pro", "anthropic:claude-haiku-5-5", "gemini-3.5-flash", "toString"]) {
+      expect(modelListPrice(unlisted), unlisted).toBeUndefined();
+    }
+  });
+});

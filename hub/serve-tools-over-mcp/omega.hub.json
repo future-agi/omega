@@ -1,0 +1,52 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "serve-tools-over-mcp",
+  "title": "Serve your tools over MCP",
+  "tagline": "Two order tools served over MCP on a local port, with a refund tool that only a policy handler can approve.",
+  "kind": "mcp",
+  "cover": { "emoji": "🔌", "from": "gray", "to": "blue" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": [
+    "mcp",
+    "tools",
+    "approval",
+    "server"
+  ],
+  "difficulty": "intermediate",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "none",
+    "live": []
+  },
+  "run": {
+    "keyless": [
+      "node",
+      "--import",
+      "tsx",
+      "main.ts"
+    ]
+  },
+  "test": "main.test.ts",
+  "demo": {
+    "cast": "demo.cast"
+  },
+  "install": {
+    "mcp": {
+      "name": "orders",
+      "command": [
+        "node",
+        "--import",
+        "tsx",
+        "stdio-server.ts"
+      ]
+    }
+  },
+  "files": [
+    "main.ts",
+    "orders.ts",
+    "stdio-server.ts",
+    "main.test.ts"
+  ]
+}

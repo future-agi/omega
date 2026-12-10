@@ -1,0 +1,3 @@
+# INERT SELF-TEST SEED: PyYAML 5.3 (GHSA-8q59-q68h-6hv4, critical) so the SCA gate proves it fires
+# on a Python manifest too. Never installed.
+PyYAML==5.3

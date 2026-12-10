@@ -1,0 +1,34 @@
+{
+  "cols": 76,
+  "rows": 12,
+  "frames": [
+    [
+      "▌ you",
+      "  Complete the sequence.",
+      "",
+      "▌ omega",
+      "  First checkpoint."
+    ],
+    [
+      "▌ omega",
+      "  Second checkpoint."
+    ],
+    [
+      "▌ omega",
+      "  First checkpoint."
+    ],
+    [
+      "▌ you",
+      "  Complete the sequence.",
+      "",
+      "▌ omega",
+      "  First checkpoint.",
+      "",
+      "▌ omega",
+      "  Second checkpoint.",
+      "",
+      "▌ omega",
+      "  Sequence complete."
+    ]
+  ]
+}

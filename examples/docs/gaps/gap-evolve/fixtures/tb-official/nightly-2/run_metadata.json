@@ -1,0 +1,10 @@
+{
+  "run_id": "nightly-2",
+  "dataset_name": "terminal-bench-core",
+  "dataset_version": "0.1.1",
+  "agent_name": "omega",
+  "model_name": "openai/gpt-4o-mini",
+  "n_attempts": 1,
+  "start_time": "2026-09-21T01:00:00Z",
+  "end_time": "2026-09-21T02:05:00Z"
+}

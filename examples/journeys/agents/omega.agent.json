@@ -1,0 +1,6 @@
+{
+  "id": "support",
+  "name": "Support",
+  "instructions": "Answer questions about orders in one or two sentences.",
+  "model": "ollama:journey-fake"
+}

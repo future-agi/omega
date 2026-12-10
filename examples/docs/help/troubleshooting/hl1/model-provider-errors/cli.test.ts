@@ -1,0 +1,32 @@
+// `omega run` fails with the provider's own message and exits 1: the HTTP refusal line for a 401,
+// and only `fetch failed` when nothing answers at the endpoint.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { main } from "./cli.ts";
+
+const COMMAND = [
+  "$ OMEGA_MODEL_BASE_URL=http://127.0.0.1:<port>/v1 OMEGA_MODEL=my-model",
+  "omega run --spec agent.json --input"
+];
+
+test("the CLI prints the provider's HTTP failure and exits 1", async () => {
+  const { transcript, runs } = await main("401");
+  assert.equal(runs[0]?.status, 1);
+  assert.equal(
+    transcript,
+    [
+      `${COMMAND[0]} OMEGA_MODEL_API_KEY=wrong-key \\`,
+      `    ${COMMAND[1]} "What is the capital of Portugal?" \\`,
+      "    --backend gateway",
+      'Model provider gateway failed: 401 {"error":{"message":"Invalid API key","type":"invalid_request_error","code":"invalid_api_key"}}',
+      "(exit status 1)"
+    ].join("\n")
+  );
+});
+
+test("with nothing listening, the CLI prints only `fetch failed` and exits 1", async () => {
+  const { transcript, runs } = await main("no-connection");
+  assert.equal(runs[0]?.status, 1);
+  assert.equal(runs[0]?.stdout.trim() + runs[0]?.stderr.trim(), "fetch failed");
+  assert.match(transcript, /\nfetch failed\n\(exit status 1\)$/);
+});

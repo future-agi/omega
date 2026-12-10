@@ -1,0 +1,101 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "incident-team",
+  "title": "An incident team whose first answer is rejected",
+  "tagline": "A team blames the database, your check rejects the quote, and the tree grows a helper team that finds the bad deploy.",
+  "kind": "team",
+  "cover": {
+    "emoji": "\ud83d\udea8",
+    "from": "red",
+    "to": "purple"
+  },
+  "author": {
+    "github": "future-agi",
+    "name": "Future AGI",
+    "kind": "maintainer"
+  },
+  "tags": [
+    "society",
+    "incident",
+    "verification",
+    "tree"
+  ],
+  "difficulty": "intermediate",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "scripted",
+    "live": [
+      {
+        "model": "google:gemini-3.5-flash",
+        "keys": [
+          "GEMINI_API_KEY"
+        ],
+        "checked": "2026-10-09"
+      },
+      {
+        "model": "openai:gpt-5.4",
+        "keys": [
+          "OPENAI_API_KEY"
+        ],
+        "checked": "2026-10-09"
+      },
+      {
+        "model": "anthropic:claude-sonnet-4-6",
+        "keys": [
+          "ANTHROPIC_API_KEY"
+        ]
+      },
+      {
+        "model": "vertex:gemini-3.5-flash",
+        "keys": [
+          "OMEGA_VERTEX_CREDS"
+        ]
+      }
+    ],
+    "maxCalls": 30
+  },
+  "keys": [
+    {
+      "name": "GEMINI_API_KEY",
+      "why": "The model behind the agent, on Google Gemini.",
+      "get": "https://aistudio.google.com/apikey",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "why": "The model behind the agent, on OpenAI.",
+      "get": "https://platform.openai.com/api-keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "why": "The model behind the agent, on Anthropic.",
+      "get": "https://console.anthropic.com/settings/keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "OMEGA_VERTEX_CREDS",
+      "why": "The model behind the agent, on Vertex AI.",
+      "get": "https://cloud.google.com/vertex-ai/docs/start/cloud-environment",
+      "for": "live",
+      "secret": true
+    }
+  ],
+  "run": {
+    "keyless": [
+      "node",
+      "--import",
+      "tsx",
+      "main.ts"
+    ]
+  },
+  "test": "main.test.ts",
+  "demo": {
+    "cast": "demo.cast"
+  }
+}

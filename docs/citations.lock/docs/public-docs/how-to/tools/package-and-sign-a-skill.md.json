@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/package-and-sign-a-skill.md": {
+      "packages/cli/src/skill-command.ts:122-231": [{ "text": "for (const candidate of candidates) {", "sha": "fcd4cfb64c8a" }],
+      "packages/core/src/runtime.ts:10171": [{ "text": "const receivedAt: unknown = receipt && Object.hasOwn(receipt, \"value\") ? receipt.value : undefined;", "sha": "260db390b536" }],
+      "packages/core/src/runtime.ts:7641-7678": [{ "text": "}", "sha": "a800e70079b3" }],
+      "packages/core/src/skill-artifact.ts:122-127": [{ "text": "export function verifyOmegaSkillArtifact(", "sha": "b57ee35f7466" }],
+      "packages/core/src/skill-artifact.ts:131-165": [{ "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }, { "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }],
+      "packages/core/src/skill-artifact.ts:195-208": [{ "text": "export function createSkillSetAuthorizer(", "sha": "4bd20fa406d1" }],
+      "packages/core/src/skill-artifact.ts:20-38": [{ "text": "/** The closed authority contract a skill installs with. Everything not granted here is denied. */", "sha": "b3b7ead591c2" }],
+      "packages/core/src/skill-artifact.ts:224-245": [{ "text": "export function composeSkillSetPreActionAuthorizer(", "sha": "12915c1d2937" }],
+      "packages/core/src/skill-artifact.ts:93-99": [{ "text": "export function permissionManifestFromSkill(", "sha": "4aa5a6fd4612" }],
+      "packages/core/src/skill-capability-gate.ts:38-85": [{ "text": "/** True when `annotations.permissions` is absent or a list of entries that each carry a `grants` list. */", "sha": "e29e21c7183b" }],
+      "packages/core/src/skill-capability-gate.ts:65-85": [{ "text": "export function createSkillCapabilityAuthorizer(grants: SkillToolGrants, subject: string): OmegaPreActionAuthorizer {", "sha": "113a528db575" }],
+      "packages/core/src/skill-signing.ts:116-129": [{ "text": "export function createHmacSkillSigner(options: HmacSkillSignerOptions): HmacSkillSigner {", "sha": "09d81796be28" }],
+      "packages/core/src/skill-signing.ts:151-173": [{ "text": "export function createHmacSkillVerifier(", "sha": "281dc8512ce2" }],
+      "packages/core/src/skill-signing.ts:49-51": [{ "text": "export function skillArtifactFingerprint(skill: SkillManifest, permissions: OmegaSkillPermissionManifest): string {", "sha": "4baa612410cf" }],
+      "packages/core/src/skills.ts:40-45": [{ "text": "instructions(names?: readonly SkillName[]): string {", "sha": "f1fc8a993a61" }]
+    }
+  }
+}

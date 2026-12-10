@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/your-own-container.md": {
+      "packages/agent-server/src/deploy/container-dockerfile.ts:18-48": [{ "text": "/** Linux/glibc bases supply Node's native dependencies; customer libraries are never replaced. */", "sha": "622860430a49" }],
+      "packages/agent-server/src/deploy/container-dockerfile.ts:7-48": [{ "text": "export function containerImageOf(root: string): string | undefined {", "sha": "a460166ff7df" }, { "text": "export function containerImageOf(root: string): string | undefined {", "sha": "a460166ff7df" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:13-87": [{ "text": "/** The tag the local runtime image gets unless --runtime-image names another. */", "sha": "f374b44c780c" }],
+      "packages/agent-server/src/deploy/dockerfile.ts:156-179": [{ "text": "/** Validated build.command argv, run in the project directory before its SBOM is collected. */", "sha": "dfe92c8a3fd5" }],
+      "packages/agent-server/src/deploy/image-build.ts:241-252": [{ "text": "return { project, name, prefix, studio, choice: withBridgeRuntime(choice, project) };", "sha": "943a114b2dad" }],
+      "packages/agent-server/src/deploy/local-docker.ts:1362-1383": [{ "text": "// The run's --install-command / --build-command change the image, so they join the fingerprint (only when given: a", "sha": "243625e85881" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2592-2599": [{ "text": "/** `docker run` arguments: loopback port, the run store volume, settings by value and secrets by name only. */", "sha": "ef40b127cd20" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2674-2689": [{ "text": "async function entriesOf(at: LoopbackRead, token: string, strict = false): Promise<LocalDeployment[\"entries\"]> {", "sha": "348b39d36880" }],
+      "packages/agent-server/src/deploy/local-images.ts:111-116": [{ "text": "export async function buildProjectImage(docker: DockerRunner, root: string, bundle: ProjectBundle, plan: ProjectImagePlan, log?: (line: string) => void): Promise<void> {", "sha": "656f89eca740" }],
+      "packages/studio-adapter-bridge/fixtures/container-go/Dockerfile:1-18": [{ "text": "# Fixture only: the cloud proof records both resolved builder/base IDs and the final registry digest.", "sha": "4078c8f82f7d" }],
+      "packages/studio-adapter-bridge/fixtures/container-go/main.go:51-61": [{ "text": "func main() {", "sha": "3f7673057a15" }, { "text": "func main() {", "sha": "3f7673057a15" }, { "text": "func main() {", "sha": "3f7673057a15" }],
+      "packages/studio-adapter-bridge/fixtures/container-go/main.go:71-110": [{ "text": "switch {", "sha": "152d28f4808b" }],
+      "packages/studio-adapter-bridge/fixtures/container-go/smoke.mjs:43-45": [{ "text": "const setImage = (reference) => writeFileSync(manifest, `${JSON.stringify({", "sha": "d6742b8d9066" }],
+      "packages/studio-adapter-bridge/fixtures/container-go/smoke.mjs:43-91": [{ "text": "const setImage = (reference) => writeFileSync(manifest, `${JSON.stringify({", "sha": "a8ed79dc16df" }, { "text": "const setImage = (reference) => writeFileSync(manifest, `${JSON.stringify({", "sha": "a8ed79dc16df" }],
+      "packages/studio-adapter-bridge/src/process.ts:124-127": [{ "text": "/** Name prefixes a project may not pass by name: Omega's own variables and Future AGI's. */", "sha": "46e37bbb0fbf" }],
+      "packages/studio-adapter-bridge/src/process.ts:226-284": [{ "text": "/** Why `command` cannot be started for the project at `root`, or undefined when it can. */", "sha": "89ab8aad252d" }],
+      "packages/studio-adapter-bridge/src/process.ts:264-284": [{ "text": "export function bridgeEnvironment(", "sha": "256e74f90b48" }],
+      "packages/studio-adapter-bridge/src/process.ts:847-860": [{ "text": "const program = options.command.argv[0]!;", "sha": "d2f62149a03f" }, { "text": "const program = options.command.argv[0]!;", "sha": "d2f62149a03f" }],
+      "packages/studio-protocol/src/manifest.ts:189": [{ "text": "if (!Array.isArray(value.entries)) throw manifestError(\"$.entries\", \"entries must be a list of entry objects\");", "sha": "7a83986bb9be" }],
+      "packages/studio-protocol/src/manifest.ts:430-483": [{ "text": "/** omega.studio.json's `bridge`: the agent process Studio starts, run with no shell, given only the variables it names. */", "sha": "69e783c8829f" }, { "text": "/** omega.studio.json's `bridge`: the agent process Studio starts, run with no shell, given only the variables it names. */", "sha": "69e783c8829f" }],
+      "packages/studio-protocol/src/manifest.ts:442-462": [{ "text": "/** Checks for a bridge image reference pinned by a 64-digit lowercase SHA-256 digest, at most 512 characters overall. */", "sha": "59aedf4050c8" }]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "assistantbench-0",
+    "category": "research",
+    "timeout": 210000,
+    "prompt": "Which gyms near Tompkins Square Park in NYC, within about 200m, have fitness classes before 7am? Name the gyms.",
+    "gold": "-",
+    "want": "gym|pilates|crossfit|fitness|class|East River|Avea"
+  },
+  {
+    "id": "tau2-retail-255",
+    "category": "tool-call",
+    "timeout": 150000,
+    "turns": [
+      "I received my order #W2378156 and want to exchange the mechanical keyboard for the same model but with clicky switches, and the smart thermostat for one compatible with Google Home instead of Apple HomeKit. If there is no keyboard that is clicky, RGB backlight, and full size, I will take no backlight. Help me do this.",
+      "Yes, please go ahead with that.",
+      "Great. Can you confirm everything is done and summarize?"
+    ],
+    "gold": "-",
+    "want": "order|keyboard|thermostat|exchange|clicky|clarif|need|account|verify"
+  },
+  {
+    "id": "render-table",
+    "category": "render",
+    "timeout": 90000,
+    "prompt": "Make a markdown table comparing HTTP/1.1, HTTP/2, and HTTP/3 across three dimensions: transport protocol, multiplexing, and head-of-line blocking.",
+    "gold": "-",
+    "want": "HTTP|TCP|QUIC|multiplex"
+  },
+  {
+    "id": "render-diagram",
+    "category": "render",
+    "timeout": 90000,
+    "prompt": "Draw a simple ASCII architecture diagram, in a code block, showing a load balancer in front of 3 app servers all connecting to one shared database.",
+    "gold": "-",
+    "want": "load|balancer|server|database|\\+--|\\|"
+  }
+]

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/tutorials/chatbot-with-memory.md": {
+      "packages/core/src/contexts.ts:179-253": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
+      "packages/core/src/contexts.ts:248": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
+      "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
+      "packages/core/src/runtime.ts:10229": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
+      "packages/core/src/runtime.ts:7856-7888": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
+      "packages/core/src/runtime.ts:9206-9262": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "34de07a49f27" }],
+      "packages/core/src/runtime.ts:9266-9280": [{ "text": "}));", "sha": "7f2051998c1f" }],
+      "packages/core/src/runtime.ts:9908-9927": [{ "text": "}", "sha": "ebaa11d2d002" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
+      "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
+      "packages/memory/src/guards/gate.ts:245-252": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "6df329de9b76" }],
+      "packages/memory/src/guards/gate.ts:254-270": [{ "text": "const redactedClasses = new Set<GuardFindingClass>();", "sha": "8d74a8849f56" }],
+      "packages/memory/src/guards/secret-scan.ts:295-296": [{ "text": "// E.164 phone numbers (+ country code, 8-15 digits total).", "sha": "8e3f95d5facd" }],
+      "packages/memory/src/memory-deletion.ts:125-218": [{ "text": "allVerified: failures.length === 0,", "sha": "52600a121c49" }],
+      "packages/memory/src/memory-deletion.ts:169-177": [{ "text": "* @default 5", "sha": "261b40fe0248" }],
+      "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
+      "packages/memory/src/memory-deletion.ts:721-738": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "2650fe3bb2a9" }],
+      "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
+      "packages/memory/src/memory-store-conformance.ts:386-646": [{ "text": "export async function runMemoryStoreConformance(", "sha": "57bb8e90a7de" }],
+      "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
+      "packages/memory/src/stores/memory.ts:11607-11639": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
+      "packages/memory/src/stores/memory.ts:12951-12952": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
+      "packages/memory/src/stores/memory.ts:12970-12980": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
+      "packages/memory/src/stores/memory.ts:3045-3047": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
+      "packages/memory/src/stores/memory.ts:4175": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
+      "packages/memory/src/stores/memory.ts:4210-4212": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
+      "packages/memory/src/stores/memory.ts:4275-4285": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }]
+    }
+  }
+}

@@ -1,0 +1,56 @@
+#!/bin/sh
+# Refuse a commit authored by a placeholder identity.
+#
+# The hook refuses the commit when git's user.name or user.email is empty, or when the address is a
+# reserved placeholder (example.com, example.org, example.net, *.example or localhost). RFC 2606
+# reserves those names so they can never receive mail: a commit authored with one cannot be
+# attributed, nobody can be asked what it was for, and it cannot be signed.
+#
+# INSTALL (per repository, not global):
+#   git config core.hooksPath .githooks
+#
+# Then set a real identity for the repository:
+#   git config user.name  "Your Name"
+#   git config user.email "you@your-real-domain"
+
+author_email="$(git config user.email 2>/dev/null || true)"
+author_name="$(git config user.name 2>/dev/null || true)"
+
+fail() {
+  echo "pre-commit: refusing this commit — $1" >&2
+  echo >&2
+  echo "  Set a real identity for THIS repository:" >&2
+  echo "    git config user.name  \"Your Name\"" >&2
+  echo "    git config user.email \"you@your-real-domain\"" >&2
+  echo >&2
+  echo "  (example.com is reserved by RFC 2606 and can never receive mail.)" >&2
+  exit 1
+}
+
+[ -z "$author_email" ] && fail "git user.email is empty"
+[ -z "$author_name" ] && fail "git user.name is empty"
+
+case "$author_email" in
+  *@example.com|*@example.org|*@example.net|*.example|*@localhost)
+    fail "the author address $author_email is a reserved placeholder" ;;
+esac
+
+# Secret scan gate (OME-270): block staged credentials before commit.
+if [ "${OMEGA_SKIP_GITLEAKS:-0}" = "1" ]; then
+  exit 0
+fi
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: refusing this commit — gitleaks is not installed." >&2
+  echo >&2
+  echo "  Install gitleaks (e.g. 'brew install gitleaks' or https://github.com/gitleaks/gitleaks)" >&2
+  echo "  or bypass explicitly with OMEGA_SKIP_GITLEAKS=1 git commit ..." >&2
+  exit 1
+fi
+
+if ! gitleaks protect --staged --redact --no-banner; then
+  echo "pre-commit: refusing this commit — gitleaks detected potential secrets in staged changes." >&2
+  exit 1
+fi
+
+exit 0

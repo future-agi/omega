@@ -1,0 +1,6 @@
+{
+  "id": "refund-agent",
+  "name": "Refund agent",
+  "instructions": "Decide whether a refund request should be approved, in one sentence.",
+  "model": "support-model"
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "omega-coding-skills",
+  "title": "Omega skills for coding agents",
+  "tagline": "Eight skills that teach Claude Code, Codex or Cursor to build, test and migrate to Omega agents.",
+  "kind": "skill",
+  "cover": { "emoji": "🧩", "from": "indigo", "to": "purple" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": ["skills", "coding-agents", "migration"],
+  "difficulty": "starter",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": { "keyless": "none", "live": [] },
+  "run": { "keyless": ["node", "--import", "tsx", "main.ts"] },
+  "test": "main.test.ts",
+  "demo": { "cast": "demo.cast" },
+  "install": { "skillpack": "." },
+  "source": "skills",
+  "files": ["omega-core/SKILL.md", "omega-integration-author/SKILL.md", "omega-migrate-from-*/SKILL.md"]
+}

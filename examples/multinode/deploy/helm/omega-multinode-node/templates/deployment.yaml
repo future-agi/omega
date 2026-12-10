@@ -1,0 +1,193 @@
+{{- include "omega-multinode-node.validate" . -}}
+# =================================================================================================
+# N REPLICAS, ONE SHARED LEASE STORE, A DISJOINT SET OF TENANTS EACH.
+#
+# The line that carries the whole model is the downward-API OMEGA_NODE_ID. Two LIVE nodes sharing an
+# ownerId is the one failure this plane cannot defend against - the store would consider them one
+# owner and hand both the same authority - and a Deployment stamps every replica from one PodSpec.
+# `metadata.name` is the only thing Kubernetes guarantees is unique per pod at ANY replica count, so
+# that is where the identity comes from. This is what makes `replicaCount: 5` safe by construction.
+# =================================================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "omega-multinode-node.fullname" . }}
+  labels:
+    {{- include "omega-multinode-node.labels" . | nindent 4 }}
+spec:
+  # HEADLESS. Ownership routing has to address a SPECIFIC replica; a virtual IP that round-robins
+  # cannot. A request that lands on a non-owner is answered `409 lease_held` naming the owner, which
+  # is routable - but following it is the client's job, and no router ships with this chart.
+  clusterIP: None
+  selector:
+    {{- include "omega-multinode-node.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: node
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "omega-multinode-node.fullname" . }}
+  labels:
+    {{- include "omega-multinode-node.labels" . | nindent 4 }}
+    app.kubernetes.io/component: node
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "omega-multinode-node.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: node
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Safe because SIGTERM releases every lease in tens of milliseconds: the successor takes the
+      # tenant on its first attempt rather than waiting out the TTL.
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "omega-multinode-node.labels" . | nindent 8 }}
+        app.kubernetes.io/component: node
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        # The image runs as USER node (uid 1000); a volume mounted over the state root takes its
+        # ownership from Kubernetes, not from the Dockerfile's chown.
+        fsGroup: 1000
+      {{- if eq .Values.podAntiAffinity "preferred" }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "omega-multinode-node.selectorLabels" . | nindent 20 }}
+      {{- else if eq .Values.podAntiAffinity "required" }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "omega-multinode-node.selectorLabels" . | nindent 18 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.schemaJob.enabled }}
+      initContainers:
+        # Replicas must not race the DDL. BOUNDED, so a broken migration is a failed rollout rather
+        # than a permanent Init:0/1 that looks like a scheduling problem.
+        - name: wait-for-lease-schema
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              for i in $(seq 1 90); do
+                if psql --no-psqlrc --set ON_ERROR_STOP=1 --quiet --dbname "$OMEGA_LEASE_PG" \
+                     --command 'SELECT 1 FROM public.omega_tenant_leases LIMIT 0' >/dev/null 2>&1; then
+                  echo "lease schema present after ${i} probe(s)"; exit 0
+                fi
+                sleep 2
+              done
+              echo "lease schema never appeared - is the schema Job failing?" >&2; exit 1
+          envFrom:
+            - secretRef:
+                name: {{ include "omega-multinode-node.leaseSecretName" . }}
+      {{- end }}
+      containers:
+        - name: node
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            # ---------------------------------------------------------------------------------
+            # UNIQUE PER POD, GUARANTEED BY THE API SERVER, AT ANY REPLICA COUNT.
+            # ---------------------------------------------------------------------------------
+            - name: OMEGA_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: OMEGA_POD_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: OMEGA_LEASE_TTL_MS
+              value: {{ .Values.lease.ttlMs | quote }}
+            - name: OMEGA_LEASE_RENEW_MS
+              value: {{ .Values.lease.renewIntervalMs | quote }}
+            - name: OMEGA_PORT
+              value: {{ .Values.service.port | quote }}
+            # A probe and a Service reach the pod on its pod IP, never on loopback.
+            - name: OMEGA_BIND_HOST
+              value: "0.0.0.0"
+            - name: OMEGA_STATE_DIR
+              value: /var/lib/omega-node
+            # Required because OMEGA_BIND_HOST is 0.0.0.0: the node will not start without it.
+            - name: OMEGA_NODE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "omega-multinode-node.authSecretName" . }}
+                  key: {{ .Values.auth.secretKey }}
+            - name: OMEGA_LEASE_PG
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "omega-multinode-node.leaseSecretName" . }}
+                  key: {{ .Values.lease.secretKey }}
+            {{- $runStoreRef := (.Values.runStore | default dict).urlSecretRef | default dict }}
+            {{- if $runStoreRef.name }}
+            # The Postgres run store URL `omega serve` reads, from a Secret you manage. The reference
+            # node does not read it.
+            - name: OMEGA_STUDIO_RUN_STORE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $runStoreRef.name | quote }}
+                  key: {{ $runStoreRef.key | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            # /healthz never touches the store, so a database blip does not restart every replica
+            # at once - which is how a blip becomes an outage.
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/omega-node
+      volumes:
+        # Per pod, dies with the pod. A replacement pod is a DIFFERENT node id and must not inherit
+        # another identity's claims ledger; node.mjs refuses one written by a different ownerId, and
+        # an emptyDir means it never sees one.
+        - name: state
+          emptyDir: {}

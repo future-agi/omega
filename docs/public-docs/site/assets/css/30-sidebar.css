@@ -1,0 +1,22 @@
+.layout{display:grid;grid-template-columns:264px minmax(0,1fr) 224px;gap:40px;
+  max-width:1440px;margin:0 auto;padding:0 24px}
+nav.side{position:sticky;top:var(--header-h);align-self:start;height:calc(100vh - var(--header-h));overflow-y:auto;
+  overscroll-behavior:contain;padding:24px 4px 60px 0}
+.side-head,.side-tabs{display:none}
+nav.side .group{margin-bottom:22px}
+nav.side .group-title{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--fg-soft);padding:0 10px 7px}
+nav.side a{display:block;padding:5px 10px;border-radius:7px;color:var(--fg-soft);font-size:14.5px}
+nav.side a:hover{background:var(--bg-soft);color:var(--fg);text-decoration:none}
+nav.side a.current{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.side details.subgroup{margin:2px 0}
+nav.side details.subgroup>summary{cursor:pointer;list-style:none;padding:5px 10px;border-radius:7px;
+  color:var(--fg-soft);font-size:14.5px}
+nav.side details.subgroup>summary::-webkit-details-marker{display:none}
+nav.side details.subgroup>summary::before{content:"▸";display:inline-block;width:1em;
+  transition:transform .12s;font-size:11px}
+nav.side details.subgroup[open]>summary::before{transform:rotate(90deg)}
+nav.side details.subgroup>summary:hover{background:var(--bg-soft);color:var(--fg)}
+nav.side details.subgroup>a{padding-left:24px;font-size:14px}
+nav.side details.subgroup details.subgroup{margin-left:14px}
+.backdrop{display:none}

@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:9f2c-kestrel-review
+DTSTART:20260930T090000Z
+SUMMARY:Kestrel Logistics contract review
+LOCATION:Porto office
+DESCRIPTION:Decide whether to renew the haulage contract for 2027.
+END:VEVENT
+BEGIN:VEVENT
+UID:no-summary-1
+DTSTART:20261001T090000Z
+END:VEVENT
+END:VCALENDAR

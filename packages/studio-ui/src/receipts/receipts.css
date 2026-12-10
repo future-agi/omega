@@ -1,0 +1,41 @@
+/* The run record drawer (UX spec §4.16): 480 px from the right, behind the answer's ⋯. Its rows are the record, not
+   controls; "How the check works", opened, shows every row's chain fields at once. */
+.drawer {
+  position: fixed; top: 48px; right: 0; bottom: 0; z-index: 25; width: min(480px, 100vw); display: flex; flex-direction: column;
+  background: var(--ds-bg-overlay); border-left: 1px solid var(--border); box-shadow: var(--ds-shadow-drawer);
+}
+.drawer-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); }
+.drawer-head .icon-button { margin-left: auto; }
+.drawer-head .panel-title { min-width: 0; }
+.run-record-name { font-weight: 400; color: var(--text-2); }
+.run-feedback-form label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.drawer-body { padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.run-started { margin: 0; font-size: 13px; }
+.chain-line { margin: 0; display: flex; flex-direction: column; gap: 2px; color: var(--success); font-weight: 600; }
+.chain-line p { margin: 0; display: flex; align-items: center; gap: 6px; }
+p.chain-line { flex-direction: row; align-items: center; gap: 6px; }
+.chain-broken { color: var(--error); background: var(--error-soft); border-radius: var(--radius); padding: 8px 10px; }
+.chain-why { font-weight: 400; font-size: 13px; }
+.audit-scope { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.receipts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.receipt { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; }
+.receipt[data-focused="true"] { border-color: var(--primary); }
+.receipt[data-broken="true"] { border-color: var(--error); background: var(--error-soft); }
+.receipt-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 2px; }
+.receipt-what { font-weight: 600; font-size: 13px; }
+.receipt-who, .receipt-why { color: var(--text-2); font-size: 12px; margin: 0; }
+.receipt-chain { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 6px 0 0; font-size: 12px; }
+.receipt-chain dt { color: var(--text-2); }
+.receipt-chain dd { margin: 0; overflow-wrap: anywhere; }
+.receipt-chain code { font-size: 12px; }
+.receipt-segment { margin: 4px 2px 0; padding-left: 8px; border-left: 2px solid var(--border); color: var(--text-2); font-size: 12px; }
+.receipt-unchecked { color: var(--text-2); font-style: italic; }
+.audit-help { font-size: 12px; color: var(--text-2); }
+.audit-help summary { cursor: pointer; width: fit-content; }
+.audit-help p { margin: 6px 0 0; line-height: 1.45; }
+
+/* What the verified entries hold of the reviewer's words (OME-842): recorded, or withheld by the content-capture setting. */
+.chain-content { margin: 0; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.chain-content p { margin: 0; }
+/* OME-842: the run record's first line when an entry shown was written with content capture off. */
+.capture-off-lead { margin: 0; font-size: 13px; }

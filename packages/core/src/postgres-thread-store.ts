@@ -1,0 +1,164 @@
+import { createHash } from "node:crypto";
+import { threadCount, threadReadLimit, type ThreadStore } from "./thread-memory.js";
+import type { Message } from "./types.js";
+
+/** Structural query client compatible with node-postgres Pool/Client and PGlite. */
+export interface PostgresThreadStoreClient {
+  query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+}
+
+type PostgresThreadOperation = "initialize" | "append" | "load" | "popLast" | "clear";
+
+/** Payload-free failure from a database operation or stored-message decoding. */
+export class PostgresThreadStoreError extends Error {
+  /** An own, five-character SQLSTATE from the database error, when available. */
+  readonly sqlState?: string;
+
+  /** Create a fixed public message without retaining the original error or its cause. */
+  constructor(operation: PostgresThreadOperation, readonly code: "database_error" | "corrupt_message", error?: unknown) {
+    super(`Thread store ${operation} failed.`);
+    this.name = "PostgresThreadStoreError";
+    try {
+      const sqlState: unknown = error !== null && (typeof error === "object" || typeof error === "function")
+        ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+      if (typeof sqlState === "string" && /^[0-9A-Z]{5}$/.exec(sqlState)?.[0] === sqlState) this.sqlState = sqlState;
+    } catch { /* Unreadable error metadata must not escape the safe error boundary. */ }
+  }
+}
+
+/** PostgreSQL thread storage. Callers serialize each session and own the client's lifecycle. */
+export class PostgresThreadStore implements ThreadStore {
+  private readonly client: PostgresThreadStoreClient;
+  private readonly relation: string;
+  private readonly index: string;
+  private readonly createTable: boolean;
+  private readonly maxMessages: number | undefined;
+  private initialization: Promise<void> | undefined;
+
+  /**
+   * Use an existing schema; table creation defaults on and maxMessages limits reads only. Each option is read as an
+   * ordinary property, so a value inherited from a prototype or returned by a getter counts.
+   */
+  constructor(options: {
+    client: PostgresThreadStoreClient;
+    schema?: string;
+    table?: string;
+    createTable?: boolean;
+    maxMessages?: number;
+  }) {
+    const schema = options.schema ?? "public";
+    const table = options.table ?? "omega_thread_messages";
+    const identifier = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+    if (identifier.exec(schema)?.[0] !== schema || identifier.exec(table)?.[0] !== table) {
+      throw new TypeError("schema and table must be valid PostgreSQL identifiers");
+    }
+    const maxMessages = options.maxMessages;
+    this.maxMessages = maxMessages === undefined ? undefined : threadCount(maxMessages);
+    this.client = options.client;
+    this.relation = `"${schema}"."${table}"`;
+    // Hash the table name to keep the index below PostgreSQL's identifier limit without truncation collisions.
+    this.index = `"omega_thread_${createHash("sha256").update(table).digest("hex").slice(0, 40)}_idx"`;
+    this.createTable = options.createTable ?? true;
+  }
+
+  /** Load fresh messages oldest first, dropping leading assistants only when a limit is configured. */
+  async load(sessionId: string, options?: { limit?: number }): Promise<Message[]> {
+    validateSessionId(sessionId);
+    const limit = threadReadLimit(options, this.maxMessages);
+    const limited = limit !== undefined;
+    await this.ensureTable();
+    const { rows } = await this.query("load",
+      `SELECT "message" FROM ${this.relation} WHERE "session_id" = $1 ORDER BY "id"${limited ? " DESC LIMIT $2" : ""}`,
+      limited ? [sessionId, limit] : [sessionId]
+    );
+    const messages = decodeMessages(rows, "load");
+    if (limited) {
+      messages.reverse();
+      let start = 0;
+      while (start < messages.length && messages[start]?.role === "assistant") start++;
+      return messages.slice(start);
+    }
+    return messages;
+  }
+
+  /** Snapshot before any asynchronous work and append the entire batch with one atomic INSERT. */
+  async append(sessionId: string, messages: readonly Message[]): Promise<void> {
+    validateSessionId(sessionId);
+    if (messages.length === 0) return;
+    const values: unknown[] = [sessionId, ...messages.map((message) => JSON.stringify(message))];
+    const placeholders = messages.map((_, index) => `($1, $${index + 2}::jsonb)`).join(", ");
+    await this.ensureTable();
+    await this.query("append",
+      `INSERT INTO ${this.relation} ("session_id", "message") VALUES ${placeholders}`,
+      values
+    );
+  }
+
+  /** Delete the exact suffix in one statement (including with a pooled client). */
+  async popLast(sessionId: string, count: number): Promise<Message[]> {
+    validateSessionId(sessionId);
+    if (threadCount(count) === 0) return [];
+    await this.ensureTable();
+    const { rows } = await this.query("popLast", `WITH suffix AS (
+      SELECT "id", jsonb_typeof("message") AS kind FROM ${this.relation}
+      WHERE "session_id" = $1 ORDER BY "id" DESC LIMIT $2
+    ), invalid AS (
+      SELECT 1 FROM suffix WHERE kind IS DISTINCT FROM 'object' LIMIT 1
+    ), removed AS (
+      DELETE FROM ${this.relation} WHERE "id" IN (SELECT "id" FROM suffix)
+      AND NOT EXISTS (SELECT 1 FROM invalid) RETURNING "id", "message"
+    ) SELECT "id", "message" FROM removed
+      UNION ALL SELECT NULL, NULL FROM invalid ORDER BY "id"`, [sessionId, count]);
+    return decodeMessages(rows, "popLast");
+  }
+
+  /** Delete a single session without loading its messages. */
+  async clear(sessionId: string): Promise<void> {
+    validateSessionId(sessionId);
+    await this.ensureTable();
+    await this.query("clear", `DELETE FROM ${this.relation} WHERE "session_id" = $1`, [sessionId]);
+  }
+
+  private async query(operation: PostgresThreadOperation, text: string, values?: unknown[]) {
+    try {
+      return await this.client.query(text, values);
+    } catch (error) {
+      throw new PostgresThreadStoreError(operation, "database_error", error);
+    }
+  }
+
+  private async ensureTable(): Promise<void> {
+    if (!this.createTable) return;
+    this.initialization ??= (async () => {
+      await this.query("initialize",
+        `CREATE TABLE IF NOT EXISTS ${this.relation} ("id" bigserial PRIMARY KEY, "session_id" text NOT NULL, "message" jsonb NOT NULL)`
+      );
+      await this.query("initialize", `CREATE INDEX IF NOT EXISTS ${this.index} ON ${this.relation} ("session_id", "id")`);
+    })().catch((error: unknown) => {
+      this.initialization = undefined;
+      throw error;
+    });
+    await this.initialization;
+  }
+}
+
+function validateSessionId(sessionId: string): void {
+  // UTF-8 encoders replace unpaired surrogates with U+FFFD, aliasing distinct session IDs.
+  if (typeof sessionId !== "string" || /\p{Surrogate}/u.test(sessionId)) {
+    throw new TypeError("sessionId must be a well-formed Unicode string");
+  }
+}
+
+function decodeMessages(rows: Record<string, unknown>[], operation: "load" | "popLast"): Message[] {
+  try {
+    return rows.map(row => {
+      const descriptor = Object.getOwnPropertyDescriptor(row, "message");
+      const message: unknown = descriptor && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined;
+      // popLast returns a single SQL NULL instead of deleting a corrupt suffix.
+      if (message === undefined || (operation === "popLast" && message === null)) throw new Error();
+      return structuredClone((typeof message === "string" ? JSON.parse(message) : message) as Message);
+    });
+  } catch {
+    throw new PostgresThreadStoreError(operation, "corrupt_message");
+  }
+}

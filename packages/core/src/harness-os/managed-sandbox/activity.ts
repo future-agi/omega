@@ -1,0 +1,66 @@
+/**
+ * @module harness-os/managed-sandbox/activity
+ *
+ * Effective-activity + idleness helpers for the chat-scoped sandbox lifecycle. Factored out so the
+ * ONE definition of "when was this sandbox last touched" and "is it idle enough to hibernate" is
+ * shared by the runtime's {@link ManagedSandbox.sweepIdle}, the workspace layer, and the sandboxes
+ * UI - never recomputed divergently.
+ *
+ * WHY the createdAt default: a record written before activity tracking has no `lastActivityAt`. We
+ * do NOT migrate old records (a migration would rewrite immutable-ish history); instead every reader
+ * defaults a missing value to the record's `createdAt` - the honest floor (the sandbox has, at
+ * least, existed since then). This keeps a legacy sandbox eligible for the idle reaper rather than
+ * treating "no recorded activity" as "active right now".
+ *
+ * WHY the meter feeds in: an `exec` already writes a durable meter delta stamped with its time, so
+ * that IS the durable "this sandbox just ran a command" signal - the runtime does NOT also rewrite
+ * the record on every exec (that would double the per-exec durable writes for no new information).
+ * The effective activity a reaper reasons about is therefore the LATER of the record's own
+ * activity clock (allocate / touch / service start-stop / resume) and the meter's last-accrual time
+ * (every exec, plus each service running-period charge).
+ */
+import type { ManagedSandboxRecord } from "./types.js";
+
+/**
+ * The record's own last-activity time: its durable `lastActivityAt`, or `createdAt` for a legacy
+ * record written before activity tracking (honest default, no migration). This reflects allocate,
+ * `touch`, service start/stop, and resume - but NOT bare execs (those live in the meter; see
+ * {@link managedSandboxEffectiveActivityAt}).
+ */
+export function managedSandboxActivityAt(record: ManagedSandboxRecord): string {
+  return record.lastActivityAt ?? record.createdAt;
+}
+
+/**
+ * The effective last-activity time the idle reaper reasons about: the LATER of the record's own
+ * activity clock ({@link managedSandboxActivityAt}) and `meterUpdatedAt` - the meter's most recent
+ * accrual, which advances durably on every exec and every service charge. Pass the value from
+ * `report(id).updatedAt`; omit it for a record with no metered usage yet.
+ */
+export function managedSandboxEffectiveActivityAt(record: ManagedSandboxRecord, meterUpdatedAt?: string): string {
+  const recordAt = managedSandboxActivityAt(record);
+  if (meterUpdatedAt === undefined) {
+    return recordAt;
+  }
+  // A non-parseable meter time loses to the record clock (fail-safe: never advance on garbage).
+  return Date.parse(meterUpdatedAt) > Date.parse(recordAt) ? meterUpdatedAt : recordAt;
+}
+
+/**
+ * True IFF `record` is an ACTIVE sandbox whose effective activity (record clock combined with the
+ * optional `meterUpdatedAt`) is at least `idleAfterMs` before `nowIso`. Only active sandboxes are
+ * ever idle candidates - a hibernated/destroyed sandbox is not. A non-parseable clock yields
+ * `false` (fail-safe: never reap on a garbage timestamp).
+ */
+export function managedSandboxIsIdle(
+  record: ManagedSandboxRecord,
+  nowIso: string,
+  idleAfterMs: number,
+  meterUpdatedAt?: string
+): boolean {
+  if (record.state !== "active") {
+    return false;
+  }
+  const idleMs = Date.parse(nowIso) - Date.parse(managedSandboxEffectiveActivityAt(record, meterUpdatedAt));
+  return Number.isFinite(idleMs) && idleMs >= idleAfterMs;
+}

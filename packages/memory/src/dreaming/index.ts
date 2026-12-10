@@ -1,0 +1,9 @@
+/**
+ * @omega/memory/dreaming — Governed, deterministic, budget-bounded 4-phase sleep consolidation
+ * for Omega Memory, with DreamScheduler (cron + idle-time + single-flight lock) and 1-click
+ * DreamReceipt rollback.
+ */
+
+export * from "./types.js";
+export * from "./engine.js";
+export * from "./scheduler.js";

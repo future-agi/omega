@@ -1,0 +1,8 @@
+{
+  "id": "translator",
+  "name": "Translator",
+  "instructions": "Translate the strings you are given. Answer one line per string: key = text.",
+  "model": "echo",
+  "tools": [],
+  "skills": ["placeholders"]
+}

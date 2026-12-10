@@ -1,0 +1,90 @@
+name: Bug report
+description: Something in the runtime, CLI/TUI, SDK, or an example behaves incorrectly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing, run `omega doctor` — it catches most environment problems on its own.
+
+        If this is a **security vulnerability**, do not open an issue. Follow
+        [SECURITY.md](../../SECURITY.md) instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: >
+        The smallest sequence that reproduces it. A failing command or a short
+        script is worth far more than a description.
+      placeholder: |
+        1. omega init demo
+        2. omega run --spec demo.agent.json --input "..."
+        3. observe ...
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Actual output
+      description: >
+        Paste the real error or output. If the run produced a `runId` or `traceId`,
+        include it. Redact credentials — this repository never wants a secret in an issue.
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Omega version / commit
+      description: Output of `omega --version`, or the commit you built from.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Output of `omega doctor` (it reports no secrets).
+      render: shell
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which surface
+      multiple: true
+      options:
+        - CLI / TUI
+        - Core runtime
+        - SDK
+        - Memory
+        - Society / multi-agent
+        - Tools / MCP
+        - Model provider
+        - Examples or docs
+        - Not sure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for this.
+          required: true
+        - label: I removed credentials and private data from everything I pasted.
+          required: true

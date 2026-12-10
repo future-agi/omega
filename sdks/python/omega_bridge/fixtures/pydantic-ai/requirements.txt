@@ -1,0 +1,2 @@
+pydantic-ai-slim==2.63.0
+pytest==8.3.5

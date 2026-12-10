@@ -1,0 +1,13 @@
+{
+  "flags": {
+    "--project": "The project to serve: a directory or its `omega.studio.json`. The default is this directory."
+  },
+  "subcommandFlags": {
+    "token": {
+      "--file": {
+        "summary": "The bearer token file: created owner-only (0600) when missing, reused when present.",
+        "default": ".omega/serve/token"
+      }
+    }
+  }
+}

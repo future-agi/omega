@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Annotation-quality quarantine list for the Omega PTY benchmark corpus. Each entry names a task whose GOLD/reference is defective (canonical contradicts the problem statement, the reference has drifted / is contested, or the grader enforces an unstated-edge convention not derivable from the spec). Grading a semantically-correct model answer against a wrong gold is a HARNESS defect, not a model failure, so these tasks are marked quarantined:true / runnable:false and are EXCLUDED from the runnable/scored pool. They are never counted as model failures.",
+  "policy": "ID + prose reason + evidence pointer ONLY. No expected answer, gold value, string, key, count, or name may appear in any field here — evidence is operator-side. Each entry may carry only the keys {reason, evidence, source, category}. The loader rejects any other key so an answer field can never be smuggled in.",
+  "entries": {
+    "bigcodebench-BigCodeBench-378": {
+      "category": "canonical-contradicts-spec",
+      "reason": "The official canonical solution contains a duplicate-append defect, and the exact-string unit test enshrines that defect as the gold expectation. A solution that is semantically correct per the problem prose is failed only because it does not reproduce the canonical's bug. Grading a correct answer against defective gold is a harness defect, not a model failure.",
+      "evidence": "operator-side: the pinned row's canonical_solution and its unittest assertion disagree with the natural-language specification; the divergence is recorded in operator BigCodeBench review notes and is not exposed in any model-visible turn text.",
+      "source": "bigcodebench v0.1.4, dataset bigcode/bigcodebench revision b74c0d0bf70d2c0bc459be537895cca163007f1a (source-locks/coding-bench.lock.json)"
+    },
+    "browsecomp-150": {
+      "category": "drifted-contested-reference",
+      "reason": "The pinned gold is a drifted name variant taken from a single media-reference database, and it disagrees with the dominant open knowledge-base and live-web consensus. The task statement instructs the solver to answer from the live web, so the pinned reference is stale/contested and a solver that reports the live-web consensus is wrongly failed.",
+      "evidence": "operator-side: the decrypted pinned reference and the dominant open-KB / live-web value diverge; the divergence is recorded in operator BrowseComp drift notes and is not exposed in any model-visible turn text.",
+      "source": "browsecomp official encrypted golds (source-locks/browsecomp.lock.json)"
+    },
+    "evalplus-mbpp-559": {
+      "category": "unstated-edge-convention",
+      "reason": "The MBPP+ augmented ('plus') test enforces an empty-subarray-allowed convention for the all-negative input case (the sum of the empty subarray is treated as admissible rather than the largest single element). That convention is absent from the problem statement and contradicts the standard non-empty maximum-subarray definition. A solution correct under the stated problem, and passing every base test, is failed only by this unstated edge convention.",
+      "evidence": "operator-side: the MBPP+ plus-test asserts an edge case that is not derivable from the prompt while all base tests pass; recorded in operator EvalPlus convention notes and not exposed in any model-visible turn text.",
+      "source": "evalplus/mbppplus revision b2d74c91837c3f2a20c1299ae98133cbe7cfa077 (source-locks/coding-bench.lock.json)"
+    }
+  }
+}

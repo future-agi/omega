@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/s3-vectors.md": {
+      "packages/memory/src/backends/aws-sigv4.ts:30-38": [{ "text": "/** Long-lived or STS credentials. `sessionToken` is present only for STS/role credentials. */", "sha": "7596391d0224" }],
+      "packages/memory/src/backends/memory-s3-vectors-fake.ts:340": [{ "text": ".slice(0, Math.min(topK, MAX_QUERY_PAGE));", "sha": "8987fc47bb2f" }],
+      "packages/memory/src/backends/memory-s3-vectors-fake.ts:63-73": [{ "text": "/** Documented caps, quoted from the limits page. */", "sha": "b4ff956e44c2" }],
+      "packages/memory/src/backends/memory-s3-vectors.live.test.ts:34-57": [{ "text": "const BUCKET = process.env.OMEGA_TEST_S3VECTORS_BUCKET;", "sha": "efc4e377aa8b" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:107-126": [{ "text": "export interface S3VectorsFetchClientOptions {", "sha": "c767bf6830d5" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:129-162": [{ "text": "export function createS3VectorsFetchClient(options: S3VectorsFetchClientOptions): S3VectorsTransport {", "sha": "0aed42166317" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:138-147": [{ "text": "const signed = signAwsRequestV4({", "sha": "5ad787d32d78" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:165-201": [{ "text": "export interface S3VectorsStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "e78994107e9f" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:218-220": [{ "text": "export function s3VectorsVectorKey(embedderId: string, recordId: string): string {", "sha": "048b2f4e8ad8" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:257-286": [{ "text": "private constructor(client: S3VectorsTransport, private readonly options: S3VectorsStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "89ab04d3e15b" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:291-309": [{ "text": "static async open(options: S3VectorsStoreOptions): Promise<S3VectorsMemoryStore> {", "sha": "150b2be2ebb1" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:291-336": [{ "text": "static async open(options: S3VectorsStoreOptions): Promise<S3VectorsMemoryStore> {", "sha": "8d4cced2a202" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:339-343": [{ "text": "private placeholder(dimension: number): number[] {", "sha": "b1671d2d661c" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:412-414": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:418-435": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "730e99457b8d" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "730e99457b8d" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:442-457": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "8a0dd172e188" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:460-478": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:47-55": [{ "text": "* S3 Vectors splits metadata in two. **Filterable metadata is capped at 2 KB per vector** and", "sha": "3272c4596eda" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:535-549": [{ "text": "vectors.push({", "sha": "052c862b5eed" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:569-583": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.vectorsDimension) {", "sha": "5214b6510ba3" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:578-579": [{ "text": "})) as { vectors?: S3VectorsOutputVector[] };", "sha": "e6e8cb6c4099" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:607-609": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:68-71": [{ "text": "*    store's clothes (`memory-pinecone.ts`'s stance, for the same billing reason).", "sha": "9451787dcca7" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:75": [{ "text": "*  - **Distance is `euclidean` or `cosine` only** and is a property of the index, never of a query.", "sha": "c2cde1044a0d" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:87-88": [{ "text": "*  - A record whose metadata exceeds 40 KB is REJECTED by the service (documented `400`) and the", "sha": "e75476f8a748" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

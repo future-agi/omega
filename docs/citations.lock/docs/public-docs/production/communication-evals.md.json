@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/communication-evals.md": {
+      "packages/core/src/runtime-session-communication-evals.ts:126-250": [{ "text": "export function evaluateRuntimeSessionCommunication(", "sha": "3f39a66de3af" }],
+      "packages/core/src/runtime-session-communication-evals.ts:274-334": [{ "text": "export function createRuntimeSessionCommunicationEvalProofReceipt(", "sha": "3513fbcff908" }],
+      "packages/core/src/runtime-session-communication-evals.ts:38-78": [{ "text": "export interface RuntimeSessionCommunicationEvalInput {", "sha": "56a35710b9c4" }],
+      "packages/core/src/runtime-session-communication-evals.ts:90-115": [{ "text": "export function defaultRuntimeSessionCommunicationProfile(", "sha": "5c0514a4ef5a" }],
+      "packages/core/src/workflow-communication-policies.ts:1036-1043": [{ "text": "function workflowCommunicationPolicyStatusRank(status: WorkflowCommunicationPolicyStatus): number {", "sha": "847d3457918b" }],
+      "packages/core/src/workflow-communication-policies.ts:1071-1074": [{ "text": "function normalizeWorkflowCommunicationPolicyId(value: string): string {", "sha": "86778c0143f7" }],
+      "packages/core/src/workflow-communication-policies.ts:143-410": [{ "text": "export interface WorkflowCommunicationPolicyRecord {", "sha": "add3ca999328" }],
+      "packages/core/src/workflow-communication-policies.ts:169-184": [{ "text": "export interface WorkflowCommunicationPolicyRecordFilter {", "sha": "edb7d487f5e9" }],
+      "packages/core/src/workflow-communication-policies.ts:222-233": [{ "text": "async review(", "sha": "7c7e41492bfa" }],
+      "packages/core/src/workflow-communication-policies.ts:24-126": [{ "text": "export interface WorkflowCommunicationPolicyCreateInput {", "sha": "9223e530c7f9" }],
+      "packages/core/src/workflow-communication-policies.ts:309-325": [{ "text": "private async readRecords(): Promise<Map<string, WorkflowCommunicationPolicyRecord>> {", "sha": "4de385dad08c" }],
+      "packages/core/src/workflow-communication-policies.ts:339-390": [{ "text": "export function createWorkflowCommunicationPolicyRecord(", "sha": "b73eb040dbf1" }],
+      "packages/core/src/workflow-communication-policies.ts:392-410": [{ "text": "export function reviewWorkflowCommunicationPolicyRecord(", "sha": "ed295766ef6e" }],
+      "packages/core/src/workflow-communication-policies.ts:466-483": [{ "text": "export function planWorkflowCommunicationPolicyPromotion(", "sha": "61448b1ce61c" }],
+      "packages/core/src/workflow-communication-policies.ts:466-539": [{ "text": "export function planWorkflowCommunicationPolicyPromotion(", "sha": "ec512f607eb9" }],
+      "packages/core/src/workflow-communication-policies.ts:466-627": [{ "text": "export function planWorkflowCommunicationPolicyPromotion(", "sha": "7e0c218636f8" }],
+      "packages/core/src/workflow-communication-policies.ts:541-627": [{ "text": "export function planWorkflowCommunicationPolicyMaterialization(", "sha": "1e28ee4c404b" }],
+      "packages/core/src/workflow-communication-policies.ts:629-676": [{ "text": "export function planWorkflowCommunicationProtocolEvolution(", "sha": "8872f85d1211" }],
+      "packages/core/src/workflow-communication-policies.ts:629-711": [{ "text": "export function planWorkflowCommunicationProtocolEvolution(", "sha": "49261199c3cf" }, { "text": "export function planWorkflowCommunicationProtocolEvolution(", "sha": "49261199c3cf" }],
+      "packages/core/src/workflow-communication-policies.ts:717-760": [{ "text": "export function filterWorkflowCommunicationPolicyRecords(", "sha": "5fe5c4711a4a" }],
+      "packages/core/src/workflow-communication-policies.ts:762-768": [{ "text": "function policyProfileFromInput(input: WorkflowCommunicationPolicyCreateInput): WorkflowCommunicationOptimizationProfile {", "sha": "50e8f4250d02" }, { "text": "function policyProfileFromInput(input: WorkflowCommunicationPolicyCreateInput): WorkflowCommunicationOptimizationProfile {", "sha": "50e8f4250d02" }],
+      "packages/core/src/workflow-communication-policies.ts:914-958": [{ "text": "function communicationProtocolGovernanceGates(", "sha": "da594491fd9a" }],
+      "packages/core/src/workflow-optimization.ts:1314-1347": [{ "text": "function mergeCommunicationProfile(", "sha": "423e08c3c77b" }],
+      "packages/core/src/workflow-optimization.ts:1349-1404": [{ "text": "function adaptiveMinimum(", "sha": "644db83a9bfa" }],
+      "packages/core/src/workflow-optimization.ts:355-425": [{ "text": "async run(): Promise<WorkflowOptimizationResult> {", "sha": "004380e85da4" }],
+      "packages/core/src/workflow-optimization.ts:36-210": [{ "text": "/**", "sha": "27ba3748f921" }],
+      "packages/core/src/workflow-optimization.ts:485-680": [{ "text": "export function createAdaptiveWorkflowCommunicationOptimizationProfile(", "sha": "d9ba105fa475" }],
+      "packages/core/src/workflow-optimization.ts:952-1233": [{ "text": "export function workflowCommunicationOptimizationJudges(", "sha": "6c052a216d66" }]
+    }
+  }
+}

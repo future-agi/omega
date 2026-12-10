@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/frameworks/pydantic-ai.md": {
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/agent.py:2-8": [{ "text": "from pydantic_ai import Agent", "sha": "85453c406530" }],
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.studio.json:1-12": [{ "text": "{", "sha": "79923fdcd2f9" }, { "text": "{", "sha": "79923fdcd2f9" }],
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.studio.json:4-10": [{ "text": "\"bridge\": {", "sha": "7f7854719a75" }],
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:13-21": [{ "text": "def text(value): return value if isinstance(value, str) else value.get(\"message\", json.dumps(value)) if isinstance(value, dict) else json.dumps(value)", "sha": "185879130759" }],
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:20-22": [{ "text": "MODEL = None if os.environ.get(\"ANTHROPIC_API_KEY\") else FunctionModel(remember)", "sha": "a85592a8fd32" }, { "text": "MODEL = None if os.environ.get(\"ANTHROPIC_API_KEY\") else FunctionModel(remember)", "sha": "a85592a8fd32" }, { "text": "MODEL = None if os.environ.get(\"ANTHROPIC_API_KEY\") else FunctionModel(remember)", "sha": "a85592a8fd32" }],
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:35-47": [{ "text": "def do_POST(self):", "sha": "6bc549d00b8c" }, { "text": "def do_POST(self):", "sha": "6bc549d00b8c" }, { "text": "def do_POST(self):", "sha": "6bc549d00b8c" }],
+      "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:39-43": [{ "text": "history = [ModelRequest(parts=[UserPromptPart(content=text(t[\"content\"]))]) if t[\"role\"] == \"user\" else ModelResponse(parts=[TextPart(content=text(t[\"content\"]))]) for t in run[\"history\"]]", "sha": "abb24270a9a1" }],
+      "packages/studio-adapter-bridge/src/events.ts:355-358": [{ "text": "const request: BridgeRunRequest = {", "sha": "34f97edc5933" }],
+      "packages/studio-adapter-bridge/src/events.ts:618-633": [{ "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }, { "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }, { "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }],
+      "packages/studio-adapter-bridge/src/runtimes.ts:1-29": [{ "text": "// Explicit bridge.command launcher; project imports happen only in the Python child.", "sha": "f9440d189cc1" }],
+      "sdks/python/omega_bridge/adapters/pydantic_ai.py:10-53": [{ "text": "def find(module):", "sha": "bd05c739ad78" }],
+      "sdks/python/omega_bridge/adapters/pydantic_ai.py:31-53": [{ "text": "async def run(agent, input, thread_state):", "sha": "1e6eb5b2464d" }, { "text": "async def run(agent, input, thread_state):", "sha": "1e6eb5b2464d" }],
+      "sdks/python/omega_bridge/adapters/pydantic_ai.py:6-28": [{ "text": "ADAPTER_ID = \"pydantic-ai\"", "sha": "5e0f426a5cdc" }],
+      "sdks/python/omega_bridge/bootstrap.py:122-143": [{ "text": "explicit = len(sys.argv) > 1", "sha": "d446577f8c10" }],
+      "sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:26-29": [{ "text": "The model returns the prompts it actually receives. Tests verify a single final", "sha": "0715e15f20c3" }],
+      "sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:3-14": [{ "text": "`project/production_testing.py` is the unchanged fenced example in Pydantic AI", "sha": "1e2ccdc96b29" }],
+      "sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:3-29": [{ "text": "`project/production_testing.py` is the unchanged fenced example in Pydantic AI", "sha": "ca56b7083827" }],
+      "sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:45-68": [{ "text": "## Capability boundary", "sha": "3c7698a9e1e7" }, { "text": "## Capability boundary", "sha": "3c7698a9e1e7" }, { "text": "## Capability boundary", "sha": "3c7698a9e1e7" }],
+      "sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:55-68": [{ "text": "The child tests cover C1/C2 at the packaged Python bridge boundary, not ordinary", "sha": "14ab94de7d3c" }],
+      "sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:9-14": [{ "text": "This is version-pinned **unrendered documentation code**. Its model template", "sha": "3d8201f5e853" }]
+    }
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "id": "omega-workflow-team-optimization",
+  "metadata": {
+    "purpose": "Local deterministic smoke optimization over candidate multi-agent workflows."
+  },
+  "constraints": {
+    "minScore": 0.9,
+    "minImprovement": 0.1,
+    "requireAllPassed": true,
+    "maxFailedSuites": 0
+  },
+  "evalSuites": ["omega.workflow.eval.json"],
+  "candidates": [
+    {
+      "id": "single-agent-baseline",
+      "description": "Rollback baseline with a drafter but no reviewer handoff.",
+      "workflow": {
+        "id": "omega-workflow-single-agent-baseline",
+        "name": "Omega Workflow Single Agent Baseline",
+        "entryNodeIds": ["input"],
+        "outputNodeId": "final",
+        "nodes": [
+          {
+            "id": "input",
+            "kind": "input",
+            "label": "Request"
+          },
+          {
+            "id": "draft",
+            "kind": "agent",
+            "label": "Draft Plan",
+            "config": {
+              "agent": {
+                "id": "workflow-drafter",
+                "name": "Workflow Drafter",
+                "instructions": "Draft a direct implementation plan from the user request.",
+                "model": "echo",
+                "sandbox": {
+                  "mode": "none"
+                }
+              }
+            }
+          },
+          {
+            "id": "final",
+            "kind": "output",
+            "label": "Final Artifact",
+            "config": {
+              "input": {
+                "draft": "{{nodes.draft.content}}",
+                "draftRunId": "{{nodes.draft.id}}"
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "input-draft",
+            "source": "input",
+            "target": "draft"
+          },
+          {
+            "id": "draft-final",
+            "source": "draft",
+            "target": "final"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reviewed-team",
+      "description": "Candidate with an explicit reviewer handoff and traceable second agent run.",
+      "workflow": "omega.workflow.json"
+    }
+  ]
+}

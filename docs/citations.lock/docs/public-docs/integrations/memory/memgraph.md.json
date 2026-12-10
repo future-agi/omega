@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/memgraph.md": {
+      "docs/memory/16-backends.md:605-606": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-memgraph.docker.test.ts` — conformance PASS against", "sha": "641befcec68f" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:139-156": [{ "text": "new Promise<void>((resolve, reject) => {", "sha": "99eb3197ef1d" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:180-213": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "fce3d59fe3f6" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:218-244": [{ "text": "const reset = async (active: Socket): Promise<void> => {", "sha": "2b96829d9522" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:273-283": [{ "text": "async run(statement: string, parameters: Readonly<Record<string, unknown>> = {}): Promise<BoltRunResult> {", "sha": "55cd8cfafbfa" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:41-44": [{ "text": "* Stated limits, decided rather than discovered: no TLS, no routing/cluster discovery, no explicit", "sha": "6ca155db8ad9" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:61-93": [{ "text": "export interface BoltClientOptions {", "sha": "a9629216186f" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:98-103": [{ "text": "const PROPOSED: ReadonlyArray<readonly [number, number]> = [", "sha": "34eea3cadace" }],
+      "packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43": [{ "text": "const HOST = process.env.OMEGA_TEST_MEMGRAPH_HOST ?? \"127.0.0.1\";", "sha": "fc7b6d3b1ce2" }],
+      "packages/memory/src/backends/memory-memgraph.ts:120-142": [{ "text": "private constructor(client: BoltQueryClient, private readonly options: MemgraphStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "e646b0bb1dcd" }],
+      "packages/memory/src/backends/memory-memgraph.ts:144-146": [{ "text": "static async open(options: MemgraphStoreOptions = {}): Promise<MemgraphMemoryStore> {", "sha": "25afb21f5c99" }],
+      "packages/memory/src/backends/memory-memgraph.ts:144-153": [{ "text": "static async open(options: MemgraphStoreOptions = {}): Promise<MemgraphMemoryStore> {", "sha": "95980ee5cd70" }],
+      "packages/memory/src/backends/memory-memgraph.ts:191-193": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-memgraph.ts:192": [{ "text": "memoryOperationActor(_opts == null ? undefined : ownField(_opts, \"actor\"), \"put\"); return this.putExact(createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options)); // S4c round 3: the options' own actor (P-POLL B2), its ids through the one boundary; multi-tenant: a record naming no orgId is refused first", "sha": "9c530daa14c6" }],
+      "packages/memory/src/backends/memory-memgraph.ts:198-209": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "64a784bb688d" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "64a784bb688d" }],
+      "packages/memory/src/backends/memory-memgraph.ts:216-234": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "5733c81de99b" }],
+      "packages/memory/src/backends/memory-memgraph.ts:238-256": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-memgraph.ts:261-263": [{ "text": "const result = await this.client.run(\"MATCH (r:OmegaRecord {prefix:$prefix}) RETURN r.rec AS rec ORDER BY r.seq\", {", "sha": "42e20f1c185a" }],
+      "packages/memory/src/backends/memory-memgraph.ts:315-318": [{ "text": "// A degraded vector is a failed model call wearing the right shape; never persist one.", "sha": "7b8a31bee5f2" }],
+      "packages/memory/src/backends/memory-memgraph.ts:319-322": [{ "text": "await this.client.run(", "sha": "48070620f870" }],
+      "packages/memory/src/backends/memory-memgraph.ts:343-346": [{ "text": "const result = await this.client.run(", "sha": "3dfee5f579b6" }],
+      "packages/memory/src/backends/memory-memgraph.ts:374-378": [{ "text": "async dropPrefix(): Promise<void> {", "sha": "aa497e8fce94" }],
+      "packages/memory/src/backends/memory-memgraph.ts:380-382": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-memgraph.ts:83-99": [{ "text": "export interface MemgraphStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "3ac1aa17383f" }],
+      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

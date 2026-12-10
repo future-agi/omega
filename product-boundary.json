@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "status": "complete",
+  "boundaryDocument": "docs/OPEN-CORE-BOUNDARY.md",
+  "includeRootPackage": true,
+  "workspacePackageRoots": [
+    "packages"
+  ],
+  "privatePaths": [
+    "app",
+    "apps",
+    "deploy",
+    "packages/accounts",
+    "packages/billing",
+    "packages/managed-runtime",
+    "packages/server"
+  ],
+  "privatePackageNames": [
+    "@omega/accounts",
+    "@omega/billing",
+    "@omega/managed-runtime",
+    "@omega/server"
+  ],
+  "semanticPrivatePaths": [
+    {
+      "name": "accounts implementation",
+      "forbiddenPaths": [
+        "**/harness-os/accounts/**"
+      ]
+    },
+    {
+      "name": "hosted app store and router implementations",
+      "forbiddenPaths": [
+        "**/harness-os/deliverables/app/deployed-store.*",
+        "**/harness-os/deliverables/app/hosted.*"
+      ]
+    },
+    {
+      "name": "managed durable and control-plane implementations",
+      "forbiddenPaths": [
+        "**/harness-os/managed/service.*",
+        "**/harness-os/managed/drive.*",
+        "**/harness-os/managed/registry.*",
+        "**/harness-os/managed/event-log.*",
+        "**/harness-os/managed/task-queue.*",
+        "**/harness-os/managed/lifecycle.*",
+        "**/harness-os/managed/worker.*",
+        "**/harness-os/managed/triggers.*",
+        "**/harness-os/managed/sandbox-policy.*",
+        "**/harness-os/managed/deployment-scope.*",
+        "**/harness-os/managed/tenant-quota.*",
+        "**/harness-os/managed/release-routing.*",
+        "**/harness-os/managed/code-worktree.*",
+        "**/harness-os/managed/repo-materialize.*",
+        "**/harness-os/managed/connector-runtime.*",
+        "**/harness-os/managed/mcp-builder.*",
+        "**/harness-os/managed/mcp-sandbox-runner.*",
+        "**/harness-os/managed/mcp-template-server.*"
+      ],
+      "allowedPaths": [
+        "scripts/fixtures/product-boundary/**"
+      ]
+    },
+    {
+      "name": "canary control preflight",
+      "forbiddenPaths": [
+        "**/canary-control-preflight.*"
+      ]
+    },
+    {
+      "name": "remote-control mutable registry, state, and command queue",
+      "forbiddenPaths": [
+        "**/harness-os/remote-control/registry.*",
+        "**/harness-os/remote-control/state.*",
+        "**/harness-os/remote-control/command-queue.*"
+      ]
+    },
+    {
+      "name": "scheduled deployment drift and incident operations",
+      "forbiddenPaths": [
+        "**/deployment-drift-worker.*",
+        "**/deployment-drift-incidents.*"
+      ]
+    }
+  ],
+  "packSurface": {
+    "forbiddenPaths": [
+      "**/managed-cloud/**",
+      "**/os-daemon/**",
+      "**/brand-assets/**",
+      "packages/accounts/**",
+      "packages/billing/**",
+      "packages/managed-runtime/**",
+      "packages/server/**",
+      "apps/**",
+      "app/**",
+      "deploy/**"
+    ]
+  },
+  "notes": [
+    "omega is the OSS repository for the agent/runtime, Society and organs, RSI, harness and benchmark tooling, providers, TUI/CLI, and the public client contracts of what omega itself serves. The managed-service HTTP client is internal (packages/managed-client, never published; scripts/lib/internal-packages.mjs); the platform's public client is the Future AGI SDK.",
+    "The private product repository owns product applications, server and billing implementations, desktop, hosted documentation, and product/deploy code."
+  ],
+  "packages": [
+    {
+      "path": ".",
+      "name": "@future-agi/omega-workspace",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/agent-harness",
+      "name": "@omega/agent-harness",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/agent-server",
+      "name": "@omega/agent-server",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/bench",
+      "name": "@omega/bench",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/browser-tools-provider",
+      "name": "@omega/browser-tools-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/cli",
+      "name": "@omega/cli",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/computer-use-provider",
+      "name": "@omega/computer-use-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/code-worker-adapter",
+      "name": "@omega/code-worker-adapter",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/core",
+      "name": "@omega/core",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/gateway",
+      "name": "@omega/gateway",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/hub",
+      "name": "@omega/hub",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/langchain-adapter",
+      "name": "@omega/langchain-adapter",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/managed-client",
+      "name": "@omega/managed-client",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/memory",
+      "name": "@omega/memory",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/model-chat-provider",
+      "name": "@omega/model-chat-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/model-provider-adapter",
+      "name": "@omega/model-provider-adapter",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/model-response-provider",
+      "name": "@omega/model-response-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/realtime-adapter",
+      "name": "@omega/realtime-adapter",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/realtime-room-provider",
+      "name": "@omega/realtime-room-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/realtime-telephony-provider",
+      "name": "@omega/realtime-telephony-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/realtime-web-provider",
+      "name": "@omega/realtime-web-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/robotics-adapter",
+      "name": "@omega/robotics-adapter",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/robotics-ros2-provider",
+      "name": "@omega/robotics-ros2-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/sandbox-hosted-provider",
+      "name": "@omega/sandbox-hosted-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/sdk",
+      "name": "@omega/sdk",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/workflow-graph-provider",
+      "name": "@omega/workflow-graph-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/workflow-local-provider",
+      "name": "@omega/workflow-local-provider",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/workflow-runtime-adapter",
+      "name": "@omega/workflow-runtime-adapter",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/studio-protocol",
+      "name": "@omega/studio-protocol",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/studio-adapter-omega-agents",
+      "name": "@omega/studio-adapter-omega-agents",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/studio-adapter-bridge",
+      "name": "@omega/studio-adapter-bridge",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/bridge-runtime-node",
+      "name": "@omega/bridge-runtime-node",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/studio",
+      "name": "@omega/studio",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/studio-ui",
+      "name": "@omega/studio-ui",
+      "classification": "framework"
+    }
+  ]
+}

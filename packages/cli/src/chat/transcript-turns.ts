@@ -1,0 +1,190 @@
+/**
+ * Turn counting for a chat transcript that may hold `/compact` summary rows (OME-989 S7).
+ *
+ * A fold replaces the oldest turns with ONE `role: "user"` summary row. Counted as a user row, that
+ * summary made a resumed 4-turn session report "3 turns restored", and `/history` (which paired rows
+ * by position) labelled every reply one turn after its question. Here a summary row is a summary: it
+ * carries the number of turns it folded (`omegaCompactedTurns` in the message metadata, persisted with
+ * the transcript), it is not a turn itself, and the turns after it are numbered from where it ends.
+ */
+import type { JsonObject, Message } from "@omega/core";
+import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
+import { ownField } from "../own-fields.js";
+import { isRuntimeSteeringText, resumedConversationMessages } from "./tui/resumed-transcript.js";
+
+/** Message-metadata key a `/compact` summary row stores the number of turns it folded under. */
+export const COMPACTED_TURNS_METADATA_KEY = "omegaCompactedTurns";
+
+/** True for the summary row a `/compact` fold writes (matched by its exact header). */
+export function isCompactionSummaryMessage(message: Message): boolean {
+  return message.role === "user" && typeof message.content === "string" && message.content.trimStart().startsWith(COMPACT_SUMMARY_HEADER);
+}
+
+/**
+ * True for a row that opens a turn: a user row that is neither a `/compact` summary nor a note the
+ * controller wrote to the model as a user row (a steering row, which a resume hides from the user).
+ */
+export function opensTranscriptTurn(message: Message): boolean {
+  if (message.role !== "user" || isCompactionSummaryMessage(message)) return false;
+  return typeof message.content !== "string" || !isRuntimeSteeringText(message.content);
+}
+
+/** The number of turns a summary row folded, when the fold recorded it. */
+export function compactedTurnsOf(message: Message): number | undefined {
+  if (!isCompactionSummaryMessage(message)) return undefined;
+  return message.metadata === undefined ? undefined : validCompactedTurns(ownField(message.metadata, COMPACTED_TURNS_METADATA_KEY));
+}
+
+/** A stored turn count is kept only when it is a non-negative integer. */
+export function validCompactedTurns(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+export interface TranscriptTurnCount {
+  /** Turns present as messages (user rows that are neither summary rows nor steering rows). */
+  readonly live: number;
+  /** Turns folded into summary rows whose fold recorded its count. */
+  readonly summarized: number;
+  /** Summary rows in the transcript. */
+  readonly summaries: number;
+  /** Summary rows written without a recorded count (folds saved before the count was kept). */
+  readonly uncountedSummaries: number;
+}
+
+export function countTranscriptTurns(history: readonly Message[]): TranscriptTurnCount {
+  let live = 0;
+  let summarized = 0;
+  let summaries = 0;
+  let uncountedSummaries = 0;
+  for (const message of history) {
+    if (isCompactionSummaryMessage(message)) {
+      summaries += 1;
+      const folded = compactedTurnsOf(message);
+      if (folded === undefined) uncountedSummaries += 1;
+      else summarized += folded;
+    } else if (opensTranscriptTurn(message)) {
+      live += 1;
+    }
+  }
+  return { live, summarized, summaries, uncountedSummaries };
+}
+
+/**
+ * Turns a span to be folded covers: its own turns plus the turns earlier summaries in it hold.
+ * Undefined when the span holds a summary saved without its count, so the total is not known.
+ */
+export function turnsFoldedBy(toSummarize: readonly Message[]): number | undefined {
+  const count = countTranscriptTurns(toSummarize);
+  return count.uncountedSummaries > 0 ? undefined : count.live + count.summarized;
+}
+
+/** The metadata a new summary row carries for the span it folds (no count when the total is not known). */
+export function compactionSummaryMetadata(toSummarize: readonly Message[]): JsonObject {
+  const folded = turnsFoldedBy(toSummarize);
+  return folded === undefined ? {} : { [COMPACTED_TURNS_METADATA_KEY]: folded };
+}
+
+/**
+ * The user-visible turn count in words: `2 turns restored, 2 summarized` after a fold, `4 turns
+ * restored` with no fold. A summary saved without its count is named, not guessed.
+ */
+export function formatTranscriptTurnCount(count: TranscriptTurnCount, verb: string): string {
+  return `${count.live} ${count.live === 1 ? "turn" : "turns"} ${verb}${summarizedTurnsSuffix(count)}`;
+}
+
+/** What follows a turn count when the transcript holds summaries: `, 2 summarized`, or `""` with none. */
+export function summarizedTurnsSuffix(count: TranscriptTurnCount): string {
+  if (count.summaries === 0) return "";
+  if (count.uncountedSummaries === 0) return `, ${count.summarized} summarized`;
+  return count.summarized > 0
+    ? `, ${count.summarized} summarized plus a summary of earlier turns`
+    : ", plus a summary of earlier turns";
+}
+
+/**
+ * The JSON fields a receipt carries for summary rows: `summarizedTurns` (counted turns), and
+ * `uncountedSummaries` when a summary was saved without its count. Empty with no summary row.
+ */
+export function summarizedTurnsFields(count: TranscriptTurnCount): { summarizedTurns?: number; uncountedSummaries?: number } {
+  if (count.summaries === 0) return {};
+  return count.uncountedSummaries > 0
+    ? { summarizedTurns: count.summarized, uncountedSummaries: count.uncountedSummaries }
+    : { summarizedTurns: count.summarized };
+}
+
+export interface TranscriptRowTurn {
+  /** `turn` for a message row, `summary` for a `/compact` summary row. */
+  readonly kind: "turn" | "summary";
+  /** The turn a message row belongs to (its question's turn). Absent on a summary row. */
+  readonly turn?: number;
+  /** The turns a summary row stands in for, when its fold recorded the count. */
+  readonly fromTurn?: number;
+  readonly toTurn?: number;
+}
+
+/**
+ * The turn each row belongs to, as the user sees it: a user row opens the next turn, a reply (or a
+ * tool row, or a steering row) belongs to the turn of the question before it, and a summary row
+ * covers the turns it folded, so the row after it is numbered from the end of that span.
+ */
+export function transcriptRowTurns(history: readonly Message[]): TranscriptRowTurn[] {
+  let current = 0;
+  return history.map((message) => {
+    if (isCompactionSummaryMessage(message)) {
+      const folded = compactedTurnsOf(message);
+      if (folded === undefined || folded === 0) return { kind: "summary" };
+      const fromTurn = current + 1;
+      current += folded;
+      return { kind: "summary", fromTurn, toTurn: current };
+    }
+    if (opensTranscriptTurn(message)) current += 1;
+    return { kind: "turn", turn: Math.max(1, current) };
+  });
+}
+
+/**
+ * A persisted conversation as the full-screen TUI repaints it (OME-1102): each `/compact` summary row
+ * is labelled by the turns it folded and carries their count, so every resume notice counts turns.
+ */
+export function resumedTranscriptMessages(messages: readonly Message[]): ReturnType<typeof resumedConversationMessages> {
+  const rows = transcriptRowTurns(messages).map((row, index) => {
+    const foldedTurns = compactedTurnsOf(messages[index]!);
+    return foldedTurns === undefined ? row : { ...row, foldedTurns };
+  });
+  return resumedConversationMessages(messages, rows);
+}
+
+/**
+ * The turns a repainted transcript holds, counted the way `--no-tui` and `/history` count them
+ * (OME-1102): each user row is a turn, a summary row adds the turns its fold recorded, and a summary
+ * saved without that count is named apart. A summary row is not a turn of its own.
+ */
+export function resumedTurnCount(messages: readonly import("./tui/types.js").TuiMessage[]): TranscriptTurnCount {
+  let live = 0;
+  let summarized = 0;
+  let summaries = 0;
+  let uncountedSummaries = 0;
+  for (const message of messages) {
+    const summary = message.compactionSummary;
+    if (summary !== undefined) {
+      summaries += 1;
+      if (summary.turns === undefined) uncountedSummaries += 1;
+      else summarized += summary.turns;
+    } else if (message.role === "user") {
+      live += 1;
+    }
+  }
+  return { live, summarized, summaries, uncountedSummaries };
+}
+
+/**
+ * The tail of a repainted transcript a resume paints (OME-1135 S5): at most `limit` rows, starting on a
+ * row that opens a turn (a user row or a summary row), so the notice can name the painted rows in turns.
+ * With no turn opening inside the last `limit` rows, the plain last `limit` rows are painted.
+ */
+export function resumedTranscriptTail<T extends import("./tui/types.js").TuiMessage>(messages: readonly T[], limit: number): readonly T[] {
+  if (messages.length <= limit) return messages;
+  const tail = messages.slice(-limit);
+  const start = tail.findIndex((message) => message.role === "user" || message.compactionSummary !== undefined);
+  return start <= 0 ? tail : tail.slice(start);
+}

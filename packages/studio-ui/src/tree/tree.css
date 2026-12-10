@@ -1,0 +1,59 @@
+/* The task tree (UX spec §4.15, §8.2): cards on a scrolling plane, edges under them, the event scrubber in the
+   strip. Verdicts are words with their colour token; a working task pulses, a new card fades in once, and both
+   stop under prefers-reduced-motion. Revised and pruned tasks are dashed and faded (by colour, so their words
+   stay readable). */
+
+.tree-canvas { overflow: auto; }
+.tree-fit { margin: 0 auto; }
+.tree-plane { position: relative; transform-origin: top left; }
+.tree-edges { position: absolute; inset: 0; pointer-events: none; }
+.tree-edge { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.tree-edge-pruned { stroke-dasharray: 5 4; opacity: 0.6; }
+.tree-cards { list-style: none; margin: 0; padding: 0; }
+.tree-slot { position: absolute; }
+.tree-card {
+  width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 12px;
+  border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  text-align: left; cursor: pointer; animation: tree-in 300ms ease-out 1 both;
+}
+.tree-card:hover { border-color: var(--primary); }
+.tree-card[data-selected="true"] { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tree-card[data-status="solving"] { border-color: var(--info); animation: tree-in 300ms ease-out 1 both, pulse 1.6s ease-in-out infinite; }
+.tree-card[data-status="verified"] { background: var(--success-soft); border-color: var(--success); }
+.tree-card[data-status="abandoned"] { background: var(--error-soft); border-color: var(--error); border-width: 2px; }
+/* Faded by colour, not opacity, so the words keep their contrast. */
+.tree-card[data-mark="revised"], .tree-card[data-mark="pruned"] {
+  border-style: dashed; border-width: 2px; border-color: var(--border-strong); background: transparent; color: var(--text-2);
+}
+.tree-card-goal { font-weight: 600; font-size: 13px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-card-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.tree-card-status { color: var(--text-2); }
+.tree-card-assignee { margin-left: auto; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.tree-chip {
+  display: inline-flex; align-items: center; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor;
+  font-size: 12px; font-weight: 600; line-height: 18px; background: var(--surface);
+}
+.tree-again { font-weight: 600; color: var(--text-2); }
+.tree-mark { color: var(--muted); font-style: italic; }
+@keyframes tree-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .tree-card, .tree-card[data-status] { animation: none !important; }
+}
+
+/* The event scrubber */
+.tree-scrubber { gap: 12px; }
+.tree-range { flex: 1 1 auto; min-width: 120px; max-width: 520px; accent-color: var(--primary); }
+.tree-event-words { color: var(--text-2); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.tree-scrubber .strip-meta { margin-left: 0; }
+
+/* The task panel */
+.tree-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+.tree-facts dt { color: var(--text-2); }
+.tree-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tree-subhead { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.tree-cert-kind { color: var(--text-2); font-size: 13px; }
+.tree-attempts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.tree-attempt { display: grid; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.tree-attempt:last-child { border-bottom: 0; padding-bottom: 0; }
+.tree-attempt-head { font-weight: 600; font-size: 13px; }
+.tree-attempt-evidence { color: var(--text-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }

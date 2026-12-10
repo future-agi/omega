@@ -1,0 +1,1 @@
+document.querySelectorAll('.anchor,.code-head .code-source a').forEach(function(a){var p=a.parentNode,r;a.setAttribute('aria-label',a.className=='anchor'?'Link to section: '+p.textContent.slice(1):a.textContent+((r=p.nextSibling.textContent.match(/\d+/g))?' lines '+r.join('-'):'')+', source')})

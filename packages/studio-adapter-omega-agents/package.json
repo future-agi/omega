@@ -1,0 +1,25 @@
+{
+  "name": "@omega/studio-adapter-omega-agents",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Omega Agents public-handle adapter for local Studio execution and observation.",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./browser": { "types": "./dist/browser.d.ts", "import": "./dist/browser.js" }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --dir src"
+  },
+  "dependencies": {
+    "@omega/agent-harness": "workspace:*",
+    "@omega/core": "workspace:*",
+    "@omega/studio-protocol": "workspace:*"
+  },
+  "devDependencies": { "@types/react": "18.3.31", "react": "18.3.1" },
+  "peerDependencies": { "react": "18.3.1" },
+  "peerDependenciesMeta": { "react": { "optional": true } }
+}

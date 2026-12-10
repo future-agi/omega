@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+/**
+ * Regenerate `src/connect/models-dev-snapshot.ts` — the bundled, offline-first tier-1 model catalog.
+ *
+ * Fetches https://models.dev/api.json, maps each Omega Connect vendor to its models.dev provider id,
+ * and writes a compact snapshot of REAL model ids + USD/1M rates (capped per vendor). This is the
+ * always-available fallback; `models-dev.ts` refreshes it live at runtime.
+ *
+ *   node scripts/gen-models-dev-snapshot.mjs [YYYY-MM-DD]
+ *
+ * The optional date arg stamps `MODELS_DEV_SNAPSHOT_GENERATED_AT` (defaults to today, UTC).
+ */
+import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const MODELS_DEV_URL = "https://models.dev/api.json";
+const CAP = 50;
+
+// Omega Connect vendor id -> models.dev provider id. `ollama` has no models.dev provider (local tags).
+const VENDOR_MAP = {
+  anthropic: "anthropic",
+  openai: "openai",
+  google: "google",
+  groq: "groq",
+  openrouter: "openrouter",
+  xai: "xai",
+  deepseek: "deepseek",
+  mistral: "mistral",
+  qwen: "alibaba",
+  moonshot: "moonshotai",
+  zai: "zhipuai",
+  nvidia: "nvidia",
+  together: "togetherai",
+  fireworks: "fireworks-ai",
+  cerebras: "cerebras",
+  perplexity: "perplexity",
+  lmstudio: "lmstudio"
+};
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const outFile = path.join(here, "..", "src", "connect", "models-dev-snapshot.ts");
+
+const generatedAt = process.argv[2] ?? new Date().toISOString().slice(0, 10);
+
+const res = await fetch(MODELS_DEV_URL);
+if (!res.ok) {
+  throw new Error(`models.dev fetch failed: ${res.status} ${res.statusText}`);
+}
+const catalog = await res.json();
+
+const snapshot = {};
+for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
+  const models = catalog[providerId]?.models ?? {};
+  const ids = Object.keys(models).sort().slice(0, CAP);
+  const rates = {};
+  for (const id of ids) {
+    const cost = models[id]?.cost ?? {};
+    const input = cost.input;
+    const output = cost.output;
+    if (typeof input === "number" && typeof output === "number" && (input > 0 || output > 0)) {
+      rates[id] = [Math.round(input * 1e4) / 1e4, Math.round(output * 1e4) / 1e4];
+    }
+  }
+  snapshot[vendor] = { models: ids, rates };
+}
+
+const body = `/**
+ * BUNDLED models.dev snapshot — offline-first tier 1 for the model catalog (mirrors Hermes'
+ * models_dev.py bundled snapshot). These are REAL model ids + USD/1M rates captured from
+ * https://models.dev/api.json on the date below — a dated snapshot, NOT a guess. The live
+ * fetch in models-dev.ts refreshes them; this is the always-available fallback when offline.
+ *
+ * GENERATED — do not hand-edit. Regenerate with scripts/gen-models-dev-snapshot.mjs.
+ * Per-vendor lists are capped at ${CAP} ids to keep the picker + bundle bounded.
+ */
+
+export const MODELS_DEV_SNAPSHOT_GENERATED_AT = ${JSON.stringify(generatedAt)};
+
+/** \`[inputPer1MUsd, outputPer1MUsd]\` per model id (a 2-element pair by convention). */
+export interface BundledVendorCatalog {
+  readonly models: readonly string[];
+  readonly rates: Readonly<Record<string, readonly number[]>>;
+}
+
+export const MODELS_DEV_SNAPSHOT: Readonly<Record<string, BundledVendorCatalog>> = ${JSON.stringify(snapshot, null, 0)};
+`;
+
+writeFileSync(outFile, body, "utf8");
+const total = Object.values(snapshot).reduce((n, v) => n + v.models.length, 0);
+console.log(`wrote ${outFile} — ${Object.keys(snapshot).length} vendors, ${total} model ids, stamped ${generatedAt}`);

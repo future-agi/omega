@@ -1,0 +1,6 @@
+{
+  "name": "greet.sh fixer",
+  "command": "/bin/sh",
+  "args": ["../worker.sh"],
+  "capabilityRefs": ["code_edit", "shell"]
+}

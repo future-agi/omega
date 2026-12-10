@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/thread-resource-auth.md": {
+      "packages/agent-server/src/serve/auth/thread-resources.ts:5-11": [{ "text": "// Explicit existing-resource operations only; copy uses the source and chat uses the path thread.", "sha": "99ff82f296b8" }],
+      "packages/studio/src/routes/memory-write.ts:18": [{ "text": "if (memory === undefined) throw new StudioProtocolError(\"memory_unavailable\", \"This entry does not expose its memory store here.\", 409);", "sha": "0cd0666b430a" }],
+      "packages/studio/src/routes/memory-write.ts:24": [{ "text": "method: \"PATCH\", path: \"/studio/v1/runs/{runId}/memory/{recordId}\", group: \"api\", operationId: \"updateRunMemory\",", "sha": "d86380a5eba6" }],
+      "packages/studio/src/routes/memory.ts:38": [{ "text": "method: \"GET\", path: \"/studio/v1/runs/{runId}/memory\", group: \"api\", operationId: \"getRunMemory\",", "sha": "b37c8388c7b6" }]
+    }
+  }
+}

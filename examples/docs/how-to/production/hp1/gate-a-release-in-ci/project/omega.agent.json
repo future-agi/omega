@@ -1,0 +1,8 @@
+{
+  "id": "ticket-triage",
+  "name": "Ticket triage",
+  "instructions": "Summarize the ticket in one line. Keep the product area and the exact error.",
+  "model": "echo",
+  "tools": ["remember"],
+  "sandbox": { "mode": "local", "root": ".omega/workspace", "network": "none", "inheritEnv": false }
+}

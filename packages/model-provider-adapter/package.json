@@ -1,0 +1,31 @@
+{
+  "name": "@omega/model-provider-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Provider-neutral model adapter helpers and executable conformance kit for Omega.",
+  "files": ["dist", "bin"],
+  "bin": {
+    "omega-model-provider-kit": "./bin/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*"
+  },
+  "devDependencies": {},
+  "license": "Apache-2.0"
+}

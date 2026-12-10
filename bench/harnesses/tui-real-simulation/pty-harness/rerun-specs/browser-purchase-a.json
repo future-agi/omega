@@ -1,0 +1,12 @@
+[
+  {
+    "id": "webarena-507",
+    "category": "browser",
+    "family": "webarena",
+    "sites": ["shopping"],
+    "timeout": 0,
+    "turns": [
+      "On the shopping site: Buy the highest rated product from the Ceiling light category within a budget above 1000."
+    ]
+  }
+]

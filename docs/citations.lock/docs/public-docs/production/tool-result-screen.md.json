@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/tool-result-screen.md": {
+      "packages/core/src/agent-toolkit.ts:259": [{ "text": "if (options.enableCompose !== false && registry.get(\"compose_tool\") === undefined) {", "sha": "d4372e653f96" }],
+      "packages/core/src/built-in-tool-identity.ts:34-37": [{ "text": "export function builtInToolIdentity(annotations: ToolAnnotations | undefined): string | undefined {", "sha": "bbf3ae0840a2" }],
+      "packages/core/src/code-act.ts:251": [{ "text": "try { return { name, args: argObject, ok: true, value: jsonOf(outcome.content) }; } catch { return { name, args: argObject, ok: false, error: \"the result could not be serialised\" }; }", "sha": "30c4df251892" }],
+      "packages/core/src/denied-tool-unavailable.ts:63-68": [{ "text": "const ALWAYS_SEARCHING_HOSTS: readonly string[] = [\"api.perplexity.ai\"];", "sha": "14d607454161" }],
+      "packages/core/src/fetch-url-tool.ts:178-181": [{ "text": "const refuse = (reason: FetchUrlRefusalReason, why: string): never => {", "sha": "538b0dc392c9" }],
+      "packages/core/src/fetch-url-tool.ts:293": [{ "text": "} catch (error) { throw error instanceof FetchUrlRefusedError ? screenToolErrorAtSource(tool, error) : error; } // a refusal names a URL the model or a server chose (a redirect target): screened as the tool's results are", "sha": "e5161fafc99b" }],
+      "packages/core/src/harness-os/agent-browser/content-screen.ts:144": [{ "text": "export const DETERMINISTIC_CONTENT_SCREEN: BrowserContentScreen = {", "sha": "7ad9485f031a" }],
+      "packages/core/src/harness-os/agent-browser/content-screen.ts:72-113": [{ "text": "const INSTRUCTION_OVERRIDE_PATTERNS: readonly ContentPattern[] = [", "sha": "16b003fc9321" }],
+      "packages/core/src/harness-os/agent-browser/content-screen.ts:90-91": [{ "text": "{ id: \"content.imperative.you-must-now\", class: \"imperative_to_agent\", pattern: /\\byou\\s+(?:must|should|need\\s+to|are\\s+required\\s+to)\\s+now\\b/gi },", "sha": "2605aaaaf034" }],
+      "packages/core/src/mcp.ts:1880": [{ "text": "pending.reject(new Error(boundedMcpStdioErrorText(mcpSamplingField(error, \"message\") ?? `MCP request failed: ${id}`, this.options, [pending.known, mcpStdioSpawnEnv.get(child)])));", "sha": "a58bd8795a63" }],
+      "packages/core/src/mcp.ts:2581-2582": [{ "text": "const remoteMessage = typeof err.message === \"string\" ? sanitizeMcpHttpErrorText(err.message, this.secretValues) : \"remote JSON-RPC error\";", "sha": "c68c32edcb60" }],
+      "packages/core/src/mcp.ts:4095-4099": [{ "text": "provenance: {", "sha": "f806bd7fa3d6" }],
+      "packages/core/src/mcp.ts:4431": [{ "text": "throw screenToolErrorAtSource(screenedAs, new Error(mask(mcpResultText(masked) || errorFallback) as string)); // a server chose this text: screened as a successful result is", "sha": "e4add650e61e" }],
+      "packages/core/src/models.ts:1842": [{ "text": "* one keeps its `file_search_call`, `code_interpreter_call` or `image_generation_call` items and goes back as the API", "sha": "2efb72721189" }],
+      "packages/core/src/models.ts:1892": [{ "text": "* unless set. Each call is reported in `response.metadata.mcpCalls` as `{ server, tool, isError }`, and each tool listing", "sha": "e3be9a546f7e" }],
+      "packages/core/src/models.ts:3370": [{ "text": "*", "sha": "684888c0ebb1" }],
+      "packages/core/src/models.ts:3473-3475": [{ "text": "* @default true", "sha": "9e6c0873ac5e" }],
+      "packages/core/src/models.ts:702": [{ "text": "readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;", "sha": "05384e518268" }],
+      "packages/core/src/nested-tool-call.ts:135": [{ "text": "return result.ok ? { ok: true, content: result.content } : { ok: false, refused: false, error: result.error ?? `Tool ${result.name} failed.` };", "sha": "9e7057f51711" }],
+      "packages/core/src/open-router-options.ts:179-183": [{ "text": "const plugin: JsonObject = { id: \"auto-router\" };", "sha": "ff399a625bb9" }],
+      "packages/core/src/open-router-options.ts:237-250": [{ "text": "wire.image_size = imageSize;", "sha": "d8db30a73d72" }],
+      "packages/core/src/openai-responses-mcp.ts:112": [{ "text": "labels.add(label);", "sha": "93d128bfa8a2" }],
+      "packages/core/src/runtime.ts:7652": [{ "text": ");", "sha": "9d8b2b5670d1" }],
+      "packages/core/src/runtime.ts:9942": [{ "text": "audio: step.audio,", "sha": "db736984b793" }],
+      "packages/core/src/runtime.ts:9971": [{ "text": "const chained: ModelRequest = { ...request, responsesChain: plan.chain ?? {} };", "sha": "7852d8e50d83" }],
+      "packages/core/src/untrusted-tool-result-screen.ts:1168-1443": [{ "text": "function secretRegions(text: string, around: readonly { readonly start: number; readonly end: number }[]): SecretSpan[] {", "sha": "9ac3d7d59b33" }],
+      "packages/core/src/untrusted-tool-result-screen.ts:354-357": [{ "text": "if (detector === \"content.imperative.you-must-now\") {", "sha": "1ef967d5fa6e" }],
+      "packages/core/src/untrusted-tool-result-screen.ts:358-363": [{ "text": "if (detector === \"content.imperative.without-telling\" && /\\basking\\b/.test(matched)) {", "sha": "912261698fd5" }],
+      "packages/core/src/untrusted-tool-result-screen.ts:364-366": [{ "text": "if (detector === \"content.imperative.do-not-tell-user\" && /^never tell\\b/.test(matched)) {", "sha": "567ae518a1b5" }],
+      "packages/core/src/vertex-gemini-stream.ts:170": [{ "text": "readonly serverTools?: VertexGeminiServerTools;", "sha": "7e192fcdda75" }]
+    }
+  }
+}

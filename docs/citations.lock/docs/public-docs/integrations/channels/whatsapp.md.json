@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/channels/whatsapp.md": {
+      "packages/agent-server/src/serve/mounts/channel-media.ts:133-151": [{ "text": "/**", "sha": "ca36e6b4e505" }],
+      "packages/agent-server/src/serve/mounts/channel-media.ts:194-220": [{ "text": "export async function buildMediaParts(fields: MediaFields, limits: MediaLimits,", "sha": "f6141ef78b2b" }],
+      "packages/agent-server/src/serve/mounts/channel-media.ts:5-15": [{ "text": "export const MEDIA_REFUSAL = \"I can't read that file\";", "sha": "86fdbc1b3632" }],
+      "packages/agent-server/src/serve/mounts/channel-media.ts:70-79": [{ "text": "/**", "sha": "3c39344084c6" }],
+      "packages/agent-server/src/serve/mounts/channels-whatsapp.ts:255-266": [{ "text": "// The media URL is on Meta's CDN, not the Graph host; the access token goes only to Graph and to a Meta media host over https.", "sha": "0362209a4088" }],
+      "packages/gateway/src/adapters/whatsapp.test.ts:85-106": [{ "text": "describe(\"createWhatsAppAdapter graphApiVersion\", () => {", "sha": "f5932f2eebd9" }],
+      "packages/gateway/src/adapters/whatsapp.ts:107-255": [{ "text": "export interface WhatsAppAdapterOptions {", "sha": "d29d68f6106e" }],
+      "packages/gateway/src/adapters/whatsapp.ts:167-255": [{ "text": "export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsAppAdapter {", "sha": "8c498347ec86" }],
+      "packages/gateway/src/adapters/whatsapp.ts:17-255": [{ "text": "export const WHATSAPP_PLATFORM = \"whatsapp\";", "sha": "e9466aa2c237" }],
+      "packages/gateway/src/adapters/whatsapp.ts:23-24": [{ "text": "/** The default Graph API version of the Cloud API URL. Meta keeps v21.0 until 21 January 2027; pass `graphApiVersion` for another. */", "sha": "e5a92127b4e1" }],
+      "packages/gateway/src/adapters/whatsapp.ts:233-254": [{ "text": "async function post(message: Record<string, unknown>, chatId: string): Promise<{ readonly result: SendResult; readonly refusedQuote: boolean }> {", "sha": "2c514c1d3a1d" }],
+      "packages/gateway/src/adapters/whatsapp.ts:26-28": [{ "text": "export function verifyWhatsAppSignature(secret: string, rawBody: string | Uint8Array, header: HeaderAccessor): boolean {", "sha": "f9c1d9eec64d" }],
+      "packages/gateway/src/adapters/whatsapp.ts:278-293": [{ "text": "export interface WhatsAppAdapterOptions {", "sha": "1b30ae9d2c00" }],
+      "packages/gateway/src/adapters/whatsapp.ts:35-45": [{ "text": "export function whatsAppChallenge(verifyToken: string): (query: HeaderAccessor) => GatewayWebhookResult | undefined {", "sha": "6486950842ca" }, { "text": "export function whatsAppChallenge(verifyToken: string): (query: HeaderAccessor) => GatewayWebhookResult | undefined {", "sha": "6486950842ca" }],
+      "packages/gateway/src/adapters/whatsapp.ts:63-105": [{ "text": "/**", "sha": "5d7c9df6cdf8" }, { "text": "/**", "sha": "5d7c9df6cdf8" }],
+      "packages/gateway/src/runner.ts:140-187": [{ "text": "emit({ kind: \"received\", source: event.source });", "sha": "40f23bd89354" }],
+      "packages/gateway/src/webhook-registry.ts:274-330": [{ "text": "if (result.delivered === false) {", "sha": "db13c851d769" }]
+    }
+  }
+}

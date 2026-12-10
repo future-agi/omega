@@ -1,0 +1,1 @@
+CSV export stops at 1,000 rows. I had to split my monthly report by hand.

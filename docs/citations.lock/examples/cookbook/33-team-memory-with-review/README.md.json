@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/33-team-memory-with-review/README.md": {
+      "examples/cookbook/33-team-memory-with-review/index.mjs:101": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
+      "examples/cookbook/33-team-memory-with-review/index.mjs:165-166": [{ "text": "else console.log(`the agent proposed nothing; reviewing the audit bot's candidate ${earlier.id} instead`);", "sha": "784bf560560c" }],
+      "packages/core/src/runtime.ts:6275-6285": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
+      "packages/memory/src/guards/contradiction.ts:22-27": [{ "text": "* Honest limits, documented on purpose: token overlap cannot see semantics. Paraphrased", "sha": "41db6aee1f27" }],
+      "packages/memory/src/guards/contradiction.ts:38": [{ "text": "export const FINGERPRINT_JACCARD_THRESHOLD = 0.5;", "sha": "e7f1fee0862c" }],
+      "packages/memory/src/memory-contradiction-resolve.ts:266": [{ "text": "export function memoryRecordsAsOfResolutions(", "sha": "ac080fd91be5" }],
+      "packages/memory/src/memory-contradiction-resolve.ts:97-98": [{ "text": "export function resolveMemoryContradiction(input: ContradictionResolutionInput): ContradictionResolutionResult {", "sha": "dda049a88565" }],
+      "packages/memory/src/memory-contradiction-review.ts:125-134": [{ "text": "export function buildMemoryContradictionQueue(", "sha": "a66d6d9cdf8d" }],
+      "packages/memory/src/memory-contradiction-review.ts:135": [{ "text": ".filter((record) => !skipSuperseded || !isSuperseded(record))", "sha": "962433a41cc1" }],
+      "packages/memory/src/memory-contradiction-review.ts:188-189": [{ "text": "function contentKeyOf(record: MemoryRecord): string | undefined {", "sha": "86cc84491002" }],
+      "packages/memory/src/memory-contradiction-review.ts:251": [{ "text": "id: `contra_${hashCanonical([older.id, newer.id]).slice(0, 16)}`,", "sha": "11ddcb33f283" }],
+      "packages/memory/src/memory-promotion-queue.ts:201": [{ "text": "/** The queue. In-memory; `exportState()` and the `state` option carry it across a restart. */", "sha": "1ef7956d6cc1" }],
+      "packages/memory/src/memory-promotion-queue.ts:214-216": [{ "text": "export function memoryPromotionFingerprint(content: string): string {", "sha": "2308af28288a" }],
+      "packages/memory/src/memory-promotion-queue.ts:289-292": [{ "text": "if (terminal && input.verdict !== \"reopen\") {", "sha": "9fc4d6638147" }],
+      "packages/memory/src/memory-promotion-queue.ts:340-345": [{ "text": "exportState: () => ({", "sha": "fb0310258ddd" }],
+      "packages/memory/src/memory-promotion-queue.ts:411": [{ "text": "export async function writeInstitutionalMemory(", "sha": "e55c8cb3493e" }],
+      "packages/memory/src/memory-promotion-queue.ts:434": [{ "text": "`Refusing to write institutional memory for candidate ${candidate.id}: status is \"${candidate.status}\", not \"approved\".`", "sha": "91c39770250c" }],
+      "packages/memory/src/memory-promotion-queue.ts:55": [{ "text": "export const INSTITUTIONAL_IMPORTANCE = 0.95;", "sha": "81e9d00e2535" }],
+      "packages/memory/src/memory-provenance.ts:203": [{ "text": "export function createProvenanceStampingMemoryStore<S extends MemoryStore>(", "sha": "b01fe36a6812" }],
+      "packages/memory/src/memory-review-authority.ts:111-132": [{ "text": "export function assertHumanReviewAuthority(action: string, reviewer: MemoryReviewer, caller: MemoryReviewCaller = {}): MemoryReviewer {", "sha": "95c8c9fd75d3" }],
+      "packages/memory/src/service/gate.ts:333": [{ "text": "fail(\"MMS_ACCESS_DENIED\", `Write denied: ${decision.reason}.`, { node, principalId: input.principalId, right });", "sha": "3d83266eda23" }],
+      "packages/memory/src/service/scope-tree.ts:68-74": [{ "text": "const KIND_TO_SCOPE: Readonly<Record<MemoryScopeNodeKind, OmegaMemoryScopeKind>> = {", "sha": "daaa87656c95" }],
+      "packages/memory/src/service/service.ts:135": [{ "text": "export function createManagedMemoryService(options: ManagedMemoryServiceOptions): ManagedMemoryService {", "sha": "77e7be88d078" }],
+      "packages/memory/src/service/service.ts:270": [{ "text": "includeUnverified: query.includeUnverified ?? false", "sha": "4b4558292d51" }],
+      "packages/memory/src/service/service.ts:283": [{ "text": "const candidates = eventsVisibleThroughScopes(this.visibleCandidates(visibleIds, query.includeUnverified ?? true), visibleScopes);", "sha": "c0dafc942fbc" }],
+      "packages/memory/src/service/types.ts:68": [{ "text": "export type MemoryRight = \"read\" | \"write\" | \"consolidate\" | \"delete\";", "sha": "aca7e408d298" }]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/agents/continue-a-conversation.md": {
+      "packages/core/src/framework.ts:2688-2720": [{ "text": "return this.runtime.memory.put(screen.record);", "sha": "43e859e4b41a" }],
+      "packages/core/src/framework.ts:2708-2720": [{ "text": "readonly workspaceId: string | undefined;", "sha": "bba4f49e432e" }],
+      "packages/core/src/framework.ts:2793-2811": [{ "text": "}", "sha": "75a3db7d221a" }],
+      "packages/core/src/framework.ts:675-681": [{ "text": "*/", "sha": "fe12ebc2ca50" }],
+      "packages/core/src/framework.ts:7567-7569": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
+      "packages/core/src/framework.ts:8255-8259": [{ "text": "/**", "sha": "a76a7152895c" }],
+      "packages/core/src/runtime.ts:10293-10297": [{ "text": "}));", "sha": "a4f9a6a16e0f" }],
+      "packages/core/src/runtime.ts:9233-9262": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
+      "packages/core/src/runtime.ts:9268-9281": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9302-9317": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/types.ts:1477-1486": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
+    }
+  }
+}

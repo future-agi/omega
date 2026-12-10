@@ -1,0 +1,10 @@
+instruction: |-
+  total.sh must print the sum of the amounts in invoice.txt, one amount per line.
+  It prints only the first amount. Fix total.sh.
+difficulty: easy
+category: debugging
+tags:
+  - shell
+parser_name: bash
+max_agent_timeout_sec: 60
+max_test_timeout_sec: 20

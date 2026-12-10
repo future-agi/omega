@@ -1,0 +1,35 @@
+{
+  "name": "@omega/studio-protocol",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Versioned local Omega Studio protocol DTOs and validation.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js"
+    },
+    "./zone": {
+      "types": "./dist/run-analytics-zone.d.ts",
+      "import": "./dist/run-analytics-zone.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.type-tests.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*"
+  },
+  "devDependencies": {}
+}

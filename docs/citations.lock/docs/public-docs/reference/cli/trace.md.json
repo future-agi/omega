@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/cli/trace.md": {
+      "packages/cli/src/run-trace-words.ts:176-182": [{ "text": "export function missingRunMessage(runId: string, workflowRunId?: string): string {", "sha": "36a590495cb4" }],
+      "packages/cli/src/run-trace-words.ts:44-98": [{ "text": "export function askedByLine(view: unknown): string | undefined {", "sha": "d8d9d9987c1d" }],
+      "packages/cli/src/studio-read-remote.ts:120": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/trace-command.ts:163-176": [{ "text": "async function readTraceEvents(traceFilePath: string): Promise<TraceEvent[]> {", "sha": "08ff0aec95c9" }],
+      "packages/cli/src/trace-command.ts:30-69": [{ "text": "", "sha": "3287dea8bb97" }],
+      "packages/cli/src/trace-command.ts:40-44": [{ "text": "const mode = traceMode(commandArgs);", "sha": "cb2bd3cbd978" }],
+      "packages/cli/src/trace-command.ts:411-489": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "133927875f37" }],
+      "packages/cli/src/trace-command.ts:446": [{ "text": "else await writeFile(destination, text, { encoding: \"utf8\", flag: \"wx\" });", "sha": "eb695715bb9f" }],
+      "packages/cli/src/trace-command.ts:452": [{ "text": "const shown = events.slice(0, 500);", "sha": "2247b195d170" }],
+      "packages/cli/src/trace-command.ts:501-535": [{ "text": "function workflowRootLookup(events: readonly TraceEvent[]): (agentRunId: string) => string | undefined {", "sha": "326e47182259" }],
+      "packages/cli/src/trace-command.ts:612-614": [{ "text": "function traceEventHasError(event: TraceEvent): boolean {", "sha": "3078560a68e4" }],
+      "packages/cli/src/trace-command.ts:616-621": [{ "text": "/**", "sha": "cec48ac931c2" }],
+      "packages/cli/src/trace-command.ts:624-626": [{ "text": "// A span id is the event id within its run: runs that share a trace id (a run started under a caller's traceparent)", "sha": "6de564113581" }],
+      "packages/cli/src/trace-command.ts:634-636": [{ "text": "const start = otlpNanos(event.timestamp);", "sha": "a9da48f3742c" }],
+      "packages/cli/src/trace-command.ts:638-642": [{ "text": "// The span ends at its endedAt when that is a valid time no earlier than its start; otherwise it is an instant.", "sha": "137fd14a001d" }],
+      "packages/cli/src/trace-command.ts:654-665": [{ "text": "const attributes: { key: string; value: Record<string, string | number | boolean> }[] = [];", "sha": "e5df0b6cc4a5" }],
+      "packages/cli/src/trace-command.ts:664-665": [{ "text": "attributes.push({ key: \"omega.trace_id\", value: { stringValue: event.traceId } },", "sha": "7d7b3b30a02f" }],
+      "packages/cli/src/trace-command.ts:666-674": [{ "text": "const parent = traceParentId(event);", "sha": "ca1241631cfa" }],
+      "packages/cli/src/trace-command.ts:672": [{ "text": "return { traceId: hash(event.traceId, 16), spanId: spanId(event, event.id),", "sha": "e2082efff302" }],
+      "packages/cli/src/trace-command.ts:674": [{ "text": ": tracedParent !== undefined ? { parentSpanId: spanId(tracedParent, tracedParent.id) } : {}), name: stringValue(dataField(event.data, \"name\")) ?? event.kind,", "sha": "c9a21d15000e" }],
+      "packages/cli/src/trace-command.ts:676": [{ "text": "...(traceEventHasError(event) ? { status: { code: 2 } } : {}) };", "sha": "7397d71005a3" }],
+      "packages/cli/src/trace-command.ts:678-681": [{ "text": "return `${JSON.stringify({ resourceSpans: [{", "sha": "d7ae288704ba" }],
+      "packages/cli/src/trace-command.ts:690-696": [{ "text": "function otlpNanos(timestamp: string): bigint | undefined {", "sha": "63c0703aa21d" }],
+      "packages/cli/src/trace-command.ts:85-98": [{ "text": "function traceMode(args: readonly string[]): \"local\" | \"remote\" | \"conflict\" {", "sha": "1ab13dd19c76" }],
+      "packages/cli/src/trace-remote.ts:1-9": [{ "text": "/**", "sha": "2926b9226788" }],
+      "packages/cli/src/trace-remote.ts:102-117": [{ "text": "catch (error) {", "sha": "43a59abf5bf9" }],
+      "packages/cli/src/trace-remote.ts:253-275": [{ "text": "function treeLine(node: unknown): string {", "sha": "f576e0ebdc4a" }],
+      "packages/cli/src/trace-remote.ts:286-299": [{ "text": "function traceLinks(context: StudioReadContext, view: unknown, nodes: readonly unknown[] = []): string[] {", "sha": "c3d79bebeea8" }],
+      "packages/cli/src/trace-remote.ts:30": [{ "text": "const RUN_STATUSES = [\"queued\", \"running\", \"paused\", \"waiting\", \"interrupted\", \"succeeded\", \"failed\", \"cancelled\"];", "sha": "6c465e51bc77" }],
+      "packages/cli/src/trace-remote.ts:301-416": [{ "text": "const command: StudioReadCommand = {", "sha": "334f913c9128" }],
+      "packages/cli/src/trace-ship.ts:183": [{ "text": "requireValue((info.mode & 0o077) === 0, `--header-file ${printable(path)} must be readable by its owner only; run: chmod 600 ${printable(path)}`);", "sha": "ad546bda7fbb" }],
+      "packages/cli/src/trace-ship.ts:410": [{ "text": "const resources = field(JSON.parse(traceExportText(events, \"otlp\")) as unknown, \"resourceSpans\");", "sha": "a85bfa2e5a87" }]
+    }
+  }
+}

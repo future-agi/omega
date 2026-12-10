@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/concepts/self-improvement.md": {
+      "packages/cli/src/cli-main.ts:2048": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "b17d73124415" }],
+      "packages/cli/src/cli-main.ts:2064": [{ "text": "return remoteWorkflowRun(args, workflowPath, parsed, normalizeServerUrl(remoteServerUrl));", "sha": "32f7853d270d" }],
+      "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],
+      "packages/cli/src/learning-command.ts:255-263": [{ "text": "const { evalRun, workflowEvalRun } = await withEvalRegistry(evalStorePath, async (evals) => {", "sha": "80a1fa28b3f3" }],
+      "packages/cli/src/learning-command.ts:89-137": [{ "text": "if (command === \"artifact-plan\" || command === \"artifacts\") {", "sha": "d8871a7d8067" }],
+      "packages/cli/src/living-agents-command.ts:24-26": [{ "text": "* State persists under `.omega/living-agents/` via `AgentExperienceStore.serialize/load` (survives restarts).", "sha": "0a3bdd01871b" }],
+      "packages/core/src/adaptation-promotion-gate.ts:5-16": [{ "text": "/**", "sha": "122c3d3d1c2e" }],
+      "packages/core/src/adaptation-promotion-gate.ts:60-103": [{ "text": "", "sha": "095015457cab" }],
+      "packages/core/src/agent-self-modification.ts:19-37": [{ "text": "/**", "sha": "c6ad519ac5a3" }],
+      "packages/core/src/agent-self-modification.ts:196-208": [{ "text": "/**", "sha": "758fcbb06d7e" }],
+      "packages/core/src/agent-self-modification.ts:35": [{ "text": "* - **Default-OFF**: nothing happens unless a caller supplies signals + criteria and runs the gate.", "sha": "e46418f71a38" }],
+      "packages/core/src/agent-self-modification.ts:556-679": [{ "text": "// ---------------------------------------------------------------------------", "sha": "6dfdde147459" }],
+      "packages/core/src/learning.ts:1376-1462": [{ "text": "async captureSignal(agent: AgentSpec, signal: LearningSignal): Promise<LearningItem | undefined> {", "sha": "79d0c234e136" }],
+      "packages/core/src/learning.ts:1503-1572": [{ "text": "async promote(agent: AgentSpec, item: LearningItem): Promise<LearningItem> {", "sha": "4ec862fa14b6" }],
+      "packages/core/src/learning.ts:1540-1547": [{ "text": "if (item.scope !== \"agent\" && item.scope !== \"global\") {", "sha": "6707a314bd15" }],
+      "packages/core/src/learning.ts:1575-1583": [{ "text": "export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy> {", "sha": "55cd522afb05" }],
+      "packages/core/src/learning.ts:3373-3376": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "d60c33b49aae" }],
+      "packages/core/src/learning.ts:3407-3410": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "d60c33b49aae" }],
+      "packages/core/src/learning.ts:3447-3455": [{ "text": "if (options.saveWithoutReview !== true) {", "sha": "498df1616768" }],
+      "packages/core/src/learning.ts:4124-4282": [{ "text": "export async function applyLearningArtifactReview(", "sha": "158a7d03834f" }],
+      "packages/core/src/learning.ts:4222-4224": [{ "text": "}", "sha": "c9ae9116aae5" }],
+      "packages/core/src/learning.ts:7234-7235": [{ "text": "// Same rule as ContinualLearningEngine.promote: only agent and global records can be bound without a tenant id.", "sha": "120a53f202e8" }],
+      "packages/core/src/types.ts:1257-1267": [{ "text": "/**", "sha": "e9eabda60c01" }],
+      "packages/core/src/types.ts:1319-1331": [{ "text": "export interface LearningItem {", "sha": "ffb392aab1bf" }]
+    }
+  }
+}

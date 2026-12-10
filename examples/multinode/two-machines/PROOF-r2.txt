@@ -1,0 +1,79 @@
+# Two-machine proof r2: the example as shipped at 13200eb1 (secrets from 0600 files, separate password and token, secret-hygiene checks). Rig lanes main-fidep-ki102-a6 and -b6, pair 7ae881, 2026-11-20, Core stack on KI-101 844978e2.
+# Host A log, then host B log. UTC. No token, password or address appears; the peer address is replaced.
+
+06:38:04Z [A] ROLE A start (peer is B)
+06:38:08Z [A] EGRESS-CHECK 1.1.1.1:443 denied
+06:38:12Z [A] EGRESS-CHECK 8.8.8.8:53 denied
+06:38:12Z [A] EGRESS-NOTE 169.254.169.254:80 reachable: the GCE metadata server is link-local and outside VPC firewall rules (true of every rig VM; not counted)
+06:38:12Z [A] EGRESS-DENIED-OK outside targets (3)
+06:38:20Z [A] docker images: node:22-bookworm-slim node:22-alpine postgres:16 redis:7-alpine postgres:16-alpine clickhouse/clickhouse-server:25.3-alpine ghcr.io/coollabsio/minio:RELEASE.202
+06:38:20Z [A] postgres up on tcp:7419, control table made
+06:38:21Z [A] node-a READY on 127.0.0.1:8081
+06:38:24Z [A] peer B reported in over the network (its address is not recorded here)
+06:38:28Z [A] EGRESS-CHECK peer:22 denied
+06:38:32Z [A] EGRESS-CHECK peer:7420 denied
+06:38:36Z [A] EGRESS-CHECK peer:8080 denied
+06:38:36Z [A] EGRESS-DENIED-OK peer other ports (3)
+06:38:38Z [A] SECRET-CHECK PASS private directory mode is 0700
+06:38:38Z [A] SECRET-CHECK PASS pw file mode is 0600
+06:38:38Z [A] SECRET-CHECK PASS node-token file mode is 0600
+06:38:38Z [A] SECRET-CHECK PASS pgpass file mode is 0600
+06:38:38Z [A] SECRET-CHECK PASS the Postgres password is in no process environment or argv on this host (hits=0)
+06:38:38Z [A] SECRET-CHECK PASS the bearer token is in no process argv (hits=0)
+06:38:38Z [A] SECRET-CHECK PASS the bearer token is in the environment of at most the one node process (hits=1)
+06:38:38Z [A] SECRET-CHECK PASS the password is in no container's configured environment or command (docker inspect)
+06:38:38Z [A] SECRET-CHECK PASS the bearer token is in no container's configured environment or command
+06:38:38Z [A] PASS join: node-b answers healthz across the network (tcp:7419) | after 0s
+06:38:38Z [A] PASS join: both nodes answer /owned (2 nodes, one lease store) | nodes=node-a,node-b
+06:38:45Z [A] PASS dispatch: 24 tasks through the router all answered 200 | 200s=24
+06:38:45Z [A] PASS dispatch: both machines took tenants | node-a=12 node-b=12 two-hop=0
+06:38:46Z [A] PASS dispatch: the nodes' owned sets are disjoint and cover every tenant | a=12 b=12
+06:38:47Z [A] PASS result: a tenant owned by node-b journals 2 entries, readable through node-a on the other machine | entries=2
+06:38:47Z [A] PASS result: a direct write to the non-owner is refused 409 lease_held naming node-b | status=409
+06:38:47Z [A] PASS result: and the reverse (node-b refuses node-a's tenant, naming node-a) | status=409
+06:38:49Z [A] PASS loss: node-b was killed (SIGKILL) on the other machine
+06:38:49Z [A] PASS loss: node-b no longer answers across the network | error=TypeError
+06:38:56Z [A] PASS loss: the dead node's tenant is NOT served at once (a TTL is not a heartbeat) | first answer status=409
+06:38:56Z [A] PASS loss: node-a takes the tenant over after the lease runs out, under a higher fencing token | status=200 after 8s token 1->2
+06:38:57Z [A] PASS loss: the journal kept node-b's pre-crash entries and carries the new write (3 entries) | entries=3
+06:38:59Z [A] PASS recovery: node-b restarted on the other machine
+06:38:59Z [A] PASS recovery: node-b answers across the network again | after 0s
+06:38:59Z [A] PASS recovery: node-b's late write for the tenant it lost is refused (fenced_out or lease_held naming node-a) | status=409 error=fenced_out
+06:39:00Z [A] PASS recovery: node-b takes a new tenant again
+06:39:00Z [A] SUMMARY nodes=2 hosts=2 tasks=30 failures=0
+06:39:00Z [A] client exit 0
+06:39:00Z [A] router stopped exit 0
+06:39:02Z [A] node-a stopped with SIGTERM exit 0
+06:39:02Z [A] SECRET-CHECK PASS the password is in no log or output file (files=0)
+06:39:02Z [A] SECRET-CHECK PASS the bearer token is in no log or output file (files=0)
+06:39:02Z [A] SECRET-CHECK SUMMARY failures=0
+06:39:02Z [A] ROLE A end egress_denied_failures=0 client_exit=0 secret_failures=0
+
+06:38:01Z [B] ROLE B start (peer is A)
+06:38:05Z [B] EGRESS-CHECK 1.1.1.1:443 denied
+06:38:09Z [B] EGRESS-CHECK 8.8.8.8:53 denied
+06:38:13Z [B] EGRESS-CHECK <peer>:22 denied
+06:38:17Z [B] EGRESS-CHECK <peer>:7420 denied
+06:38:21Z [B] EGRESS-CHECK <peer>:8080 denied
+06:38:21Z [B] EGRESS-DENIED-OK role=B (5 targets: 2 outside, 3 peer ports; metadata noted separately)
+06:38:21Z [B] PEER-7419 reachable (postgres on A)
+06:38:21Z [B] docker images: node:22-bookworm-slim node:22-alpine postgres:16 redis:7-alpine postgres:16-alpine clickhouse/clickhouse-server:25.3-alpine ghcr.io/coollabsio/minio:RELEASE.202
+06:38:22Z [B] B reaches A's postgres over the network: select 1 ok
+06:38:23Z [B] node-b READY on 0.0.0.0:7419
+06:38:23Z [B] SECRET-CHECK PASS private directory mode is 0700
+06:38:23Z [B] SECRET-CHECK PASS pw file mode is 0600
+06:38:23Z [B] SECRET-CHECK PASS node-token file mode is 0600
+06:38:23Z [B] SECRET-CHECK PASS pgpass file mode is 0600
+06:38:23Z [B] SECRET-CHECK PASS the Postgres password is in no process environment or argv on this host (hits=0)
+06:38:23Z [B] SECRET-CHECK PASS the bearer token is in no process argv (hits=0)
+06:38:23Z [B] SECRET-CHECK PASS the bearer token is in the environment of at most the one node process (hits=1)
+06:38:23Z [B] SECRET-CHECK PASS the password is in no container's configured environment or command (docker inspect)
+06:38:23Z [B] SECRET-CHECK PASS the bearer token is in no container's configured environment or command
+06:38:48Z [B] node-b killed with SIGKILL (exit 137)
+06:38:59Z [B] node-b restarted (start 2)
+06:39:00Z [B] control: done
+06:39:00Z [B] node-b stopped with SIGTERM exit 0
+06:39:00Z [B] SECRET-CHECK PASS the password is in no log or output file (files=0)
+06:39:00Z [B] SECRET-CHECK PASS the bearer token is in no log or output file (files=0)
+06:39:00Z [B] SECRET-CHECK SUMMARY failures=0
+06:39:00Z [B] ROLE B end egress_denied_failures=0 secret_failures=0

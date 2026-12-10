@@ -1,0 +1,8 @@
+▌ you
+  Run the focused test.
+
+▌ omega
+  ✓ Shell · npm test -- --runInBand… (1.2s)
+
+▌ omega
+  The focused test completed.

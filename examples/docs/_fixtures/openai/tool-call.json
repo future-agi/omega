@@ -1,0 +1,341 @@
+{
+  "description": "openai:gpt-4o-mini: the agent calls the add tool with 27 and 15, then answers from the tool result. Both turns carry the streaming and the JSON body.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "expect": {
+          "model": "gpt-4o-mini",
+          "tools": [
+            "add"
+          ],
+          "system": "Use the add tool.",
+          "userIncludes": [
+            "27 + 15"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "resp_01",
+          "object": "response",
+          "created_at": 1758700000,
+          "status": "completed",
+          "model": "gpt-4o-mini",
+          "output": [
+            {
+              "id": "fc_call_01",
+              "type": "function_call",
+              "status": "completed",
+              "call_id": "call_01",
+              "name": "add",
+              "arguments": "{\"a\":27,\"b\":15}"
+            }
+          ],
+          "usage": {
+            "input_tokens": 58,
+            "output_tokens": 18,
+            "total_tokens": 76
+          }
+        },
+        "sse": [
+          {
+            "event": "response.created",
+            "data": {
+              "type": "response.created",
+              "response": {
+                "id": "resp_01",
+                "object": "response",
+                "created_at": 1758700000,
+                "status": "in_progress",
+                "model": "gpt-4o-mini",
+                "output": [],
+                "usage": null
+              },
+              "sequence_number": 0
+            }
+          },
+          {
+            "event": "response.output_item.added",
+            "data": {
+              "type": "response.output_item.added",
+              "output_index": 0,
+              "item": {
+                "id": "fc_call_01",
+                "type": "function_call",
+                "status": "in_progress",
+                "call_id": "call_01",
+                "name": "add",
+                "arguments": ""
+              },
+              "sequence_number": 1
+            }
+          },
+          {
+            "event": "response.function_call_arguments.delta",
+            "data": {
+              "type": "response.function_call_arguments.delta",
+              "item_id": "fc_call_01",
+              "output_index": 0,
+              "delta": "{\"a\":27,\"b\":15}",
+              "sequence_number": 2
+            }
+          },
+          {
+            "event": "response.function_call_arguments.done",
+            "data": {
+              "type": "response.function_call_arguments.done",
+              "item_id": "fc_call_01",
+              "output_index": 0,
+              "arguments": "{\"a\":27,\"b\":15}",
+              "sequence_number": 3
+            }
+          },
+          {
+            "event": "response.output_item.done",
+            "data": {
+              "type": "response.output_item.done",
+              "output_index": 0,
+              "item": {
+                "id": "fc_call_01",
+                "type": "function_call",
+                "status": "completed",
+                "call_id": "call_01",
+                "name": "add",
+                "arguments": "{\"a\":27,\"b\":15}"
+              },
+              "sequence_number": 4
+            }
+          },
+          {
+            "event": "response.completed",
+            "data": {
+              "type": "response.completed",
+              "response": {
+                "id": "resp_01",
+                "object": "response",
+                "created_at": 1758700000,
+                "status": "completed",
+                "model": "gpt-4o-mini",
+                "output": [
+                  {
+                    "id": "fc_call_01",
+                    "type": "function_call",
+                    "status": "completed",
+                    "call_id": "call_01",
+                    "name": "add",
+                    "arguments": "{\"a\":27,\"b\":15}"
+                  }
+                ],
+                "usage": {
+                  "input_tokens": 58,
+                  "output_tokens": 18,
+                  "total_tokens": 76
+                }
+              },
+              "sequence_number": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "expect": {
+          "model": "gpt-4o-mini",
+          "tools": [
+            "add"
+          ],
+          "toolResultIncludes": [
+            "42"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "resp_02",
+          "object": "response",
+          "created_at": 1758700000,
+          "status": "completed",
+          "model": "gpt-4o-mini",
+          "output": [
+            {
+              "id": "msg_02",
+              "type": "message",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "27 + 15 = 42.",
+                  "annotations": []
+                }
+              ]
+            }
+          ],
+          "usage": {
+            "input_tokens": 84,
+            "output_tokens": 9,
+            "total_tokens": 93
+          }
+        },
+        "sse": [
+          {
+            "event": "response.created",
+            "data": {
+              "type": "response.created",
+              "response": {
+                "id": "resp_02",
+                "object": "response",
+                "created_at": 1758700000,
+                "status": "in_progress",
+                "model": "gpt-4o-mini",
+                "output": [],
+                "usage": null
+              },
+              "sequence_number": 0
+            }
+          },
+          {
+            "event": "response.output_item.added",
+            "data": {
+              "type": "response.output_item.added",
+              "output_index": 0,
+              "item": {
+                "id": "msg_02",
+                "type": "message",
+                "status": "in_progress",
+                "role": "assistant",
+                "content": []
+              },
+              "sequence_number": 1
+            }
+          },
+          {
+            "event": "response.content_part.added",
+            "data": {
+              "type": "response.content_part.added",
+              "item_id": "msg_02",
+              "output_index": 0,
+              "content_index": 0,
+              "part": {
+                "type": "output_text",
+                "text": "",
+                "annotations": []
+              },
+              "sequence_number": 2
+            }
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": {
+              "type": "response.output_text.delta",
+              "item_id": "msg_02",
+              "output_index": 0,
+              "content_index": 0,
+              "delta": "27 + 15",
+              "sequence_number": 3
+            }
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": {
+              "type": "response.output_text.delta",
+              "item_id": "msg_02",
+              "output_index": 0,
+              "content_index": 0,
+              "delta": " = 42.",
+              "sequence_number": 4
+            }
+          },
+          {
+            "event": "response.output_text.done",
+            "data": {
+              "type": "response.output_text.done",
+              "item_id": "msg_02",
+              "output_index": 0,
+              "content_index": 0,
+              "text": "27 + 15 = 42.",
+              "sequence_number": 5
+            }
+          },
+          {
+            "event": "response.content_part.done",
+            "data": {
+              "type": "response.content_part.done",
+              "item_id": "msg_02",
+              "output_index": 0,
+              "content_index": 0,
+              "part": {
+                "type": "output_text",
+                "text": "27 + 15 = 42.",
+                "annotations": []
+              },
+              "sequence_number": 6
+            }
+          },
+          {
+            "event": "response.output_item.done",
+            "data": {
+              "type": "response.output_item.done",
+              "output_index": 0,
+              "item": {
+                "id": "msg_02",
+                "type": "message",
+                "status": "completed",
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "27 + 15 = 42.",
+                    "annotations": []
+                  }
+                ]
+              },
+              "sequence_number": 7
+            }
+          },
+          {
+            "event": "response.completed",
+            "data": {
+              "type": "response.completed",
+              "response": {
+                "id": "resp_02",
+                "object": "response",
+                "created_at": 1758700000,
+                "status": "completed",
+                "model": "gpt-4o-mini",
+                "output": [
+                  {
+                    "id": "msg_02",
+                    "type": "message",
+                    "status": "completed",
+                    "role": "assistant",
+                    "content": [
+                      {
+                        "type": "output_text",
+                        "text": "27 + 15 = 42.",
+                        "annotations": []
+                      }
+                    ]
+                  }
+                ],
+                "usage": {
+                  "input_tokens": 84,
+                  "output_tokens": 9,
+                  "total_tokens": 93
+                }
+              },
+              "sequence_number": 8
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

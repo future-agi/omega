@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/portability.md": {
+      "packages/cli/src/memory-portable-command.ts:181-189": [{ "text": "function sealKeyFromArgs(args: string[]): string | undefined {", "sha": "fe713b3eaf9f" }],
+      "packages/cli/src/memory-portable-command.ts:67-163": [{ "text": "async function memoryExport(args: string[], io: MemoryCommandIo, storePath: string): Promise<number> {", "sha": "ba0f7e66b4a1" }],
+      "packages/memory/src/memory-portability-import-state.ts:104-114": [{ "text": "function rewriteIds(value: unknown, rewrite: ReadonlyMap<string, string>): unknown {", "sha": "9fb6662ff45d" }],
+      "packages/memory/src/memory-portability-import-state.ts:43-95": [{ "text": "export function planPortableMemoryImport(", "sha": "2c906b9b6405" }],
+      "packages/memory/src/memory-portability-transfer.ts:127-203": [{ "text": "export async function importPortableMemoryBundle(", "sha": "5c69242ecc9a" }],
+      "packages/memory/src/memory-portability-transfer.ts:21-37": [{ "text": "export function serializePortableMemoryBundle(bundle: PortableMemoryBundle): string {", "sha": "623fe74167e7" }],
+      "packages/memory/src/memory-portability-transfer.ts:239-292": [{ "text": "export async function captureMemoryRecallProbes(", "sha": "e3405ee64a31" }],
+      "packages/memory/src/memory-portability.test.ts:187-198": [{ "text": "it(\"REFUSES to import a tampered bundle rather than partially applying it\", async () => {", "sha": "341c71b17d42" }],
+      "packages/memory/src/memory-portability.test.ts:212-227": [{ "text": "it(\"detects a store that imported the records but ranks them DIFFERENTLY\", async () => {", "sha": "4eec2dc4a1c4" }],
+      "packages/memory/src/memory-portability.test.ts:68-74": [{ "text": "it(\"is deterministic: exporting the same records twice with the same clock gives identical bytes\", async () => {", "sha": "66acc4f202af" }],
+      "packages/memory/src/memory-portability.ts:10-14": [{ "text": "* What that does and does not prove. The seal is an UNKEYED hash chain, so anyone holding the", "sha": "2a84c5ed1dbb" }],
+      "packages/memory/src/memory-portability.ts:137-152": [{ "text": "export type PortableMemoryViolationCode =", "sha": "14f132c5df1b" }],
+      "packages/memory/src/memory-portability.ts:221-276": [{ "text": "export function exportPortableMemoryBundle(", "sha": "b4b1053904c5" }],
+      "packages/memory/src/memory-portability.ts:221-465": [{ "text": "export function exportPortableMemoryBundle(", "sha": "7cd8852ca0a0" }],
+      "packages/memory/src/memory-portability.ts:305-465": [{ "text": "export function verifyPortableMemoryBundle(", "sha": "019740437312" }],
+      "packages/memory/src/memory-portability.ts:477-486": [{ "text": "export function portableMemorySealToJson(bundle: PortableMemoryBundle): JsonObject {", "sha": "909abb21217e" }],
+      "packages/memory/src/memory-portability.ts:488-505": [{ "text": "/**", "sha": "7802b864d2f1" }],
+      "packages/memory/src/memory-portability.ts:63-134": [{ "text": "export const OMEGA_PORTABLE_MEMORY_PROTOCOL = \"omega-portable-memory/v1\" as const;", "sha": "690f6ef523d3" }],
+      "packages/memory/src/memory-store-conformance-identity.ts:37-304": [{ "text": "export async function memoryStoreIdentityArms(", "sha": "a6986dfbc787" }],
+      "packages/memory/src/memory-store-conformance.ts:136-155": [{ "text": "/**", "sha": "aa0b41c69321" }],
+      "packages/memory/src/memory-store-conformance.ts:375-630": [{ "text": "}", "sha": "9bdcd34e9ed8" }],
+      "packages/memory/src/stores/memory-portable-state.ts:54-77": [{ "text": "export function preparePortableMemoryState(current: MemoryPortableState, incoming: MemoryPortableState): MemoryPortableState {", "sha": "82e7cb3d9fbf" }],
+      "packages/memory/src/stores/memory-portable-state.ts:87-104": [{ "text": "/**", "sha": "e192fe477919" }],
+      "packages/memory/src/stores/memory.ts:3704-3713": [{ "text": "", "sha": "b2f82ad5e186" }],
+      "packages/memory/src/stores/memory.ts:4563-4577": [{ "text": "if (existing === undefined) {", "sha": "2822d7965815" }]
+    }
+  }
+}

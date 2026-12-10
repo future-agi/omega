@@ -1,0 +1,17 @@
+# SearXNG settings for Omega's web_search tool. Copy it to /etc/searxng/settings.yml in the
+# container. The stock image answers only HTML; Omega's SearXNG port asks for format=json, so
+# json must be listed in search.formats, or every search fails with HTTP 403.
+use_default_settings: true
+
+server:
+  # Replace this with your own random value (for example: openssl rand -hex 32).
+  secret_key: "change-me-to-a-random-value"
+  # The limiter needs a Valkey/Redis server; a private server for one agent does not.
+  limiter: false
+  # Bind inside the container; publish the port with docker -p.
+  bind_address: "0.0.0.0"
+
+search:
+  formats:
+    - html
+    - json

@@ -1,0 +1,151 @@
+# The kit's own Semgrep rules (PLAN section 4: "a curated Semgrep ruleset for the
+# auth/wall/runner paths"), run beside the selected registry rules. Each targets a
+# shape the assessment cares about (ASVS V5: SQL built from strings; OS command
+# and argument injection at the docker, git, nftables and hostctl call sites),
+# regardless of where the input comes from, so it also catches a non-HTTP
+# source the registry's taint rules do not model. A hit is a lead for triage, not
+# a verdict.
+rules:
+  - id: omega.js.sql-built-from-strings
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A SQL statement is built by concatenation or template interpolation and
+      passed to a query call. Use a parameterized query (placeholders and a
+      values array).
+    metadata:
+      category: security
+      cwe: ["CWE-89: SQL Injection"]
+      owasp: ["A03:2021 - Injection"]
+      asvs: "V5.3.4"
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$QUERY("$SQL" + ..., ...)
+          - pattern: $DB.$QUERY(`$SQL${$X}...`, ...)
+          - patterns:
+              - pattern-inside: |
+                  $Q = "$SQL" + ...;
+                  ...
+              - pattern: $DB.$QUERY($Q, ...)
+          - patterns:
+              - pattern-inside: |
+                  $Q = `$SQL${$X}...`;
+                  ...
+              - pattern: $DB.$QUERY($Q, ...)
+      - metavariable-regex:
+          metavariable: $QUERY
+          regex: ^(query|execute|exec|raw|unsafe|queryRaw|executeRaw|\$queryRawUnsafe|\$executeRawUnsafe)$
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?i)^\s*(select|insert|update|delete|with|create|alter|drop|truncate)\b
+
+  - id: omega.py.sql-built-from-strings
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A SQL statement is built by concatenation, % or format() and passed to
+      execute(). Use a parameterized query.
+    metadata:
+      category: security
+      cwe: ["CWE-89: SQL Injection"]
+      owasp: ["A03:2021 - Injection"]
+      asvs: "V5.3.4"
+    patterns:
+      - pattern-either:
+          - pattern: $C.$EXEC("$SQL" + ..., ...)
+          - pattern: $C.$EXEC("$SQL" % $X, ...)
+          - pattern: $C.$EXEC("$SQL".format(...), ...)
+          - pattern: $C.$EXEC(f"$SQL{...}...", ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $Q = "$SQL" + ...
+                      ...
+                  - pattern-inside: |
+                      $Q = "$SQL" % $X
+                      ...
+                  - pattern-inside: |
+                      $Q = "$SQL".format(...)
+                      ...
+                  - pattern-inside: |
+                      $Q = f"$SQL{...}..."
+                      ...
+              - pattern: $C.$EXEC($Q, ...)
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: ^(execute|executemany|executescript|raw|extra)$
+      - metavariable-regex:
+          metavariable: $SQL
+          regex: (?i)^\s*(select|insert|update|delete|with|create|alter|drop|truncate)\b
+
+  - id: omega.js.shell-command-built-from-strings
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A shell command string is built by concatenation or interpolation and run
+      through child_process exec/execSync (a shell parses it). Pass an argument
+      array to execFile or spawn without a shell instead.
+    metadata:
+      category: security
+      cwe: ["CWE-78: OS Command Injection"]
+      owasp: ["A03:2021 - Injection"]
+      asvs: "V5.3.8"
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CP = require("$MOD")
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from "$MOD"
+                      ...
+                  - pattern-inside: |
+                      import $CP from "$MOD"
+                      ...
+              - pattern-either:
+                  - pattern: $CP.$EXEC(`...${$X}...`, ...)
+                  - pattern: $CP.$EXEC("..." + $X, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import { ..., $EXEC, ... } from "$MOD"
+                      ...
+                  - pattern-inside: |
+                      const { ..., $EXEC, ... } = require("$MOD")
+                      ...
+              - pattern-either:
+                  - pattern: $EXEC(`...${$X}...`, ...)
+                  - pattern: $EXEC("..." + $X, ...)
+      - metavariable-regex:
+          metavariable: $MOD
+          regex: ^(node:)?child_process$
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: ^(exec|execSync)$
+
+  - id: omega.js.spawn-with-shell
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A process is spawned with shell: true and a non-literal command or
+      arguments, so a shell parses tenant-influenced text. Drop the shell and
+      pass an argument array.
+    metadata:
+      category: security
+      cwe: ["CWE-78: OS Command Injection"]
+      owasp: ["A03:2021 - Injection"]
+      asvs: "V5.3.8"
+    patterns:
+      - pattern-either:
+          - pattern: '$F($CMD, $ARGS, {..., shell: true, ...})'
+          - pattern: '$F($CMD, {..., shell: true, ...})'
+          - pattern: '$CP.$F($CMD, $ARGS, {..., shell: true, ...})'
+          - pattern: '$CP.$F($CMD, {..., shell: true, ...})'
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(spawn|spawnSync|execFile|execFileSync)$
+      - metavariable-pattern:
+          metavariable: $CMD
+          patterns:
+            - pattern-not: '"..."'

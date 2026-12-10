@@ -1,0 +1,32 @@
+{
+  "subcommandFlags": {
+    "serve": {
+      "--spec": "The agent spec to serve.",
+      "--backend": "The model vendor the served agent uses."
+    }
+  },
+  "flags": {
+    "--scope": {
+      "summary": "Which config to use: `user` servers load in `omega chat`; `project` servers are recorded but never load on their own.",
+      "default": "user"
+    },
+    "--env": "An environment variable for the server process, as `KEY=VALUE`. Repeat it for more.",
+    "--trusted": "Mark the server as trusted. Tools from an untrusted server need approval before each call.",
+    "--url": "The URL of a remote (HTTP) server, instead of a local command.",
+    "--transport": "With `--url`: `http` (Streamable HTTP, the default), `sse` for a server on the older HTTP+SSE transport, or `auto` to try Streamable HTTP and fall back to SSE.",
+    "--auth-token-env": "With `--url`: the environment variable that holds the server's bearer token, read when the server loads.",
+    "--header": "With `--url`: a request header for the server, as `KEY=VALUE`. Repeat it for more.",
+    "--oauth-authorize": "The server's OAuth authorization endpoint, for `omega mcp login`.",
+    "--oauth-token": "The server's OAuth token endpoint.",
+    "--oauth-client-id": "The OAuth client id to log in with.",
+    "--oauth-scope": "An OAuth scope to request. Repeat it for more.",
+    "--paste": "Log in by pasting the authorization code, for a machine without a browser.",
+    "--http": "Serve over HTTP instead of standard input and output.",
+    "--port": "The HTTP port, with `--http`."
+  },
+  "arguments": {
+    "name": "The name the server is recorded under.",
+    "command": "The command that starts the server, for a local (stdio) server.",
+    "args…": "Arguments passed to the server command."
+  }
+}

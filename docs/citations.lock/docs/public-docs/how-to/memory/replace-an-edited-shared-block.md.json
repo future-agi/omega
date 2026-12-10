@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/memory/replace-an-edited-shared-block.md": {
+      "packages/core/src/memory-block-tools.ts:149-153": [{ "text": "async function update(store: MemoryConnector, b: Binding, block: MemoryBlock, content: string, stamp = false) {", "sha": "47f46621891c" }],
+      "packages/core/src/memory-block-tools.ts:167-184": [{ "text": "execute: (input, run) => valueFree(async () => {", "sha": "7367f2bec194" }],
+      "packages/core/src/memory-block-tools.ts:45-57": [{ "text": "function binding(store: MemoryConnector, run: BlockRun) {", "sha": "c3784163b0b5" }],
+      "packages/memory/src/memory-deletion.ts:335-389": [{ "text": "try {", "sha": "2beba7d3c6b9" }]
+    }
+  }
+}

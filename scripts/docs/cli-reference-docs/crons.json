@@ -1,0 +1,11 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_CRONS_SERVER and OMEGA_CRONS_TOKEN_FILE together, or give neither to use the active profile's server and token file.",
+    "--entry": "Match only crons whose entry is exactly this id.",
+    "--thread": "Match only crons whose thread id is exactly this id.",
+    "--no-thread": "Match only crons whose thread id is null.",
+    "--limit": { "summary": "Show at most this many matching crons, a whole number from 1 to 1000.", "default": 10 },
+    "--offset": { "summary": "Skip this many matching crons, in server order, before showing any.", "default": 0 }
+  }
+}

@@ -1,0 +1,3 @@
+{"version":2,"width":100,"height":2,"title":"good (keyless)","env":{"TERM":"xterm-256color"}}
+[0,"o","invoice 1: 3 lines, 1 flagged\r\n"]
+[0.01,"o","line 2: 4 x 2.50 is 10.00, not 12.00\r\n"]

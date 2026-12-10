@@ -1,0 +1,1246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.futureagi.com/schemas/agent-interaction-protocol.schema.json",
+  "title": "Omega Agent Interaction Protocol",
+  "description": "Portable Omega protocol documents for native agent-to-agent endpoints, messages, delegated tasks, commitments, context leases, negotiations, policies, and interaction traces.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/AgentEndpoint"
+    },
+    {
+      "$ref": "#/$defs/AgentMessage"
+    },
+    {
+      "$ref": "#/$defs/AgentTask"
+    },
+    {
+      "$ref": "#/$defs/AgentCommitment"
+    },
+    {
+      "$ref": "#/$defs/ContextLease"
+    },
+    {
+      "$ref": "#/$defs/AgentNegotiationMove"
+    },
+    {
+      "$ref": "#/$defs/AgentSociety"
+    },
+    {
+      "$ref": "#/$defs/AgentDeliberationContribution"
+    },
+    {
+      "$ref": "#/$defs/AgentSocietyDecision"
+    },
+    {
+      "$ref": "#/$defs/CommunicationPolicy"
+    },
+    {
+      "$ref": "#/$defs/AgentInteractionEvent"
+    },
+    {
+      "$ref": "#/$defs/InteractionTrace"
+    }
+  ],
+  "$defs": {
+    "JsonValue": {
+      "$anchor": "JsonValue",
+      "description": "Any JSON-compatible value.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "JsonObject": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "ContentPart": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/Modality"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "imageDetail": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "low",
+            "high",
+            "original"
+          ]
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "text": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Modality": {
+      "type": "string",
+      "enum": [
+        "text",
+        "image",
+        "audio",
+        "video",
+        "file",
+        "event"
+      ]
+    },
+    "AgentEndpointKind": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "workflow_node",
+        "subagent",
+        "remote_agent",
+        "human",
+        "tool",
+        "system"
+      ]
+    },
+    "AgentReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/AgentEndpointKind"
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "AgentEndpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/AgentEndpointKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "agentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trustDomain": {
+          "type": "string"
+        },
+        "modalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          },
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "transports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "authScopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "policyRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "costHint": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "latencyHintMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentMessageIntent": {
+      "type": "string",
+      "enum": [
+        "request",
+        "response",
+        "handoff",
+        "delegation",
+        "status",
+        "approval",
+        "context",
+        "negotiation",
+        "event"
+      ]
+    },
+    "AgentMessagePriority": {
+      "type": "string",
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+      ]
+    },
+    "AgentConfidentiality": {
+      "type": "string",
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "AgentMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to",
+        "intent",
+        "content",
+        "timestamp"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "to": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "intent": {
+          "$ref": "#/$defs/AgentMessageIntent"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/JsonValue"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ContentPart"
+              }
+            }
+          ]
+        },
+        "contentSummary": {
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/AgentMessagePriority"
+        },
+        "confidentiality": {
+          "$ref": "#/$defs/AgentConfidentiality"
+        },
+        "contextRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "memoryRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "artifactRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "traceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentTaskBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxDurationMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxModelCalls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxToolCalls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxSubtasks": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentTaskSandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "local",
+            "docker",
+            "remote"
+          ]
+        },
+        "network": {
+          "type": "string",
+          "enum": [
+            "none",
+            "egress",
+            "full"
+          ]
+        },
+        "root": {
+          "type": "string"
+        },
+        "commandAllowlist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commandDenylist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "AgentTaskStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "accepted",
+        "running",
+        "waiting",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "timed_out"
+      ]
+    },
+    "AgentTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to",
+        "objective",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentTaskId": {
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "to": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/AgentTaskStatus"
+        },
+        "successCriteria": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowedTools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sandbox": {
+          "$ref": "#/$defs/AgentTaskSandbox"
+        },
+        "budget": {
+          "$ref": "#/$defs/AgentTaskBudget"
+        },
+        "deadline": {
+          "type": "string"
+        },
+        "approvalRequirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expectedEvidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "contextLeaseIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentCommitmentStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "accepted",
+        "active",
+        "fulfilled",
+        "revised",
+        "blocked",
+        "cancelled",
+        "failed"
+      ]
+    },
+    "AgentCommitment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "statement",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "to": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/AgentCommitmentStatus"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "dueAt": {
+          "type": "string"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "ContextLeasePermission": {
+      "type": "string",
+      "enum": [
+        "read",
+        "cite",
+        "write_back",
+        "delegate",
+        "retain"
+      ]
+    },
+    "ContextLeaseRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "memory",
+            "context",
+            "artifact",
+            "trace",
+            "file",
+            "custom"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uri": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "ContextLease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "issuer",
+        "holder",
+        "refs",
+        "permissions",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issuer": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "holder": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextLeaseRef"
+          }
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextLeasePermission"
+          },
+          "uniqueItems": true
+        },
+        "scope": {
+          "type": "string"
+        },
+        "expiresAt": {
+          "type": "string"
+        },
+        "revokedAt": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentNegotiationMoveKind": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "offer",
+        "counter",
+        "accept",
+        "reject",
+        "clarify",
+        "escalate"
+      ]
+    },
+    "AgentNegotiationMove": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to",
+        "kind",
+        "timestamp"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "from": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "to": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "kind": {
+          "$ref": "#/$defs/AgentNegotiationMoveKind"
+        },
+        "terms": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "message": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentSocietyDecisionRule": {
+      "type": "string",
+      "enum": [
+        "advisory",
+        "owner_decides",
+        "majority",
+        "unanimous",
+        "quorum",
+        "consensus"
+      ]
+    },
+    "AgentDeliberationStance": {
+      "type": "string",
+      "enum": [
+        "support",
+        "oppose",
+        "concern",
+        "block",
+        "abstain"
+      ]
+    },
+    "AgentSocietyDecisionStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "approved",
+        "rejected",
+        "deferred",
+        "escalated"
+      ]
+    },
+    "AgentSocietyMember": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint",
+        "role"
+      ],
+      "properties": {
+        "endpoint": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "duties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "authority": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentSocietyPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decisionRule": {
+          "$ref": "#/$defs/AgentSocietyDecisionRule"
+        },
+        "quorum": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quorumPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "requireDissentCapture": {
+          "type": "boolean"
+        },
+        "maxDeliberationTurns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reviewRequiredFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "escalationEndpoint": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentSociety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "purpose",
+        "members",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentSocietyMember"
+          }
+        },
+        "policy": {
+          "$ref": "#/$defs/AgentSocietyPolicy"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentDeliberationContribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "societyId",
+        "topicId",
+        "from",
+        "stance",
+        "statement",
+        "timestamp"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "societyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "stance": {
+          "$ref": "#/$defs/AgentDeliberationStance"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "contextRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "traceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentSocietyDecisionVote": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "voter",
+        "stance"
+      ],
+      "properties": {
+        "voter": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "stance": {
+          "$ref": "#/$defs/AgentDeliberationStance"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentSocietyDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "societyId",
+        "topicId",
+        "question",
+        "status",
+        "timestamp"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "societyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/AgentSocietyDecisionStatus"
+        },
+        "rule": {
+          "$ref": "#/$defs/AgentSocietyDecisionRule"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "decidedBy": {
+          "$ref": "#/$defs/AgentReference"
+        },
+        "quorum": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "participantCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "eligibleCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "votes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentSocietyDecisionVote"
+          }
+        },
+        "dissentRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "escalationRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "CommunicationPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "allowedPeerIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deniedPeerIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowedDataClasses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxFanout": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxDepth": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "privacyClass": {
+          "$ref": "#/$defs/AgentConfidentiality"
+        },
+        "retryLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requireHumanReviewFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fallbackEndpointId": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "AgentInteractionEventKind": {
+      "type": "string",
+      "enum": [
+        "agent.message.sent",
+        "agent.task.delegated",
+        "agent.task.completed",
+        "agent.commitment.updated",
+        "agent.context_lease.created",
+        "agent.negotiation.updated",
+        "agent.society.formed",
+        "agent.society.deliberation",
+        "agent.society.decision"
+      ]
+    },
+    "AgentInteractionEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "timestamp"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/AgentInteractionEventKind"
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "$ref": "#/$defs/AgentMessage"
+        },
+        "task": {
+          "$ref": "#/$defs/AgentTask"
+        },
+        "commitment": {
+          "$ref": "#/$defs/AgentCommitment"
+        },
+        "contextLease": {
+          "$ref": "#/$defs/ContextLease"
+        },
+        "negotiation": {
+          "$ref": "#/$defs/AgentNegotiationMove"
+        },
+        "society": {
+          "$ref": "#/$defs/AgentSociety"
+        },
+        "deliberation": {
+          "$ref": "#/$defs/AgentDeliberationContribution"
+        },
+        "decision": {
+          "$ref": "#/$defs/AgentSocietyDecision"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "InteractionTrace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "endpoints",
+        "events",
+        "startedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentEndpoint"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AgentInteractionEvent"
+          }
+        },
+        "startedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endedAt": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    }
+  }
+}

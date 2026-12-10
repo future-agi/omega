@@ -1,0 +1,41 @@
+{
+  "subcommands": {
+    "trust-directory trusted": "Record the current directory trusted, which gives it back what reduced trust withholds. It asks you to confirm at a terminal, and refuses under an Omega tool call.",
+    "trust-directory reduced": "Record the current directory reduced, which withholds what a trusted directory is allowed. It needs no terminal unless the trust log fails verification, and refuses under an Omega tool call."
+  },
+  "include": [
+    "_server"
+  ],
+  "flags": {
+    "--permission-store": {
+      "summary": "The tool permission store to read and update.",
+      "default": ".omega/tool-permissions.json"
+    },
+    "--status": "List only requests with this status.",
+    "--request-ttl-ms": "How long a pending request stays open, in milliseconds, or never. Default seven days; an older request is expired and cannot be decided.",
+    "--reviewer": "Who made the decision, recorded with it.",
+    "--reason": "Why, recorded with the decision.",
+    "--expires-at": "When the grant expires, as an ISO 8601 time.",
+    "--arguments": "Approve calls with these arguments, as JSON, in place of the request's arguments.",
+    "--any-arguments": "Make the grant cover calls with any arguments.",
+    "--match-keys": "Make the grant cover calls whose values for these argument names, comma-separated, equal the request's; other arguments are free.",
+    "--match-patterns": "Make the grant cover calls whose values fit a pattern per argument name, as JSON: {\"version\":{\"glob\":\"2.*\"}} for a string, {\"amount\":{\"min\":0,\"max\":150}} for a number. Other arguments equal the request's, and no argument may be added or dropped.",
+    "--server": "The URL of the running Omega server or personal process to watch.",
+    "--interactive": "Approve or reject each prompt from the terminal.",
+    "--notify": "Send a desktop notification for each new prompt.",
+    "--notify-resolved": "Also notify when a prompt is approved or rejected.",
+    "--once": "Print the current prompts and exit instead of watching."
+  },
+  "arguments": {
+    "permissionId": "The id of the permission request. `omega permissions list` shows the ids.",
+    "grantId": "The id of the grant. `omega permissions grants` shows the ids."
+  },
+  "subcommandFlags": {
+    "watch": {
+      "--state": {
+        "summary": "The personal process state file to read the server URL from when `--server` is not given; the latest process record's URL is used.",
+        "default": ".omega/personal-process.json"
+      }
+    }
+  }
+}

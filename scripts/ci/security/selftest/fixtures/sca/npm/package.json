@@ -1,0 +1,9 @@
+{
+  "name": "omega-security-seed-npm",
+  "version": "0.0.0",
+  "private": true,
+  "description": "INERT SELF-TEST SEED: declares lodash 4.17.11 (GHSA-jf85-cpcp-j695, critical) so the SCA gate proves it fires. Never installed.",
+  "dependencies": {
+    "lodash": "4.17.11"
+  }
+}

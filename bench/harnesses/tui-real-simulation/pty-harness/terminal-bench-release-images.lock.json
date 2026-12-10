@@ -1,0 +1,48 @@
+{
+  "kind": "omega-terminal-bench-2-1-release-image-lock/v1",
+  "dataset": "laude-institute/terminal-bench",
+  "version": "2.1",
+  "taskCount": 10,
+  "images": {
+    "cobol-modernization": {
+      "reference": "alexgshaw/cobol-modernization:20251031",
+      "repositoryDigest": "alexgshaw/cobol-modernization@sha256:593ab9df3d83f771e927888b2d9436b380cdf7ec4d0af2a9f0802d541edebba0"
+    },
+    "overfull-hbox": {
+      "reference": "alexgshaw/overfull-hbox:20260403",
+      "repositoryDigest": "alexgshaw/overfull-hbox@sha256:7dca952bb6736194a736b5110945f48842eafa8551e24468f1dddeed0daee799"
+    },
+    "adaptive-rejection-sampler": {
+      "reference": "alexgshaw/adaptive-rejection-sampler:20251031",
+      "repositoryDigest": "alexgshaw/adaptive-rejection-sampler@sha256:985bed39e8448bc95f138b5f766b59003a95c4be171c96af8e76448338f3dd8f"
+    },
+    "break-filter-js-from-html": {
+      "reference": "alexgshaw/break-filter-js-from-html:20251031",
+      "repositoryDigest": "alexgshaw/break-filter-js-from-html@sha256:d7bfb45e47cf10d2e21dc520239215498f4eba9c1ab2d0cd7d647985dddb4fa8"
+    },
+    "build-cython-ext": {
+      "reference": "alexgshaw/build-cython-ext:20251031",
+      "repositoryDigest": "alexgshaw/build-cython-ext@sha256:3612a38fadb89a96f74a1a951fb0b0af734198fd160571eeaba6401593234594"
+    },
+    "db-wal-recovery": {
+      "reference": "alexgshaw/db-wal-recovery:20251031",
+      "repositoryDigest": "alexgshaw/db-wal-recovery@sha256:0e33ea5ec823975d1bd6c3778395c9f94251dd88f571146057bff6adb7e4594e"
+    },
+    "extract-elf": {
+      "reference": "alexgshaw/extract-elf:20251031",
+      "repositoryDigest": "alexgshaw/extract-elf@sha256:6932e4cb318464307eacd497ef8dc617eaf551b6a90231f815ec0b911895cfed"
+    },
+    "git-leak-recovery": {
+      "reference": "alexgshaw/git-leak-recovery:20251031",
+      "repositoryDigest": "alexgshaw/git-leak-recovery@sha256:62160e522a4238b8bcd522411ea97b5b200f811e5899d34947e66809bef7e586"
+    },
+    "gcode-to-text": {
+      "reference": "alexgshaw/gcode-to-text:20251031",
+      "repositoryDigest": "alexgshaw/gcode-to-text@sha256:0979ef40c6a3e8c4e7ab5b6c2524c74625a84799e15cd45dd98dcf83b11efd4d"
+    },
+    "log-summary-date-ranges": {
+      "reference": "alexgshaw/log-summary-date-ranges:20251031",
+      "repositoryDigest": "alexgshaw/log-summary-date-ranges@sha256:cbeb6ba905c2fec294f16cd5e16e3ea7f2e04d38ac2484d51a11de262aa7dc51"
+    }
+  }
+}

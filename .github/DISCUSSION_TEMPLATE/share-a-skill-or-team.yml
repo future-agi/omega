@@ -1,0 +1,84 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a skill or a team that others can reuse. A skill is a folder with a `SKILL.md`. A team
+        is one file with its roster and the check that decides when its work is done.
+
+        Remove keys, tokens and private data from everything you paste.
+
+  - type: input
+    id: what
+    attributes:
+      label: What it does, in one sentence
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - App
+        - Agent
+        - Team of agents
+        - Skill (or several, as a capability pack)
+        - Plugin
+        - MCP server
+        - Workflow
+    validations:
+      required: true
+
+  - type: input
+    id: code
+    attributes:
+      label: Link to the code
+      placeholder: https://github.com/you/your-skills
+    validations:
+      required: true
+
+  - type: textarea
+    id: use
+    attributes:
+      label: How to use it
+      description: >-
+        The lines that load it. For a skill folder, how an Omega agent reads it (for example with
+        readCapabilityPackFromDirectory); for a team, how to run it with no API key.
+
+  - type: textarea
+    id: check
+    attributes:
+      label: The check it uses
+      description: For a team, what decides that its work is done, and what that check rejected in a run.
+
+  - type: textarea
+    id: demo
+    attributes:
+      label: Demo
+      description: Drag a GIF here, or paste the output of a run in a code block.
+
+  - type: input
+    id: commit
+    attributes:
+      label: The Omega commit it was built against
+      description: Omega has no published versions yet, so the commit tells others what to build.
+
+  - type: checkboxes
+    id: hub
+    attributes:
+      label: Omega Hub
+      options:
+        - label: >-
+            I would like it on the Omega Hub. I will open a pull request that adds hub/<id>/ with
+            omega hub new and omega hub check --record ("Share what you built" in CONTRIBUTING.md).
+        - label: >-
+            Add it to the Hub for me. A maintainer may write the entry from this post and open the
+            pull request, labelled hub-on-behalf; I will answer questions in this thread.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I removed credentials and private data from everything I pasted.
+          required: true

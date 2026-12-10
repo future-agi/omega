@@ -1,0 +1,20 @@
+// The page's own name for where you are: the shown branch (fork/fork-name.ts branchName, the name the branch switcher
+// uses), the conversation, the agent and the project, then Studio, for the browser tab and the header's crumb. Words
+// only: a run's id or the page's key never goes in.
+
+import type { BranchPlace } from "../fork/useBranchNames.js";
+
+/** The product's name, as the header's mark says it (Header.tsx STUDIO_HEADER_NAME; kept here so a mocked header leaves the title whole). */
+const STUDIO = "Studio";
+
+/** The shown run's name, only where its turn has branches (a lone "Original" says nothing). */
+export function runCrumb(places: ReadonlyMap<string, BranchPlace>, runId: string | undefined): string | undefined {
+  const place = runId === undefined ? undefined : places.get(runId);
+  return place !== undefined && place.branches > 1 ? place.name : undefined;
+}
+
+/** "Branch 2 · Fork: title changed — Where is my parcel? — Support — support-desk — Studio". */
+export function pageTitle(parts: { readonly run: string | undefined; readonly thread: string | undefined; readonly entry: string | undefined; readonly project: string | undefined }): string {
+  return [parts.run, parts.thread, parts.entry, parts.project, STUDIO]
+    .filter((part): part is string => part !== undefined && part !== "").join(" — ");
+}

@@ -1,0 +1,65 @@
+{
+  "$comment": "The one place Omega's published package coordinates live. Read it through scripts/release/coordinates.mjs; every published name derives from `names`. The in-tree workspace names stay @omega/* (internal only: npm @omega/* is held by third parties). Nothing here publishes anything: staged manifests point publishConfig.registry at the loopback placeholder below, and scripts/release/publish-local.mjs publishes only where registryVerdict in scripts/release/coordinates.mjs allows (loopback or a configured private channel), binding npm's scope registry to that URL, so every public registry is refused. Signing and the public publish belong to the launch gate.",
+  "schemaVersion": 1,
+  "names": {
+    "npm": "@future-agi/omega"
+  },
+  "decision": "Published npm coordinates: @future-agi/omega and @future-agi/omega-<name>. Configured coordinates are not publication receipts.",
+  "channel": {
+    "placeholderRegistry": "http://127.0.0.1:4873/",
+    "privateHosts": [],
+    "privateHostsNote": "Add a private package channel host here if configured (for example, an Artifact Registry npm repository host)."
+  },
+  "links": {
+    "repository": "https://github.com/future-agi/omega",
+    "docs": "https://docs.futureagi.com/",
+    "$comment": "What every published package's homepage and README link to, and nothing else: the in-tree repository is internal, so no published file points at it. Every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES). Add `issues` once a public tracker exists; `repository` names the canonical public GitHub repository (the exception to OWNED_ZONES) for npm's signed provenance at the launch gate."
+  },
+  "releaseServer": {
+    "baseUrl": "https://releases.futureagi.com",
+    "$comment": "The self-hosted server the curl | sh installer (scripts/install-remote.sh, stamped by build-release.mjs) and make-release-manifest.mjs default to. It must be https on a zone Future AGI holds; empty means no server, and the installer then refuses to run. The host does not serve anything yet: nothing is published before the launch gate."
+  },
+  "ship": {
+    "cli": "@omega/cli",
+    "libraries": [
+      "@omega/memory",
+      "@omega/core",
+      "@omega/sdk",
+      "@omega/studio-protocol",
+      "@omega/studio-ui",
+      "@omega/agent-harness",
+      "@omega/bench",
+      "@omega/browser-tools-provider",
+      "@omega/code-worker-adapter",
+      "@omega/gateway",
+      "@omega/model-provider-adapter",
+      "@omega/model-chat-provider",
+      "@omega/model-response-provider",
+      "@omega/realtime-adapter",
+      "@omega/realtime-room-provider",
+      "@omega/realtime-web-provider",
+      "@omega/realtime-telephony-provider",
+      "@omega/robotics-adapter",
+      "@omega/robotics-ros2-provider",
+      "@omega/sandbox-hosted-provider",
+      "@omega/workflow-runtime-adapter",
+      "@omega/workflow-local-provider",
+      "@omega/workflow-graph-provider",
+      "@omega/studio-adapter-omega-agents"
+    ]
+  },
+  "thirdPartyHeld": {
+    "npm": [
+      "@omega/*"
+    ]
+  },
+  "defensive": {
+    "npm": [
+      "@futureagi/omega-cli",
+      "futureagi-omega",
+      "future-agi-omega",
+      "@futureagi/omega",
+      "omega-futureagi"
+    ]
+  }
+}

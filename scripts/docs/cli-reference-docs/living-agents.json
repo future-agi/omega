@@ -1,0 +1,18 @@
+{
+  "subcommands": {
+    "deploy": "Deploy a long-lived agent for a tenant.",
+    "record": "Record the outcome of one of the agent's runs.",
+    "history": "Show an agent's recorded runs and their grades.",
+    "list": "List deployed agents."
+  },
+  "flags": {
+    "--agent": "The agent's id.",
+    "--tenant": "The tenant the agent serves.",
+    "--spec": "What the agent does, in plain words.",
+    "--signal": "What counts as a good result for the agent.",
+    "--tools": "The tools the agent may use, comma-separated.",
+    "--input": "The run's input.",
+    "--outcome": "How the run ended. It is recorded but does not change the grade.",
+    "--score": "The run's score, from 0 to 1. A score of 1 counts as passed; a run without a score is not graded."
+  }
+}

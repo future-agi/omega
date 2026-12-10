@@ -1,0 +1,32 @@
+article{max-width:860px}
+article>:where(*){max-width:720px}
+article>:where(.code-block,.table-scroll,pre,figure,.wide,.tabs-code,.table-filter,.fields-group,.prompt){max-width:none}
+article h1{font-size:2.1rem;line-height:1.2;letter-spacing:-.022em;margin:0 0 .6em}
+article h2{font-size:1.4rem;letter-spacing:-.014em;margin:2.2em 0 .7em;padding-top:.5em;border-top:1px solid var(--border)}
+article h3{font-size:1.12rem;margin:1.8em 0 .5em}
+article h4{font-size:1rem;margin:1.5em 0 .4em}
+/* A long identifier used as a heading (a type or option name) breaks instead of scrolling the page. */
+article :is(h1,h2,h3,h4){overflow-wrap:anywhere}
+article p{margin:0 0 1.05em}
+article ul,article ol{margin:0 0 1.05em;padding-left:1.35em}
+article li{margin:.3em 0}
+article li>ul,article li>ol{margin:.3em 0}
+article blockquote{margin:0 0 1.05em;padding:.6em 1.1em;border-left:3px solid var(--accent);
+  background:var(--bg-soft);border-radius:0 8px 8px 0;color:var(--fg-soft)}
+article blockquote p:last-child{margin-bottom:0}
+article hr{border:0;border-top:1px solid var(--border);margin:2.2em 0}
+article hr:has(+h2){display:none}
+article code{font-family:var(--mono);font-size:.875em;background:var(--bg-code);
+  border:1px solid var(--border);border-radius:5px;padding:.1em .34em}
+/* Inline code and prose links: long identifiers or paths must break rather than push
+   the page sideways. Code fences keep their own horizontal scroll instead of wrapping. */
+article :not(pre)>code,article a{overflow-wrap:anywhere}
+/* A link in prose is underlined, so colour is not its only cue. */
+article :where(p,li,td,th,dd,dt,blockquote,figcaption) a{text-decoration:underline;text-underline-offset:2px}
+article h1 .anchor,article h2 .anchor,article h3 .anchor,article h4 .anchor{
+  float:left;margin-left:-.75em;padding-right:.25em;color:var(--border);opacity:0;
+  font-weight:400;text-decoration:none}
+article h1:hover .anchor,article h2:hover .anchor,article h3:hover .anchor,article h4:hover .anchor{opacity:1}
+/* A keyboard reader sees where focus went: the anchor shows at once, with the site ring. */
+article h1 .anchor:focus-visible,article h2 .anchor:focus-visible,article h3 .anchor:focus-visible,article h4 .anchor:focus-visible{
+  opacity:1;color:var(--fg-soft);outline:2px solid var(--accent);outline-offset:2px}

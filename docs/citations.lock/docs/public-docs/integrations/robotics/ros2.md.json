@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/robotics/ros2.md": {
+      "packages/cli/src/release-command.ts:2480-2493": [{ "text": "async function roboticsProviderConformanceEvidenceFromArgs(args: string[], evidenceReader: ReleaseEvidenceReader): Promise<AgentReleaseEvidence[]> {", "sha": "7f97487d8553" }],
+      "packages/cli/src/release-command.ts:3971-3979": [{ "text": "const requireRoboticsProviderEvidence =", "sha": "277afce16036" }],
+      "packages/core/src/runtime.ts:4852-4865": [{ "text": "});", "sha": "f28137566909" }],
+      "packages/core/src/runtime.ts:7004-7034": [{ "text": "|| sharedBudgetRemaining === 0", "sha": "eb91cba930b8" }],
+      "packages/robotics-adapter/package.json:4": [{ "text": "\"private\": true,", "sha": "3aa57759f9e4" }],
+      "packages/robotics-adapter/package.json:9-11": [{ "text": "\"bin\": {", "sha": "60b8521809e4" }],
+      "packages/robotics-adapter/src/capability-evidence.ts:117-148": [{ "text": "export async function roboticsCapabilityEvidenceGates(", "sha": "7ca64a6ba7fb" }],
+      "packages/robotics-adapter/src/capability-evidence.ts:151-157": [{ "text": "function heldBack(name: OmegaRoboticsCapabilityName, smoke: OmegaRoboticsCapabilityEvidenceInput[\"smoke\"]): string | undefined {", "sha": "b98f0d2f2d06" }],
+      "packages/robotics-adapter/src/capability-evidence.ts:169-181": [{ "text": "function unverifiedGate(target: OmegaRoboticsConformanceProbeTarget): OmegaRoboticsAdapterConformanceGate {", "sha": "494818e171ff" }],
+      "packages/robotics-adapter/src/capability-evidence.ts:183-201": [{ "text": "function proofReceiptGate(buildProofReceipt: () => unknown): OmegaRoboticsAdapterConformanceGate {", "sha": "8efdecc86105" }],
+      "packages/robotics-adapter/src/cli.ts:43-154": [{ "text": "export async function roboticsProviderKitCli(", "sha": "83afb40801f9" }],
+      "packages/robotics-adapter/src/cli.ts:66": [{ "text": "const exitCode = result.ready || hasFlag(commandArgs, \"--allow-failed\") ? 0 : 1;", "sha": "ff4039e9018f" }],
+      "packages/robotics-adapter/src/index.ts:1021-1040": [{ "text": "function redactRoboticsConformanceSecrets(value: unknown, forbiddenSubstrings: readonly string[]): unknown {", "sha": "f0a422317d8d" }],
+      "packages/robotics-adapter/src/index.ts:467-498": [{ "text": "", "sha": "6c6336ed6b5d" }],
+      "packages/robotics-adapter/src/index.ts:514-522": [{ "text": "gates.push(...await roboticsCapabilityEvidenceGates({", "sha": "1b3df58d2505" }],
+      "packages/robotics-adapter/src/index.ts:672": [{ "text": "ready: report.status === \"passed\",", "sha": "c83f00efca21" }],
+      "packages/robotics-adapter/src/index.ts:707-745": [{ "text": "async function runOmegaRoboticsAdapterSmoke(", "sha": "c92bd599e9b7" }],
+      "packages/robotics-adapter/src/index.ts:707-784": [{ "text": "async function runOmegaRoboticsAdapterSmoke(", "sha": "dc0e1302720b" }],
+      "packages/robotics-adapter/src/index.ts:761-784": [{ "text": "async function runProbe(", "sha": "1bb51ebbbd3b" }],
+      "packages/robotics-adapter/src/index.ts:888-932": [{ "text": "function roboticsCountGate(", "sha": "f26ecac20421" }],
+      "packages/robotics-adapter/src/index.ts:961-974": [{ "text": "function roboticsConformanceStatus(", "sha": "893ab2422838" }],
+      "packages/robotics-ros2-provider/package.json:4": [{ "text": "\"private\": true,", "sha": "3aa57759f9e4" }],
+      "packages/robotics-ros2-provider/src/index.ts:1-22": [{ "text": "import type {", "sha": "4921bf5b8585" }],
+      "packages/robotics-ros2-provider/src/index.ts:121-207": [{ "text": "const DEFAULT_ROS2_PROVIDER_ID = \"omega-ros2-provider\";", "sha": "22596da25514" }],
+      "packages/robotics-ros2-provider/src/index.ts:288-329": [{ "text": "function ros2SensorProbe(subscription: OmegaRos2SensorSubscription): OmegaRoboticsSensorProbe {", "sha": "ef1cbb15041d" }]
+    }
+  }
+}

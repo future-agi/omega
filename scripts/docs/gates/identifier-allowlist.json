@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "about": "Inline-code tokens in docs prose that look like identifiers but name nothing in this repository by construction: platform and standard names, other tools' APIs, and names a page mentions to say they do not exist. The `prose-identifiers` gate (scripts/docs/gates/prose-identifiers.mjs) accepts them. Every entry says why. This is not a baseline: a stale or misspelled Omega name is fixed on the page, never listed here. `identifiers` apply on every page; `pages` apply only on the page named by its repo-relative path; a name generic enough to hide a misspelled Omega name goes there, never in `identifiers`. When a page moves, move its `pages` key too (scripts/docs/gates/_rekey.mjs does not rewrite this file). Migration pages need no entries for the framework they map from: names in their Before panels, concept-map 'theirs' column and prompt are accepted on that page.",
+  "identifiers": {
+    "exclusiveMaximum": "JSON Schema keyword",
+    "exclusiveMinimum": "JSON Schema keyword",
+    "eyJ": "the base64url prefix every JSON Web Token starts with",
+    "MagicMock": "Python's unittest.mock class, named where another project's tests are compared",
+    "skipIf": "Vitest's `describe.skipIf`",
+    "ChatMemoryBuffer": "LlamaIndex memory class, named where memory is compared or migrated",
+    "ConversationBufferMemory": "LangChain memory class, named where memory is compared or migrated",
+    "ConversationSummaryMemory": "LangChain memory class, named where memory is compared or migrated",
+    "VectorStoreRetrieverMemory": "LangChain memory class, named where memory is compared or migrated",
+    "EntityEdge": "Graphiti (Zep) edge model, named in the memory comparison",
+    "SearchFilters": "Graphiti (Zep) search filter model, named in the memory comparison",
+    "SearchType": "cognee's search-type enum, named in the memory comparison and migration pages",
+    "GraphCompletionRetriever": "cognee retriever, named in the memory comparison",
+    "DatabaseContextManager": "cognee class, named in the memory comparison",
+    "MigrationConfig": "cognee database-migration config, named in the memory comparison",
+    "LoaderInterface": "cognee loader interface, named in the memory comparison",
+    "CsvLoader": "cognee loader, named in the memory comparison",
+    "CsvChunker": "cognee chunker, named in the memory comparison",
+    "JsonListChunker": "cognee chunker, named in the memory comparison",
+    "LangchainChunker": "cognee chunker, named in the memory comparison",
+    "TextChunker": "cognee chunker, named in the memory comparison",
+    "VectorStoreFactory": "mem0 factory, named in the memory comparison",
+    "LlmFactory": "mem0 factory, named in the memory comparison",
+    "EmbedderFactory": "mem0 factory, named in the memory comparison",
+    "RerankerFactory": "mem0 factory, named in the memory comparison",
+    "GraphStoreConfig": "mem0 config class, named in the memory comparison",
+    "EventTarget": "the web platform's event class, a Node.js global: named where the prototype freeze leaves host-class prototypes as they are"
+  },
+  "pages": {
+    "docs/memory/06-comparison.md": {
+      "GraphStoreFactory": "named to say mem0 has no such class",
+      "KnowledgeGraph": "cognee's extraction schema model, named in the comparison",
+      "MemorySaver": "LangGraph's in-process checkpointer, named in the comparison"
+    },
+    "docs/memory/07-boundaries.md": {
+      "MemorySaver": "LangGraph's in-process checkpointer, named in the comparison"
+    },
+    "docs/memory/11-extending.md": {
+      "registerMemoryConnector": "named to say Omega has no such API",
+      "setDefaultMemoryOntology": "named to say Omega has no such API"
+    },
+    "docs/memory/18-architecture.md": {
+      "VectorStore": "LangChain's vector store base class, named in the comparison"
+    },
+    "examples/cookbook/59-proof-receipts-and-promotion-ledger/README.md": {
+      "omega promote": "named to say the CLI has no such command"
+    },
+    "CHANGELOG.md": {
+      "OMEGA_CORE_DIST": "read by the self-improvement runners (rsi/components/runtime-paths.mjs, rsi/runtime/harden-process.mjs), outside the packages/*/src scan of the env reference"
+    },
+    "docs/public-docs/production/security.md": {
+      "OMEGA_CORE_DIST": "read by the self-improvement runners (rsi/components/runtime-paths.mjs, rsi/runtime/harden-process.mjs), outside the packages/*/src scan of the env reference"
+    }
+  }
+}

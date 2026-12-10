@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "source": "Official CrewAI Flow quickstart, materialized from its tutorial and CLI scaffold",
+  "repository": "https://github.com/crewAIInc/crewAI",
+  "commit": "878d6c5c801ae4053bd80d77ef303f48f95aa493",
+  "version": "1.15.41",
+  "license": "MIT; see quickstart/LICENSE",
+  "quickstart_path": "docs/v1.15.41/en/quickstart.mdx",
+  "quickstart_sha256": "256faf5f42a6460b54a2a9d12092ade0b384e5651e7898d1ed47f7a65ae1cc94",
+  "extraction": "Published code-block lines copied with exactly four leading Markdown indentation spaces removed; code, prompts, Serper tool and output/report.md behavior otherwise unchanged.",
+  "files": [
+    {"path": "quickstart/src/latest_ai_flow/crews/content_crew/agents/researcher.jsonc", "source_lines": [48, 56], "sha256": "d6d1511e44d95fb2561a9a7a1af61ee7a07a40ba92160a95b95193008b0cc6ca"},
+    {"path": "quickstart/src/latest_ai_flow/crews/content_crew/crew.jsonc", "source_lines": [65, 80], "sha256": "df21e0509566c51f9491d6729d1c7eeec1eaa6543be5eafe1f3affd6fed195e0"},
+    {"path": "quickstart/src/latest_ai_flow/crews/content_crew/content_crew.py", "source_lines": [89, 97], "sha256": "691077809cac8d453691015f5fb3f31860990e91100f7ab21e034e250c9ed71e"},
+    {"path": "quickstart/src/latest_ai_flow/main.py", "source_lines": [106, 148], "sha256": "1592d0a1807e9020fb1eeb76ae63a397bcb8baede1ac381e39eb04bb1d847862"},
+    {"path": "quickstart/pyproject.toml", "source_path": "lib/cli/src/crewai_cli/templates/flow/pyproject.toml", "source_sha256": "0e46ddfa1991f2f7924f831e02ab4f50f37ac9a6de26ad482576f04103b539b6", "sha256": "92ffbedaea5edc1a86fbe537f8733b683cbc8dcabaa36c46d68c459e1cc690ad"},
+    {"path": "quickstart/src/latest_ai_flow/__init__.py", "source_path": "lib/cli/src/crewai_cli/templates/flow/__init__.py", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+    {"path": "quickstart/LICENSE", "source_path": "LICENSE", "sha256": "28868731966f4aa37f02879839aabc797137e27ddde4e274ef9cf965f9a71774"}
+  ],
+  "scaffold_substitutions": {"{{folder_name}}": "latest_ai_flow", "{{name}}": "latest-ai-flow", "{{crewai_tools_dependency}}": "crewai[tools]>=1.15.41,<2.0.0"},
+  "substitution_source": "lib/cli/src/crewai_cli/create_flow.py and lib/cli/src/crewai_cli/version.py at the pinned commit",
+  "limits": [
+    "This is a materialized scaffold-and-edit tutorial, not a verbatim repository checkout or a complete generated CLI project.",
+    "Unused starter tools/configuration, environment files, assistant instructions, generated identity and git metadata are omitted.",
+    "The official scaffold's run_with_trigger entrypoint is absent from the published main.py. Both are retained unchanged; that entrypoint is not exercised.",
+    "The published dependency range is preserved. Test-environment constraints are separate; no upstream lockfile or fully pinned transitive environment is claimed.",
+    "Normal research execution needs a configured model and Serper. A model-only stand-in may complete without invoking the tool; this does not prove tool execution or live research."
+  ]
+}

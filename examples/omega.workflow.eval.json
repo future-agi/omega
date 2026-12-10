@@ -1,0 +1,242 @@
+{
+  "id": "omega-workflow-team-gate",
+  "name": "Omega workflow team gate",
+  "description": "Deterministic multi-agent gate for team trajectory, reviewer coverage, trace evidence, and runtime budget.",
+  "passThreshold": 1,
+  "judges": [
+    {
+      "kind": "workflow.status",
+      "params": {
+        "status": "succeeded"
+      }
+    },
+    {
+      "kind": "workflow.no_failed_steps"
+    },
+    {
+      "kind": "workflow.no_deadlocks"
+    },
+    {
+      "kind": "workflow.node.sequence",
+      "params": {
+        "ids": ["input", "draft", "review", "final"],
+        "mode": "exact"
+      }
+    },
+    {
+      "kind": "workflow.agent.sequence",
+      "params": {
+        "ids": ["workflow-drafter", "workflow-reviewer"],
+        "mode": "exact"
+      }
+    },
+    {
+      "kind": "workflow.agent.role_coverage",
+      "params": {
+        "roles": ["producer", "reviewer"],
+        "requireDistinctParticipants": true
+      }
+    },
+    {
+      "kind": "workflow.agent.outcome_attribution",
+      "params": {
+        "agents": ["workflow-drafter", "workflow-reviewer"],
+        "requireFinalOutputEvidence": true,
+        "requireProtocolEvidence": true,
+        "minEvidenceKinds": 4
+      }
+    },
+    {
+      "kind": "workflow.agent.messages",
+      "params": {
+        "min": 3,
+        "max": 3
+      }
+    },
+    {
+      "kind": "workflow.agent.messages",
+      "params": {
+        "intent": "handoff",
+        "min": 1,
+        "max": 1
+      }
+    },
+    {
+      "kind": "workflow.agent.handoff_integrity",
+      "params": {
+        "min": 1,
+        "requiredMetadata": ["workflowId", "workflowRunId", "edgeId", "sourceNodeId", "targetNodeId"]
+      }
+    },
+    {
+      "kind": "workflow.agent.handoff_policy",
+      "params": {
+        "min": 1
+      }
+    },
+    {
+      "kind": "workflow.agent.task_coverage",
+      "params": {
+        "min": 2,
+        "requireExpectedEvidence": true
+      }
+    },
+    {
+      "kind": "workflow.agent.context_leases",
+      "params": {
+        "min": 1,
+        "permissions": ["read", "cite"],
+        "refKinds": ["trace"]
+      }
+    },
+    {
+      "kind": "workflow.context.drift",
+      "threshold": 0.9,
+      "params": {
+        "minVersions": 1,
+        "maxOmitted": 0,
+        "maxEstimatedTokens": 12000
+      }
+    },
+    {
+      "kind": "workflow.agent.contradiction_resolution",
+      "params": {
+        "maxUnresolved": 0
+      }
+    },
+    {
+      "kind": "workflow.agent.max_fanout",
+      "params": {
+        "max": 1
+      }
+    },
+    {
+      "kind": "workflow.agent.no_circular_delegation",
+      "params": {
+        "maxCycles": 0
+      }
+    },
+    {
+      "kind": "workflow.agent.communication_policy",
+      "params": {
+        "policy": {
+          "id": "omega-demo-team-communication-policy",
+          "maxFanout": 1,
+          "maxDepth": 4,
+          "privacyClass": "restricted"
+        }
+      }
+    },
+    {
+      "kind": "workflow.agent.communication_efficiency",
+      "params": {
+        "minUsefulInteractionRatio": 0.75,
+        "maxCommunicationEvents": 12,
+        "maxRedundantMessages": 0,
+        "maxMessagesPerUsefulInteraction": 3
+      }
+    },
+    {
+      "kind": "workflow.agent.communication_topology",
+      "params": {
+        "minPeers": 2,
+        "minEdges": 3,
+        "maxDensity": 0.5,
+        "maxFanout": 1,
+        "maxDepth": 3,
+        "maxDisconnectedComponents": 0,
+        "maxDuplicateEdges": 0,
+        "maxEventsPerRoute": 2
+      }
+    },
+    {
+      "kind": "workflow.agent.max_interaction_latency_ms",
+      "params": {
+        "max": 60000,
+        "minEvents": 3
+      }
+    },
+    {
+      "kind": "workflow.agent.coordination_quality",
+      "params": {
+        "minMessages": 3,
+        "minHandoffs": 1,
+        "minContextLeases": 1,
+        "maxCircularDelegationCycles": 0,
+        "maxInteractionLatencyMs": 60000,
+        "minInteractionEvents": 3
+      }
+    },
+    {
+      "kind": "workflow.optimization.tradeoff",
+      "threshold": 0.9,
+      "params": {
+        "metrics": [
+          { "id": "success", "min": 1, "weight": 3 },
+          { "id": "durationMs", "max": 60000 },
+          { "id": "toolCalls", "max": 2, "required": false }
+        ]
+      }
+    },
+    {
+      "kind": "workflow.agent.max_calls_per_agent",
+      "params": {
+        "agents": ["workflow-drafter", "workflow-reviewer"],
+        "max": 1
+      }
+    },
+    {
+      "kind": "workflow.max_parallel_width",
+      "params": {
+        "max": 1
+      }
+    },
+    {
+      "kind": "workflow.max_agent_runs",
+      "params": {
+        "max": 2
+      }
+    },
+    {
+      "kind": "workflow.max_supersteps",
+      "params": {
+        "max": 4
+      }
+    },
+    {
+      "kind": "workflow.max_duration_ms",
+      "params": {
+        "max": 60000
+      }
+    },
+    {
+      "kind": "trace.count",
+      "params": {
+        "kind": "run.started",
+        "min": 2,
+        "max": 2
+      }
+    },
+    {
+      "kind": "trace.includes",
+      "params": {
+        "kinds": ["workflow.started", "workflow.step.finished", "workflow.finished", "run.started"]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "reviewed_plan_path",
+      "input": "Create a reviewed launch plan for a governed agent workflow.",
+      "metadata": {
+        "workflowApprovals": {
+          "handoff:draft-review": { "approved": true, "reason": "Pre-approved for the deterministic eval run.", "approvedBy": "omega-workflow-eval" }
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "releaseGate": true,
+    "teamMetrics": ["trajectory", "role-coverage", "outcome-attribution", "native-a2a-messages", "handoff-integrity", "handoff-policy", "task-coverage", "context-leases", "context-drift", "contradiction-resolution", "fanout-budget", "circular-delegation", "communication-policy", "communication-efficiency", "trace-count", "latency-budget", "duplicate-work", "deadlock", "parallel-width"]
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "id": "support-ticket-router",
+  "name": "Support-ticket router",
+  "entryNodeIds": [
+    "input"
+  ],
+  "outputNodeId": "final",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input"
+    },
+    {
+      "id": "route",
+      "kind": "decision",
+      "config": {
+        "input": {
+          "priority": "{{input.priority}}",
+          "category": "{{input.category}}"
+        }
+      }
+    },
+    {
+      "id": "oncall",
+      "kind": "agent",
+      "config": {
+        "inputFrom": "input.text",
+        "agentId": "oncall"
+      }
+    },
+    {
+      "id": "billing",
+      "kind": "agent",
+      "config": {
+        "inputFrom": "input.text",
+        "agentId": "billing"
+      }
+    },
+    {
+      "id": "general",
+      "kind": "agent",
+      "config": {
+        "inputFrom": "input.text",
+        "agentId": "general"
+      }
+    },
+    {
+      "id": "final",
+      "kind": "output",
+      "config": {
+        "input": {
+          "ticket": "{{input.id}}",
+          "oncall": "{{nodes.oncall.content}}",
+          "billing": "{{nodes.billing.content}}",
+          "general": "{{nodes.general.content}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-route",
+      "source": "input",
+      "target": "route"
+    },
+    {
+      "id": "route-oncall",
+      "source": "route",
+      "target": "oncall",
+      "kind": "branch",
+      "condition": {
+        "path": "output.priority",
+        "equals": "urgent"
+      }
+    },
+    {
+      "id": "route-billing",
+      "source": "route",
+      "target": "billing",
+      "kind": "branch",
+      "condition": {
+        "path": "output.category",
+        "equals": "billing"
+      }
+    },
+    {
+      "id": "route-general",
+      "source": "route",
+      "target": "general",
+      "kind": "fallback"
+    },
+    {
+      "id": "oncall-final",
+      "source": "oncall",
+      "target": "final"
+    },
+    {
+      "id": "billing-final",
+      "source": "billing",
+      "target": "final"
+    },
+    {
+      "id": "general-final",
+      "source": "general",
+      "target": "final"
+    }
+  ]
+}

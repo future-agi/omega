@@ -1,0 +1,7 @@
+{
+  "sandbox": "container",
+  "container": {
+    "image": "omega-agent-sandbox:latest",
+    "user": "0:0"
+  }
+}

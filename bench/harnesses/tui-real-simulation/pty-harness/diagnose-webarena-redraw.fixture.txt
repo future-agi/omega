@@ -1,0 +1,8 @@
+▌ you
+  Check the local storefront.
+
+▌ omega
+gpt-5.5 · ⚠ full access · 12%╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ›  working… Esc or Ctrl-C to interrupt                                                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+agent working · ⏎ steer · ⇥ queue next turn · ⌃C stop

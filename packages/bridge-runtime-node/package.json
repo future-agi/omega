@@ -1,0 +1,13 @@
+{
+  "name": "@omega/bridge-runtime-node",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Trusted Node adapters and explicit callables over omega-bridge/1.",
+  "engines": { "node": ">=22.18.0" },
+  "files": ["dist"],
+  "exports": { ".": "./dist/registry.mjs", "./runtime": "./dist/runtime.mjs" },
+  "devDependencies": { "esbuild": "0.25.12" },
+  "scripts": { "build": "node scripts/build.mjs", "test": "node --test tests/*.test.mjs" }
+}

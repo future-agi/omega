@@ -1,0 +1,12 @@
+{
+  "id": "order-desk",
+  "name": "Order desk",
+  "instructions": "Answer questions about orders in one sentence. Name the order you are talking about.",
+  "model": "openai:gpt-4o-mini",
+  "memory": {
+    "enabled": true,
+    "scopes": ["session"],
+    "writeUserMessages": true,
+    "writeAssistantMessages": true
+  }
+}

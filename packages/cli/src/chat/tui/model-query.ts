@@ -1,0 +1,94 @@
+import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
+import { isConnectVendor } from "../../connect/store.js";
+import { modelsForVendor } from "./model-catalog.js";
+import type { TuiModelOption } from "./types.js";
+
+/**
+ * What a TYPED `/model <query>` means.
+ *
+ * `/model <anything>` used to open the picker and nothing else: a known name was ignored, and the
+ * picker's own "+ type a custom model id…" row prefilled `/model ` — whose submit opened the picker
+ * again. The TUI had no path to a typed model id at all. This resolves the query the way a person
+ * means it:
+ *
+ *   /model                   → the picker
+ *   /model <vendor>          → switch to that vendor's default model
+ *   /model <vendor> <id>     → switch to that vendor with this exact id (the custom-id path; ids are
+ *                              passed through, so a model the catalog does not list yet still works)
+ *   /model <known-model-id>  → switch to the vendor that lists it (a configured vendor wins a tie)
+ *   /model <shorthand>       → switch the active backend to the id the shorthand names, as line mode does
+ *                              (`/model fable` on anthropic is claude-fable-5-1; connect/model-aliases.ts)
+ *   anything else            → the picker, with a note that says why
+ */
+export type TypedModelTarget =
+  | { readonly kind: "switch"; readonly vendor: string; readonly modelId?: string }
+  | { readonly kind: "picker"; readonly note?: string };
+
+/** The catalog lookup, injectable so the resolver is tested without the models.dev snapshot. */
+export type VendorModels = (option: TuiModelOption) => readonly string[];
+
+const defaultVendorModels: VendorModels = (option) =>
+  modelsForVendor(option.vendor, option.defaultModel, option.authMode);
+
+/**
+ * `activeVendor` is the vendor the live route is bound to (`TuiStatus.vendor`). A one-token name that is neither
+ * a vendor nor a listed id is read as that vendor's model shorthand; without it, such a name opens the picker.
+ */
+export function resolveTypedModelTarget(
+  query: string | undefined,
+  options: readonly TuiModelOption[],
+  vendorModels: VendorModels = defaultVendorModels,
+  activeVendor?: string,
+): TypedModelTarget {
+  const tokens = (query ?? "").trim().split(/\s+/).filter((token) => token.length > 0);
+  if (tokens.length === 0) {
+    return { kind: "picker" };
+  }
+  const head = tokens[0]!;
+  if (head.toLowerCase() === "echo" && tokens.length === 1) return { kind: "switch", vendor: "echo" };
+  const vendor = options.find((option) => option.vendor.toLowerCase() === head.toLowerCase());
+  if (vendor !== undefined) {
+    return tokens.length > 1
+      ? { kind: "switch", vendor: vendor.vendor, modelId: tokens[1]! }
+      : { kind: "switch", vendor: vendor.vendor };
+  }
+  if (tokens.length === 1) {
+    const needle = head.toLowerCase();
+    const ranked = [...options].sort((a, b) => Number(b.configured) - Number(a.configured));
+    for (const option of ranked) {
+      const listed = [option.defaultModel, ...vendorModels(option)].find((id) => id.toLowerCase() === needle);
+      if (listed !== undefined) {
+        return { kind: "switch", vendor: option.vendor, modelId: listed };
+      }
+    }
+    const shorthand = activeVendorShorthand(head, options, activeVendor);
+    if (shorthand !== undefined) {
+      return shorthand;
+    }
+  }
+  const vendors = options.map((option) => option.vendor).slice(0, 4).join(", ");
+  return {
+    kind: "picker",
+    note: `"${tokens.join(" ")}" isn't a known model — opening the picker. For an id the list doesn't show, type /model <vendor> <id>${vendors.length > 0 ? ` (vendors: ${vendors}${options.length > 4 ? ", …" : ""})` : ""}.`,
+  };
+}
+
+/**
+ * A model shorthand of the ACTIVE vendor, read from the table line mode's `/model <name>` reads (the shorthand
+ * goes through `canonicalizeModelAlias` there too), so `/model fable` switches the same way on both surfaces.
+ * Another vendor's shorthand, or a name the table does not list, gives `undefined`.
+ */
+function activeVendorShorthand(
+  name: string,
+  options: readonly TuiModelOption[],
+  activeVendor: string | undefined,
+): TypedModelTarget | undefined {
+  if (activeVendor === undefined) {
+    return undefined;
+  }
+  const vendor = options.find((option) => option.vendor.toLowerCase() === activeVendor.toLowerCase())?.vendor ?? activeVendor;
+  if (!isConnectVendor(vendor) || !modelAliasNames(vendor).includes(name.trim().toLowerCase())) {
+    return undefined;
+  }
+  return { kind: "switch", vendor, modelId: canonicalizeModelAlias(vendor, name) };
+}

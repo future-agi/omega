@@ -1,0 +1,14 @@
+{
+  "name": "omega",
+  "description": "Omega's agent skills, served from this repository.",
+  "owner": {
+    "name": "Future AGI"
+  },
+  "plugins": [
+    {
+      "name": "omega",
+      "source": "./",
+      "description": "Agent skills for building with Omega and migrating to it."
+    }
+  ]
+}

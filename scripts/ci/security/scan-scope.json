@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "note": "The reviewed scan scope of the dependency gate (scan.mjs, lockfiles.mjs applyScope): a tracked lockfile an exclusion matches is not passed to OSV-Scanner, and the scan receipt lists every one under excludedLockfiles. An exclusion is one path glob for one tool with a reason, an owner listed in baseline.json, the date it was accepted and an expiry at most 30 days later; past the expiry the scan fails, so nothing is scanned less by neglect. Nothing under scripts/ci/security is ever excluded. Adding or renewing an entry is a security-sensitive change (a second reviewer who is not the author).",
+  "exclusions": [
+    {
+      "tool": "osv-scanner",
+      "pattern": "**/fixtures/**",
+      "kinds": ["pip"],
+      "reason": "pip requirement files of test fixtures (proof environments for framework bridges and ASGI/trace-relay runners, installed only inside a throwaway proof environment, never by the CLI, the SDKs or a published package) pin whatever versions the framework under test needs, so their advisories are not this product's dependencies. Product lockfiles (pnpm-lock.yaml, the SDK and bench requirements, the kit's own locks) stay scanned.",
+      "owner": "nik13",
+      "tracking": "pin each fixture to a release without a high or critical advisory (or hash-lock it) and delete this exclusion",
+      "accepted": "2026-11-30",
+      "expires": "2026-12-30"
+    }
+  ]
+}

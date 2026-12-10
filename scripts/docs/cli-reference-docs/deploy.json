@@ -1,0 +1,156 @@
+{
+  "subcommands": {
+    "build": "Build and tag the image that `omega deploy --local-docker` would run, without starting a container.",
+    "cron": "Manage the crons a deployment runs itself: create, list, pause, resume and delete them.",
+    "cron create": "Create a cron that starts a run of the deployment on a schedule.",
+    "cron list": "List the deployment's crons, with the last skipped time and the token that made each one.",
+    "cron pause": "Pause a cron. Firings while it is paused are skipped.",
+    "cron resume": "Resume a paused cron.",
+    "cron delete": "Delete a cron. Needs `--yes`.",
+    "cron run": "Start one background run from the saved cron without changing its schedule. A cron that creates a new thread for each run and deletes it when the run completes is refused with 409 `cron_run_unavailable`, and nothing starts.",
+    "cron update": "Change settings on an existing cron, leaving the settings you omit unchanged.",
+    "dockerfile": "Write the Dockerfile that `omega deploy build` builds, with the bundle and files it needs beside it.",
+    "frameworks": "List the agent frameworks omega deploy can serve. It reads no project files.",
+    "github": "Manage a deployment's GitHub source or list repositories available to the workspace.",
+    "github connect": "Use a repository accessible to the GitHub App as the source for the named deployment.",
+    "github disconnect": "Disconnect the deployment from GitHub and tear down its live previews; this requires `--yes`.",
+    "github repos": "List the workspace's GitHub App installations and the repositories and default branches available through each one.",
+    "github status": "Show the deployment's GitHub connection, source branch and path, preview setting, last sync and any error.",
+    "import": "Describe the graphs in a LangGraph project as a new omega.studio.json. Metadata only: nothing runs.",
+    "list": "List the workspace's deployments with their revision, status, live revision and URL.",
+    "logs": "Print what a deployment's container prints, or its build and activation log with `--build`.",
+    "open": "Open the deployment URL with `/studio` appended in a browser, or print that URL if no opener is available or the opener fails to start or exits with an error. A browser that does not open after the opener succeeds is not detected.",
+    "previews": "List the deployment's pull request previews with their states, URLs and source commits.",
+    "previews get": "Show the state and URL of one pull request preview for this deployment.",
+    "previews rm": "Request teardown of one pull request preview; this requires `--yes`.",
+    "revisions": "List a deployment's revisions, newest first, and mark the live one.",
+    "rollback": "Serve an earlier revision of a deployment again.",
+    "rotate-token": "Issue a new access token for the deployed project and save it where omega deploy saves one.",
+    "runs": "List runs on the deployment, inspect a run by ID, or export run summaries.",
+    "runs export": "Write one redacted JSON object per run summary to standard output or to a new file with `--out`.",
+    "runs list": "List run summaries from the deployment, newest first, optionally restricted to one thread.",
+    "target": "Manage named control-plane connection settings stored on this machine.",
+    "target add": "Save a control-plane URL, token file path and optional region under a target name without storing the token itself.",
+    "target current": "Show the saved default target's name and URL, or report that no default is set.",
+    "target list": "List saved targets by name, marking the default with an asterisk in text output.",
+    "target remove": "Remove a saved target and clear the default if it points to that target.",
+    "target show": "Show a saved target's control-plane URL, token file path and optional region.",
+    "target use": "Set or clear the default target for remote deployment commands that accept a named target.",
+    "threads": "List deployment threads, inspect a thread or its checkpoint history, or export thread records.",
+    "threads export": "Write one redacted JSON object per matching thread to standard output or to a new file with `--out`.",
+    "threads get": "Show one thread's details, including its status, metadata and associated runs.",
+    "threads history": "Show a thread's checkpoints, grouped by run: the most recently started run first, and each run's checkpoints newest first. This is not one timeline across runs: when runs overlap, `--limit` can leave out a later checkpoint of an older run.",
+    "threads list": "Show one page of matching threads, most recently updated first.",
+    "alerts create": "Add one alert rule to the deployment: alert when the metric over the last `--window` minutes is above `--threshold` (for `restarts`, at or above). Needs `--yes`.",
+    "alerts delete": "Delete one alert rule, without a recovery notification. Needs `--yes`; a missing rule exits 1.",
+    "alerts list": "List the deployment's alert rules, at most ten, with their state: `ok`, `firing` or `insufficient_data`.",
+    "alerts targets": "List where the deployment's alerts can notify: each target's id, channel and a label, with URLs cut to their host and credential-like text masked.",
+    "domains add": "Claim a public DNS hostname for the deployment and print the TXT record that proves it.",
+    "domains list": "List the deployment's custom domains with their hostname, verification, certificate and the DNS record to create.",
+    "domains remove": "Detach a custom domain from the deployment and delete its claim. Needs `--yes`; an absent domain exits 1.",
+    "domains verify": "Check the domain's TXT record and attach the hostname to the deployment; its certificate may still be pending. Exits 1 when the record is not found, the DNS resolver failed or the hostname could not be attached.",
+    "env list": "List the live revision's setting and secret reference names, without values. With `--local-docker`, read the local record and show the settings as `NAME=value` and the secrets by name.",
+    "env pull": "Write the live revision's settings to a local dotenv file with mode 0600. A secret reference is listed as a comment, without its value.",
+    "env set": "Start a new revision from the live one with these settings or secret references added or changed, without a new bundle or rebuild. Needs `--yes`.",
+    "env unset": "Start a new revision from the live one with these settings or secret references removed, without a new bundle or rebuild. Needs `--yes`.",
+    "github rotate-secret": "Replace the deployment's GitHub webhook signing secret and print the new secret once; the old secret stops working at once. Needs `--yes`.",
+    "run-limits set": "Set the deployment's run-admission limits, or remove them with `--clear`, without making a revision or restarting anything. Needs `--yes`.",
+    "run-limits show": "Show the deployment's run-admission limits, or that it has none.",
+    "start": "Resume a stopped local Docker deployment at the same URL; its volume, runs and token are kept."
+  },
+  "flags": {
+    "--project": "The project to deploy: a directory or its `omega.studio.json`. The default is this directory.",
+    "--format": { "summary": "Write JSON Lines (`jsonl`), the only supported export format.", "default": "jsonl" },
+    "--search": "Match threads whose ID, name or serialized metadata contains this text, ignoring case. Surrounding whitespace is trimmed, and a blank value applies no filter.",
+    "--status": "Match only threads with this status: `idle`, `busy`, `interrupted` or `error`.",
+    "--url": "Connect directly to a Studio server, such as a served deployment or `omega dev`, using its access token from `--token-file`, instead of looking it up through `--control-plane`. `cron update` and `cron run` accept only an `https` URL, or `http` on a loopback host."
+  },
+  "arguments": {
+    "cron-id": "The cron's id, as `omega deploy cron list` shows it.",
+    "revision": "The revision number to serve again.",
+    "langgraph.json": "The LangGraph project's langgraph.json file.",
+    "owner/repo": "The GitHub owner and repository name, as shown by `omega deploy github repos`.",
+    "pr": "The positive pull request number that identifies the preview.",
+    "runId": "The deployment run's ID, as shown by `omega deploy runs list`.",
+    "threadId": "The deployment thread's ID, as shown by `omega deploy threads list`.",
+    "name": "The local target name, using 1 to 40 lowercase ASCII letters, digits or hyphens and starting with a letter.",
+    "hostname": "The custom domain's public DNS hostname, with no scheme, path, port, wildcard or IP address; it is lowercased."
+  },
+  "subcommandArguments": {
+    "alerts delete": {
+      "alertId": "The alert rule's id, `alert-` and 36 lowercase hex digits or dashes, as `omega deploy alerts list` prints it."
+    },
+    "env unset": {
+      "NAME": "The name of a setting to remove; with `--local-docker`, a recorded secret's name drops that secret. Give more names to remove more."
+    }
+  },
+  "subcommandFlags": {
+    "build": {
+      "--tag": "The name to give the built image, such as registry.example.com/team/agent:1.0.",
+      "--build-arg": "Pass a `NAME=VALUE` argument to the project image build; repeat the flag for additional arguments.",
+      "--cache-from": "Give Docker a cache source for the project image build; repeat the flag for additional sources.",
+      "--platform": "Select target platforms for the project image as a comma-separated list, such as `linux/amd64,linux/arm64`.",
+      "--push": "Push the tagged project image to its registry as part of the build."
+    },
+    "dockerfile": {
+      "--force": "Replace files that already exist in the output directory.",
+      "--stdout": "Print the Dockerfile only, and write no files.",
+      "--compose": "Also write `compose.yaml`, `.env.example` and `.dockerignore` for a local service with a persistent data volume. Cannot be combined with `--stdout`."
+    },
+    "frameworks": {
+      "-h": "Print the framework list. Same as `--help`."
+    },
+    "cron create": {
+      "--schedule": "When the cron fires: five cron fields, or @hourly, @daily, @weekly or @monthly.",
+      "--timezone": { "summary": "The IANA time zone the schedule is read in.", "default": "UTC" },
+      "--entry": "The project entry each run starts.",
+      "--thread": "Run each firing on this thread instead of starting a new stateless run.",
+      "--input": "The input each run starts with, as JSON.",
+      "--input-file": "A file holding the JSON input each run starts with."
+    },
+    "cron update": {
+      "--input": "Replace the cron's saved run input with a JSON value supplied inline or read from `@file`. The CLI reads a file of up to 1 MiB, but the server refuses an update request body over 200,000 bytes, and a saved run request over 200,000 bytes once the update is merged with its retained values.",
+      "--metadata": "Replace the cron's saved metadata with a JSON object supplied inline or read from `@file`. The CLI reads a file of up to 1 MiB, but the server refuses an update request body over 200,000 bytes, and a saved run request over 200,000 bytes once the update is merged with its retained values.",
+      "--pause": "Suspend scheduled firings until the cron is resumed.",
+      "--resume": "Resume scheduled firings without replaying missed ones.",
+      "--schedule": "Replace the schedule with five cron fields, or `@hourly`, `@daily`, `@weekly` or `@monthly`.",
+      "--timezone": "Set the IANA time zone used to interpret the schedule."
+    },
+    "github connect": {
+      "--branch": { "summary": "Select the repository branch to deploy.", "default": "The repository's default branch" },
+      "--installation": "Select the GitHub App installation by its positive integer ID when more than one installation can access the repository.",
+      "--no-previews": "Disable the pull request previews that would otherwise be enabled for this source.",
+      "--path": { "summary": "Select the source directory relative to the repository root.", "default": "." }
+    },
+    "github repos": {
+      "--installation": "Show repositories from only this GitHub App installation ID instead of all workspace installations."
+    },
+    "runs export": { "--thread": "Export only runs associated with this thread ID." },
+    "runs list": { "--thread": "List only runs associated with this thread ID." },
+    "target add": { "--force": "Replace an existing target with the same name." },
+    "target use": { "--none": "Clear the default without removing any saved targets." },
+    "threads export": {
+      "--limit": { "summary": "Set the number of threads requested per export page (up to 200 on the Studio server).", "default": "100" },
+      "--max": { "summary": "Stop after exporting this many threads across all pages.", "default": "10000" }
+    },
+    "threads history": {
+      "--limit": { "summary": "Set the maximum number of checkpoints to return (up to 200 on the Studio server).", "default": "20" }
+    },
+    "threads list": {
+      "--limit": { "summary": "Set the maximum number of threads to return per page (up to 200 on the Studio server).", "default": "50" },
+      "--offset": { "summary": "Skip this many matching threads before returning the page.", "default": "0" }
+    },
+    "alerts create": {
+      "--metric": "The metric the rule watches: `error_rate`, `p95_ms` or `restarts`.",
+      "--threshold": "The value that sets the alert off: for `error_rate` a fraction above 0 and at most 1 (0.05 is 5%), for `p95_ms` whole milliseconds from 1 to 600000, and for `restarts` a whole count from 1, reached at or above.",
+      "--window": "The window the metric is measured over, in minutes: 5, 15 or 60.",
+      "--min-calls": { "summary": "The fewest requests a window needs to be judged, a whole number from 1 to 100000. It does not apply to `restarts`.", "default": "20" },
+      "--notify": "Send the rule's state transitions to this notification target, as `omega deploy alerts targets` prints it. Without it they reach the revision log only."
+    },
+    "run-limits set": {
+      "--per-replica": "The most concurrent calls the public endpoint takes per ready replica, a whole number from 1 to 1000, within the operator's cap.",
+      "--queue-depth": "How many more calls may wait in order beyond `--per-replica`, a whole number from 0 to 10000. A full queue answers 429.",
+      "--clear": "Remove the limits, leaving the operator's cap and no queue."
+    }
+  }
+}

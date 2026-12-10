@@ -1,0 +1,31 @@
+{
+  "name": "@omega/code-worker-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Product-neutral code worker adapter helpers and admission kit for Omega delegated-work lanes.",
+  "files": ["dist", "bin"],
+  "bin": {
+    "omega-code-worker-adapter-kit": "./bin/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*"
+  },
+  "devDependencies": {}
+}

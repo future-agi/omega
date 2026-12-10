@@ -1,0 +1,7 @@
+# Generated API Extractor reports (scripts/version-policy/api-reports.mjs): collapsed in pull-request
+# diffs and left out of language statistics. They stay tracked; the version-policy gate reads them.
+api-reports/**/*.api.md linguist-generated=true
+
+# Declared package bins must keep a "#!/usr/bin/env node" first line ending in LF: scripts/lib/package-bins.mjs
+# rejects a CRLF shebang, which a Windows checkout with core.autocrlf=true would otherwise produce.
+packages/*/bin/*.mjs text eol=lf

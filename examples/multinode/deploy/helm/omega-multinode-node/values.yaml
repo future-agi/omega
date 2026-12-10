@@ -1,0 +1,93 @@
+# =================================================================================================
+# THE ONE VALUE THAT MAKES THIS CHART DIFFERENT FROM THE HOSTED PRODUCT'S
+#
+#   replicaCount: 3
+#
+# The hosted product's chart pins `replicaCount: 1` and guards it. THAT GUARD IS CORRECT AND MUST STAY: the EE
+# os-daemon holds a single-writer lockfile per state root and does not consume the tenant-lease
+# plane, so a second EE replica would be a second writer with no fence between them. Nothing in this
+# chart applies to that one, and nothing here should be copied into it.
+#
+# This chart may allow replicaCount > 1 for exactly one reason: what it deploys is
+# `examples/multinode/node.mjs`, whose every durable write goes through a store-side fencing token.
+# The permission is a consequence of the workload, not a policy difference.
+#
+# The guard here runs in the OPPOSITE direction: replicaCount < 1 is refused, because a chart whose
+# whole subject is multi-replica ownership should not be able to render zero replicas silently.
+# =================================================================================================
+replicaCount: 3
+
+image:
+  repository: omega-multinode-node
+  tag: k8s
+  # `Never` suits a kind cluster loaded with `kind load docker-image`. Set IfNotPresent/Always when
+  # the image comes from a registry.
+  pullPolicy: Never
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Bearer-token authentication. The nodes bind 0.0.0.0 in a pod, so they REFUSE TO START without a
+# token, and every endpoint except a minimal /healthz needs `Authorization: Bearer <token>`.
+auth:
+  # Production path: a Secret you manage, carrying key `secretKey`.
+  existingSecret: ""
+  secretKey: OMEGA_NODE_TOKEN
+  # Demo path: used when existingSecret is empty. Left empty, the chart generates a random token
+  # on first install and KEEPS it across upgrades (it reads the live Secret back). Retrieve it with:
+  #   kubectl get secret <release>-omega-multinode-node-auth -o jsonpath='{.data.OMEGA_NODE_TOKEN}' | base64 -d
+  token: ""
+
+lease:
+  # The shared control plane. EVERY replica must point at the SAME one - that is what makes them one
+  # deployment rather than N unrelated servers.
+  #
+  # `existingSecret` is the production path: a Secret you manage (ESO, Vault, cloud secret manager)
+  # carrying key `OMEGA_LEASE_PG`. Leave it empty and the chart creates a Secret from
+  # `connectionString` below, which is a DEMO CONVENIENCE and puts a password in your values file.
+  existingSecret: ""
+  secretKey: OMEGA_LEASE_PG
+  connectionString: ""
+
+  # A liveness GUESS: how long you are willing to leave a crashed replica's tenants unserved.
+  # Correctness does not depend on it - the fencing token does. Renewal must stay well under it.
+  ttlMs: 30000
+  renewIntervalMs: 10000
+
+  # Bundled Postgres. `enabled: true` is for demos and CI ONLY: one replica, no backups, no
+  # failover. Point `lease.existingSecret` at a managed database for anything else.
+  postgres:
+    enabled: true
+    image: postgres:16
+    user: omega
+    password: omega
+    database: omega
+    storage: 1Gi
+    storageClassName: ""
+
+# The one-shot schema migration. `CREATE TABLE IF NOT EXISTS` is not concurrency-safe in Postgres,
+# so the tables are created ONCE, by a Job, before any replica is allowed to start - and each
+# replica's initContainer blocks until they exist. Turning this off means the replicas race.
+schemaJob:
+  enabled: true
+
+service:
+  port: 8080
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+# Preferred, not required: a hard rule leaves replicas Pending forever on a single-node cluster.
+podAntiAffinity: preferred
+terminationGracePeriodSeconds: 15
+podAnnotations: {}
+
+# The Postgres run store, for an image that runs `omega serve`. The reference node keeps no runs and
+# does not read it. Set `urlSecretRef.name` to a Secret you manage that holds a `postgres://` URL under
+# `urlSecretRef.key`; the pod gets it as OMEGA_STUDIO_RUN_STORE_URL, the variable serve reads.
+# `url` exists only to be refused: a run store URL carries a password, so it belongs in a Secret.
+runStore:
+  url: ""
+  urlSecretRef:
+    name: ""
+    key: OMEGA_STUDIO_RUN_STORE_URL

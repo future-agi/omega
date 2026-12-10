@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/index.md": {
+      "packages/sdk/src/index.ts:37": [{ "text": "export type { DefineAgentOptions, OmegaAgent, OmegaAppOptions, AgentSpec, RunOutput, OutputTruncation } from \"@omega/core\";", "sha": "e277df3f832c" }],
+      "packages/sdk/src/index.ts:74": [{ "text": "export type { ManagedAgentSpecInput, ManagedApprovalPolicy } from \"@omega/core/harness-os-managed-agents\";", "sha": "63617c18c2a8" }],
+      "packages/sdk/src/surface.ts:168": [{ "text": "traced,", "sha": "4fc08c5db854" }]
+    }
+  }
+}

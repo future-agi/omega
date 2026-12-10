@@ -1,0 +1,2880 @@
+{
+  "x-omega-fragment": "core",
+  "paths": {
+    "/studio/v1/deployment/stop": {
+      "post": {
+        "operationId": "stopDeployment",
+        "summary": "Stop new deployment work.",
+        "tags": [
+          "Server"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioDeploymentStopInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deployment stop state and the stop's run-control record (applied, or noop when already stopped in that mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeploymentControlled"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid stop input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getDeploymentStop",
+        "summary": "Read deployment stop state and actor. When servers share a control row, version identifies the row version a resume names for its compare-and-set. A read authorizes no resume.",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "Deployment stop state, with the last applied run-control record of this server process when there is one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeploymentStopState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/deployment/resume": {
+      "post": {
+        "operationId": "resumeDeployment",
+        "summary": "Resume deployment work. The optional version comes from the stop GET (or control.version) and names the control version for the compare-and-set.",
+        "tags": [
+          "Server"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioDeploymentResumeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deployment stop state and the resume's run-control record (noop when not stopped).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeploymentControlled"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid resume input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_request: the control version is not the one given, or another runtime wrote a newer stop; details.refusal is RUNCTL_VERSION_STALE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/deployments/{deploymentId}/data": {
+      "delete": {
+        "operationId": "eraseDeploymentData",
+        "summary": "Erase the deployment's data: stop new work, drop its bridge database role and schema, delete every thread. Fails closed with erase_incomplete.",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "deploymentId",
+            "in": "path",
+            "required": true,
+            "description": "This server's own deployment name (omega serve); any other name is not found.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Counts of what was erased.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeploymentErased"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No deployment has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "erase_incomplete: details.store names the store left unfinished (bridge_postgres or threads). Records are kept; a retry completes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEraseIncomplete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/info": {
+      "get": {
+        "operationId": "getInfo",
+        "summary": "Protocol version, capabilities, project, store location and tracing state.",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "Server information.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries": {
+      "get": {
+        "operationId": "listEntries",
+        "summary": "Every entry the project declares, with its load status, before any run.",
+        "tags": [
+          "Entries"
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEntryList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}": {
+      "get": {
+        "operationId": "getEntry",
+        "summary": "One entry and its load status.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEntry"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/graph": {
+      "get": {
+        "operationId": "getEntryGraph",
+        "summary": "The declared graph: exact nodes, edges and conditions, with nested graphs expanded to `xray` levels.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "xray",
+            "in": "query",
+            "required": false,
+            "description": "How many levels of nested workflow and map graphs to expand: 0 to 99 (default 0, also `false`), or `true` for all.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]?)$"
+                },
+                {
+                  "enum": [
+                    "true",
+                    "false"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The graph document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioGraphDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`xray` is not a depth.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/schemas": {
+      "get": {
+        "operationId": "getEntrySchemas",
+        "summary": "Declared input, output, state and tool schemas; `null` when the entry declares none.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The schemas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEntrySchemas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/subgraphs": {
+      "get": {
+        "operationId": "getEntrySubgraphs",
+        "summary": "The entry's nested workflow and map graphs with the schemas each declares (LangGraph `assistants.get_subgraphs`).",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "recurse",
+            "in": "query",
+            "required": false,
+            "description": "`true` includes every nested level; `false` (the default) only the selected level.",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subgraphs in walk order; empty for an entry with no workflow or no nested graph.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEntrySubgraphs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`recurse` is not `true` or `false`, or another query key was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/subgraphs/{namespace}": {
+      "get": {
+        "operationId": "getEntrySubgraph",
+        "summary": "One nested graph by its namespaced node id, and with `recurse=true` the graphs nested inside it.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "namespace",
+            "in": "path",
+            "required": true,
+            "description": "The namespaced id of a `workflow` or `map` node, as the graph route gives it (`parent:child`), URL-encoded.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "recurse",
+            "in": "query",
+            "required": false,
+            "description": "`true` includes every nested level; `false` (the default) only the selected level.",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subgraph, and its descendants with `recurse=true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEntrySubgraphs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`recurse` is not `true` or `false`, another query key was sent, or the namespace is not valid URL encoding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id, or the entry has no subgraph with this namespace (`subgraph_not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/handoffs": {
+      "get": {
+        "operationId": "getEntryHandoffs",
+        "summary": "Handoff routes the entry's agent specs declare, with an approval lock where a policy requires one, and its agents as declared.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The handoff routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioHandoffGraph"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenApi",
+        "summary": "This document.",
+        "tags": [
+          "Meta"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenApiDocument"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "operationId": "getDocs",
+        "summary": "This document rendered as a page on this server; it loads nothing from any other host.",
+        "tags": [
+          "Meta"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The docs page.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioDeploymentStopInput": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "cancelInFlight": {
+          "type": "boolean"
+        }
+      }
+    },
+    "StudioDeploymentResumeInput": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "StudioDeploymentStopState": {
+      "type": "object",
+      "properties": {
+        "stopped": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "by": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "cancelInFlight": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "at",
+                "by",
+                "cancelInFlight"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "control": {
+          "$ref": "#/components/schemas/RunControlRecord"
+        }
+      },
+      "required": [
+        "stopped"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDeploymentControlled": {
+      "type": "object",
+      "properties": {
+        "stopped": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "by": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "cancelInFlight": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "at",
+                "by",
+                "cancelInFlight"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "control": {
+          "$ref": "#/components/schemas/RunControlRecord"
+        }
+      },
+      "required": [
+        "stopped",
+        "control"
+      ],
+      "additionalProperties": false
+    },
+    "RunControlActor": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "user",
+            "operator",
+            "agent",
+            "system"
+          ]
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "display"
+      ],
+      "additionalProperties": false
+    },
+    "RunControlRefusal": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "state",
+            "policy",
+            "limit"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "DEPLOY_STOPPED",
+            "RUNCTL_VERSION_STALE",
+            "RUNCTL_NOT_ALLOWED",
+            "RUNCTL_ALREADY_SETTLED"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "RunControlRecord": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "omega.run-control/v1"
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "deployment",
+            "run",
+            "lane",
+            "thread",
+            "workspace",
+            "organization"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "stop",
+            "emergency_stop",
+            "cancel",
+            "pause",
+            "resume"
+          ]
+        },
+        "actor": {
+          "$ref": "#/components/schemas/RunControlActor"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "applied",
+                "noop",
+                "refused"
+              ]
+            },
+            "affected": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "runId",
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "runId",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "refusal": {
+              "$ref": "#/components/schemas/RunControlRefusal"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema",
+        "scope",
+        "target",
+        "action",
+        "actor",
+        "at",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDeploymentErased": {
+      "type": "object",
+      "properties": {
+        "deploymentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threadsDeleted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "threadsKept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bridgePostgres": {
+          "type": "string",
+          "enum": [
+            "erased",
+            "not_configured"
+          ]
+        }
+      },
+      "required": [
+        "deploymentId",
+        "threadsDeleted",
+        "threadsKept",
+        "bridgePostgres"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEraseIncomplete": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "const": "erase_incomplete"
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            },
+            "details": {
+              "type": "object",
+              "properties": {
+                "store": {
+                  "type": "string",
+                  "enum": [
+                    "bridge_postgres",
+                    "threads"
+                  ]
+                }
+              },
+              "required": [
+                "store"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "details"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "StudioErrorBody": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string"
+            },
+            "details": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunStartFailure": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string"
+            },
+            "details": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInfo": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-protocol/1.0"
+        },
+        "supported": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "server": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "omega dev"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "project": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "enum": [
+                "manifest",
+                "fallback",
+                "workflow"
+              ]
+            },
+            "entries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "loadErrors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "langgraph.json"
+                ]
+              }
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "enum": [
+                      "langgraph.json"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fix": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "file",
+                  "reason",
+                  "fix"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "source",
+            "entries",
+            "loadErrors"
+          ],
+          "additionalProperties": false
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "store": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "sqlite",
+                "memory"
+              ]
+            },
+            "location": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "deletesRuns": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "location",
+            "deletesRuns"
+          ],
+          "additionalProperties": false
+        },
+        "tracing": {
+          "type": "object",
+          "properties": {
+            "futureAgi": {
+              "enum": [
+                "on",
+                "off"
+              ]
+            }
+          },
+          "required": [
+            "futureAgi"
+          ],
+          "additionalProperties": false
+        },
+        "docs": {
+          "type": "object",
+          "properties": {
+            "openapi": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "html": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "openapi",
+            "html"
+          ],
+          "additionalProperties": false
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "maxBodyBytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "outputTruncationBytes": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "const": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "maxBodyBytes",
+            "outputTruncationBytes"
+          ],
+          "additionalProperties": false
+        },
+        "worker": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioWorkerInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deployment": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "name",
+                "revision"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "caller": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "kind": {
+                  "enum": [
+                    "user",
+                    "key",
+                    "service"
+                  ]
+                },
+                "unnamed": {
+                  "const": true,
+                  "description": "A user the project authorization file gave no display name: `name` is the user's id."
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "A user with a display name: the user's principal id, written like `name`. Absent when it reads as an email address."
+                },
+                "may": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "run",
+                      "assistants:create",
+                      "assistants:edit",
+                      "assistants:delete",
+                      "prices:write",
+                      "deployment:stop",
+                      "deployment:deploy",
+                      "threads:create",
+                      "threads:delete",
+                      "runs:delete",
+                      "source:read",
+                      "threads:update",
+                      "runs:create",
+                      "crons:create",
+                      "crons:update",
+                      "crons:delete",
+                      "projects:create",
+                      "projects:update",
+                      "projects:delete",
+                      "queues:create",
+                      "queues:delete",
+                      "queues:add",
+                      "queues:review",
+                      "evaluators:create",
+                      "evaluators:delete",
+                      "datasets:update",
+                      "datasets:delete",
+                      "experiments:create",
+                      "shares:create",
+                      "feedback:create",
+                      "store:write",
+                      "memory:write",
+                      "calls:try",
+                      "team:add"
+                    ]
+                  },
+                  "uniqueItems": true,
+                  "description": "The abilities the authorization decision allows this caller; every other listed ability is refused. Absent when the server did not decide them."
+                }
+              },
+              "required": [
+                "name",
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "supported",
+        "server",
+        "project",
+        "capabilities",
+        "store",
+        "tracing",
+        "docs",
+        "limits"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEntryLoadError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid_entry",
+            "module_not_found",
+            "missing_dependency",
+            "module_failed",
+            "export_not_found",
+            "unsupported_kind",
+            "kind_mismatch",
+            "invalid_graph",
+            "env_conflict",
+            "env_unreadable"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "hint"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1
+            },
+            "export": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "module",
+            "export"
+          ],
+          "additionalProperties": false
+        },
+        "status": {
+          "enum": [
+            "ready",
+            "error"
+          ]
+        },
+        "loadError": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioEntryLoadError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runnable": {
+          "type": "boolean"
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "framework": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "enum": [
+            "native",
+            "save",
+            "replay"
+          ]
+        },
+        "requiredEnv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "optionalEnv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bridgeStateEdit": {
+          "enum": [
+            "native-update-only-v1"
+          ]
+        },
+        "bridgeStateEditContinue": {
+          "enum": [
+            true
+          ]
+        },
+        "stateChannels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reducer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name",
+              "reducer"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "team"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "team": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "interrupts": {
+          "type": "boolean"
+        },
+        "streams": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "message",
+              "update",
+              "custom"
+            ]
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "properties": {
+            "language": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "language",
+            "version"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "source",
+        "status",
+        "loadError",
+        "runnable",
+        "default",
+        "fingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEntryList": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioEntry"
+          }
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "StudioGraphCondition": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "equals": {},
+        "exists": {
+          "type": "boolean"
+        },
+        "truthy": {
+          "type": "boolean"
+        },
+        "not": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioGraphSubgraph": {
+      "type": "object",
+      "properties": {
+        "workflowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "workflow",
+            "map"
+          ]
+        },
+        "expanded": {
+          "type": "boolean"
+        },
+        "nodeCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edgeCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalNodeCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entryNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "outputNodeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "workflowId",
+        "name",
+        "mode",
+        "expanded",
+        "nodeCount",
+        "edgeCount",
+        "totalNodeCount",
+        "entryNodeIds",
+        "outputNodeId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioGraphNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "localId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "input",
+            "agent",
+            "tool",
+            "decision",
+            "wait",
+            "approval",
+            "output",
+            "workflow",
+            "map",
+            "node"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "subgraph": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioGraphSubgraph"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "localId",
+        "parentId",
+        "depth",
+        "kind",
+        "label",
+        "description",
+        "config",
+        "fingerprint",
+        "subgraph"
+      ],
+      "additionalProperties": false
+    },
+    "StudioGraphEdge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "localId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "next",
+            "branch",
+            "fallback",
+            "error",
+            "conditional",
+            null
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioGraphCondition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "loop": {
+          "$ref": "#/components/schemas/StudioLoopDeclaration"
+        },
+        "observed": {
+          "const": true
+        }
+      },
+      "required": [
+        "id",
+        "localId",
+        "parentId",
+        "source",
+        "target",
+        "kind",
+        "label",
+        "condition",
+        "config"
+      ],
+      "additionalProperties": false
+    },
+    "StudioGraphIssue": {
+      "type": "object",
+      "properties": {
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
+        "code": {
+          "enum": [
+            "validation",
+            "xray_depth_cut",
+            "id_collision"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nodeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "edgeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "severity",
+        "code",
+        "path",
+        "message",
+        "nodeId",
+        "edgeId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioGraphDocument": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-graph/1"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "static": {
+          "const": true
+        },
+        "workflowId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "entryNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "outputNodeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commandInput": {
+          "const": "send-pairs-v1"
+        },
+        "xray": {
+          "type": "object",
+          "properties": {
+            "requested": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "available": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "requested",
+            "available"
+          ],
+          "additionalProperties": false
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioGraphNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioGraphEdge"
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioGraphIssue"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "entryId",
+        "kind",
+        "static",
+        "workflowId",
+        "name",
+        "fingerprint",
+        "entryNodeIds",
+        "outputNodeId",
+        "xray",
+        "nodes",
+        "edges",
+        "issues"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDeclaredSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "manifest",
+            "agent",
+            "langgraph"
+          ]
+        },
+        "schema": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "source",
+        "schema"
+      ],
+      "additionalProperties": false
+    },
+    "StudioToolSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "input",
+        "nodeIds"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEntrySchemas": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-schemas/1"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "output": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioToolSchema"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "entryId",
+        "input",
+        "output",
+        "state",
+        "tools"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSubgraphDeclaredSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "workflow",
+            "langgraph"
+          ]
+        },
+        "schema": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "source",
+        "schema"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSubgraphSchemas": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioSubgraphDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "output": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioSubgraphDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioSubgraphDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "config": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioSubgraphDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "context": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioSubgraphDeclaredSchema"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "state",
+        "config",
+        "context"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSubgraph": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentNamespace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "workflow",
+            "map"
+          ]
+        },
+        "schemas": {
+          "$ref": "#/components/schemas/StudioSubgraphSchemas"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioToolSchema"
+          }
+        }
+      },
+      "required": [
+        "namespace",
+        "parentNamespace",
+        "workflowId",
+        "name",
+        "mode",
+        "schemas",
+        "tools"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEntrySubgraphs": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-subgraphs/1"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subgraphs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioSubgraph"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "entryId",
+        "subgraphs"
+      ],
+      "additionalProperties": false
+    },
+    "StudioHandoffRoute": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fromNodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toNodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fromAgentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toAgentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "declaredIn": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "handoffs",
+              "handoffPolicies"
+            ]
+          }
+        },
+        "requireApproval": {
+          "type": "boolean"
+        },
+        "policy": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "purpose": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "trustLevel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "trustDomain": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "escalationAgentId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expectedEvidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "purpose",
+                "trustLevel",
+                "trustDomain",
+                "escalationAgentId",
+                "expectedEvidence"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edgeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "id",
+        "fromNodeId",
+        "toNodeId",
+        "fromAgentId",
+        "toAgentId",
+        "declaredIn",
+        "requireApproval",
+        "policy",
+        "edgeIds"
+      ],
+      "additionalProperties": false
+    },
+    "StudioHandoffAgent": {
+      "type": "object",
+      "properties": {
+        "agentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tools": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "handoffs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "agentId",
+        "name",
+        "model",
+        "description",
+        "instructions",
+        "nodeIds",
+        "tools",
+        "handoffs"
+      ],
+      "additionalProperties": false
+    },
+    "StudioHandoffGraph": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-handoffs/1"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioHandoffRoute"
+          }
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioHandoffAgent"
+          }
+        },
+        "elsewhere": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fromAgentId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "toAgentId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requireApproval": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fromAgentId",
+              "toAgentId",
+              "requireApproval"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceNodeId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "targetNodeId": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "sourceNodeId",
+              "targetNodeId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "entryId",
+        "routes",
+        "agents",
+        "elsewhere",
+        "edges"
+      ],
+      "additionalProperties": false
+    },
+    "OpenApiDocument": {
+      "type": "object",
+      "properties": {
+        "openapi": {
+          "const": "3.1.0"
+        },
+        "info": {
+          "type": "object"
+        },
+        "paths": {
+          "type": "object"
+        },
+        "components": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "openapi",
+        "info",
+        "paths",
+        "components"
+      ]
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "serve-runtime",
+  "entries": [
+    {
+      "id": "hold",
+      "kind": "workflow",
+      "module": "./entries/hold.ts",
+      "export": "workflow",
+      "label": "Hold"
+    },
+    {
+      "id": "overlap-report",
+      "kind": "workflow",
+      "module": "./entries/hold.ts",
+      "export": "report",
+      "label": "Overlap report"
+    },
+    {
+      "id": "assistant",
+      "kind": "workflow",
+      "module": "./entries/assistant.ts",
+      "export": "workflow",
+      "label": "Assistant",
+      "configurable": {
+        "answer": {
+          "type": "object",
+          "properties": {
+            "temperature": { "type": "number", "minimum": 0, "maximum": 1, "title": "Temperature" },
+            "signature": { "type": "string", "title": "Signature" }
+          }
+        }
+      }
+    }
+  ]
+}

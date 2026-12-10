@@ -1,0 +1,43 @@
+# Dependabot: advisory only (security PLAN section 4). It opens pull requests that move a pin and
+# cannot fail CI; OSV-Scanner (security.yml, dependencies) is the dependency gate. Each update waits
+# out a 14-day cooldown, the same age rule every pin in scripts/ci/security/*.lock.json follows, and an
+# action update keeps the commit-SHA pin with its tag comment (scripts/ci/workflow-policy refuses
+# anything else; the actions lock must be updated in the same pull request).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies, ci]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      development:
+        dependency-type: development
+    labels: [dependencies]
+
+  - package-ecosystem: npm
+    directories:
+      - /scripts/ci
+      - /scripts/ci/publish
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 2
+    labels: [dependencies, ci]

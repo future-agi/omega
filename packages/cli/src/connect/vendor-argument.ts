@@ -1,0 +1,149 @@
+import { closestProviderNames, providerNameNotShown, shownProviderName, UNKNOWN_PROVIDER_EXIT_CODE } from "../provider-name-refusal.js";
+import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "./vendor-metadata.js";
+import type { ConnectVendor } from "./store.js";
+
+/** The exit code of a refused vendor name: a usage error; it exited 1 before. */
+export const UNKNOWN_VENDOR_EXIT_CODE = UNKNOWN_PROVIDER_EXIT_CODE;
+
+/**
+ * Resolving "which vendor did the operator name?" for the credential commands.
+ *
+ * This is its own module because the answer gates a WRITE to the credential store, and the old
+ * inline resolver could only say "anthropic" or "anthropic": it scanned every token for something
+ * that looked like a vendor and fell back to the default when nothing matched. A mistyped provider
+ * (`omega login anthropc …`) therefore silently overwrote the real Anthropic credential. The three
+ * outcomes below are distinguishable, so a caller can refuse before touching the store.
+ */
+export type VendorArgument =
+  /** No vendor named at all — the caller's documented default (or an interactive picker) applies. */
+  | { readonly kind: "none" }
+  /** A vendor id or alias, given as a positional (`anthropic`) or a flag (`--gemini`). */
+  | { readonly kind: "vendor"; readonly vendor: ConnectVendor }
+  /** A token in vendor position that names no known vendor. NEVER treat this as the default. */
+  | { readonly kind: "unknown"; readonly token: string };
+
+/**
+ * Flags on the credential surface whose NEXT token is a value, not a vendor. Without this, a key
+ * that happens to spell a vendor alias (`--key claude-…`) would select the vendor it spells.
+ * Keep in sync with the flags `auth-command.ts` reads via `valueAfter`.
+ */
+export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model"];
+
+/** Every token a user may legitimately type to name a vendor: ids first, then aliases. */
+export function knownVendorTokens(): readonly string[] {
+  const tokens: string[] = [];
+  for (const vendor of CONNECT_VENDORS) {
+    tokens.push(vendor);
+    for (const alias of VENDOR_PROFILES[vendor].aliases ?? []) {
+      tokens.push(alias);
+    }
+  }
+  return tokens;
+}
+
+/**
+ * Read the vendor argument out of a credential-command argv.
+ *
+ * Scans left to right, skipping the values of value-taking flags. A `--<token>` flag resolves as a
+ * vendor when it names one and is otherwise ignored (the surface has its own method flags). The
+ * first bare positional is the vendor position: it resolves, or it is reported as unknown.
+ */
+export function resolveVendorArgument(
+  args: readonly string[],
+  valueFlags: readonly string[] = VENDOR_ARGUMENT_VALUE_FLAGS
+): VendorArgument {
+  const skipValueOf = new Set(valueFlags);
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index] ?? "";
+    if (skipValueOf.has(token)) {
+      index += 1; // the next token is this flag's value, never a vendor
+      continue;
+    }
+    if (token === "--vendor" || token === "--provider") {
+      continue; // handled above; defensive when a caller passes a narrower valueFlags list
+    }
+    if (token.startsWith("--provider=")) {
+      // `--provider=<name>` names the vendor as `--provider <name>` does: never ignored.
+      const value = token.slice("--provider=".length);
+      const vendor = vendorForBackend(value);
+      return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token: value };
+    }
+    if (token.startsWith("-")) {
+      const vendor = vendorForBackend(token.replace(/^-+/, ""));
+      if (vendor !== undefined) {
+        return { kind: "vendor", vendor };
+      }
+      continue; // a method flag (--api-key/--oauth/--reuse/…) or an unrelated option
+    }
+    if (token.trim().length === 0) {
+      continue;
+    }
+    const vendor = vendorForBackend(token);
+    return vendor !== undefined ? { kind: "vendor", vendor } : { kind: "unknown", token };
+  }
+  return { kind: "none" };
+}
+
+/**
+ * The refusal message for an unknown vendor (exit code {@link UNKNOWN_VENDOR_EXIT_CODE}). It names the offending token only
+ * when it is a word within a typo of a vendor (lead ruling 337 (3); else `the <flag> name given (not shown)`, `flag` being
+ * `--provider` or `vendor`), the closest vendors when one is within a typo, and every vendor the build supports.
+ */
+export function unknownVendorMessage(token: string, command: string, flag = "vendor"): string {
+  const ids = CONNECT_VENDORS.map((vendor) => {
+    const aliases = VENDOR_PROFILES[vendor].aliases ?? [];
+    return aliases.length > 0 ? `${vendor} (${aliases.join(", ")})` : vendor;
+  });
+  const known = CONNECT_VENDORS.map((vendor) => ({ name: vendor, aliases: VENDOR_PROFILES[vendor].aliases ?? [] }));
+  const closest = closestProviderNames(token, known);
+  const shown = shownProviderName(token, known);
+  return (
+    `Unsupported vendor${shown !== undefined ? ` '${shown}'` : `: ${providerNameNotShown(flag)}`}. Nothing was written; your stored credentials are unchanged.\n` +
+    (closest.length > 0 ? `Closest: ${closest.join(", ")}.\n` : "") +
+    `Supported vendors: ${ids.join(" · ")}\n` +
+    `Example: omega ${command} anthropic --api-key --key <value>\n`
+  );
+}
+
+/** How a refusal names where `args`' vendor came from: `--provider` when that flag is given, else `vendor`. */
+export function vendorNameFlag(args: readonly string[]): string {
+  return args.some((token) => token === "--provider" || token.startsWith("--provider=")) ? "--provider" : "vendor";
+}
+
+/**
+ * The vendors whose model server answers with no key: a local Ollama or LM Studio (`VendorProfile.keyless`).
+ * A key stored or set for one is still sent, for a server that asks for one.
+ */
+export const LOCAL_SERVER_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless === true);
+
+/** Every other vendor: it answers only once a credential (an API key, or a subscription login) is stored or set. */
+export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);
+
+/**
+ * The vendors that need an API key, as one comma-separated list. The login help, the full reference and the setup
+ * help read it, and name {@link LOCAL_SERVER_VENDORS} in {@link localServerNote} instead, so no page lists a local
+ * server among the vendors that need a key (SURF-09: together the two lists are CONNECT_VENDORS).
+ */
+export function vendorListText(): string {
+  return API_KEY_VENDORS.join(", ");
+}
+
+/** `ollama and lmstudio`. */
+export function localServerVendorsText(): string {
+  const names = [...LOCAL_SERVER_VENDORS];
+  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+}
+
+/**
+ * The sentence every help page that speaks about credentials uses for the keyless vendors, so a page that says a
+ * backend with no credential is refused also says which backends need none. help-keyless-claims.test.ts runs the
+ * public help pages against it.
+ */
+export function localServerNote(): string {
+  return `${localServerVendorsText()} ${LOCAL_SERVER_VENDORS.length === 1 ? "is a local model server and needs" : "are local model servers and need"} no key`;
+}
+
+/** The line the login, setup and full-reference help print after the API-key vendors: the vendors that need none. */
+export function localServerLine(): string {
+  return `Local model servers, no key needed: ${LOCAL_SERVER_VENDORS.join(", ")} (run \`omega chat --backend ${LOCAL_SERVER_VENDORS[0] ?? "ollama"}\`).`;
+}

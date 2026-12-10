@@ -1,0 +1,45 @@
+# A GitHub Actions job that gates a pull request on the eval suite, from a checkout of this repository.
+# --fail-on-regression splits the exit codes (0 pass, 1 failed case, 2 usage or config error,
+# 3 errored run), and --junit writes the report the last step uploads.
+name: eval-gate
+on: [pull_request]
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/cookbook/54-ci-release-gate/agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build omega and put it on the PATH
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm -r --sort build
+          mkdir -p "$HOME/.local/bin"
+          printf '#!/bin/sh\nexec node "%s/packages/cli/dist/index.js" "$@"\n' "$PWD" > "$HOME/.local/bin/omega"
+          chmod +x "$HOME/.local/bin/omega"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Run the eval suite as a gate
+        run: |
+          set +e
+          omega eval --spec omega.agent.json --suite omega.eval.json \
+            --fail-on-regression --junit .omega/gate/eval-junit.xml
+          code=$?
+          if [ "$code" -eq 3 ]; then
+            echo "::warning::a model call failed, so some cases were not judged; running the suite once more"
+            omega eval --spec omega.agent.json --suite omega.eval.json \
+              --fail-on-regression --junit .omega/gate/eval-junit.xml
+            code=$?
+          fi
+          exit "$code"
+      - name: Upload the JUnit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-junit
+          path: examples/cookbook/54-ci-release-gate/agent/.omega/gate/eval-junit.xml

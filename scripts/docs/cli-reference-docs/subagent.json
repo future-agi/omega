@@ -1,0 +1,57 @@
+{
+  "subcommands": {
+    "run": "Run another agent's command-line tool as a supervised subagent and record the session.",
+    "replay": "Replay a recorded session as a timeline with its budget and findings.",
+    "replay-compare": "Compare two recorded sessions and report regressions.",
+    "list": "List saved subagent sessions, one line each with its id, status, code and time."
+  },
+  "flags": {
+    "--command": "The command-line tool to run.",
+    "--arg": "An argument for the command, passed without a shell. Repeat it for more.",
+    "--task": "The task, written to the command's standard input.",
+    "--task-file": "Read the task from this file, or from standard input with `-`.",
+    "--cwd": {
+      "summary": "The directory the command runs in.",
+      "default": "."
+    },
+    "--stdin": "Write this to the command's standard input instead of the task.",
+    "--env": "An environment variable for the command, as `KEY=value`. Repeat it for more.",
+    "--inherit-env": "Pass the whole host environment to the command.",
+    "--pass-env": "Copy one host environment variable to the command. Repeat it for more.",
+    "--timeout-ms": "Stop the command after this many milliseconds.",
+    "--store": {
+      "summary": "The session store.",
+      "default": ".omega/subagent-sessions.json"
+    },
+    "--no-record-session": "Run without saving a session.",
+    "--preview-chars": "The most transcript characters to show.",
+    "--check": "Exit 1 when the result does not pass.",
+    "--baseline": "The session to compare against.",
+    "--from": "The session to compare against. Same as `--baseline`.",
+    "--candidate": "The session to compare.",
+    "--to": "The session to compare. Same as `--candidate`.",
+    "--max-duration-regression-ms": "How much slower the candidate may be before it counts as a regression, in milliseconds. By default, the larger of 250 ms and 10% of the baseline's duration.",
+    "--max-transcript-byte-growth": {
+      "summary": "How many bytes the transcript may grow before it counts as a regression.",
+      "default": "65536"
+    },
+    "--require-same-profile": "Treat a change of profile or runtime as a critical regression.",
+    "--out": "Write the comparison to this file.",
+    "--max-depth": {
+      "summary": "How deep subagent spawns may nest, as a positive whole number or `Infinity`. A parent Omega process passes the depth in `OMEGA_SUBAGENT_DEPTH`. The cap and the depth also apply with `--no-record-session`.",
+      "default": "3"
+    },
+    "--max-concurrent": {
+      "summary": "The most live sessions this one omega process may run, as a positive whole number or `Infinity`. The cap also applies with `--no-record-session`.",
+      "default": "20"
+    }
+  },
+  "arguments": {
+    "sessionId": "The session's id."
+  },
+  "subcommandFlags": {
+    "list": {
+      "--status": "List only sessions with this status: `queued`, `running`, `cancel_requested`, `succeeded`, `failed`, `timed_out` or `cancelled`. A refused run is `failed`."
+    }
+  }
+}

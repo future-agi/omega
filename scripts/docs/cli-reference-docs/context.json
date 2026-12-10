@@ -1,0 +1,113 @@
+{
+  "subcommands": {
+    "capture": "Build the context an agent would get for an input and save it.",
+    "list": "List saved context records.",
+    "get": "Show one context record.",
+    "diff": "Show what changed between two context records.",
+    "repair-compare": "Compare the context before and after a repair and check its limits.",
+    "repair-policy-rollback": "Rehearse rolling a context repair policy back to its previous version, or apply that rollback with approval.",
+    "repair-policy-retire": "Retire a context repair policy record with a receipt. Runs stop applying it from the next one, and get the baseline context when no other promoted policy applies to them.",
+    "repair-optimize": "Compare two context records and build a repair plan with a score and suggested actions, without saving anything.",
+    "repair-rehearse": "Build the repair plan for two context records and rehearse it against the given review and rehearsal evidence, without saving anything.",
+    "repair-apply": "Compare, plan and rehearse a context repair, decide whether to apply it as policy, and save that application in the application store.",
+    "repair-policy-list": "List saved context repair policy applications, oldest first.",
+    "repair-policy-get": "Show one saved context repair policy application.",
+    "repair-policy-promote": "Turn an applied context repair policy application into a policy record, bound to the org and user of the context record it prefers.",
+    "repair-policy-record-list": "List context repair policy records.",
+    "repair-policy-record-get": "Show one context repair policy record.",
+    "repair-policy-rollback-rehearse": "Check whether a context repair policy record can be rolled back to another version, without changing the store.",
+    "repair-policy-cross-user-opt-in": "Record an org admin's approval for a user-bound context repair policy record to shape every user's runs in its org, or withdraw it with `--revoke`, and print the receipt."
+  },
+  "flags": {
+    "--spec": "The agent spec to build the context for.",
+    "--input": "The input to build the context for.",
+    "--memory-store": "The memory store to read from.",
+    "--store": {
+      "summary": "The context record store.",
+      "default": ".omega/contexts.json"
+    },
+    "--rendered": "Also save the rendered context text, for replay.",
+    "--agent-id": "List only records of this agent.",
+    "--run-id": "List only records of this run.",
+    "--session-id": "List only records of this session.",
+    "--workspace-id": "List only records of this workspace.",
+    "--source": "List only records from this source.",
+    "--limit": "The most records to list.",
+    "--from": "The record to compare from.",
+    "--to": "The record to compare to.",
+    "--before": "The context record before the repair.",
+    "--after": "The context record after the repair.",
+    "--max-estimated-tokens": "The most estimated tokens the repaired context may add.",
+    "--max-omitted": "The most items the repaired context may leave out.",
+    "--require-same-session": "Fail unless both records come from the same session.",
+    "--user-id": "The user the captured context is for; a policy that prefers the record is bound to this user.",
+    "--org-id": "The org the captured context is for; a policy that prefers the record is bound to this org.",
+    "--policy-store": {
+      "summary": "The context repair policy record store.",
+      "default": ".omega/context-repair-policy-records.json"
+    },
+    "--application-store": {
+      "summary": "The context repair policy application store.",
+      "default": ".omega/context-repair-policies.json"
+    },
+    "--reviewed-action": "The id of a review-required plan action that was reviewed; repeat the flag or give a comma-separated list.",
+    "--completed-action": "The id of a plan action that was completed; repeat the flag or give a comma-separated list.",
+    "--rehearsal-evidence": "A reference to evidence that the repair was rehearsed, such as an eval or simulation; repeat the flag or give a comma-separated list."
+  },
+  "arguments": {
+    "contextRecordId": "The context record's id. `omega context list` shows them.",
+    "policyRecordId": "The context repair policy record's id.",
+    "applicationId": "The context repair policy application's id. `omega context repair-policy-list` shows them."
+  },
+  "subcommandFlags": {
+    "repair-policy-rollback": {
+      "--current": "The promoted policy record to roll back from.",
+      "--rollback": "The policy record to restore. It must be the current record's previous version (the rehearsal blocks any other); without it, that previous version.",
+      "--execute": "Apply the rollback instead of only rehearsing it. It changes the store only when the rehearsal passes (the restored record is the current record's previous version, of the same policy and tenant, release-ready, with a different fingerprint) and `--approved` is given, and it needs `--approved-by`. Otherwise it reports `blocked` (a failed check) or `needs_approval` and changes nothing.",
+      "--approved": "Approve the rollback, so `--execute` applies it when the rehearsal passes.",
+      "--approved-by": "Who approved the rollback; recorded as the reviewer of the restored and the retired record. Required with `--execute`.",
+      "--approval-id": "The approval's id, reported in the rollback result; the stored policy records do not keep it."
+    },
+    "repair-policy-retire": {
+      "--actor": "Who retires the record; recorded in the retire receipt. Required.",
+      "--reason": "Why it is retired; recorded in the retire receipt."
+    },
+    "repair-optimize": {
+      "--min-score-to-promote": {
+        "summary": "The lowest repair score the plan needs to be promotion-ready.",
+        "default": 0.9
+      }
+    },
+    "repair-apply": {
+      "--actor": "Who applies the repair (or `--reviewer`), recorded on the application. Without either, no actor is recorded and the actor review check warns (unless `--actor-optional` is given), which holds the application for review unless `--allow-warnings` is given; other checks can hold or block it on their own."
+    },
+    "repair-policy-list": {
+      "--status": "List only applications with this status: applied, dry_run, ready, review_required or blocked.",
+      "--policy-id": "List only applications of this policy."
+    },
+    "repair-policy-promote": {
+      "--status": {
+        "summary": "The status the new policy record gets: accepted or promoted.",
+        "default": "accepted"
+      },
+      "--reviewer": "Who reviewed the promotion; recorded as the policy record's reviewer."
+    },
+    "repair-policy-record-list": {
+      "--status": "List only records with this status: candidate, accepted, promoted, superseded or retired.",
+      "--policy-id": "List only records of this policy."
+    },
+    "repair-policy-rollback-rehearse": {
+      "--current": "The policy record to roll back from.",
+      "--rollback": "The policy record to restore; without it, the current record's previous version."
+    },
+    "repair-policy-cross-user-opt-in": {
+      "--actor": "The org admin who decides; recorded in the receipt and as the record's reviewer. Required.",
+      "--actor-role": "The deciding actor's role; it must be `org_admin`. Required.",
+      "--approved": "Approve the opt-in, or its withdrawal with `--revoke`; the command fails without it.",
+      "--approval-id": "The approval's id, recorded in the receipt.",
+      "--reason": "Why, recorded in the receipt.",
+      "--revoke": "Withdraw the opt-in, so the record shapes only its user's runs again.",
+      "--org-id": "The org the policy record is bound to; it must match the record's org, and is left out for a record bound to no org."
+    }
+  }
+}

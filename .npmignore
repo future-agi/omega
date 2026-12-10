@@ -1,0 +1,9 @@
+# Agent scratch and analysis worktrees — never part of the product pack surface. These are
+# untracked by git (see .gitignore) and must not pollute `npm pack` either: the product-boundary
+# checker audits the pack surface, and scratch clones inside them contain forbidden fixture paths.
+comparisons/
+trees/
+memory-eval-out/
+docs/context-reports/
+.omega/
+.claude/

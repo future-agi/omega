@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/erase-guard.md": {
+      "packages/memory/src/memory-deletion.ts:401": [{ "text": "...(receipt.remoteResidual === true ? { remoteResidual: true } : {}),", "sha": "d696e2a934fd" }],
+      "packages/memory/src/stores/memory-audit-digests.ts:161": [{ "text": "export const MEMORY_ERASED_DIGEST_UNRESOLVED_REASON = \"the store behind the wrapper could not be resolved, so the content digest was not written\";", "sha": "1baf88916d13" }],
+      "packages/memory/src/stores/memory-audit-erasure-copy.ts:151": [{ "text": "export const MEMORY_ERASED_TAG_COPY_REASON = \"Erasure is incomplete: a tag of another record in the erased record's tenant and scope holds the erased text or names the erased id.\";", "sha": "0f61a22d6904" }],
+      "packages/memory/src/stores/memory-audit-erasure-copy.ts:410": [{ "text": "export const MEMORY_ERASED_AUDIT_RESIDUAL_REASON = \"Erasure is incomplete: an operation-log entry in the erased record's tenant and scope still names the erased id or holds its text.\";", "sha": "d50265e504be" }]
+    }
+  }
+}

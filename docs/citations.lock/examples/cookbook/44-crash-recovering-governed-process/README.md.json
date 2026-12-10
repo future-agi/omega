@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/44-crash-recovering-governed-process/README.md": {
+      "packages/core/src/harness-os/process/budget.ts:43-68": [{ "text": "/** The first crossed budget dimension, or `undefined` when spend is within every set limit. */", "sha": "063f739e3386" }],
+      "packages/core/src/harness-os/process/kernel.ts:248-252": [{ "text": "heartbeat(id: string, options?: AgentProcessLifecycleOptions): AgentProcessRecord {", "sha": "314c12f9cba8" }],
+      "packages/core/src/harness-os/process/kernel.ts:340-343": [{ "text": "const wallClockAt = isTerminal && current.endedAt !== undefined ? Date.parse(current.endedAt) : this.now();", "sha": "9eef0a895f70" }],
+      "packages/core/src/harness-os/process/kernel.ts:367-381": [{ "text": "const breach = firstBudgetBreach(record.budget, spend);", "sha": "82044fc3ca8a" }],
+      "packages/core/src/harness-os/process/kernel.ts:394-422": [{ "text": "markStale(thresholdMs?: number, options?: MarkStaleOptions): readonly AgentProcessRecord[] {", "sha": "d8c49e0775a5" }],
+      "packages/core/src/harness-os/process/types.ts:247-253": [{ "text": "export interface MarkStaleOptions {", "sha": "be26927bad33" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:414-420": [{ "text": "const processes = loadProcessKernel({", "sha": "d47a9cc9f807" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:465": [{ "text": "memoryFilePath = path.join(rootDir, \"memory\", \"events.jsonl\");", "sha": "05df64220612" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:493": [{ "text": "root: path.join(rootDir, \"artifacts\"),", "sha": "450df9175f4b" }],
+      "packages/core/src/harness-os/runtime/durable-process-kernel.ts:175-195": [{ "text": "/**", "sha": "c51a67864623" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:1-8": [{ "text": "/**", "sha": "b0f0372539d0" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:139": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:447": [{ "text": "...(workspace.projectAttachment ? { inspectCleanup: async () => {", "sha": "01ab2138db57" }],
+      "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66": [{ "text": "/** Resolve an approved base and reject a symlink/non-directory leaf. */", "sha": "8b5b4c203326" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:136-147": [{ "text": "export function defineAgentProcess<T>(", "sha": "f13d7e7f5997" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:156-405": [{ "text": "async start(): Promise<AgentProcessResult<T>> {", "sha": "eb6bd6120a49" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:188-198": [{ "text": "// The process is already `running`. If its workspace cannot be created, record it `failed`", "sha": "9f39873c1fd3" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:342-359": [{ "text": "recordSpend: (delta) => {", "sha": "354167726f62" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:367-405": [{ "text": "try {", "sha": "8d89d2cfdef7" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:9-13": [{ "text": "// Budget enforcement: cost and tokens are checked when `main` calls", "sha": "65f782cb313d" }],
+      "packages/core/src/harness-os/sdk/define-harness.ts:75-87": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "305a649ffb3a" }],
+      "packages/core/src/harness-os/sdk/internal.ts:157-174": [{ "text": "/** Merge harness budget defaults under a per-process override into the kernel's budget + policy shapes. */", "sha": "bbf88749bc90" }],
+      "packages/core/src/harness-os/sdk/sandbox-command-exec.ts:24-64": [{ "text": "/** A provider-backed executor for the command oracle. `cwd` must resolve inside the workspace. */", "sha": "807b33bdaab3" }],
+      "packages/core/src/harness-os/sdk/types.ts:139-148": [{ "text": "/**", "sha": "2f61a83f7008" }],
+      "packages/core/src/harness-os/sdk/types.ts:313-338": [{ "text": "/** The completed record of one agent-process run. Receipt-backed, fail-closed. */", "sha": "53fe03e8fe76" }],
+      "packages/core/src/harness-os/sdk/types.ts:321-326": [{ "text": "/**", "sha": "cb6aad4a5f2a" }],
+      "packages/core/src/harness-os/sdk/wall-clock-budget.ts:15-46": [{ "text": "/**", "sha": "3a95986e8516" }]
+    }
+  }
+}

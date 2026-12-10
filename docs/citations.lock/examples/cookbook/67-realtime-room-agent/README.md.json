@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/67-realtime-room-agent/README.md": {
+      "examples/cookbook/67-realtime-room-agent/index.test.mjs:163-166": [{ "text": "const report = JSON.parse(readFileSync(join(ready.dir, \"realtime.report.json\"), \"utf8\"));", "sha": "b61495d191ae" }],
+      "packages/cli/src/omega-server-unreachable.ts:24-26": [{ "text": "const REMEDY =", "sha": "b5f885072e69" }],
+      "packages/cli/src/realtime-command.ts:412-414": [{ "text": "const value = valueAfter(args, \"--server\") ?? valueAfter(args, \"--server-url\");", "sha": "9b67b461c7bb" }],
+      "packages/cli/src/release-command.ts:1434-1444": [{ "text": "async function releasePromote(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "eeb6510f03e7" }],
+      "packages/cli/src/release-command.ts:1497-1500": [{ "text": "reasons.push({", "sha": "9251d5d2fe71" }],
+      "packages/cli/src/release-command.ts:244-248": [{ "text": "// A blocked release (or a failed online-eval window) exits 1 so CI cannot", "sha": "3477cfe63fed" }],
+      "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
+      "packages/core/src/realtime.ts:1363-1382": [{ "text": "/**", "sha": "7fdc10832502" }],
+      "packages/core/src/realtime.ts:1436": [{ "text": "part: this.recordingMode === \"content\" ? toJsonObject(part) : summarizePart(part),", "sha": "fd34e8f50c58" }],
+      "packages/core/src/realtime.ts:1514": [{ "text": "throw new Error(`Cannot commit an empty realtime turn for session ${this.sessionId}.`);", "sha": "bbcc22570f6d" }],
+      "packages/core/src/realtime.ts:1539": [{ "text": "const output = await this.runtime.run(", "sha": "d516f5ccec6e" }],
+      "packages/core/src/realtime.ts:2597-2691": [{ "text": "async handle(command: RealtimeDataChannelCommand): Promise<RealtimeDataChannelOutgoingMessage[]> {", "sha": "8dae60184d70" }],
+      "packages/core/src/realtime.ts:2785-2800": [{ "text": "this.listener = async (payload, participant, kind, topic) => {", "sha": "2fa1bbe77a25" }],
+      "packages/core/src/realtime.ts:2829-2843": [{ "text": "start(): this {", "sha": "ee6965ba7f03" }],
+      "packages/core/src/realtime.ts:2844-2871": [{ "text": "", "sha": "5d59382d60a8" }],
+      "packages/core/src/realtime.ts:3007-3023": [{ "text": "const frameListener = async (...args: unknown[]) => {", "sha": "6687487f1218" }],
+      "packages/core/src/realtime.ts:3200-3202": [{ "text": "if (options.autoStartMedia !== false) {", "sha": "147aafecd07e" }],
+      "packages/core/src/realtime.ts:3311-3316": [{ "text": "export function encodeRealtimeDataChannelOutgoingMessage(message: RealtimeDataChannelOutgoingMessage): Uint8Array {", "sha": "cc3b6a04dcdc" }],
+      "packages/core/src/realtime.ts:5184-5221": [{ "text": "function summarizePart(part: ContentPart): JsonObject {", "sha": "a049165602f0" }],
+      "packages/core/src/realtime.ts:540-548": [{ "text": "export interface RealtimeRoomLocalParticipantLike {", "sha": "a08780d9d22f" }],
+      "packages/core/src/runtime.ts:9545-9583": [{ "text": "const message = messages[index]!;", "sha": "82f1a63c5686" }],
+      "packages/core/src/runtime.ts:9634-9637": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
+      "packages/realtime-adapter/src/cli.ts:141-167": [{ "text": "async function writeKitFiles(", "sha": "1028542359da" }],
+      "packages/realtime-adapter/src/cli.ts:76-80": [{ "text": "const exportName = valueAfter(commandArgs, \"--export\") ?? \"default\";", "sha": "cfd8a8bd8a6e" }],
+      "packages/realtime-adapter/src/index.ts:576-581": [{ "text": "const requiredMissing = requiredRecords.filter((record) => record.status !== \"resolved\");", "sha": "64b7809121cb" }],
+      "packages/realtime-adapter/src/index.ts:879-965": [{ "text": "export async function runOmegaRealtimeProviderConformanceKit(", "sha": "4fb36426ae85" }],
+      "packages/realtime-adapter/src/index.ts:954": [{ "text": "ready: report.status === \"passed\",", "sha": "c83f00efca21" }],
+      "packages/realtime-room-provider/src/index.ts:116-117": [{ "text": "const DEFAULT_ROOM_PROVIDER_RUNTIMES: readonly RealtimeTransportRuntime[] = [\"browser\", \"server\", \"telephony\"];", "sha": "f0202670abc3" }],
+      "packages/realtime-room-provider/src/index.ts:244-246": [{ "text": "if (resolution.status === \"blocked\" && policy.allowBlocked !== true) {", "sha": "b6dc337cbb7b" }]
+    }
+  }
+}

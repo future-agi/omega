@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "deploy-identity",
+  "entries": [
+    {
+      "id": "desk",
+      "kind": "workflow",
+      "module": "./entries/desk.ts",
+      "export": "workflow",
+      "label": "Order desk",
+      "inputSchema": { "type": "object", "properties": { "question": { "type": "string" } }, "required": ["question"] }
+    }
+  ]
+}

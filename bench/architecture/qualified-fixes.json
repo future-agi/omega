@@ -1,0 +1,6 @@
+{
+  "candidate_sha": "bbaf4184dbbfe1c9d43efe7220f2cc0e6209117d",
+  "qualified_fix": false,
+  "stores": [],
+  "basis": "No qualified passing race-test evidence is claimed. Conservative explicit false under durability-input-contract.json; all File JSON limitations retained."
+}

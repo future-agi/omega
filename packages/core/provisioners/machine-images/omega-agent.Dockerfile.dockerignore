@@ -1,0 +1,39 @@
+# ---------------------------------------------------------------------------------------------
+# The build context for packages/core/provisioners/machine-images/omega-agent.Dockerfile.
+#
+# BuildKit prefers `<dockerfile>.dockerignore` over the repo-root `.dockerignore` and REPLACES it,
+# so the root file's rules are restated at the bottom rather than inherited.
+#
+# The repo root is ~7 GB. This file denies everything and re-admits only what building
+# `@omega/cli...` (the CLI plus its entire workspace dependency closure) actually needs: the
+# workspace manifests, every package's SOURCE, and the shared build scripts. Last match wins.
+# ---------------------------------------------------------------------------------------------
+*
+
+# Workspace wiring: pnpm needs the lockfile and every importer's manifest, or --frozen-lockfile
+# refuses.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+
+# The CLI's dependency closure is effectively every package, so all package sources come along.
+!packages
+!scripts
+
+# Build inputs a package copies from outside packages/ (scripts/check-dockerignore.test.mjs lists them
+# from every build script): studio-adapter-bridge ships the Python bridge in its dist.
+!sdks/python/omega_bridge
+
+# Never send: host build output, host node_modules (a symlink forest into a store that does not
+# exist in the image), the CLI's runtime state (~293 MB), test files (excluded from every
+# package's build; keeping them out means editing a test never invalidates the image cache).
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/.omega
+**/.DS_Store
+**/__pycache__
+**/*.test.ts
+**/*.test.tsx
+.git

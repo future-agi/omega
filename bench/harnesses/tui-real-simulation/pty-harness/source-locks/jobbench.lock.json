@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "jobbench",
+    "dataset": "JobBench/job-bench",
+    "revision": "934d4c93542c24926d0957ed6feecd6bbd922c41",
+    "config": "default",
+    "rowsApi": "https://datasets-server.huggingface.co/rows",
+    "pageSize": 100,
+    "splits": {
+      "main": {
+        "rows": 65,
+        "tasks": 65,
+        "parquetPath": "tasks.parquet",
+        "parquetSha256": "2f54837a0cdff0b8f8e935120eba186b89fc19af9afafd1d5d61c65b498beac8"
+      },
+      "easy": {
+        "rows": 63,
+        "tasks": 63,
+        "parquetPath": "easy.parquet",
+        "parquetSha256": "854e2dab66f218e6a63131e21b49c1c1d651f8d0281444e3305052fb819ef661"
+      }
+    },
+    "harness": {
+      "repo": "Job-Bench/job-bench-eval",
+      "url": "https://github.com/Job-Bench/job-bench-eval",
+      "commit": "007b80648929131bd6aa8d01321360217f0f379e",
+      "license": "Apache-2.0",
+      "evaluator": "eval/judge.py"
+    },
+    "runtime": null,
+    "grading": "UNAVAILABLE (deterministic) — official grading is LLM-as-a-judge only. eval/judge.py (default judge model Grok grok-4-1-fast, OpenAI-compatible client) converts every deliverable file to text, sends one chat completion per rubric, and the per-rubric pass/fail + score are the judge's verdicts; build_scorecard merely aggregates them and reward = normalized_score. There is NO deterministic/programmatic checker branch (no exact-match, no unit tests, no state assertion) anywhere in the official evaluator, so no task can be scored without an LLM judge. The 4,631 binary criteria are anchored to deterministic numbers/reasoning steps but are still adjudicated by the LLM judge, not by code.",
+    "availability": {
+      "status": "released-judge-only",
+      "checkedAt": "2026-07-12",
+      "dataset": "released (HF JobBench/job-bench, MIT, ungated) at revision 934d4c93542c24926d0957ed6feecd6bbd922c41: two splits (main=65 tasks, easy=63 tasks) across 35 white-collar occupations; each row = {task_id, occupation, task_num, prompt, reference_files, reference_file_urls, reference_file_hf_uris, rubric_json, task_card}. prompt/task_card are the model-visible brief; rubric_json is the LLM-judge scoring rubric (contains reference answers) and is operator-side.",
+      "harness": "released (Job-Bench/job-bench-eval, Apache-2.0, commit 007b80648929131bd6aa8d01321360217f0f379e): eval/judge.py + per-CLI runner shell scripts. The only scorer is the LLM judge.",
+      "paper": "arXiv:2605.26329 — 'JobBench: Aligning Agent Work With Human Will'. Grading: 'Each task is graded with rubrics by LLM-as-a-judge.'",
+      "evidence": [
+        "https://huggingface.co/datasets/JobBench/job-bench (revision 934d4c93542c24926d0957ed6feecd6bbd922c41, gated=false, license=mit, checked 2026-07-12)",
+        "https://github.com/Job-Bench/job-bench-eval (default_branch main, license Apache-2.0, latest commit 007b80648929131bd6aa8d01321360217f0f379e 2026-07-05, checked 2026-07-12)",
+        "https://raw.githubusercontent.com/Job-Bench/job-bench-eval/007b80648929131bd6aa8d01321360217f0f379e/eval/judge.py — pass/fail is the LLM judge's per-rubric verdict; build_scorecard/build_reward only aggregate; no deterministic checker branch exists",
+        "https://arxiv.org/abs/2605.26329 — LLM-as-a-judge grading, 4,631 binary criteria across 128 tasks"
+      ],
+      "unblockCondition": "JobBench is judge-only BY DESIGN; it does not qualify for the deterministic-local-grading corpus unless the maintainers ship a deterministic/programmatic checker (exact/field/state assertions) whose output is the accepted score. If that appears: replace the stub emission in jobbench-corpus.mjs with a real adapter (real prompt into turns, deterministic checker into jobbench-environment.mjs's evaluateJobbenchEnvironment) and flip only the deterministically-checkable subset to runnable:true; LLM-judge-only tasks stay runnable:false."
+    },
+    "notes": "All 128 records are runnable:false stubs grounded 1:1 in real pinned tasks (real occupation + task_num + split + sha256 fingerprints over the public prompt, task_card, and operator-side rubric). rubric_json is never emitted into any record field, turn, or public artifact — only its sha256 is stored as an operator-side grounding hash — so the reference answers embedded in the rubrics cannot leak. select-batch must exclude the whole family from runnable selection; batch-drive must refuse (never fabricate a grade) because the only official scorer is an LLM judge."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "support-reply-gate",
+  "name": "Support reply: every reply is drafted and reviewed",
+  "judges": [
+    { "id": "succeeded", "kind": "workflow.status", "params": { "status": "succeeded" } },
+    { "id": "no-failed-steps", "kind": "workflow.no_failed_steps" },
+    { "id": "draft-then-review", "kind": "workflow.agent.sequence", "params": { "ids": ["reply-drafter", "reply-reviewer"], "mode": "exact" } },
+    { "id": "reviewer-present", "kind": "workflow.agent.role_coverage", "params": { "roles": ["producer", "reviewer"], "requireDistinctParticipants": true } },
+    { "id": "one-call-each", "kind": "workflow.agent.max_calls_per_agent", "params": { "agents": ["reply-drafter", "reply-reviewer"], "max": 1 } },
+    { "id": "agent-budget", "kind": "workflow.max_agent_runs", "params": { "max": 2 } },
+    { "id": "answers-the-question", "kind": "output.contains", "params": { "text": "refund" } }
+  ],
+  "cases": [
+    { "id": "refund-question", "input": "Can I get a refund for order A-100? It arrived broken." },
+    { "id": "refund-timing", "input": "When will my refund for order B-200 reach my card?" }
+  ]
+}

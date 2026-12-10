@@ -1,0 +1,39 @@
+#!/usr/bin/env -S -i PATH=/usr/local/bin:/usr/bin:/bin node
+// root-only docker exec -i -u root helper. The credential is accepted on stdin only; never echoed.
+"use strict";
+const fs = require("node:fs");
+const DIR = "/run/omega-cdp";
+const FILE = `${DIR}/token`;
+const fail = () => process.exit(1);
+if (process.getuid?.() !== 0 || process.argv.length !== 2) fail();
+let bytes = Buffer.alloc(0);
+const timer = setTimeout(fail, 5000);
+process.stdin.on("error", fail);
+process.stdin.on("data", (chunk) => {
+  if (bytes.length + chunk.length > 65) fail();
+  bytes = Buffer.concat([bytes, chunk]);
+});
+process.stdin.on("end", () => {
+  clearTimeout(timer);
+  if (bytes.length !== 65 || bytes[64] !== 10 || !/^[0-9a-f]{64}\n$/u.test(bytes.toString("latin1"))) fail();
+  let fd;
+  try {
+    const dir = fs.lstatSync(DIR);
+    if (!dir.isDirectory() || dir.uid !== 0 || dir.gid !== 0 || (dir.mode & 0o7777) !== 0o700 ||
+        fs.statfsSync(DIR).type !== 0x01021994) fail();
+    process.umask(0o077);
+    // Exclusive creation is the write-once reservation. A failed write leaves a closed tombstone;
+    // it is never unlinked or overwritten. Mode 0400 is the complete-write publication marker.
+    fd = fs.openSync(FILE, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o000);
+    fs.fchownSync(fd, 0, 0);
+    fs.writeFileSync(fd, bytes.subarray(0, 64));
+    fs.fsyncSync(fd);
+    fs.fchmodSync(fd, 0o400);
+    fs.closeSync(fd);
+    fd = undefined;
+    bytes.fill(0);
+  } catch {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch {} }
+    fail();
+  }
+});

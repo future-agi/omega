@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/living-agents.md": {
+      "packages/core/src/agent-improvement-cycle.ts:165-223": [{ "text": "export function runImprovementCycle(input: RunImprovementCycleInput): CandidateVersion | null {", "sha": "c14a37e44c82" }],
+      "packages/core/src/agent-improvement-cycle.ts:209-212": [{ "text": "// --- byte-identical default: nothing learned ⇒ no candidate -------------", "sha": "7076e77977ee" }],
+      "packages/core/src/agent-improvement-cycle.ts:254-277": [{ "text": "function defaultDeriveWeakness(", "sha": "5b04ac7fb4c6" }],
+      "packages/core/src/agent-improvement-cycle.ts:305-308": [{ "text": "function experienceId(experience: AgentExperience, index: number): string {", "sha": "dfd5c06a610a" }],
+      "packages/core/src/agent-self-modification.ts:418-432": [{ "text": "if (criteria.errorClassThreshold !== undefined && criteria.instructionGuards !== undefined) {", "sha": "a7c4ddf5cc5a" }],
+      "packages/core/src/agent-version-promotion.ts:121-139": [{ "text": "export function makeHeldOutReplayer(", "sha": "79d8ab16ea95" }],
+      "packages/core/src/agent-version-promotion.ts:219-316": [{ "text": "export async function evaluatePromotion(", "sha": "e5e3b4d7d9d6" }],
+      "packages/core/src/agent-version-promotion.ts:228-240": [{ "text": "let computed: GateComputation;", "sha": "082398eaa14a" }],
+      "packages/core/src/agent-version-promotion.ts:337-363": [{ "text": "export function rollback(", "sha": "20dc4dd11ad2" }],
+      "packages/core/src/agent-version-promotion.ts:356-362": [{ "text": "return {", "sha": "fb4f05c66bee" }],
+      "packages/core/src/agent-version-promotion.ts:382-436": [{ "text": "async function computeGates(", "sha": "8ead12834b0a" }],
+      "packages/core/src/agent-version-promotion.ts:476-487": [{ "text": "/** A held-out summary → a Bayesian source version (Beta posterior from passes/fails) for `probBetter`. */", "sha": "d3bba140a6e5" }],
+      "packages/core/src/agent-version-promotion.ts:524-584": [{ "text": "function materialiseCandidateSpec(", "sha": "26ed6b3d403b" }],
+      "packages/core/src/deployed-agent.ts:115-141": [{ "text": "export class AgentExperienceStore {", "sha": "c871d3a6d020" }],
+      "packages/core/src/deployed-agent.ts:115-191": [{ "text": "export class AgentExperienceStore {", "sha": "132d1193fdde" }],
+      "packages/core/src/deployed-agent.ts:53-75": [{ "text": "export function deployAgent(input: DeployedAgentInput): DeployedAgent {", "sha": "43ea753c1d18" }],
+      "packages/core/src/deployed-agent.ts:93-103": [{ "text": "export interface AgentExperienceInput {", "sha": "404bc5b6ac1d" }],
+      "packages/core/src/held-out-eval.ts:76-110": [{ "text": "export async function runHeldOutEval<TTask extends HeldOutTask>(", "sha": "cff98349045e" }],
+      "packages/core/src/lineage-dag.ts:67-90": [{ "text": "export function createLineageDag(options: CreateLineageDagOptions = {}): LineageDag {", "sha": "be4ed2db8ec6" }],
+      "packages/core/src/living-agent-fleet.ts:29-36": [{ "text": "export interface FleetTickOutcome {", "sha": "fcaeda8f0be9" }],
+      "packages/core/src/living-agent-fleet.ts:71-104": [{ "text": "async tick(input: { epoch: string; lease?: CycleLease }): Promise<readonly FleetTickOutcome[]> {", "sha": "f2869ce59dd5" }],
+      "packages/core/src/living-agent-history.ts:52-89": [{ "text": "export function getAgentImprovementHistory(input: AgentImprovementHistoryInput): AgentImprovementHistory {", "sha": "9ec86fa9fe42" }],
+      "packages/core/src/living-agent-runtime.ts:24-50": [{ "text": "export type DeployedAgentCycleOutcome =", "sha": "7abf0e1488e7" }],
+      "packages/core/src/living-agent-runtime.ts:64-91": [{ "text": "export async function runDeployedAgentCycle(", "sha": "dda25f114d8a" }],
+      "packages/core/src/living-agent-service.ts:45-46": [{ "text": "/** One served run to record (the facade fills agentId/tenantScope/version). */", "sha": "5969b0fd8094" }],
+      "packages/core/src/living-agent-service.ts:48-53": [{ "text": "export class AgentNotDeployedError extends Error {", "sha": "0f71699e26b5" }],
+      "packages/core/src/living-agent-service.ts:55-126": [{ "text": "export class LivingAgentService {", "sha": "22c6602d5add" }],
+      "packages/core/src/living-agent-service.ts:55-57": [{ "text": "export class LivingAgentService {", "sha": "bab796254429" }],
+      "packages/core/src/moat-compounding-proof.ts:133-185": [{ "text": "export function scoreMoatCompounding(input: MoatProofInput, deps: MoatProofDeps = DEFAULT_MOAT_PROOF_DEPS): MoatProofVerdict {", "sha": "c19db2e4470f" }, { "text": "export function scoreMoatCompounding(input: MoatProofInput, deps: MoatProofDeps = DEFAULT_MOAT_PROOF_DEPS): MoatProofVerdict {", "sha": "c19db2e4470f" }],
+      "packages/core/src/moat-compounding-proof.ts:136-145": [{ "text": "if (roundsList.length < 2) return failClosed(\"need >= 2 rounds to measure compounding (fail-closed)\");", "sha": "0b7622291490" }],
+      "packages/core/src/moat-compounding-proof.ts:19-98": [{ "text": "export interface MoatRoundResult {", "sha": "359f69df789d" }]
+    }
+  }
+}

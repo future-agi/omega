@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/agents/run-a-personal-agent.md": {
+      "packages/cli/src/chat/session-handoff.ts:8-27": [{ "text": "/**", "sha": "a859c271f3a4" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:494-552": [{ "text": "function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {", "sha": "84f4824a0e8a" }],
+      "packages/cli/src/cli-main.ts:5203-5229": [{ "text": "\"--policy-file\",", "sha": "1c4cebb258ea" }],
+      "packages/cli/src/cli-main.ts:5385-5407": [{ "text": "if (plan.dryRun) {", "sha": "3050529c8ed6" }],
+      "packages/cli/src/personal-recovery.ts:30-86": [{ "text": "export function createPersonalRecoveryPlan(input: PersonalRecoveryPlanInput): PersonalRecoveryPlan {", "sha": "4804350bbb7d" }],
+      "packages/cli/src/schedule-daemon.ts:188-193": [{ "text": "/**", "sha": "659a5167186e" }],
+      "packages/core/src/personal-process.ts:141-440": [{ "text": "export interface PersonalAgentProcessStore {", "sha": "a7bd5c1f8683" }],
+      "packages/core/src/personal-tools.ts:144-353": [{ "text": "export const OMEGA_BUILTIN_PERSONAL_TOOLS: readonly BuiltInPersonalToolDefinition[] = Object.freeze([", "sha": "43fc39dba020" }]
+    }
+  }
+}

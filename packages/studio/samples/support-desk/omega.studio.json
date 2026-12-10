@@ -1,0 +1,151 @@
+{
+  "$schema": "../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "support-desk",
+  "entries": [
+    {
+      "id": "support",
+      "kind": "workflow",
+      "module": "./entries/support.ts",
+      "export": "workflow",
+      "label": "Support",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "examples": [
+              "My order A-1001 never arrived",
+              "My mugs from order A-1002 arrived broken. Can I get my money back?",
+              "Where is my order A-1003?"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "title": "Earlier messages",
+            "description": "The conversation so far, oldest first. Studio fills it on every turn after the first.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "role",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "research-team",
+      "kind": "team",
+      "module": "./entries/research-team.ts",
+      "export": "team",
+      "label": "Research team",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "examples": [
+              "Should Acme offer free returns?",
+              "Summarise this week's support tickets"
+            ]
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "order-router",
+      "kind": "workflow",
+      "module": "./entries/order-router.ts",
+      "export": "workflow",
+      "label": "Order router",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "title": "Order id",
+            "examples": [
+              "A-2210"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount",
+            "minimum": 0
+          },
+          "country": {
+            "type": "string",
+            "title": "Country",
+            "enum": [
+              "US",
+              "DE",
+              "GB",
+              "IN",
+              "JP"
+            ]
+          },
+          "fast_lane_limit": {
+            "type": "number",
+            "title": "Fast-lane limit",
+            "description": "Orders under this amount take the fast lane (default 100).",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "order_id",
+          "amount",
+          "country"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "draft-review",
+      "kind": "workflow",
+      "module": "./entries/draft-review.ts",
+      "export": "workflow",
+      "label": "Draft and review",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brief": {
+            "type": "string",
+            "title": "Brief",
+            "examples": [
+              "Announce that Acme now opens on Saturdays and Sundays, 10:00 to 16:00, from 1 November",
+              "Tell customers refunds now arrive within 3 days instead of 10"
+            ]
+          }
+        },
+        "required": [
+          "brief"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

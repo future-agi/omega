@@ -1,0 +1,48 @@
+# ---------------------------------------------------------------------------------------------
+# The build context for examples/multinode/deploy/Dockerfile.
+#
+# BuildKit prefers `<dockerfile>.dockerignore` over the repo-root `.dockerignore`, and it REPLACES
+# it rather than adding to it - so the root file's `**/node_modules` and `**/dist` rules and its
+# local-secret rules do not apply here and are restated at the bottom.
+#
+# The repo root holds every package, the docs, examples, benchmarks and the host's node_modules and
+# dist output, none of which this image needs. So this file denies everything and re-admits only
+# what building @omega/core and running the reference node actually needs. Last matching pattern
+# wins.
+# ---------------------------------------------------------------------------------------------
+*
+
+# Workspace wiring: pnpm needs the lockfile and EVERY importer's manifest, or --frozen-lockfile
+# refuses. Manifests only - no source for the other 20 packages.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages/*/package.json
+!packages/*/tsconfig.json
+
+# The two packages that are actually compiled, plus the build script they both shell out to.
+!packages/core
+!packages/memory
+!scripts
+
+# The reference node itself.
+!examples/multinode
+
+# Never send host build output or host node_modules: pnpm's node_modules is a tree of symlinks into
+# a store that does not exist in the image, and a stale dist/ would mask a build that did not run.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+
+# Local secrets and state, restated from the root .dockerignore. The image copies /app wholesale,
+# so a .env, a memory backup or an .omega state dir inside a re-admitted tree would ship in it.
+# These come last so no `!` line above can re-admit them. scripts/check-dockerignore.test.mjs
+# holds this file to Docker's matching rules.
+**/.env
+**/.env.*
+backup.json
+memory-backup.json
+**/*-backup.json
+**/.omega

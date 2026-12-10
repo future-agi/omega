@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "omega-universal-agent",
+  "title": "Omega universal-agent lab",
+  "summary": "Archived index for a historical universal-agent experiment whose run artifacts are not part of the public repository.",
+  "kind": "adapter-lab",
+  "status": "archived",
+  "owners": ["agent-runtime", "benchmarking"],
+  "entrypoints": [
+    "experiments/omega-universal-agent/README.md"
+  ],
+  "evidence": [],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/omega-universal-agent"
+  }
+}

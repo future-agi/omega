@@ -1,0 +1,6 @@
+{
+  "name": "subagents-in-studio",
+  "entries": [
+    { "id": "lead", "kind": "agent", "module": "./agent.ts", "export": "lead" }
+  ]
+}

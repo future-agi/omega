@@ -1,0 +1,30 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_APPROVALS_SERVER and OMEGA_APPROVALS_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+  },
+  "arguments": {
+    "approvalId": "The id of the approval. `omega approvals list` shows the ids."
+  },
+  "subcommandFlags": {
+    "list": {
+      "--status": "List only approvals with this status: pending, resolved, withdrawn, expired or all; the server applies the filter.",
+      "--run": "List only approvals of this run; the server applies the filter.",
+      "--thread": "List only approvals of this thread; the server applies the filter.",
+      "--kind": "List only approvals of this kind: tool, interrupt, orchestration-script or studio-decision; the server applies the filter.",
+      "--limit": "Show at most this many approvals, a whole number from 1 to 200; the server shows 50 if omitted.",
+      "--cursor": "Show the page after this cursor: the value of the More: line of the previous page."
+    },
+    "decide": {
+      "--approve": "Decide the approval with `approve`.",
+      "--deny": "Decide the approval with `deny`; it needs --reason, which the server keeps on the receipt and shows to the run.",
+      "--edit": "Approve with this argument changed, as key=value (such as --edit to=ada@example.com); give it once per key, at most 100 keys.",
+      "--edits-file": "Approve with the argument keys in this file changed: a JSON object of at most 100 keys; --edit values are applied on top of it.",
+      "--respond": "Decide the approval with `respond`: this text, 1 to 16384 bytes, reaches the model in place of the tool's result.",
+      "--answer": "Decide the approval with `answer`, sending this JSON value as the answer, such as '{\"plan\": \"pro\"}' or '\"yes\"'.",
+      "--continue": "Decide the approval with `continue`.",
+      "--reason": "Why, sent with the decision and kept on the receipt; at most 2000 characters, and needed with --deny.",
+      "--subject-sha256": "The subjectSha256 that `omega approvals get` printed, 64 lowercase hex characters: the decision applies only to that version of the request. Without it the approval is read just before the decision, which needs read access to runs."
+    }
+  }
+}

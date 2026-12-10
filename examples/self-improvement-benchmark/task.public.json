@@ -1,0 +1,13 @@
+{
+  "id": "task://fixture/add-two-numbers",
+  "title": "Add two numbers",
+  "visibility": "public",
+  "description": "Given the numbers 7 and 5, return their sum with a short explanation.",
+  "input": {
+    "a": 7,
+    "b": 5
+  },
+  "expected_output_format": "plain_text",
+  "private_answer_ref": "private_answer.placeholder.txt"
+}
+

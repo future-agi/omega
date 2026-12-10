@@ -1,0 +1,13 @@
+{
+  "whatsapp": [
+    {
+      "deploymentId": "support-deployment",
+      "entryId": "greet",
+      "phoneNumberId": "109876543210987",
+      "allowedNumbers": ["15550001111"],
+      "verifyTokenRef": { "env": "WHATSAPP_VERIFY_TOKEN" },
+      "appSecretRef": { "env": "WHATSAPP_APP_SECRET" },
+      "accessTokenRef": { "env": "WHATSAPP_ACCESS_TOKEN" }
+    }
+  ]
+}

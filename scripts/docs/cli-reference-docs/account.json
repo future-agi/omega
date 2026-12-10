@@ -1,0 +1,11 @@
+{
+  "flags": {
+    "--server": "The URL of the Omega deployment to sign in to.",
+    "--email": "Your email address. Without it, a prompt asks for it.",
+    "--code": "The one-time sign-in code from your email.",
+    "--password": "Sign in with a password instead of an emailed code."
+  },
+  "arguments": {
+    "ID": "The id of the conversation to pick back up."
+  }
+}

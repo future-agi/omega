@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/16-mcp-notes-agent/README.md": {
+      "packages/cli/src/chat/config.ts:475-493": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
+      "packages/cli/src/chat/mcp-bridge.ts:392": [{ "text": "namePrefix: `${server.name}_`,", "sha": "2d3c8d043660" }],
+      "packages/cli/src/chat/mcp-bridge.ts:394": [{ "text": "trustedServer: trusted", "sha": "9a4f98e85b91" }],
+      "packages/cli/src/chat/mcp-bridge.ts:550": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
+      "packages/cli/src/chat/mcp-bridge.ts:617-645": [{ "text": "export function resolvePlaceholderEnv(", "sha": "ca29b3678129" }],
+      "packages/cli/src/mcp-command.ts:21": [{ "text": "* `omega mcp` — manage the MCP (Model Context Protocol) servers whose tools the chat agent bridges", "sha": "b11a3483555c" }],
+      "packages/cli/src/mcp-command.ts:343": [{ "text": "return result.connected ? 0 : 1;", "sha": "233a39410c9f" }],
+      "packages/cli/src/mcp-command.ts:461": [{ "text": "`omega mcp — manage Model Context Protocol servers for 'omega chat'.\\n\\n` +", "sha": "7921e1d2d047" }],
+      "packages/cli/src/mcp-command.ts:521": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/cli/src/mcp-command.ts:563": [{ "text": "};", "sha": "df3982fd6101" }],
+      "packages/core/src/mcp-registry.ts:244": [{ "text": "export async function connectAndRegisterMcpServer(", "sha": "3c68e27161dd" }],
+      "packages/core/src/mcp-registry.ts:250": [{ "text": "const { server, fromCatalog } = resolveAllowedServer(requestedId, options.allowlist ?? []);", "sha": "c0ef86407ab5" }],
+      "packages/core/src/mcp.ts:1031": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "617eb49e4f86" }],
+      "packages/core/src/mcp.ts:1354": [{ "text": "export class McpStdioClient implements McpClient {", "sha": "d73142e12425" }],
+      "packages/core/src/mcp.ts:1386": [{ "text": "this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;", "sha": "a3f422a12714" }],
+      "packages/core/src/mcp.ts:1693": [{ "text": "new Error(`MCP stdio server exited with code ${code ?? \"null\"} signal ${signal ?? \"null\"}.`)", "sha": "7db55ff6a9cf" }],
+      "packages/core/src/mcp.ts:3161": [{ "text": "export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {", "sha": "afa71ad7c56a" }],
+      "packages/core/src/mcp.ts:4064": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "1b4cfa309078" }],
+      "packages/core/src/mcp.ts:4396-4434": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
+      "packages/core/src/runtime.ts:10101-10117": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10860-10893": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }]
+    }
+  }
+}

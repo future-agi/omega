@@ -1,0 +1,6 @@
+{
+  "scheduleId": "nightly",
+  "taskId": "digest",
+  "cadence": "daily",
+  "lastRunAt": "2026-09-24T02:00:00.000Z"
+}

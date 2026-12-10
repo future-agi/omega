@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/run-an-experiment.md": {
+      "packages/cli/src/experiment-command.ts:137-219": [{ "text": "const goal = valueAfter(runArgs, \"--goal\");", "sha": "3c54cd4e98f5" }],
+      "packages/cli/src/experiment-command.ts:165-175": [{ "text": "// --- Optional: --repeats N or --repeats=N ---", "sha": "99e0c9761d85" }],
+      "packages/cli/src/experiment-command.ts:240-259": [{ "text": "out.write(JSON.stringify({ outcome, summary }) + \"\\n\");", "sha": "e69f4dddaa68" }],
+      "packages/cli/src/experiment-command.ts:274": [{ "text": "return isExperimentBlocked(outcome) ? 1 : 0;", "sha": "67cdcb9fc562" }],
+      "packages/cli/src/experiment-command.ts:55-76": [{ "text": "/**", "sha": "6b88d7ed95f9" }],
+      "packages/core/src/experiment.ts:139-160": [{ "text": "export interface RunExperimentInput {", "sha": "da0910cd6bfc" }],
+      "packages/core/src/experiment.ts:186-201": [{ "text": "throw new Error(`Experiment baselineMargin must be a finite number; got ${String(baselineMargin)}.`);", "sha": "919e87fdf1ef" }],
+      "packages/core/src/experiment.ts:203-253": [{ "text": "return blocked;", "sha": "4eb4caa3b06b" }],
+      "packages/core/src/experiment.ts:224-253": [{ "text": "baselineId = \"baseline_synthetic\";", "sha": "9849e9cf6b7c" }],
+      "packages/core/src/experiment.ts:351-362": [{ "text": "", "sha": "fea9bfe0dac2" }],
+      "packages/core/src/experiment.ts:36-45": [{ "text": "export interface ExperimentVariant {", "sha": "1c924ab4ac2e" }],
+      "packages/core/src/experiment.ts:386-409": [{ "text": "", "sha": "20e263ad0ab0" }]
+    }
+  }
+}

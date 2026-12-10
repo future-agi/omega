@@ -1,0 +1,91 @@
+/**
+ * Judge checks shared by the eval, workflow-eval and simulation runners: the up-front check of a judge
+ * list, and the "trace unavailable" result a trace-reading judge gets when the runtime's trace sink
+ * cannot list events. Internal: the package index does not re-export this module.
+ */
+import type { EvalJudgeKind } from "./evals.js";
+import type { TraceStore } from "./tracing.js";
+import type { JsonObject, TraceEvent } from "./types.js";
+
+/**
+ * Whether each agent judge kind is scored from the run's trace events rather than from its output. A row
+ * for every kind, so a new kind does not compile until it is classified;
+ * `eval-trace-reading-kinds.test.ts` checks each row against `scoreJudge`'s own `case` body.
+ */
+const JUDGE_READS_TRACE: Readonly<Record<EvalJudgeKind, boolean>> = {
+  "output.contains": false,
+  "output.exact": false,
+  "output.regex": false,
+  "tool.called": false,
+  "tool.not_called": false,
+  "tool.sequence": false,
+  "tool.trajectory": false,
+  "tool.success_rate": false,
+  "tool.use_correctness": false,
+  "model.route": true,
+  "trace.includes": true,
+  "trace.excludes": true,
+  "trace.max_turns": true
+};
+
+/** Agent judge kinds scored from the run's trace events rather than from its output. */
+export const TRACE_READING_JUDGE_KINDS: ReadonlySet<EvalJudgeKind> = new Set(
+  (Object.keys(JUDGE_READS_TRACE) as EvalJudgeKind[]).filter((kind) => JUDGE_READS_TRACE[kind])
+);
+
+const TRACE_UNAVAILABLE_REASON =
+  "trace unavailable: the runtime trace sink cannot list events (pass a listable sink or a composite with InMemoryTraceSink)";
+
+/**
+ * The failed result of a trace-reading judge whose trace could not be read. Scoring it against an empty
+ * trace instead would pass `trace.excludes` (and any other "nothing bad happened" judge) vacuously.
+ */
+export function traceUnavailableJudgeResult<TKind extends string>(spec: {
+  readonly id?: string;
+  readonly kind: TKind;
+  readonly weight?: number;
+  readonly required?: boolean;
+}): {
+  id: string;
+  kind: TKind;
+  passed: false;
+  score: 0;
+  weight: number;
+  required: boolean;
+  reason: string;
+  metadata: JsonObject;
+} {
+  return {
+    id: spec.id ?? spec.kind,
+    kind: spec.kind,
+    passed: false,
+    score: 0,
+    weight: spec.weight ?? 1,
+    required: spec.required ?? true,
+    reason: TRACE_UNAVAILABLE_REASON,
+    metadata: { traceUnavailable: true }
+  };
+}
+
+/**
+ * The events of the given traces, in order, or undefined when the sink cannot list them (it has no
+ * `list()`, like a bare `OtelEgressSink`). Undefined is not the same as an empty trace.
+ */
+export async function listTraceEvents(trace: unknown, traceIds: string | readonly string[]): Promise<TraceEvent[] | undefined> {
+  if (!isTraceStore(trace)) {
+    return undefined;
+  }
+  if (typeof traceIds === "string") {
+    return trace.list(traceIds);
+  }
+  const traces = await Promise.all(traceIds.map((traceId) => trace.list(traceId)));
+  return traces.flat();
+}
+
+function isTraceStore(value: unknown): value is TraceStore {
+  return Boolean(value && typeof value === "object" && typeof (value as { list?: unknown }).list === "function");
+}
+
+// Judge validation and the `tool.sequence` mode parser live in eval-judge-validation.ts; evals and
+// simulations share them through these names.
+export { validateEvalJudges as validateJudges, toolSequenceMode, type ToolSequenceMode } from "./eval-judge-validation.js";

@@ -1,0 +1,186 @@
+# Use any memory backend as a vector store
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.ts evidence=ci applies-to=sdk -->
+
+Keep documents in any database that `@omega/memory/backends` can reach, such as Pinecone, Weaviate, Milvus, Chroma, Elasticsearch or MongoDB, and search them through the same `VectorStore` interface as `InMemoryVectorStore`.
+
+## When to use
+
+- **Your documents should live in a database you already run**, and Omega has a memory backend for it ([Supported backends](#supported-backends)).
+- **You want retrievers, MMR and metadata filters** over that database without writing a driver ([steps](#steps)).
+
+## When not to use
+
+- **A few hundred documents in one process.** `InMemoryVectorStore` needs no database ([Answer questions over documents](../memory/answer-questions-over-documents.md)).
+- **Qdrant.** `QdrantVectorStore` lets Qdrant filter and rank on the server ([Search documents in Qdrant](qdrant-vector-store.md)).
+- **Agent memory**, with scopes, tenants and expiry. Use the backend as a memory store ([Memory backends](../../integrations/memory/index.md)).
+
+## Before you start
+
+- A built checkout: `pnpm install && pnpm build` at the repository root.
+- An embedder. The steps use `createOpenAIEmbedder` and an `OPENAI_API_KEY`; the check below uses a stand-in, so it needs neither.
+
+## Steps
+
+<!-- steps -->
+### Open a backend and wrap it
+
+Open the backend with an embedder, then wrap it. The steps use the embedded sqlite-vector backend, which needs no server.
+
+<!-- include: examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.ts#L1-L14 -->
+```ts
+// Keep documents in any memory backend that serves vector search, and search them through the VectorStore interface.
+import { asRetriever, createOpenAIEmbedder, type VectorStore } from "@omega/core";
+import { SqliteVectorMemoryStore, type MemoryEmbedder } from "@omega/memory";
+// The adapter that serves a memory backend through the VectorStore interface.
+import { createMemoryBackendVectorStore, type MemoryBackendVectorStore } from "@omega/core";
+
+// Step 1: open a memory backend and wrap it.
+export async function openStore(path = "handbook.db", embedder: MemoryEmbedder = createOpenAIEmbedder({ apiKey: process.env.OPENAI_API_KEY ?? "" })) {
+  const backend = await SqliteVectorMemoryStore.open(path, { embedder }); // (1)
+  return createMemoryBackendVectorStore({
+    store: backend,
+    namespace: "handbook" // (2)
+  });
+}
+```
+
+1. Any backend from the table below works here. The backend embeds each document with its own embedder.
+2. One adapter reads and writes one namespace. Two adapters over one backend, with different namespaces or tenants, do not see each other's documents, even with the same ids.
+
+### Add documents
+
+Each document becomes one memory record. Its text is the record's content, and the document id, namespace and metadata ride in the record's metadata.
+
+<!-- include: examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.ts#L16-L24 -->
+```ts
+// Step 2: add documents.
+export async function addHandbook(store: VectorStore) {
+  const finance = { team: "finance" }, platform = { team: "platform" };
+  return store.addDocuments([
+    { id: "expenses", pageContent: "Expenses over 500 USD need approval.", metadata: finance },
+    { id: "invoices", pageContent: "Invoices are paid within 30 days.", metadata: finance },
+    { id: "deploys", pageContent: "Deploys need a second approval.", metadata: platform }
+  ]); // (3)
+}
+```
+
+3. Resolves to the document ids in input order. Adding an id again replaces the document and its vector.
+
+### Search with a metadata filter
+
+The filter runs on the namespace's documents first. Only the ids that pass are sent to the backend, which returns their stored vectors, so a filter does not leave the search short.
+
+<!-- include: examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.ts#L26-L31 -->
+```ts
+// Step 3: search with a metadata filter.
+export async function searchFinance(store: VectorStore) {
+  const hits = await store.similaritySearchWithScore("Who approves spending?", 1, { team: "finance" });
+  for (const [doc, score] of hits) console.log(`${score.toFixed(2)} ${doc.id}: ${doc.pageContent}`);
+  return hits; // (4)
+}
+```
+
+4. Each hit is a document and its cosine similarity, in [-1, 1], computed from the backend's stored vectors.
+
+### Check that a search found everything it could
+
+<!-- include: examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.ts#L33-L38 -->
+```ts
+// Step 4: check that a search found everything it could.
+export async function searchWithReport(store: MemoryBackendVectorStore) {
+  const report = await store.searchWithReport("Who approves spending?", { k: 3 });
+  if (report.incomplete) console.log(`only ${report.incomplete.found} of ${report.incomplete.wanted}: ${report.incomplete.reason}`); // (5)
+  return report;
+}
+```
+
+5. `incomplete` is set only when fewer than `k` documents came back although more passed the filter. Its `reason` is `declined` (the backend declined the query, for example with no embedder), `unindexed` (a document has no stored vector) or `page_cap` (see [Limits](#limits)).
+
+### Use it as a retriever
+
+<!-- include: examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.ts#L40-L43 -->
+```ts
+// Step 5: use it as a retriever.
+export function retriever(store: VectorStore) {
+  return asRetriever(store, { k: 2, searchType: "mmr" }); // (6)
+}
+```
+
+6. MMR uses the vectors the backend returns with each match, so candidates are not embedded again.
+<!-- /steps -->
+
+## Check that it works
+
+The test runs every step against sqlite-vector in a temporary directory, with a keyword stand-in for the embedder, and compares the scores with `InMemoryVectorStore`:
+
+<!-- verified-by: examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/how-to/retrieval/any-memory-backend-as-a-vector-store.test.ts
+```
+
+Its first test runs `main()`, which adds the three documents and prints the best finance match with its score: `1.00 expenses: Expenses over 500 USD need approval.`
+
+## Supported backends
+
+Every backend below advertises vector search and writes records exactly, which is what the adapter needs. Pass the same `embedder` to each.
+
+| Backend | Open it |
+| --- | --- |
+| Azure AI Search | `AzureAISearchMemoryStore.open({ azure, embedder })` |
+| Cassandra | `CassandraMemoryStore.open({ cassandra, embedder })` |
+| Chroma | `ChromaMemoryStore.open({ chroma, embedder })` |
+| Databricks Vector Search | `DatabricksVectorSearchMemoryStore.open({ databricks, recordsIndex, vectorsIndex, embedder })` |
+| Elasticsearch | `ElasticMemoryStore.open({ elastic, embedder })` |
+| FAISS | `FaissMemoryStore.open(sidecarPath, { embedder })` |
+| FalkorDB | `FalkorDbMemoryStore.open({ redis, embedder })` |
+| Kuzu (server) | `KuzuMemoryStore.open({ kuzu, embedder })` |
+| Kuzu (embedded) | `KuzuLocalMemoryStore.open(databasePath, { embedder })` |
+| LanceDB | `LanceDbMemoryStore.open(uri, { embedder })` |
+| Memgraph | `MemgraphMemoryStore.open({ memgraph, embedder })` |
+| Milvus | `MilvusMemoryStore.open({ milvus, embedder })` |
+| Baidu VectorDB (Mochow) | `MochowMemoryStore.open({ mochow, database, embedder })` |
+| MongoDB | `MongoDbMemoryStore.open({ mongo, embedder })` |
+| MySQL | `MySqlMemoryStore.open({ mysql, embedder })` |
+| Neo4j | `Neo4jMemoryStore.open({ neo4j, embedder })` |
+| Neptune | `NeptuneMemoryStore.open({ neptune, embedder })` |
+| Neptune Analytics | `NeptuneAnalyticsMemoryStore.open({ neptuneAnalytics, embedder })` |
+| OpenSearch | `OpenSearchMemoryStore.open({ opensearch, embedder })` |
+| pgvector | `PgVectorMemoryStore.open({ psql, embedder })` |
+| Pinecone | `PineconeMemoryStore.open({ pinecone, embedder })` |
+| Qdrant | `QdrantMemoryStore.open({ qdrant, embedder })` |
+| Redis | `RedisMemoryStore.open({ redis, embedder })` |
+| S3 Vectors | `S3VectorsMemoryStore.open({ s3Vectors, vectorBucketName, embedder })` |
+| sqlite-vector | `SqliteVectorMemoryStore.open(databasePath, { embedder })` |
+| Supabase | `openSupabasePgVectorStore({ supabase, embedder })` |
+| Turbopuffer | `TurbopufferMemoryStore.open({ turbopuffer, embedder })` |
+| Upstash Vector | `UpstashVectorMemoryStore.open({ upstash, embedder })` |
+| Weaviate | `WeaviateMemoryStore.open({ weaviate, embedder })` |
+
+Each backend's page lists its connection options ([Memory backends](../../integrations/memory/index.md)).
+
+## Variations
+
+- **Tenants.** `tenant: { scope: "workspace", workspaceId }` writes every record for that tenant and lists and deletes as it. The default is `{ scope: "global" }`; a `multi-tenant` backend refuses global records.
+- **Underfill alerts.** `onIncomplete(report)` receives the same report as `searchWithReport` from every search method.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - Each search lists every record of the tenant's scope in the backend, then keeps this namespace's, so its cost grows with everything stored under that scope. Keep a large corpus in a backend (or a backend prefix, such as Pinecone's `namespacePrefix`) of its own.
+> - Metadata must be structured-cloneable. It is stored as a base64 V8 serialization, so `Date`, `Map`, `Set`, `bigint` and typed arrays round-trip, and it counts against the backend's metadata limit (40 KB on Pinecone).
+> - An approximate (`ann`) backend returns at most its ANN window per query, and an exact backend may cap a large request. The adapter asks again for the documents it has not scored, at most `maxSearchPages` queries in all (default 4). `searchWithReport` returns `unscored`, the matching documents left without a score, and reports `page_cap` when that leaves fewer than `k` results.
+> - Every write deletes and rewrites the document's record, so a replaced document moves to the end of the backend's order, which breaks score ties. A batch is not atomic: if a write fails, the earlier documents stay written and the failed one is deleted.
+
+## If something goes wrong
+
+- `TypeError: store must advertise and serve vector search`: the store has no vector search, such as an `InMemoryMemoryStore` without a `vectorSource`.
+- Every search reports `declined`: the backend was opened without an embedder.
+- `TypeError: document.metadata must be structured-cloneable`: the metadata holds a function, a symbol or shared memory. A class instance is stored as a plain object, as `structuredClone` copies it.
+
+## Related
+
+<!-- cards -->
+- [Search documents in Qdrant](qdrant-vector-store.md): server-side filtering and ranking in Qdrant.
+- [Memory backends](../../integrations/memory/index.md): every backend, as agent memory.
+<!-- /cards -->

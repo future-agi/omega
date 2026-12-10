@@ -1,0 +1,205 @@
+{
+  "id": "memb_0ab42f532d3f4833f81fbc3ca678d67dc47dd9c0971aa81ae45711ed9ee34719",
+  "fingerprint": "0ab42f532d3f4833f81fbc3ca678d67dc47dd9c0971aa81ae45711ed9ee34719",
+  "fingerprintVersion": "sha256-v2",
+  "exportedAt": "2026-10-22T15:28:10.590Z",
+  "snapshot": {
+    "id": "memv_bcbc68dd",
+    "fingerprint": "bcbc68dd",
+    "label": "s8b-legacy",
+    "generatedAt": "2026-10-22T15:28:10.553Z",
+    "records": [
+      {
+        "kind": "record",
+        "id": "mem_46456325-ca44-42cd-9c7c-2d5e6250e3b1",
+        "updatedAt": "2026-10-22T15:28:10.453Z",
+        "fingerprint": "61376353",
+        "metadata": {
+          "scope": "workspace",
+          "kind": "semantic",
+          "tags": []
+        }
+      },
+      {
+        "kind": "record",
+        "id": "mem_eca3c5be-0a1f-405e-af55-8d3bd547d65a",
+        "updatedAt": "2026-10-22T15:28:10.488Z",
+        "fingerprint": "3366b647",
+        "metadata": {
+          "scope": "workspace",
+          "kind": "semantic",
+          "tags": []
+        }
+      },
+      {
+        "kind": "record",
+        "id": "mem_7cda2464-bfe3-494f-93fb-27656fa5ddf4",
+        "updatedAt": "2026-10-22T15:28:10.516Z",
+        "fingerprint": "276d5d59",
+        "metadata": {
+          "scope": "workspace",
+          "kind": "semantic",
+          "tags": []
+        }
+      }
+    ],
+    "blocks": [],
+    "operationsThrough": "memop_31ca72a1-e7ed-42e4-a9ed-e3f33269288b",
+    "stats": {
+      "records": 3,
+      "blocks": 0,
+      "operations": 3
+    }
+  },
+  "records": [
+    {
+      "scope": "workspace",
+      "workspaceId": "default",
+      "agentId": "assistant",
+      "kind": "semantic",
+      "orgId": "acme",
+      "content": "Acme invoices close on the 25th.",
+      "tags": [],
+      "importance": 0.5,
+      "id": "mem_46456325-ca44-42cd-9c7c-2d5e6250e3b1",
+      "createdAt": "2026-10-22T15:28:10.453Z",
+      "updatedAt": "2026-10-22T15:28:10.453Z"
+    },
+    {
+      "scope": "workspace",
+      "workspaceId": "default",
+      "agentId": "assistant",
+      "kind": "semantic",
+      "orgId": "globex",
+      "content": "Globex invoices close on the 3rd.",
+      "tags": [],
+      "importance": 0.5,
+      "id": "mem_eca3c5be-0a1f-405e-af55-8d3bd547d65a",
+      "createdAt": "2026-10-22T15:28:10.488Z",
+      "updatedAt": "2026-10-22T15:28:10.488Z"
+    },
+    {
+      "scope": "workspace",
+      "workspaceId": "default",
+      "agentId": "assistant",
+      "kind": "semantic",
+      "content": "Every organization closes the books in UTC.",
+      "tags": [],
+      "importance": 0.5,
+      "id": "mem_7cda2464-bfe3-494f-93fb-27656fa5ddf4",
+      "createdAt": "2026-10-22T15:28:10.516Z",
+      "updatedAt": "2026-10-22T15:28:10.516Z"
+    }
+  ],
+  "blocks": [],
+  "links": [],
+  "operations": [
+    {
+      "id": "memop_dde0c714-907d-4a5a-9c77-a5d666d6e189",
+      "kind": "record.put",
+      "createdAt": "2026-10-22T15:28:10.469Z",
+      "memoryId": "mem_46456325-ca44-42cd-9c7c-2d5e6250e3b1",
+      "after": {
+        "id": "mem_46456325-ca44-42cd-9c7c-2d5e6250e3b1",
+        "kind": "semantic",
+        "scope": "workspace",
+        "workspaceId": "default",
+        "agentId": "assistant",
+        "content": "Acme invoices close on the 25th.",
+        "tags": [],
+        "importance": 0.5,
+        "createdAt": "2026-10-22T15:28:10.453Z",
+        "updatedAt": "2026-10-22T15:28:10.453Z"
+      }
+    },
+    {
+      "id": "memop_e1f69756-c850-4033-a3e9-f69fe9cc27b4",
+      "kind": "record.put",
+      "createdAt": "2026-10-22T15:28:10.498Z",
+      "memoryId": "mem_eca3c5be-0a1f-405e-af55-8d3bd547d65a",
+      "after": {
+        "id": "mem_eca3c5be-0a1f-405e-af55-8d3bd547d65a",
+        "kind": "semantic",
+        "scope": "workspace",
+        "workspaceId": "default",
+        "agentId": "assistant",
+        "content": "Globex invoices close on the 3rd.",
+        "tags": [],
+        "importance": 0.5,
+        "createdAt": "2026-10-22T15:28:10.488Z",
+        "updatedAt": "2026-10-22T15:28:10.488Z"
+      }
+    },
+    {
+      "id": "memop_31ca72a1-e7ed-42e4-a9ed-e3f33269288b",
+      "kind": "record.put",
+      "createdAt": "2026-10-22T15:28:10.522Z",
+      "memoryId": "mem_7cda2464-bfe3-494f-93fb-27656fa5ddf4",
+      "after": {
+        "id": "mem_7cda2464-bfe3-494f-93fb-27656fa5ddf4",
+        "kind": "semantic",
+        "scope": "workspace",
+        "workspaceId": "default",
+        "agentId": "assistant",
+        "content": "Every organization closes the books in UTC.",
+        "tags": [],
+        "importance": 0.5,
+        "createdAt": "2026-10-22T15:28:10.516Z",
+        "updatedAt": "2026-10-22T15:28:10.516Z"
+      }
+    },
+    {
+      "id": "memop_95a89efa-1f13-4e95-9214-656b1548dd19",
+      "kind": "snapshot.create",
+      "createdAt": "2026-10-22T15:28:10.556Z",
+      "after": {
+        "id": "memv_bcbc68dd",
+        "fingerprint": "bcbc68dd",
+        "label": "s8b-legacy",
+        "generatedAt": "2026-10-22T15:28:10.553Z",
+        "records": [
+          {
+            "kind": "record",
+            "id": "mem_46456325-ca44-42cd-9c7c-2d5e6250e3b1",
+            "updatedAt": "2026-10-22T15:28:10.453Z",
+            "fingerprint": "61376353",
+            "metadata": {
+              "scope": "workspace",
+              "kind": "semantic",
+              "tags": []
+            }
+          },
+          {
+            "kind": "record",
+            "id": "mem_eca3c5be-0a1f-405e-af55-8d3bd547d65a",
+            "updatedAt": "2026-10-22T15:28:10.488Z",
+            "fingerprint": "3366b647",
+            "metadata": {
+              "scope": "workspace",
+              "kind": "semantic",
+              "tags": []
+            }
+          },
+          {
+            "kind": "record",
+            "id": "mem_7cda2464-bfe3-494f-93fb-27656fa5ddf4",
+            "updatedAt": "2026-10-22T15:28:10.516Z",
+            "fingerprint": "276d5d59",
+            "metadata": {
+              "scope": "workspace",
+              "kind": "semantic",
+              "tags": []
+            }
+          }
+        ],
+        "blocks": [],
+        "operationsThrough": "memop_31ca72a1-e7ed-42e4-a9ed-e3f33269288b",
+        "stats": {
+          "records": 3,
+          "blocks": 0,
+          "operations": 3
+        }
+      }
+    }
+  ]
+}

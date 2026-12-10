@@ -1,0 +1,13 @@
+.code-block{position:relative;margin:0 0 1.15em}
+.code-block pre{margin:0;overflow-x:auto;background:var(--bg-code);border:1px solid var(--border);
+  border-radius:10px;padding:14px 16px}
+.code-block code{background:none;border:0;padding:0;font-size:13.5px;line-height:1.6;display:block}
+.code-block::after{content:attr(data-lang);position:absolute;top:8px;right:56px;
+  font-family:var(--mono);font-size:11px;color:var(--fg-soft);pointer-events:none}
+.code-block .copy{position:absolute;top:6px;right:8px;padding:3px 9px;font-size:11.5px;
+  border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg-soft);
+  cursor:pointer;opacity:0;transition:opacity .12s}
+.code-block:hover .copy,.code-block .copy:focus{opacity:1}
+.code-block .copy:hover{color:var(--fg);border-color:var(--accent)}
+.code-block .code-source{margin-top:5px;font-size:12px;color:var(--fg-soft)}
+.code-block .code-source code{font-size:11.5px}

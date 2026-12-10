@@ -1,0 +1,7 @@
+{
+  "id": "support",
+  "name": "Support",
+  "description": "Answers questions about orders.",
+  "instructions": "Answer questions about orders in one sentence.",
+  "model": "echo"
+}

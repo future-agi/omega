@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/components/deliverables.md": {
+      "packages/core/src/harness-os/deliverables/app/generator.ts:110": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: AppSpec }> {", "sha": "6edcbcb59d15" }],
+      "packages/core/src/harness-os/deliverables/app/generator.ts:122-124": [{ "text": "async export(spec, format): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {", "sha": "9a6a22cd79e3" }],
+      "packages/core/src/harness-os/deliverables/audio/generator.ts:30-36": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: AudioSpec }> {", "sha": "467921a91ea9" }],
+      "packages/core/src/harness-os/deliverables/audio/generator.ts:64-71": [{ "text": "async export(spec: AudioSpec, format: string): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {", "sha": "c67273651b7a" }],
+      "packages/core/src/harness-os/deliverables/deck/generator.ts:24": [{ "text": "export const DECK_EXPORT_FORMATS = [\"html\", \"pptx\"] as const;", "sha": "15ddb245ba89" }],
+      "packages/core/src/harness-os/deliverables/deck/generator.ts:33": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: DeckSpec }> {", "sha": "70cc1004795a" }],
+      "packages/core/src/harness-os/deliverables/design/generator.ts:25-34": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: DesignSpec }> {", "sha": "385647ef81f4" }],
+      "packages/core/src/harness-os/deliverables/design/generator.ts:79-91": [{ "text": "async export(spec: DesignSpec, format: string): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {", "sha": "797d8131cb67" }],
+      "packages/core/src/harness-os/deliverables/doc/export.ts:38-59": [{ "text": "export async function exportDoc(spec: DocSpec, format: string, deps: DocExportDeps = {}): Promise<DocExport> {", "sha": "0dd1c28f954b" }],
+      "packages/core/src/harness-os/deliverables/doc/generator.ts:41": [{ "text": "async generate(input, deps: { gemini: GeminiPort }): Promise<{ title: string; spec: DocSpec }> {", "sha": "fd302147b6e8" }],
+      "packages/core/src/harness-os/deliverables/errors.ts:9-29": [{ "text": "export type DeliverableErrorCode =", "sha": "dbbe3ddb6d5a" }],
+      "packages/core/src/harness-os/deliverables/image/generator.ts:37-56": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: ImageSpec }> {", "sha": "d37592caaa64" }],
+      "packages/core/src/harness-os/deliverables/image/generator.ts:77-89": [{ "text": "async export(spec: ImageSpec, format: string): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {", "sha": "73ca31ba0635" }],
+      "packages/core/src/harness-os/deliverables/passthrough.ts:28-46": [{ "text": "export function createPassthroughGenerator(kind: DeliverableKind = \"doc\"): DeliverableGenerator<PassthroughSpec> {", "sha": "36905cf3db10" }],
+      "packages/core/src/harness-os/deliverables/registry.ts:48-80": [{ "text": "export function createDeliverableRegistry(): DeliverableRegistry {", "sha": "fd1fa604a300" }],
+      "packages/core/src/harness-os/deliverables/research/export.ts:39-60": [{ "text": "export async function exportResearch(spec: ResearchSpec, format: string, deps: ResearchExportDeps = {}): Promise<ResearchExport> {", "sha": "a6cdc64929ef" }],
+      "packages/core/src/harness-os/deliverables/research/generator.ts:41": [{ "text": "async generate(input, deps: { gemini: GeminiPort }): Promise<{ title: string; spec: ResearchSpec }> {", "sha": "9e0ce197d2d7" }],
+      "packages/core/src/harness-os/deliverables/share.ts:48-51": [{ "text": "export function computeDeliverableId(kind: DeliverableKind, spec: unknown): string {", "sha": "9886691d090e" }],
+      "packages/core/src/harness-os/deliverables/share.ts:91-109": [{ "text": "export function buildArtifactShareAttestation(input: BuildArtifactShareAttestationInput): ArtifactShareAttestation {", "sha": "8be759a47a27" }],
+      "packages/core/src/harness-os/deliverables/sheet/export.ts:23": [{ "text": "export const SHEET_EXPORT_FORMATS = [\"csv\", \"xlsx\", \"json\", \"html\"] as const;", "sha": "c408017005f9" }],
+      "packages/core/src/harness-os/deliverables/sheet/generator.ts:41": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: SheetSpec }> {", "sha": "baacec390033" }],
+      "packages/core/src/harness-os/deliverables/site/generator.ts:100": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: SiteSpec }> {", "sha": "688b078deb0e" }],
+      "packages/core/src/harness-os/deliverables/site/generator.ts:113-115": [{ "text": "async export(spec, format): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {", "sha": "35c66bb310dd" }],
+      "packages/core/src/harness-os/deliverables/store.ts:205-212": [{ "text": "let canonical: string;", "sha": "25ffb8b0b86e" }],
+      "packages/core/src/harness-os/deliverables/store.ts:260-271": [{ "text": "async create(request): Promise<DeliverableArtifact> {", "sha": "fea75f58745d" }],
+      "packages/core/src/harness-os/deliverables/store.ts:275-291": [{ "text": "}", "sha": "6f864e56c61f" }],
+      "packages/core/src/harness-os/deliverables/store.ts:321-345": [{ "text": "async export(id, format): Promise<DeliverableExport> {", "sha": "9431bf616956" }],
+      "packages/core/src/harness-os/deliverables/store.ts:466-468": [{ "text": "export function canonicalizeDoc(kind: DeliverableKind, spec: unknown): string {", "sha": "e83f4de91afc" }],
+      "packages/core/src/harness-os/deliverables/store.ts:57-62": [{ "text": "export const DELIVERABLE_VERSION_LIST_MAX = 50;", "sha": "7768e8165315" }],
+      "packages/core/src/harness-os/deliverables/store.ts:586-644": [{ "text": "async function loadSpec(", "sha": "c69fcf311ce0" }],
+      "packages/core/src/harness-os/deliverables/types.ts:187-215": [{ "text": "export interface DeliverableArtifact {", "sha": "7b2f1b0c71cc" }],
+      "packages/core/src/harness-os/deliverables/video/generator.ts:38-44": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: VideoSpec }> {", "sha": "5784aed5e2ce" }],
+      "packages/core/src/harness-os/deliverables/video/generator.ts:68-75": [{ "text": "async export(spec: VideoSpec, format: string): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {", "sha": "68a94cea3953" }],
+      "packages/core/src/harness-os/deliverables/viz/export.ts:39-57": [{ "text": "export async function exportViz(spec: VizSpec, format: string): Promise<VizExport> {", "sha": "cdf972736a9e" }],
+      "packages/core/src/harness-os/deliverables/viz/generator.ts:43": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: VizSpec }> {", "sha": "a0bebe5a1877" }]
+    }
+  }
+}

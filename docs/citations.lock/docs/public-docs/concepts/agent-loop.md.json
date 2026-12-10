@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/concepts/agent-loop.md": {
+      "packages/core/src/agent-contract.ts:477-483": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
+      "packages/core/src/runtime.ts:10182-10203": [{ "text": "}));", "sha": "742102951793" }],
+      "packages/core/src/runtime.ts:10291-10297": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
+      "packages/core/src/runtime.ts:1462-1467": [{ "text": "/**", "sha": "fd7e7654bead" }],
+      "packages/core/src/runtime.ts:2374": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
+      "packages/core/src/runtime.ts:3062": [{ "text": "} }, traceId, runId, outcomes);", "sha": "266edf9eba4a" }],
+      "packages/core/src/runtime.ts:3108": [{ "text": "else input = copyGuardedInput(inputGuard.content);", "sha": "0559a0d5c13c" }],
+      "packages/core/src/runtime.ts:4671-4675": [{ "text": "let cmLastProgressKey: string | undefined;", "sha": "dae813e9208a" }],
+      "packages/core/src/runtime.ts:4893-4907": [{ "text": "(ownField(options, \"strictToolAllowlist\") !== true || agent.tools?.includes(OMEGA_PLAN_ACTION_TOOL_NAME) === true);", "sha": "6ddbc5a00393" }],
+      "packages/core/src/runtime.ts:5090-5101": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
+      "packages/core/src/runtime.ts:5232-5236": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
+      "packages/core/src/runtime.ts:5354": [{ "text": "// taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers", "sha": "acf3d5063d27" }],
+      "packages/core/src/runtime.ts:5947": [{ "text": "};", "sha": "df3982fd6101" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/core/src/runtime.ts:6255-6319": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "dfd98b569c12" }],
+      "packages/core/src/runtime.ts:7818": [{ "text": "context", "sha": "ea7792a26f40" }],
+      "packages/core/src/runtime.ts:8338-8385": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "b88e70f9326d" }],
+      "packages/core/src/runtime.ts:8348-8385": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/runtime.ts:895-896": [{ "text": "}", "sha": "412ca345ccf7" }],
+      "packages/core/src/runtime.ts:9044-9046": [{ "text": ");", "sha": "3ce2b15c4667" }],
+      "packages/core/src/runtime.ts:9493": [{ "text": "if (activeAdversarialVerify !== undefined) {", "sha": "349c840ac95a" }],
+      "packages/core/src/types.ts:1565-1671": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
+    }
+  }
+}

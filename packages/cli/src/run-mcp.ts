@@ -1,0 +1,376 @@
+import {
+  connectOmegaMcpServers,
+  loadOmegaMcpServers,
+  type AgentSpec,
+  type OmegaMcpServerConfig,
+  type OmegaMcpTools,
+  type ToolRegistry
+} from "@omega/core";
+import { createChatMcpClient, latchMcpCredentialAdmissionRefusal } from "./chat/mcp-bridge.js";
+import { userChatConfigPath } from "./chat/config.js";
+
+/** How `omega run` and `omega worker` treat the user-scope MCP servers: not at all (`--no-mcp`), when the spec needs them (default), or always (`--mcp config`). */
+export type RunMcpMode = "off" | "auto" | "config";
+
+/** Reads `--mcp config` and `--no-mcp`. Throws for another `--mcp` value, and for both flags together. */
+export function runMcpMode(args: readonly string[]): RunMcpMode {
+  const index = args.indexOf("--mcp");
+  const off = args.includes("--no-mcp");
+  if (index >= 0 && off) throw new Error("--mcp and --no-mcp cannot be used together.");
+  if (off) return "off";
+  if (index < 0) return "auto";
+  if (args[index + 1] !== "config") {
+    throw new Error("--mcp takes `config`: bridge the user-scope servers `omega mcp add` recorded (see `omega mcp list`).");
+  }
+  return "config";
+}
+
+/** The tools a spec names that the registry cannot resolve: such a run fails with an unknown-tool error unless something provides them. */
+export function missingTools(agent: AgentSpec, tools: ToolRegistry): string[] {
+  return (agent.tools ?? []).filter((name) => tools.get(name) === undefined);
+}
+
+/** A spec needs MCP when it names a tool the registry cannot resolve. */
+export function needsMcp(agent: AgentSpec, tools: ToolRegistry): boolean {
+  return missingTools(agent, tools).length > 0;
+}
+
+/** Imported MCP tools are named `<server>_<tool>`, so only a server whose name prefixes a missing tool could provide it. */
+function couldProvide(server: OmegaMcpServerConfig, missing: readonly string[]): boolean {
+  return server.enabled !== false && missing.some((name) => name.startsWith(`${server.name}_`));
+}
+
+type McpIo = { readonly env?: NodeJS.ProcessEnv; readonly stderr?: (text: string) => void };
+
+/** Loads the user-scope servers `omega mcp add` recorded and connects them, with the client chat builds. */
+async function connectUserScope(env: NodeJS.ProcessEnv, stderr: (text: string) => void, announceEmpty: boolean, only?: (server: OmegaMcpServerConfig) => boolean, json = false): Promise<OmegaMcpTools> {
+  const configured = await loadOmegaMcpServers({ configPath: userChatConfigPath(env) });
+  const servers = only === undefined ? configured : configured.filter(only);
+  if (only !== undefined && servers.length === 0 && announceEmpty) {
+    stderr(`mcp: no user-scope server in ${userChatConfigPath(env)} provides the tool the spec names (see \`omega mcp list\`)\n`);
+  }
+  // The same client chat builds: empty env placeholders and http tokens are filled from the shell, the
+  // stored MCP secrets and `omega mcp login` tokens.
+  const connection = await connectOmegaMcpServers(servers, {
+    env,
+    clientFactory: (server: OmegaMcpServerConfig) => createChatMcpClient({
+      ...server,
+      ...(server.env !== undefined ? { env: { ...server.env } } : {}),
+      ...(server.headers !== undefined ? { headers: { ...server.headers } } : {})
+    }, env)
+  }).catch((error: unknown) => { latchMcpCredentialAdmissionRefusal(error); throw error; });
+  if (configured.length === 0 && announceEmpty) {
+    stderr(`mcp: no user-scope servers in ${userChatConfigPath(env)} (add one with \`omega mcp add\`)\n`);
+  }
+  for (const server of connection.servers) {
+    const detail = server.status === "connected"
+      ? `${server.toolNames.length} tool(s): ${server.toolNames.join(", ")}`
+      : server.status === "failed" ? `failed: ${server.error ?? "unknown error"}` : "disabled";
+    stderr(`mcp: ${server.name} ${server.status === "connected" ? "connected, " : ""}${detail}\n`); const config = servers.find((entry) => entry.name === server.name); if (server.status === "connected" && config !== undefined) writeShortMcpCredentialWarnings("omega run", config, env, json, stderr);
+  }
+  return connection;
+}
+
+/**
+ * `omega run`: bridge the user-scope MCP servers `omega mcp add` recorded (the ones `omega chat` loads) into this
+ * run. On by default when the spec names a tool nothing else provides (`--mcp config` always, `--no-mcp` never).
+ * Project-scope servers are never started. Each server is reported on stderr; one that fails to start is skipped
+ * and the run goes on.
+ *
+ * The servers live only while this command runs. A `--durable --queued` or `--paused` run executes later in
+ * `omega worker`, which starts them itself, so nothing starts here and a note says so.
+ *
+ * Returns `undefined` when the mode is off, when the spec needs no MCP (auto), or for a queued/paused run. Throws
+ * for a `--mcp` value other than `config` and for `--mcp` with `--no-mcp`.
+ */
+export async function connectRunMcpServers(
+  args: readonly string[],
+  io: McpIo & { readonly missing?: readonly string[] } = {}
+): Promise<OmegaMcpTools | undefined> {
+  const mode = runMcpMode(args);
+  if (mode === "off") return undefined;
+  const env = io.env ?? process.env;
+  const stderr = io.stderr ?? ((text: string) => process.stderr.write(text));
+  const needed = true;
+  if (args.includes("--durable") && (args.includes("--queued") || args.includes("--paused"))) {
+    if (needed) stderr(`mcp: not started here; the queued run's servers start in the \`omega worker\` that runs it (user scope, ${userChatConfigPath(env)})\n`);
+    return undefined;
+  }
+  const missing = mode === "auto" ? io.missing : undefined; // auto: only servers that could provide a missing tool; config: all
+  return connectUserScope(env, stderr, needed, missing === undefined ? undefined : (server) => couldProvide(server, missing), args.includes("--json"));
+}
+
+/**
+ * `omega run`'s side of the bridge: connect the servers and register their tools in the run's tool registry. The
+ * agent is offered only the bridged tools its spec already names in `tools` (registering them is what lets those
+ * names resolve); the rest are named on stderr and not offered, so the bridge never widens the spec's tool
+ * surface. `close()` stops the servers; call it when the run is over.
+ */
+export async function bridgeRunMcpServers(
+  args: readonly string[],
+  tools: ToolRegistry,
+  agent: AgentSpec,
+  io: McpIo = {}
+): Promise<{ readonly agent: AgentSpec; readonly refusals: RunMcpRefusals; close(): Promise<void> } | undefined> {
+  const mode = runMcpMode(args);
+  const missing = missingTools(agent, tools);
+  if (mode === "off" || (mode === "auto" && missing.length === 0)) return undefined;
+  const connection = await connectRunMcpServers(args, { ...io, missing });
+  if (connection === undefined) return undefined;
+  if (mode === "auto" && connection.tools.length === 0) { await connection.close(); return undefined; }
+  for (const tool of connection.tools) {
+    if (tools.get(tool.name) === undefined) tools.register(tool);
+  }
+  const named = new Set(agent.tools ?? []);
+  const notOffered = connection.tools.map((tool) => tool.name).filter((name) => !named.has(name));
+  if (notOffered.length > 0) {
+    const stderr = io.stderr ?? ((text: string) => process.stderr.write(text));
+    stderr(`mcp: not offered to the agent (its spec does not name them): ${notOffered.join(", ")}\n`);
+  }
+  return { agent, refusals: await gatedServerRefusals(connection, io.env ?? process.env), close: () => connection.close() };
+}
+
+/**
+ * `omega worker`'s side: connect the user-scope servers once, the first time a claimed run's spec names a tool
+ * nothing else provides, and keep them for the worker's life. A failed connection (for example a credential
+ * refusal) fails only that run, with its cause, and the next run tries again. `undefined` for the worker's `--no-mcp`.
+ *
+ * A run saved with `omega run --durable --no-mcp` (`storedRunMcpOff` on its record) gets no server: the caller
+ * skips `ensure` for it and calls `refuseBridged`, which fails the run when its spec names a tool this worker
+ * bridged for an earlier run. A stored mode only narrows the worker's own mode; nothing on the record widens it.
+ */
+export function bridgeWorkerMcpServers(
+  args: readonly string[],
+  tools: ToolRegistry,
+  io: McpIo = {}
+): { ensure(agent: AgentSpec): Promise<void>; refuseBridged(agent: AgentSpec): void; close(): Promise<void> } | undefined {
+  const mode = runMcpMode(args);
+  if (mode === "off") return undefined;
+  const env = io.env ?? process.env;
+  const stderr = io.stderr ?? ((text: string) => process.stderr.write(text));
+  const connecting = new Map<string, Promise<OmegaMcpTools>>(); // by server name, for the worker's life
+  const bridged = new Set<string>(); // the tool names `ensure` registered, for the worker's life
+  return {
+    async ensure(agent) {
+      const missing = missingTools(agent, tools);
+      if (missing.length === 0) return;
+      const configured = await loadOmegaMcpServers({ configPath: userChatConfigPath(env) });
+      const wanted = configured.filter((server) => couldProvide(server, missing));
+      if (wanted.length === 0) {
+        stderr(`mcp: no user-scope server in ${userChatConfigPath(env)} provides ${missing.join(", ")} (see \`omega mcp list\`)\n`);
+        return;
+      }
+      for (const server of wanted) {
+        if (!connecting.has(server.name)) connecting.set(server.name, connectUserScope(env, stderr, true, (candidate) => candidate.name === server.name));
+        let connection: OmegaMcpTools;
+        try {
+          connection = await connecting.get(server.name)!;
+        } catch (error) {
+          connecting.delete(server.name);
+          throw error;
+        }
+        for (const tool of connection.tools) {
+          if (tools.get(tool.name) === undefined) { tools.register(tool); bridged.add(tool.name); }
+        }
+      }
+    },
+    refuseBridged(agent) {
+      const named = (agent.tools ?? []).filter((name) => bridged.has(name));
+      if (named.length > 0) {
+        throw new Error(`mcp: the run was submitted with --no-mcp, so it gets no MCP server; its spec names ${named.join(", ")}, which only an MCP server this worker connected for an earlier run provides.`);
+      }
+      // A tool nothing in this worker provides fails the run here, so its stored error names the flag that left it out.
+      const missing = missingTools(agent, tools);
+      if (missing.length > 0) {
+        throw new Error(`mcp: the run was saved with --no-mcp, so its worker started no MCP server; its spec names ${missing.join(", ")}, which no tool in this worker provides. Queue it again without --no-mcp, or remove the tool from the spec.`);
+      }
+    },
+    async close() {
+      const pending = [...connecting.values()];
+      connecting.clear();
+      for (const connection of pending) await (await connection.catch(() => undefined))?.close();
+    }
+  };
+}
+
+import type { DurableRunStore, JsonObject } from "@omega/core";
+
+/** The run-record metadata key `omega run --durable --no-mcp` writes (value `"off"`); a run submitted without `--no-mcp` carries no such key. */
+export const RUN_MCP_MODE_METADATA_KEY = "omegaRunMcpMode";
+
+/** `true` only when the metadata holds `RUN_MCP_MODE_METADATA_KEY` as an own property whose value is the string `"off"`. */
+export function storedRunMcpOff(metadata: JsonObject | undefined): boolean {
+  if (metadata === undefined || metadata === null || typeof metadata !== "object") return false;
+  return Object.hasOwn(metadata, RUN_MCP_MODE_METADATA_KEY) && metadata[RUN_MCP_MODE_METADATA_KEY] === "off";
+}
+
+/**
+ * `omega worker`: whether the claimed run (by its `durableRunId` input metadata) was submitted with `--no-mcp`.
+ * `false` for a missing id or a missing record. A store read that throws propagates: that fails the run, and the
+ * worker does not fall back to connecting.
+ */
+export async function storedRunMcpOffFor(store: DurableRunStore, input: { readonly metadata?: JsonObject }): Promise<boolean> {
+  const metadata = input.metadata;
+  if (metadata === undefined || metadata === null || typeof metadata !== "object" || !Object.hasOwn(metadata, "durableRunId")) return false;
+  const id = metadata.durableRunId;
+  if (typeof id !== "string") return false;
+  const record = await store.get(id);
+  return record !== undefined && storedRunMcpOff(record.metadata);
+}
+
+import { homedir } from "node:os";
+import type { InMemoryTraceSink, ToolDefinition, TraceEvent } from "@omega/core";
+import { maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
+import { writeShortMcpCredentialWarnings } from "./mcp-credential-floor.js";
+
+/** A refusal line's fields: a stable code, a one-sentence cause and a one-sentence next step. */
+export interface RunMcpRefusal { readonly code: string; readonly cause: string; readonly next: string }
+
+/** The code of a call `omega run` refused because its MCP server is gated (recorded without `--trusted`). */
+export const MCP_SERVER_GATED = "MCP_SERVER_GATED";
+
+/** What `omega run` says about calls it refused to a bridged MCP server's tools. */
+export interface RunMcpRefusals {
+  /** The refusal code for a call to `toolName` refused at the approval gate, or `undefined` for a tool no gated server provides. */
+  reason(toolName: string): string | undefined;
+  /** The refusal for a `tool.finished` event of a call refused at the approval gate, the first time per server; else `undefined`. */
+  first(event: TraceEvent): RunMcpRefusal | undefined;
+}
+
+/** `omega run` has no approval prompt: a call that needs approval finishes with `ok: false` and `approval.approved: false`. */
+export function refusedAtApprovalGate(data: TraceEvent["data"]): boolean {
+  const approval = Object.hasOwn(data, "approval") ? data.approval : undefined;
+  return data.ok === false && approval !== null && typeof approval === "object" && !Array.isArray(approval) && approval.approved === false;
+}
+
+/** The line `omega run` writes on stderr for a refusal: `{ code, cause, next }` with `--json`, otherwise the cause then `Next:`. */
+export function runMcpRefusalLine(refusal: RunMcpRefusal, json: boolean): string {
+  return json ? JSON.stringify({ code: refusal.code, cause: refusal.cause, next: refusal.next }) : `omega run: [${refusal.code}] ${refusal.cause} Next: ${refusal.next}`;
+}
+
+/**
+ * `omega run`'s tap on its trace for {@link RunMcpRefusals}: `use` takes the bridge's refusals, `tap` (or a sink `tee`
+ * wraps) writes the line for the first refused call per gated server, and `reason` gives `--events` the code.
+ */
+export function runMcpRefusalTap(json: boolean, write: (text: string) => void = (text) => { process.stderr.write(text); }) {
+  let refusals: RunMcpRefusals | undefined;
+  const tap = (event: TraceEvent): void => {
+    const refusal = refusals?.first(event);
+    if (refusal !== undefined) write(`${runMcpRefusalLine(refusal, json)}\n`);
+  };
+  return {
+    use(next: RunMcpRefusals | undefined): void { refusals = next; },
+    reason: (toolName: string): string | undefined => refusals?.reason(toolName),
+    tap,
+    tee(sink: Pick<InMemoryTraceSink, "record" | "list">): Pick<InMemoryTraceSink, "record" | "list"> {
+      return { record(event) { const recorded = sink.record(event); tap(event); return recorded; }, list: (traceId) => sink.list(traceId) };
+    }
+  };
+}
+
+/** Whether the server marks the tool read-only and not destructive, so `--trusted` lets it run without approval (`mcpToolHints` in core). */
+function markedReadOnly(tool: ToolDefinition | undefined): boolean {
+  const hints = tool?.annotations?.metadata?.mcpAnnotations;
+  if (hints === null || typeof hints !== "object" || Array.isArray(hints)) return false;
+  return hints.readOnlyHint === true && hints.destructiveHint !== true;
+}
+
+/** The refusals for the run's tools from servers recorded without `--trusted`, each server's said once. */
+async function gatedServerRefusals(connection: OmegaMcpTools, env: NodeJS.ProcessEnv): Promise<RunMcpRefusals> {
+  const configured = await loadOmegaMcpServers({ configPath: userChatConfigPath(env) });
+  const gated = new Map<string, OmegaMcpServerConfig>(); // tool name -> its gated server
+  for (const server of connection.servers) {
+    const config = configured.find((entry) => entry.name === server.name);
+    if (config === undefined || config.trusted === true) continue;
+    for (const name of server.toolNames) gated.set(name, config);
+  }
+  const said = new Set<string>();
+  const home = env.HOME ?? homedir();
+  return {
+    reason: (toolName) => (gated.has(toolName) ? MCP_SERVER_GATED : undefined),
+    first(event) {
+      const name = event.data.name;
+      const server = typeof name === "string" ? gated.get(name) : undefined;
+      if (event.kind !== "tool.finished" || server === undefined || said.has(server.name) || !refusedAtApprovalGate(event.data)) return undefined;
+      said.add(server.name);
+      const command = mcpTrustCommand(server, home);
+      const fill = command.includes("<value>") ? ", filling in each <value>," : "";
+      const next = markedReadOnly(connection.tools.find((tool) => tool.name === name))
+        ? `Re-add it as trusted${fill} so its read-only tools run without approval: ${command}`
+        : `Run it in omega chat, which asks before each call; --trusted (${command}) lets only tools the server marks read-only run here.`;
+      return {
+        code: MCP_SERVER_GATED,
+        cause: `omega run refused ${maskEchoedSpan(name)} because MCP server '${maskEchoedSpan(server.name)}' is gated (added without --trusted) and omega run has no approval prompt.`,
+        next: maskEchoedValue(next)
+      };
+    }
+  };
+}
+
+/** `value` with a leading home directory written as `~`, quoted for a POSIX shell when it needs quotes. */
+function shellWord(value: string, home: string | undefined): string {
+  const plain = (text: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(text);
+  const quote = (text: string) => (plain(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+  if (home !== undefined && home !== "" && home !== "/" && (value === home || value.startsWith(`${home}/`))) {
+    const rest = value.slice(home.length + 1);
+    return rest === "" ? "~" : `~/${quote(rest)}`;
+  }
+  return quote(value);
+}
+
+/**
+ * The `omega mcp add … --trusted` command that records `server` again as trusted (`add` replaces the entry of the same
+ * name). A granted env or header value is written `<value>`, an empty env value (filled from the shell) as empty, and
+ * the home directory as `~`, so the line holds no credential value and no home path.
+ */
+export function mcpTrustCommand(server: OmegaMcpServerConfig, home: string | undefined): string {
+  const word = (value: string) => shellWord(value, home);
+  const head = ["omega mcp add", word(server.name)];
+  if (server.url !== undefined) {
+    const flags = ["--url", word(server.url)];
+    if (server.transport === "sse" || server.transport === "auto") flags.push("--transport", server.transport);
+    if (server.authTokenEnv !== undefined && server.authTokenEnv !== "") flags.push("--auth-token-env", word(server.authTokenEnv));
+    for (const key of Object.keys(server.headers ?? {})) flags.push("--header", `${word(key)}=<value>`);
+    return [...head, ...flags, "--trusted"].join(" ");
+  }
+  const flags = Object.entries(server.env ?? {}).flatMap(([key, value]) => ["--env", `${word(key)}=${value === "" ? "" : "<value>"}`]);
+  const command = [server.command ?? "", ...(server.args ?? [])];
+  return command.some((part) => part.startsWith("-"))
+    ? [...head, ...flags, "--trusted", "--", ...command.map(word)].join(" ")
+    : [...head, ...command.map(word), ...flags, "--trusted"].join(" ");
+}
+
+/** A warning or refusal in the CLI's envelope shape: a stable code, a one-sentence cause and a one-sentence next step. */
+export interface RunNotice {
+  readonly code: string;
+  readonly cause: string;
+  readonly next: string;
+}
+
+/** Human output is the cause, then `Next: <next>`; `--json` output is one `{ code, cause, next }` line. */
+export function formatRunNotice(notice: RunNotice, json: boolean): string {
+  return json ? `${JSON.stringify({ code: notice.code, cause: notice.cause, next: notice.next })}\n` : `${notice.cause}\nNext: ${notice.next}\n`;
+}
+
+/**
+ * `omega run --durable --queued|--paused --no-mcp`: the run is stored as asked and its worker starts no MCP server,
+ * so a spec tool that only a user-scope server recorded with `omega mcp add` provides (`<server>_<tool>`) makes it
+ * fail when a worker claims it. Returns that warning, or `undefined` when the mode is not off, the run is not
+ * queued or paused, or no recorded server's name prefixes a missing tool. An unreadable MCP config gives no warning.
+ */
+export async function noMcpQueueWarning(args: readonly string[], tools: ToolRegistry, agent: AgentSpec, io: McpIo = {}): Promise<RunNotice | undefined> {
+  if (runMcpMode(args) !== "off" || !args.includes("--durable") || !(args.includes("--queued") || args.includes("--paused"))) return undefined;
+  const missing = missingTools(agent, tools);
+  if (missing.length === 0) return undefined;
+  const env = io.env ?? process.env;
+  const configured = await loadOmegaMcpServers({ configPath: userChatConfigPath(env) }).catch(() => [] as OmegaMcpServerConfig[]);
+  const servers = configured.filter((server) => couldProvide(server, missing));
+  if (servers.length === 0) return undefined;
+  const named = missing.filter((name) => servers.some((server) => name.startsWith(`${server.name}_`)));
+  const serverNames = servers.map((server) => server.name).join(", ");
+  return {
+    code: "RUN_NO_MCP_TOOLS_MISSING",
+    cause: `The run is saved with --no-mcp, so its worker starts no MCP server, and its spec names ${named.join(", ")}, which only the user-scope MCP server ${serverNames} provides; the worker fails it on that tool.`,
+    next: `Queue it again without --no-mcp, or remove ${named.join(", ")} from the spec's tools.`
+  };
+}

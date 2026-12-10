@@ -1,0 +1,110 @@
+{
+  "subcommands": {
+    "smoke-suite": "Run a set of smoke checks against a model provider and write one receipt.",
+    "kit": "Run a provider conformance kit module and write its report.",
+    "route-optimize": "Recommend a model routing policy from trace evidence.",
+    "route-policy": "Record, review, promote and roll back model routing policies.",
+    "route-policy apply": "Record a routing recommendation as a policy.",
+    "route-policy list": "List routing policies.",
+    "route-policy get": "Show one routing policy.",
+    "route-policy promote": "Promote a routing policy.",
+    "route-policy retire": "Retire a routing policy.",
+    "route-policy rollback-rehearse": "Rehearse rolling back a routing policy.",
+    "route-policy rollback": "Roll back a routing policy, using a rehearsal.",
+    "route-policy compare-production": "Compare a routing policy with what production traces show.",
+    "route-policy drift-worker": "Check routing policies for drift against production traces.",
+    "route-policy drift-worker-runs": "List the drift checks that have run.",
+    "catalog": "List the models in the model catalog, grouped by provider. Same as `list`."
+  },
+  "subcommandFlags": {
+    "route-optimize": {
+      "--out": "Write the recommendation to this file.",
+      "--trace-id": "Read only this trace."
+    },
+    "route-policy compare-production": {
+      "--out": "Write the comparison to this file."
+    },
+    "route-policy rollback-rehearse": {
+      "--out": "Write the rehearsal to this file."
+    },
+    "route-policy apply": {
+      "--status": {
+        "summary": "The status to record the policy with.",
+        "default": "accepted"
+      }
+    },
+    "kit": {
+      "--out": "Write the kit result to this file."
+    },
+    "conformance": {
+      "--out": "Write the kit result to this file."
+    },
+    "smoke": {
+      "--out": "Write the proof receipt to this file."
+    },
+    "smoke-suite": {
+      "--out": "Write the suite receipt to this file."
+    },
+    "list": {
+      "--provider": "List only this provider's models. An id the catalog does not have exits 2.",
+      "--grep": "List only model ids that contain this text, ignoring case."
+    },
+    "catalog": {
+      "--provider": "List only this provider's models. An id the catalog does not have exits 2.",
+      "--grep": "List only model ids that contain this text, ignoring case."
+    }
+  },
+  "flags": {
+    "--env-file": "Load provider settings from this `.env` file. Secret values are never printed.",
+    "--base-url": "The provider's base URL.",
+    "--model": "The model to call.",
+    "--api-key-env": {
+      "summary": "The environment variable that holds the API key.",
+      "default": "OMEGA_MODEL_API_KEY"
+    },
+    "--no-challenge": "Skip the one-time challenge phrase. Only for providers that cannot repeat it.",
+    "--config": "A smoke suite config file, or a provider kind to check.",
+    "--suite-out": "Also write the suite definition to this file.",
+    "--proof-store": "Save the proof receipt in this store.",
+    "--save-proof": "Save the proof receipt in the default proof store.",
+    "--require-live": "Fail unless at least one check ran against a live model.",
+    "--required-modality": "A modality the provider must support, such as `text`. Repeat it for more.",
+    "--report-out": "Write the report to this file.",
+    "--release-evidence-out": "Write release evidence to this file.",
+    "--proof-out": "Write a proof receipt to this file.",
+    "--summary-out": "Write a summary to this file.",
+    "--allow-warning-receipt": "Exit 0 on a warning verdict, which is not ready.",
+    "--export": {
+      "summary": "The export of the kit module to run.",
+      "default": "default"
+    },
+    "--trace-file": "The trace file to read.",
+    "--router-id": "The id of the model router the policy is for.",
+    "--min-calls": "The fewest calls a route needs before it is scored.",
+    "--max-fallback-rate": "The highest share of calls that may fall back to another model.",
+    "--learned-policy-id": "The id to give the recommended policy.",
+    "--recommendation": "The routing recommendation that `route-optimize` wrote.",
+    "--status": "List only policies with this status.",
+    "--store": {
+      "summary": "The routing policy store.",
+      "default": ".omega/model-route-policies.json"
+    },
+    "--reviewer": "Who reviewed the change, recorded with it.",
+    "--rollback-policy-id": "The policy to roll back to. Without it, the previous policy.",
+    "--rehearsal": "The rehearsal that `rollback-rehearse` wrote.",
+    "--execute": "Carry out the rollback instead of only planning it.",
+    "--approved": "Record that the rollback was approved.",
+    "--approval-id": "The id of the approval.",
+    "--approved-by": "Who approved the rollback.",
+    "--min-observed-calls": "The fewest production calls needed for the comparison.",
+    "--worker-run-store": {
+      "summary": "The store of drift check runs.",
+      "default": ".omega/model-route-drift-worker-runs.json"
+    },
+    "--dispatch-alerts": "Send alerts for the drift that was found."
+  },
+  "arguments": {
+    "kit-module": "The conformance kit module to run.",
+    "policyRecordId": "The routing policy's id. `omega model route-policy list` shows them."
+  }
+}

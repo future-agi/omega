@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "tui-real-simulation",
+  "title": "TUI real simulation",
+  "summary": "PTY-level terminal-agent UX, control, and problem-solving simulation with pinned provenance.",
+  "kind": "system-simulation",
+  "status": "active",
+  "owners": ["cli-tui", "benchmarking"],
+  "entrypoints": [
+    "experiments/tui-real-simulation/README.md",
+    "packages/cli/scripts/tui-e2e/README.md",
+    "packages/cli/scripts/tui-e2e/drive.py",
+    "bench/harnesses/tui-real-simulation/pty-harness/run-provenance.mjs"
+  ],
+  "evidence": [
+    "bench/harnesses/tui-real-simulation/pty-harness/corpus-sources.lock.json"
+  ],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/tui-real-simulation"
+  }
+}

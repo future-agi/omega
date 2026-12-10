@@ -1,0 +1,89 @@
+{
+  "subcommands": {
+    "save": "Save a runtime adapter manifest.",
+    "admit": "Admit a workflow runtime that passed its provider kit, and save the proof.",
+    "list": "List saved runtime adapters.",
+    "get": "Show one runtime adapter.",
+    "check": "Check whether a runtime adapter is ready to use.",
+    "readiness-list": "List readiness checks.",
+    "readiness-get": "Show one readiness check.",
+    "readiness-latest": "Show an adapter's latest readiness check.",
+    "promote": "Promote a runtime adapter.",
+    "accept": "Accept a runtime adapter.",
+    "reject": "Reject a runtime adapter.",
+    "retire": "Retire a runtime adapter.",
+    "lifecycle-list": "List lifecycle decisions.",
+    "lifecycle-get": "Show one lifecycle decision.",
+    "lifecycle-latest": "Show an adapter's latest lifecycle decision.",
+    "invoke": "Call a runtime adapter and record the invocation.",
+    "invocation-list": "List recorded invocations.",
+    "invocation-poll": "Ask the runtime for an invocation's status and record it.",
+    "invocation-get": "Show one invocation.",
+    "invocation-latest": "Show an adapter's latest invocation.",
+    "invocation-update": "Record a new status, output or references on an invocation. Exits 1 when no invocation has that id.",
+    "review": "Record a lifecycle decision on a runtime adapter, with the status you give."
+  },
+  "subcommandFlags": {
+    "check": {
+      "--rollback-ref": "A reference to roll back to."
+    },
+    "admit": {
+      "--release-evidence-out": "Write release evidence to this file."
+    },
+    "invocation-update": {
+      "--output": "The invocation's output.",
+      "--output-file": "Read the output from this file.",
+      "--trace-ref": "A trace reference to record on the invocation. Repeat it for more.",
+      "--artifact-ref": "An artifact reference to record on the invocation. Repeat it for more."
+    },
+    "review": {
+      "--readiness-ref": "A reference to the readiness check the decision rests on, recorded with it.",
+      "--rollback-ref": "A reference to roll back to, recorded with the decision."
+    }
+  },
+  "flags": {
+    "--store": {
+      "summary": "The runtime adapter store.",
+      "default": ".omega/runtime-adapters.json"
+    },
+    "--source": "Where the manifest came from, recorded with it.",
+    "--tag": "A tag for the saved manifest.",
+    "--proof-store": "Save the admission proof in this store.",
+    "--adapter-id": "List only records of this adapter.",
+    "--kind": "List only adapters of this kind.",
+    "--protocol": "List only adapters that speak this protocol.",
+    "--capability": "List only adapters with this capability.",
+    "--required-capability": "A capability the adapter must declare. Repeat it for more.",
+    "--required-protocol": "A protocol the adapter must support. Repeat it for more.",
+    "--required-evidence-ref": "Evidence the check needs. Repeat it for more.",
+    "--resolved-credential-ref": "A credential reference that has been resolved. Repeat it for more.",
+    "--resolved-secret-ref": "A secret reference that has been resolved. Repeat it for more.",
+    "--resolved-evidence-ref": "Evidence that is present. Repeat it for more.",
+    "--save": "Save the readiness check.",
+    "--status": "List only records with this status.",
+    "--ready": "List only checks with this result.",
+    "--reason": "Why, recorded with the decision.",
+    "--evidence-ref": "Evidence for the decision. Repeat it for more.",
+    "--objective": "What the invocation should do.",
+    "--operation": "The operation to invoke, such as `workflow_run`.",
+    "--input": "The input for the invocation.",
+    "--input-file": "Read the input from this file.",
+    "--endpoint": "Call this endpoint instead of the manifest's.",
+    "--resolve-credentials": "Resolve the manifest's credentials from the environment.",
+    "--credential-env-prefix": "Resolve the manifest's credentials from environment variables with this prefix.",
+    "--credential-provider-url": "Resolve the manifest's credentials from this secret provider.",
+    "--allow-unready": "Invoke an adapter whose latest readiness check did not pass.",
+    "--invocation-id": "List only this invocation.",
+    "--status-endpoint": "The URL to ask for the status. `{invocationId}` is filled in.",
+    "--method": "The HTTP method of the status request."
+  },
+  "arguments": {
+    "manifest.json": "A runtime adapter manifest.",
+    "workflow-provider-kit.json": "The result of a workflow provider kit run.",
+    "manifest.json|adapterId": "A manifest file, or the id of a saved adapter.",
+    "recordId|adapterId": "A record id, or an adapter id.",
+    "recordId": "The record's id.",
+    "adapterId": "The adapter's id. `omega runtime-adapter list` shows them.",
+    "recordId|invocationId": "A record id, or an invocation id."
+  }
+}

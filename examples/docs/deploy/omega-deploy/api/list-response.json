@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "omega-workspace-deployments/v1",
+  "deployments": [
+    {
+      "id": "dep-4b1f0c8e2a9d7f36",
+      "name": "support-bot",
+      "revision": 1,
+      "status": "live",
+      "url": "https://support-bot--4b1f0c8e2a9d7f36.deploy.example.com",
+      "studioUrl": null,
+      "message": null,
+      "urlReach": "network",
+      "urlNote": null,
+      "liveRevision": 1,
+      "revisionCount": 1,
+      "createdAt": "2026-11-02T09:01:00.000Z",
+      "updatedAt": "2026-11-02T09:02:00.000Z"
+    }
+  ]
+}

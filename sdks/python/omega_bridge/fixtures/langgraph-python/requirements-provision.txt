@@ -1,0 +1,7 @@
+# Platform-CLI pins (provision/erase only): the Postgres checkpoint stack without the sqlite
+# checkpointer, whose sqlite-vec dependency ships no musllinux wheel (Alpine). Versions are held to
+# requirements-postgres.lock via the constraint at compile time.
+langgraph-checkpoint==4.3.1
+langgraph-checkpoint-postgres==3.2.1
+psycopg[binary]==3.3.9
+psycopg-pool==3.3.3

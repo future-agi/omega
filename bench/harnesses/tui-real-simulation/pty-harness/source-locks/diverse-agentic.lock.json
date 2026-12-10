@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "family": "diverse-agentic",
+  "description": "Diverse agentic bundle: AppWorld + Spider 2 (spider2-lite) + AssistantBench, all deterministic checkers, no LLM judge.",
+  "records": {
+    "total": 637,
+    "runnable": 168,
+    "byFamily": {
+      "appworld": { "total": 57, "runnable": 0 },
+      "spider2": { "total": 547, "runnable": 135 },
+      "assistantbench": { "total": 33, "runnable": 33 }
+    }
+  },
+  "subBenches": {
+    "spider2": {
+      "family": "spider2",
+      "repository": "https://github.com/xlang-ai/Spider2.git",
+      "commit": "01a4c67c1e3f6ab9032716b050a927abbb245f65",
+      "checkout": "research/repos/spider2/spider2-lite",
+      "suite": "spider2-lite",
+      "files": {
+        "spider2-lite.jsonl": "4ba48916576fbd60311a2478c6d4550b5d8cf3fcbc512457ea493b5941ca009d",
+        "evaluation_suite/gold/spider2lite_eval.jsonl": "5113ddaea6107492c08a898241a9f69ec99b03bc60d014e9f0b12ec59fa28970",
+        "evaluation_suite/evaluate.py": "e93624e4ffa00e51c67bdee1d9e42b534630087cb453270c0dedc0c73e618480"
+      },
+      "runtime": "spider2-lite-task-runtime/v1",
+      "grading": "official execution-match: run the predicted SQL against the task database, compare the result table to the gold result set with evaluate.py's compare_pandas_table / compare_multi_pandas_table (1e-2 numeric tolerance, optional ignore_order, NaN->0 normalization, condition_cols column-presence match). The comparator + sqlite execution are a verbatim port of the pinned evaluate.py (sha above), executed in a cached pandas venv; evaluate.py is NOT imported directly (its module top-level opens a logfile and imports google.cloud.bigquery).",
+      "engines": {
+        "local-sqlite": {
+          "instances": 135,
+          "runnable": true,
+          "databaseDir": "resource/databases/spider2-localdb",
+          "note": "local### instances run fully offline against shipped SQLite databases."
+        },
+        "bigquery": { "instances": 205, "runnable": false, "unmet": "Google BigQuery credentials + billing (bq*/ga* instances)" },
+        "snowflake": { "instances": 207, "runnable": false, "unmet": "Snowflake credentials (sf_* instances)" }
+      },
+      "env": { "root": "TUI_SIM_SPIDER2_ROOT", "python": "TUI_SIM_SPIDER2_PYTHON" }
+    },
+    "assistantbench": {
+      "family": "assistantbench",
+      "dataset": "AssistantBench/AssistantBench",
+      "revision": "482cbbc0400f6d048438c4021727f21a10cbff49",
+      "split": "validation",
+      "gated": false,
+      "records": 33,
+      "runnable": true,
+      "staged": {
+        "note": "operator-side staging under the corpus cache (TUI_SIM_CORPUS_CACHE or ~/.cache/omega/tui-real-simulation/assistantbench); fetched from the HF datasets-server rows API for the validation split, which ships public gold answers.",
+        "rowsPath": "assistantbench/validation-rows.json",
+        "rowsSha256": "842a4c9468fa469da25e1bda55819c48dca66f20637dde52066a1f854d6a58e1"
+      },
+      "scorer": {
+        "note": "official evaluator.py question_scorer invoked in a cached venv (numpy + scipy); pass iff continuous accuracy >= threshold (default 1.0 exact match).",
+        "officialDir": "assistantbench/official-evaluation",
+        "files": {
+          "evaluator.py": "7b5bbe444ecd4828b3c305dcf24df54661e286db2e42f2e0086073f72e1436b8",
+          "evaluate_utils/evaluate_factory.py": "008682e5e37d414cafb59c0948fa9baadb85c9ae04591d4196281de9505d0b28",
+          "evaluate_utils/evaluate_numbers.py": "4b28f2ddc31f29b6679e664d5689d3f5da297c8b7aad1662744be67b518c280c",
+          "evaluate_utils/evaluate_strings.py": "ba20e5b5650003ec1191c55b270aa3f4ff049531d283ea5631b24262216ee9fe",
+          "evaluate_utils/evaluate_dicts.py": "34930249adbb0c207877b6378ab3c6b924218b658a578871033f29ba0141fdfd",
+          "evaluate_utils/utils.py": "401a6f953fc83f338135bf2d16dc7470da84a3d2c9b5fd2ad5c13d35fab474cb"
+        }
+      },
+      "runtime": "assistantbench-task-runtime/v1",
+      "grading": "official question_scorer (DROP-style token F1 with optimal 1-1 bag alignment, numeric log-distance, dict F1). Deterministic; no LLM judge. Answers depend on live-web state at run time (drift caveat); grading itself is fully local.",
+      "env": { "python": "TUI_SIM_ASSISTANTBENCH_PYTHON", "officialDir": "TUI_SIM_ASSISTANTBENCH_OFFICIAL_DIR", "threshold": "TUI_SIM_ASSISTANTBENCH_THRESHOLD" }
+    },
+    "appworld": {
+      "family": "appworld",
+      "repository": "https://github.com/StonyBrookNLP/appworld.git",
+      "package": "appworld==0.1.3.post1",
+      "dataVersion": "0.1.0",
+      "checkout": "cache: ~/.cache/omega/tui-real-simulation/appworld (data/ + venv/)",
+      "split": "dev",
+      "records": 57,
+      "runnable": false,
+      "files": { "data/datasets/dev.txt": "9fa976589300ea8905708257144d801d1604b06d85fb0181e381df8a3ba85001" },
+      "runtime": "appworld-task-runtime/v1",
+      "grading": "official world.evaluate() TestTracker.success — deterministic DB-state + answer unit tests (ground_truth/evaluation.py). No LLM judge.",
+      "unmet": "AppWorld interactive code-execution interface (appworld serve + execute/answer client loop) is not wired into the PTY harness, and the shared data snapshot strips the encrypted ground-truth solution code (appworld install); the deterministic state-check grader is present but has no driven world to evaluate. Records are runnable:false and excluded from graded selection until the interactive runtime lands.",
+      "env": { "root": "TUI_SIM_APPWORLD_ROOT", "python": "TUI_SIM_APPWORLD_PYTHON" }
+    }
+  }
+}

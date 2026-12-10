@@ -1,0 +1,6 @@
+{
+  "id": "billing-desk",
+  "name": "Billing desk",
+  "instructions": "You answer billing questions for a subscription product. Be brief and polite.",
+  "model": "openai:gpt-4o-mini"
+}

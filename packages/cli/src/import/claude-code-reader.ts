@@ -1,0 +1,106 @@
+/**
+ * LOCAL-AGENT IMPORT — read Claude Code's importable artifacts (read-only).
+ *
+ * Grounded layout (Claude Code, macOS/Linux):
+ *   - config home:   `~/.claude/`
+ *   - MCP servers:   `~/.claude.json` (top-level `mcpServers` = the user-scope servers). Claude Code
+ *                    also nests per-project servers under `projects["<path>"].mcpServers`; those are
+ *                    folded in so a user who configured servers inside a project still sees them.
+ *   - instructions:  `~/.claude/CLAUDE.md` (the global memory file)
+ *   - model pref:    `~/.claude/settings.json` `model`
+ *   - subagents:     `~/.claude/agents/*.md`
+ *   - credentials:   `~/.claude/.credentials.json` — EXISTENCE only, never read. Omega never imports
+ *                    a Claude Code login: `/import agents` reports a found one as the route
+ *                    that runs Claude Code itself (`foundLoginHint` in `chat/auth-actions.ts`), and the
+ *                    import plan maps Claude Code to no credential vendor. On macOS the token normally
+ *                    lives in the Keychain, which is not probed; only the on-disk file is checked.
+ *
+ * Never reads a secret VALUE; credential detection is a stat.
+ */
+import path from "node:path";
+import type { ScanFs } from "./scan-fs.js";
+import { nodeScanFs } from "./scan-fs.js";
+import { normalizeMcpServerMap } from "./mcp-normalize.js";
+import { countAgentDefinitionFiles, readInstructionFile, readJsonFile } from "./read-helpers.js";
+import type { AgentImportables, ImportedInstruction, ImportedMcpServer, ImportedModelPref } from "./types.js";
+
+export interface ClaudeCodeReadOptions {
+  /** The home directory to resolve `~/.claude` and `~/.claude.json` under. */
+  readonly home: string;
+  readonly fs?: ScanFs;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/** Read the user-scope + per-project `mcpServers` from `~/.claude.json`, de-duplicated by server name. */
+export function readClaudeCodeMcpServers(fs: ScanFs, home: string): ImportedMcpServer[] {
+  const doc = asRecord(readJsonFile(fs, path.join(home, ".claude.json")));
+  if (doc === undefined) {
+    return [];
+  }
+  const byName = new Map<string, ImportedMcpServer>();
+  for (const server of normalizeMcpServerMap(doc.mcpServers)) {
+    byName.set(server.name, server);
+  }
+  const projects = asRecord(doc.projects);
+  if (projects !== undefined) {
+    for (const projectCfg of Object.values(projects)) {
+      const rec = asRecord(projectCfg);
+      if (rec === undefined) {
+        continue;
+      }
+      for (const server of normalizeMcpServerMap(rec.mcpServers)) {
+        // User-scope servers win over project duplicates (first-write-wins on the same name).
+        if (!byName.has(server.name)) {
+          byName.set(server.name, server);
+        }
+      }
+    }
+  }
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Read `~/.claude/CLAUDE.md` as a normalized instruction block. */
+export function readClaudeCodeInstructions(fs: ScanFs, home: string): ImportedInstruction[] {
+  const instruction = readInstructionFile(fs, path.join(home, ".claude", "CLAUDE.md"), ".claude/CLAUDE.md");
+  return instruction !== undefined ? [instruction] : [];
+}
+
+/** Read the active model from `~/.claude/settings.json` (`model`), when present. */
+export function readClaudeCodeModelPref(fs: ScanFs, home: string): ImportedModelPref | undefined {
+  const settings = asRecord(readJsonFile(fs, path.join(home, ".claude", "settings.json")));
+  const model = settings !== undefined && typeof settings.model === "string" ? settings.model.trim() : "";
+  if (model.length === 0) {
+    return undefined;
+  }
+  return { model, provider: "anthropic", sourcePath: ".claude/settings.json" };
+}
+
+/** Full Claude Code importables bundle. */
+export function readClaudeCodeImportables(options: ClaudeCodeReadOptions): AgentImportables {
+  const fs = options.fs ?? nodeScanFs();
+  const home = options.home;
+  const configDir = path.join(home, ".claude");
+  const installed = fs.isDirectory(configDir) || fs.isFile(path.join(home, ".claude.json"));
+  const mcpServers = readClaudeCodeMcpServers(fs, home);
+  const instructions = readClaudeCodeInstructions(fs, home);
+  const modelPref = readClaudeCodeModelPref(fs, home);
+  const subagents = countAgentDefinitionFiles(fs, path.join(configDir, "agents"));
+  const credentials = fs.isNonEmptyFile(path.join(configDir, ".credentials.json")) ? "present" : "none";
+  return {
+    id: "claude-code",
+    displayName: "Claude Code",
+    installed,
+    configDir,
+    credentials,
+    mcpServers,
+    instructions,
+    ...(modelPref !== undefined ? { modelPref } : {}),
+    subagents,
+    warnings: []
+  };
+}

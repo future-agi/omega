@@ -1,0 +1,13 @@
+{
+  "name": "tool-journal-fixture",
+  "entries": [
+    { "id": "charge-hold", "kind": "workflow", "module": "./entries/charge-hold.mjs", "export": "workflow" },
+    { "id": "charge-no-journal", "kind": "workflow", "module": "./entries/charge-no-journal.mjs", "export": "workflow" },
+    { "id": "charge-explicit", "kind": "workflow", "module": "./entries/charge-explicit.mjs", "export": "workflow" },
+    { "id": "pay-agent", "kind": "workflow", "module": "./entries/pay-agent.mjs", "export": "workflow" },
+    { "id": "pay-agent-app", "kind": "workflow", "module": "./entries/pay-agent-app.mjs", "export": "workflow" },
+    { "id": "pay-twice", "kind": "workflow", "module": "./entries/pay-twice.mjs", "export": "workflow" },
+    { "id": "pay-twice-app", "kind": "workflow", "module": "./entries/pay-twice-app.mjs", "export": "workflow" },
+    { "id": "plain", "kind": "workflow", "module": "./entries/plain.mjs", "export": "workflow" }
+  ]
+}

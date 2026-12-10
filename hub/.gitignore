@@ -1,0 +1,5 @@
+# Run output stays out of entries: the walk skips .omega/, and nothing else an entry writes is committed.
+.omega/
+*/out/
+node_modules/
+.env

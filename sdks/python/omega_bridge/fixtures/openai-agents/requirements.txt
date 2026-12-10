@@ -1,0 +1,3 @@
+# Direct fixture requirements; resolved transitive environment must be recorded by the cloud proof.
+openai-agents==0.24.0
+openai==3.0.0

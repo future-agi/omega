@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:architecture-benchmark:raw-row:v1",
+  "title": "Architecture raw row",
+  "type": "object",
+  "required": [
+    "experiment",
+    "mode",
+    "candidate_sha",
+    "id",
+    "status",
+    "receipt",
+    "store_scope"
+  ],
+  "properties": {
+    "experiment": {
+      "enum": [
+        "ARCH-01",
+        "ARCH-02",
+        "ARCH-03"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "SMOKE",
+        "MEASUREMENT"
+      ]
+    },
+    "candidate_sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]+$"
+    },
+    "status": {
+      "enum": [
+        "OBSERVED",
+        "INCOMPLETE",
+        "UNREACHED",
+        "NOT_RUN",
+        "UNSCORED",
+        "NOT_INSTRUMENTABLE",
+        "CHECKPOINT_NOT_REACHED",
+        "SIGNAL_NOT_CONFIRMED",
+        "RECOVERY_TIMEOUT",
+        "TRIAL_TIMEOUT"
+      ]
+    },
+    "receipt": {
+      "const": "receipt.json"
+    },
+    "original": {
+      "type": "string",
+      "pattern": "^originals/"
+    },
+    "injected": {
+      "type": "boolean"
+    },
+    "correct_settlement": {
+      "type": "boolean"
+    },
+    "kill_to_settlement_ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "capped_kill_to_settlement_ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 45000
+    },
+    "store_scope": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/store"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "cell": {
+      "type": "object",
+      "required": [
+        "cell",
+        "value",
+        "row_ids",
+        "raw_rows",
+        "receipt",
+        "receipt_sha256",
+        "registration_sha256",
+        "evidence_class",
+        "store_scope_ids",
+        "durability_limitation_line"
+      ],
+      "properties": {
+        "cell": {
+          "type": "string",
+          "description": "JSON pointer in summary.json"
+        },
+        "row_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "raw_rows": {
+          "type": "string"
+        },
+        "receipt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "receipt_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "registration_sha256": {
+          "type": "string"
+        },
+        "evidence_class": {
+          "enum": [
+            "SMOKE_NOT_A_RESULT",
+            "MEASURED_PENDING_INDEPENDENT_AUDIT",
+            "FAILED_EVIDENCE_INCOMPLETE"
+          ]
+        },
+        "durability_limitation_line": {
+          "type": "string"
+        },
+        "store_scope_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^scope-[a-f0-9]{64}$"
+          },
+          "description": "Resolve via summary.json.store_scope_registry; scope-specific row membership is in summary.row_scope_ids. No full store records are duplicated in cells."
+        }
+      }
+    },
+    "store": {
+      "type": "object",
+      "required": [
+        "store_class",
+        "implementation_kind",
+        "backend",
+        "source_path",
+        "source_commit",
+        "source_sha256",
+        "writer_count",
+        "writer_mode",
+        "limitation",
+        "persistence_measured"
+      ],
+      "properties": {
+        "store_class": {
+          "type": "string",
+          "minLength": 1
+        },
+        "implementation_kind": {
+          "enum": [
+            "class",
+            "factory",
+            "pure-function-no-store"
+          ]
+        },
+        "backend": {
+          "enum": [
+            "File JSON",
+            "SQLite",
+            "in-memory",
+            "filesystem blobs"
+          ]
+        },
+        "source_path": {
+          "type": "string",
+          "pattern": "^packages/(core|memory)/src/.+\\.ts$"
+        },
+        "source_commit": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "writer_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "writer_mode": {
+          "enum": [
+            "single-writer",
+            "concurrent",
+            "no-store",
+            "no-writer-observed"
+          ]
+        },
+        "qualified_fix": {
+          "type": "boolean",
+          "default": false
+        },
+        "limitation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "persistence_measured": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "x-integrity-contract": [
+    "registration.json is written before any measured operation and contains every scheduled row.",
+    "One final disposition per row; an absent terminal row remains NOT_RUN in analysis, never a pass.",
+    "receipt.json binds registration, rows and every retained original by SHA-256. It is not an accepted egress certificate.",
+    "analyze.py rejects duplicate IDs, mixed candidate/mode, input drift, raw-row drift and original-file drift.",
+    "table.csv and cell-provenance.json map each cell to raw row IDs, run receipt and registration; analysis-receipt.json binds these outputs and analysis modules.",
+    "A missing run receipt produces FAILED_EVIDENCE_INCOMPLETE, not qualified evidence.",
+    "For ARCH-03, unacknowledged checkpoints have no injection timestamp or capped observation. No-crash controls are excluded from injected denominators.",
+    "Scheduled during-activation rows remain NOT_INSTRUMENTABLE. No replacement hook or fallback is automatically selected.",
+    "ARCH-03 correct_settlement requires explicit joins of task, queue payload/completion, process owner, observation, artifact-reference metadata, decision, receipt and promotion. Referential-integrity predicates and failed checks remain in score.json/raw score; blob integrity alone cannot establish settlement.",
+    "ARCH-02 scheduled_blocks is the full registered block census. attempted_blocks requires a retained child-start marker or launch/terminal evidence, including failed/timed-out and partial pairs. Missing terminal rows backed by entry evidence are INCOMPLETE, not synthesized NOT_RUN. No entry evidence means no counted attempt; usable_blocks remains the correctly matched complete-pair subset.",
+    "Rule 394: every raw measurement row, operation row, JSON summary scope and reduced cell binds the measured class/factory, backend, exact source path/commit and per-root writer count. Missing class/backend/writer count fails the reducer.",
+    "Store identities and configured backends are extracted from candidate source with the staged TypeScript parser and source digests bound to the exact build receipt; unsupported source/composition drift stops.",
+    "A File JSON row is unqualified unless both triage input fixed records and runtime qualified-fix evidence agree on class, path, candidate SHA, fix commit and passing race-test receipt. Unqualified rows and cells retain the fixed durable-1 limitation line.",
+    "ARCH-03 is single-writer restart only; overlapping trials have disjoint roots. writer_count is peak overlapping evidenced processes per root; zero-start rows and empty cells are explicitly unmeasured.",
+    "Pure policy rows identify decidePromotion at its actual source SHA as pure-function-no-store, in-memory, writer_count=0. This is explicit non-persistence, not a store result.",
+    "An omitted per-row qualified_fix flag is conservatively treated as false by the reducer; unqualified File JSON rows receive the limitation. An absent global runtime qualified-fix input still stops execution.",
+    "Reduced summary schema v2 stores each distinct scope exactly once in store_scope_registry, keyed by scope- plus SHA256 of canonical sorted compact ASCII JSON. Top-level/result/census/cell store_scope_ids reference that registry. Raw rows and operations retain full store_scope.",
+    "summary.row_scope_ids maps each row to its exact scope ids; per-cell row_ids plus this map preserve mixed P/V membership without repeating row lists per store. Empty cells reference explicitly unmeasured registered scopes.",
+    "ARCH-03 phase_spans and audit_queries entries with row_id bind to that row only, not the enclosing panel. Cell emission is streamed to table.csv and cell-provenance.json.",
+    "An ARCH-02 operation without its own store_scope is refused before parent fields are merged. In-memory backends never measure persistence; zero observed writers use no-writer-observed (pure functions use no-store)."
+  ]
+}

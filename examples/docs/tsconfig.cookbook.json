@@ -1,0 +1,10 @@
+{
+  "//": "Report mode (pnpm docs:typecheck): type-checks the cookbook recipes as JavaScript and counts the errors. The count does not fail the build until the recipes are ported to TypeScript.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["../cookbook/*/index.mjs"],
+  "exclude": []
+}

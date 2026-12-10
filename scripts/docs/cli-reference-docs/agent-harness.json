@@ -1,0 +1,7 @@
+{
+  "subcommands": {
+    "bench": "Run benchmarks against the agent and score them.",
+    "models": "List the model vendors you can pass to `--model`.",
+    "run": "Run the agent once on a goal and print its answer."
+  }
+}

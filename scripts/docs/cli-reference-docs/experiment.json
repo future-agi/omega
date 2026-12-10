@@ -1,0 +1,37 @@
+{
+  "include": ["_server"],
+  "subcommands": {
+    "run": "Score each variant, pick the winner and print a proposal to keep it."
+  },
+  "flags": {
+    "--timeout": {
+      "summary": "The request timeout in seconds, defaulting to 30.",
+      "default": 30
+    },
+    "--token-file": "Read the bearer token from this file. Use it together with `--server`. Without either flag, OMEGA_EXPERIMENTS_SERVER and OMEGA_EXPERIMENTS_TOKEN_FILE are used together, or, when both are unset, the active profile's server and token file. A server and a token from different sources are refused."
+  },
+  "subcommandFlags": {
+    "compare": {
+      "--fail-on-regression": "Exit 1 when any row regressed or lost a pass the baseline had (failed, unscored or missing in the candidate), after printing the full result, and write one line to stderr; stdout is unchanged."
+    },
+    "start": {
+      "--dataset": "The dataset whose rows the workflow runs on: 1 to 64 letters, digits, `_` or `-`, starting with a letter or digit.",
+      "--workflow": "The ID of the workflow entry to run on every row of the dataset, at most 256 characters.",
+      "--preset": "Run every row under this run preset of the workflow, as `<id>` or `<id>@<version>` with a positive whole-number version.",
+      "--no-preset": "Run the workflow as written, without a run preset.",
+      "--evaluator": "Score each row with this registry evaluator, as `<name>` or `<name>@<version>`; repeat it for up to 20 evaluators.",
+      "--name": "A name for the experiment, 1 to 120 characters.",
+      "--wait": "Wait for the experiment to finish, checking every 2 seconds, then print what `omega experiment get` prints; exit 1 if it ends interrupted or is still running when the wait ends.",
+      "--idempotency-key": "Send this Idempotency-Key instead of a random UUID, so repeating the request does not start a second experiment: 1 to 255 visible ASCII characters, not a `batch-<sha256>-<n>` or `p.v1.` key.",
+      "--timeout": "Without --wait, the request timeout in seconds, defaulting to 30; with --wait, how many seconds to wait for the experiment to finish, greater than 0 and at most 86400, defaulting to 600, with 30 seconds for each request."
+    }
+  },
+  "subcommandArguments": {
+    "get": {
+      "id": "The experiment's ID: 1 to 128 letters, digits, `_` or `-`."
+    },
+    "compare": {
+      "id": "The ID of the candidate experiment to compare with the --baseline experiment."
+    }
+  }
+}

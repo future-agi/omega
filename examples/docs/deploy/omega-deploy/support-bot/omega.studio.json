@@ -1,0 +1,6 @@
+{
+  "name": "support-bot",
+  "entries": [
+    { "id": "support", "kind": "agent", "module": "./agent.ts", "export": "support" }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "dep-4b1f0c8e2a9d7f36",
+  "name": "support-bot",
+  "revision": 1,
+  "status": "building",
+  "url": null,
+  "studioUrl": null,
+  "message": null,
+  "urlReach": null,
+  "urlNote": null,
+  "liveRevision": null,
+  "revisionCount": 1,
+  "createdAt": "2026-11-02T09:01:00.000Z",
+  "updatedAt": "2026-11-02T09:01:00.000Z",
+  "accessToken": "test-access-token-1"
+}

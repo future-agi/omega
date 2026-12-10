@@ -1,0 +1,267 @@
+{
+  "subcommands": {
+    "delete": "Delete a memory record. `--erase` also removes its links and verifies nothing remains.",
+    "operations": "List the operations recorded on the memory store.",
+    "event-log": "Check a memory event log.",
+    "block": "Create, list, update, attach and detach memory blocks.",
+    "block create": "Create a memory block: a labeled piece of memory an agent always sees.",
+    "block list": "List memory blocks.",
+    "block update": "Change a block's content, label or tags.",
+    "block attach": "Attach a block to an agent.",
+    "block detach": "Detach a block from an agent.",
+    "link": "Create, list and delete links between memory records.",
+    "link create": "Link two memory records, for example to say one updates the other.",
+    "link list": "List links.",
+    "link delete": "Delete a link.",
+    "conflicts": "List memory records that conflict with each other.",
+    "conflict": "Check and resolve memory conflicts.",
+    "conflict policy": "Check the conflicts against the conflict policy.",
+    "conflict resolve": "Resolve a conflict.",
+    "snapshot apply": "Apply a reviewed candidate snapshot to the store.",
+    "snapshot create": "Record a snapshot of the store.",
+    "snapshot diff": "Show what changed between two snapshots.",
+    "snapshot export": "Write a snapshot of the store to a file.",
+    "snapshot replay": "Run a search against a snapshot.",
+    "snapshot restore": "Restore the store from a snapshot.",
+    "snapshot review": "Check the changes between two snapshots against review gates.",
+    "consolidation cycle": "Run a scheduled consolidation, when it is due.",
+    "consolidation plan": "Plan how to merge and tidy related memories.",
+    "consolidation pressure": "Measure how much the store needs consolidating.",
+    "consolidation receipt": "Create, rehearse and apply consolidation receipts.",
+    "consolidation receipt create": "Create a receipt for a reviewed consolidation plan.",
+    "consolidation receipt rehearse": "Rehearse a consolidation receipt.",
+    "consolidation receipt apply": "Apply a consolidation receipt to a snapshot.",
+    "consolidation receipt list": "List consolidation receipts.",
+    "consolidation receipt get": "Show one consolidation receipt.",
+    "consolidation rollback": "Rehearse and apply rollbacks of a consolidation.",
+    "consolidation rollback rehearse": "Rehearse rolling back a consolidation.",
+    "consolidation rollback apply": "Roll back a consolidation.",
+    "consolidation rollback list": "List consolidation rollbacks.",
+    "consolidation rollback get": "Show one consolidation rollback.",
+    "lessons": "Plan, sweep and tidy the lessons chat sessions saved.",
+    "lessons plan": "Show what a lessons sweep would change.",
+    "lessons sweep": "Merge and expire an agent's saved lessons.",
+    "lessons stats": "Show statistics about the saved lessons.",
+    "lessons purge-expired": "Remove expired lessons.",
+    "team": "Manage shared memory folders and who can read or write them.",
+    "team tree": "Show the shared memory folders.",
+    "team add": "Add a shared memory folder.",
+    "team grant": "Give a principal rights on a folder.",
+    "team revoke": "Take rights away from a principal.",
+    "team grants": "List the rights on a folder.",
+    "team access": "Check whether a principal has a right on a folder.",
+    "audit-global": "List, read-only, the `global` records a store that organizations share holds, with each one's writer, to review those written before a multi-tenant `put` stopped writing them.",
+    "repair-tenant-ids": "Review, and with `--apply --actor` repair, the records a store holds with a scope or tenant id that is not a string (written before such ids were refused). A dry run by default: it lists each such record and writes nothing.",
+    "event-log verify": "Recompute a memory event log's hash chain, read-only, and exit 1 when the chain breaks or a line was quarantined.",
+    "key": "Export the data key that seals a file memory store at rest. `key export` prints it as one base64 line."
+  },
+  "subcommandFlags": {
+    "export": {
+      "--out": "The file to write the bundle to."
+    },
+    "snapshot export": {
+      "--label": "A label for the snapshot.",
+      "--out": "The file to write the snapshot to."
+    },
+    "consolidation plan": {
+      "--out": "Write the plan to this file.",
+      "--bundle": "The snapshot to plan from. Without it, the store."
+    },
+    "consolidation pressure": {
+      "--out": "Write the pressure report to this file.",
+      "--bundle": "The snapshot to measure. Without it, the store."
+    },
+    "consolidation receipt apply": {
+      "--bundle": "The snapshot to apply the receipt to."
+    },
+    "import": {
+      "--bundle": "The bundle to import."
+    },
+    "snapshot replay": {
+      "--bundle": "The snapshot to search."
+    },
+    "snapshot restore": {
+      "--bundle": "The snapshot to restore.",
+      "--allow-org-rehome": "Let the restore move records the store holds to another organization. Needs `--actor-agent-id` or `--actor-user-id`, recorded on the restore with each move.",
+      "--actor-user-id": "The person who moves records to another organization. `--allow-org-rehome` needs it or `--actor-agent-id`; it is recorded on the restore."
+    },
+    "snapshot diff": {
+      "--from": "The snapshot to compare from.",
+      "--to": "The snapshot to compare to. Without it, the store."
+    },
+    "snapshot review": {
+      "--from": "The snapshot to compare from.",
+      "--to": "The snapshot to compare to. Without it, the store."
+    },
+    "snapshot apply": {
+      "--from": "The baseline snapshot.",
+      "--to": "The candidate snapshot to apply."
+    },
+    "consolidation receipt list": {
+      "--status": "List only receipts with this status."
+    },
+    "consolidation rollback list": {
+      "--status": "List only rollbacks with this status."
+    },
+    "consolidation cycle": {
+      "--interval-ms": "How often the schedule comes due, in milliseconds.",
+      "--force": "Run even when the schedule is not due."
+    },
+    "rest-cycle": {
+      "--interval-ms": "How often to check, in milliseconds. At least 1000.",
+      "--apply": "Apply the changes. Needs `--approved-by`."
+    },
+    "lessons purge-expired": {
+      "--apply": "Remove the lessons. Without it, only the list is printed.",
+      "--limit": "The most lessons to remove.",
+      "--no-decay-eviction": "With `--apply`, skip the soft delete of decayed memories; tombstones past their retention are still purged."
+    },
+    "operations": {
+      "--limit": "The most operations to list.",
+      "--kind": "List only operations of this kind."
+    },
+    "search": {
+      "--limit": "The most results to return.",
+      "--kind": "Search only memories of this kind.",
+      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, the query must name one tenant with its `--org-id`."
+    },
+    "put": {
+      "--kind": "The kind of memory."
+    },
+    "link create": {
+      "--kind": "What the link means, such as `updates`."
+    },
+    "team revoke": {
+      "--rights": "The rights to take away, comma-separated."
+    },
+    "team grant": {
+      "--rights": "The rights to give, comma-separated, such as `read,write`."
+    },
+    "block create": {
+      "--label": "The block's label.",
+      "--namespace": "The namespace the block belongs to.",
+      "--limit": "The most characters the block holds. Content longer than the limit is refused and nothing is written, unless `--truncate` is given.",
+      "--truncate": "Keep the first `--limit` characters of content longer than the limit, and say so, in place of the refusal."
+    },
+    "block update": {
+      "--label": "The block's new label.",
+      "--limit": "A new character limit for the block. Content longer than the limit is refused and nothing is written, unless `--truncate` is given.",
+      "--truncate": "Keep the first `--limit` characters of content longer than the limit, and say so, in place of the refusal."
+    },
+    "snapshot create": {
+      "--label": "A label for the snapshot."
+    },
+    "delete": {
+      "--reason": "Why the record is deleted, recorded in the receipt.",
+      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, a tenant flag below the organization needs `--org-id`, and a delete with no tenant flag needs `--all-tenants`."
+    },
+    "conflict resolve": {
+      "--reason": "Why, recorded with the resolution."
+    },
+    "block list": {
+      "--namespace": "List only blocks in this namespace."
+    },
+    "project": {
+      "--namespace": "Show only this namespace."
+    },
+    "audit-global": {
+      "--tenancy": "Must be `multi-tenant`: the store is one that organizations share. With `single-org`, or without it, the command refuses."
+    },
+    "list": {
+      "--tenancy": "`single-org` (the default) or `multi-tenant`. With `multi-tenant`, the list must name one tenant with its `--org-id`."
+    },
+    "repair-tenant-ids": {
+      "--set": "`<memoryId>.<field>=<value>`: the string a held field becomes. Repeat it, once per field; alone it checks each and prints the plan.",
+      "--apply": "Write the repairs (needs `--actor`). Every rewrite is checked first, so one bad `--set` writes nothing.",
+      "--actor": "The user id the repair names in the store's operation log."
+    },
+    "erase": {
+      "--user": "Selects the records whose `ownerId` is this id (aliases `--owner-id`, `--user-id`). It does not match `workspaceId`: an `omega chat` project is `--workspace-id <project>`.",
+      "--sessions": "Comma-separated session ids (or a repeated `--session-id`). Selects the records of those sessions that name no other owner and no other workspace.",
+      "--reason": "Why the records are erased, recorded on every receipt. Default: `erasure request`.",
+      "--receipt-dir": "The folder each receipt is written to, as `<recordId>.json`. It is created and checked before anything is erased. Default: `.omega/erase-receipts`.",
+      "--verbose": "Print every receipt line (with `--dry-run`, every matched id) in place of the first three.",
+      "--blocks": "Also erase memory blocks owned by `--user` or held by `--workspace-id` (`--sessions` selects no block and `--org-id` narrows none). Prints a receipt line per block and writes `<blockId>.json` in `--receipt-dir` (`--dry-run` counts and lists the first three matched block ids, every one with `--verbose`, without erasing; `--json` adds `blockReceipts` and block counts)."
+    },
+    "block delete": {
+      "--label": "Select the one block with this label to erase in place of `<blockId>`, narrowed by `--workspace-id` or `--scope` when given, and print its erasure receipt. Zero matches (`MEMORY_BLOCK_NOT_FOUND`) or multiple matches (`MEMORY_BLOCK_LABEL_AMBIGUOUS`) erase nothing and exit 1 with a refusal."
+    }
+  },
+  "flags": {
+    "--read-only": "Make the block read-only for agents.",
+    "--reviewed-cluster": "A conflict cluster that was reviewed. Repeat it for more.",
+    "--strict": "Treat every unresolved conflict as a failure.",
+    "--action": "How to resolve the conflict, such as `accept-target`.",
+    "--include-resolved": "Also list resolved conflicts.",
+    "--schedule-id": "The consolidation schedule's id.",
+    "--mode": "`dry_run` shows the result; `apply` makes the change.",
+    "--receipt": "A consolidation receipt id or file.",
+    "--rehearsal": "The rehearsal that `receipt rehearse` wrote.",
+    "--eval-ref": "A retrieval eval that backs the plan.",
+    "--plan": "The consolidation plan.",
+    "--review-status": "The plan's review status.",
+    "--receipt-store": {
+      "summary": "The consolidation receipt store.",
+      "default": ".omega/memory-consolidation-receipts.json"
+    },
+    "--rehearsal-ref": "A reference to the rehearsal.",
+    "--rehearsed-action": "Which actions were rehearsed, or `all`.",
+    "--apply-result": "The result of the consolidation apply.",
+    "--approval-ref": "A reference to the rollback's approval.",
+    "--proof-out": "Write a proof receipt to this file.",
+    "--proof-store": "Save the proof receipt in this store.",
+    "--save-proof": "Save the proof receipt in the default proof store.",
+    "--rollback-bundle": "The snapshot to roll back to.",
+    "--undo-rehearsal": "The rehearsal that `rollback rehearse` wrote.",
+    "--receipt-id": "List only rollbacks of this receipt.",
+    "--rollback-store": {
+      "summary": "The consolidation rollback store.",
+      "default": ".omega/memory-consolidation-rollbacks.json"
+    },
+    "--erase": "Erase the record: remove its links, redact its audit content and check that nothing remains. Prints a receipt.",
+    "--verify": "Same as `--erase`.",
+    "--no-cascade": "With `--erase`, keep the links that point at the record.",
+    "--receipt-out": "Write the erasure receipt to this file.",
+    "--requested-by": "Who asked for the erasure, recorded in the receipt.",
+    "--exporter-id": "Who made the export, recorded in the bundle.",
+    "--note": "A note recorded in the bundle.",
+    "--probe": "A search to record with the bundle, to check retrieval after import.",
+    "--seal-key-env": "The environment variable that holds the key to seal or open the bundle.",
+    "--seal-key-id": "The id of the sealing key, recorded in the bundle.",
+    "--preserve-ids": "Keep the records' ids instead of giving them new ones.",
+    "--source-id": "The record or block the link starts from.",
+    "--target-id": "The record or block the link points at.",
+    "--provenance": "Show where each record came from.",
+    "--no-operations": "Leave the operation history out.",
+    "--approved-by": "Who approved the changes, recorded with them.",
+    "--pressure": "The pressure report that `consolidation pressure` wrote.",
+    "--watch": "Keep measuring the store and print what a rest cycle would do. Never applies changes.",
+    "--include-quarantined": "Also return quarantined memories.",
+    "--query": "What to search for.",
+    "--strategy": {
+      "summary": "How to rank results. `auto` picks a ranking from the query's shape.",
+      "default": "auto"
+    },
+    "--reviewed-gate": "A review gate that passed. Repeat it for more.",
+    "--shared-block-id": "Include this shared block in the search.",
+    "--allow-fingerprint-mismatch": "Restore even when the snapshot's fingerprint does not match.",
+    "--replace-operations": "Replace the operation history with the snapshot's.",
+    "--right": "The right to check, such as `read`.",
+    "--root": {
+      "summary": "The root of the shared memory folders.",
+      "default": ".omega"
+    },
+    "--as": "The principal making the change.",
+    "--no-inherit": "Do not pass the rights down to subfolders."
+  },
+  "arguments": {
+    "blockId": "The block's id. `omega memory block list` shows them.",
+    "linkId": "The link's id.",
+    "receiptId": "The consolidation receipt's id.",
+    "rollbackApplyId": "The rollback's id.",
+    "memoryId": "The memory record's id.",
+    "events.jsonl": "The memory event log file.",
+    "path": "The shared memory folder.",
+    "principal": "The user or agent the rights are for."
+  }
+}

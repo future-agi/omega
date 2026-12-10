@@ -1,0 +1,12 @@
+// Run multi-agent-patterns.ts with no API key and no network, against its recorded replies, so the
+// page's output block can be re-run in CI. It prints what the example prints.
+import { withReplay } from "@omega/core/testing";
+import { main as example } from "./multi-agent-patterns.ts";
+import { HANDOFF_EXCHANGES } from "./multi-agent-patterns-replies.ts";
+
+export async function main() {
+  const { result } = await withReplay({ exchanges: HANDOFF_EXCHANGES }, example);
+  return result;
+}
+
+if (process.argv[1] === import.meta.filename) await main();

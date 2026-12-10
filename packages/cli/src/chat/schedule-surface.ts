@@ -1,0 +1,142 @@
+/**
+ * `/schedule` outside the interactive terminal.
+ *
+ * With a workspace root (line-mode chat always passes one) `/schedule in|at|every|on-event ... | list | cancel <id>`
+ * really writes `.omega/scheduled-tasks.json` in a trusted folder, the store the line-mode tick and the schedule daemon
+ * drain, so a task created here fires as a real turn. In a folder that is not trusted it schedules for this session
+ * only, and the file is neither read nor written. Monitor triggers (when-file / when / when-url) need the interactive
+ * evaluator and are refused honestly. A bare `/schedule` still answers where the full scheduler lives.
+ */
+
+import { randomBytes } from "node:crypto";
+import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { parseScheduleCommand, type ScheduledTask } from "./scheduler.js";
+import { workspaceScheduledTaskStore } from "./scheduler-store.js";
+import type { ChatCommandIo } from "./types.js";
+import { writeOut } from "./utils.js";
+
+const SCHEDULE_PROTOCOL = "omega-chat-schedule-availability/v0";
+const LINE_MODE_SCHEDULE_SCOPE = "monitor triggers (when-file / when / when-url) need the interactive terminal; line mode supports in / at / every / on-event.";
+
+/** What `/schedule` accepts in the interactive terminal — quoted, not re-implemented. */
+const SCHEDULE_USAGE = "/schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>";
+
+/** Local commands that already exist in line mode and do the nearest thing. */
+const LOCAL_ALTERNATIVES = ["/tasks --json", "/background researcher <task>", "/goal <condition>"];
+
+export interface ScheduleSlashCommandInput {
+  readonly io: ChatCommandIo;
+  readonly json: boolean;
+  /**
+   * When set, line mode really schedules: tasks are written to `<workspaceRoot>/.omega/scheduled-tasks.json`, the
+   * store the line-mode tick (and the schedule daemon) drains. Without it the command only reports availability.
+   */
+  readonly workspaceRoot?: string;
+  readonly now?: () => number;
+}
+
+/** Triggers the line-mode drain can fire: clock tasks and event chains. Monitors need the interactive evaluator. */
+function lineModeSupports(task: ScheduledTask): boolean {
+  return task.trigger.kind === "once" || task.trigger.kind === "every" || task.trigger.kind === "event";
+}
+
+function describeTask(task: ScheduledTask): string {
+  const t = task.trigger;
+  const when = t.kind === "once" ? `once at ${new Date(t.at).toISOString()}` : t.kind === "every" ? `every ${t.intervalMs / 1000}s, next ${new Date(t.nextAt).toISOString()}` : t.kind === "event" ? `on event ${t.event}` : t.kind;
+  return `${task.id}  [${task.status}]  ${when}  ${task.prompt}`;
+}
+
+/**
+ * `/schedule <args>` against the workspace's store (the on-disk file in a trusted folder; this session's own
+ * schedules in any other folder, see `workspaceScheduledTaskStore`). Returns the text to print.
+ */
+export function runLineModeSchedule(workspaceRoot: string, line: string, json: boolean, now: number, env?: NodeJS.ProcessEnv): string {
+  const store = workspaceScheduledTaskStore(workspaceRoot, env);
+  const argv = line.trim().split(/\s+/).slice(1).filter((a) => a !== "--json");
+  const reply = (payload: Record<string, unknown>, text: string): string => (json ? `${JSON.stringify({ schedule: payload })}\n` : `${text}\n`);
+  const cmd = parseScheduleCommand(argv, now);
+  if (cmd.kind === "error") return reply({ error: cmd.message }, cmd.message);
+  if (cmd.kind === "list") {
+    const tasks = store.load();
+    return reply({ tasks }, tasks.length === 0 ? "no scheduled tasks" : tasks.map(describeTask).join("\n"));
+  }
+  if (cmd.kind === "cancel") {
+    const tasks = store.load();
+    const hit = tasks.find((t) => t.id === cmd.id);
+    if (hit === undefined) return reply({ error: `no task ${cmd.id}` }, `no task ${cmd.id}. /schedule list shows ids.`);
+    store.save(tasks.map((t) => (t.id === cmd.id ? { ...t, status: "cancelled" as const } : t)));
+    return reply({ cancelled: cmd.id }, `cancelled ${cmd.id}`);
+  }
+  if (cmd.kind === "fireEvent") {
+    return reply({ error: "fire-event is interactive-only" }, "fire-event works in the interactive terminal; in line mode chain tasks with `on-event task:<id> <prompt>`.");
+  }
+  const status = cmd.trigger.kind === "every" ? "recurring" : cmd.trigger.kind === "event" ? "waiting" : "pending";
+  const task: ScheduledTask = { id: `sch_${now.toString(36)}_${randomBytes(3).toString("hex")}`, prompt: cmd.prompt, trigger: cmd.trigger, status, createdAt: now, fireCount: 0 };
+  if (!lineModeSupports(task)) {
+    return reply({ error: "monitor triggers need the interactive terminal" }, LINE_MODE_SCHEDULE_SCOPE);
+  }
+  store.save([...store.load(), task]);
+  return reply({ scheduled: task }, `scheduled ${describeTask(task)}`);
+}
+
+export function createScheduleSlashCommand<Ctx>(
+  input: ScheduleSlashCommandInput
+): ChatSlashCommand<Ctx> {
+  return {
+    name: "/schedule",
+    aliases: ["/schedules"],
+    summary: "run a prompt later, on a repeat, or as a reminder — interactive terminal",
+    acceptsArgs: true,
+    source: "builtin",
+    match: (line) => ["/schedule", "/schedules"].includes(slashToken(line)),
+    run: async (line) => {
+      const json = input.json || /(^|\s)--json(\s|$)/u.test(line);
+      const args = line.trim().split(/\s+/).filter((a) => a !== "--json");
+      if (input.workspaceRoot !== undefined && args.length > 1) {
+        writeOut(input.io, runLineModeSchedule(input.workspaceRoot, line, json, (input.now ?? Date.now)(), input.io.env ?? process.env));
+        return;
+      }
+      writeOut(input.io, formatScheduleAvailabilityReceipt(json, input.workspaceRoot !== undefined));
+    }
+  };
+}
+
+export function formatScheduleAvailabilityReceipt(json: boolean, lineModeAvailable = false): string {
+  if (json) {
+    return `${JSON.stringify({
+      schedule: {
+        protocol: SCHEDULE_PROTOCOL,
+        available: lineModeAvailable,
+        surface: lineModeAvailable ? "line-mode" : "interactive-terminal",
+        reason: lineModeAvailable ? LINE_MODE_SCHEDULE_SCOPE : "The scheduler runs in the interactive chat terminal; this session is line mode.",
+        usage: SCHEDULE_USAGE,
+        openInteractive: "omega chat",
+        localAlternatives: LOCAL_ALTERNATIVES,
+        scheduled: false,
+        modelTurn: false
+      }
+    })}\n`;
+  }
+  if (lineModeAvailable) {
+    return [
+      "",
+      `  ${SCHEDULE_USAGE}`,
+      `    ${LINE_MODE_SCHEDULE_SCOPE}`,
+      "    Open it: run `omega chat` (no arguments) and type /schedule there.",
+      `    ${LOCAL_ALTERNATIVES.join("  ·  ")}`,
+      "    Nothing was scheduled by this command.",
+      "    Details: /schedule --json",
+      ""
+    ].join("\n");
+  }
+  return [
+    "",
+    "  /schedule — available in the interactive terminal",
+    `    There it runs a prompt later: ${SCHEDULE_USAGE}`,
+    "    Open it: run `omega chat` (no arguments) and type /schedule there.",
+    `    Here instead: ${LOCAL_ALTERNATIVES.join("  ·  ")}`,
+    "    Nothing was scheduled by this command.",
+    "    Details: /schedule --json",
+    ""
+  ].join("\n");
+}

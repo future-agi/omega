@@ -1,0 +1,3 @@
+test.mjs fails. Fix src/greet.mjs and run the test.
+/mode auto-edit
+Apply the fix.

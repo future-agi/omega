@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/consolidation-and-snapshots.md": {
+      "packages/memory/src/memory-consolidation-apply.ts:312-519": [{ "text": "export async function applyConsolidation(", "sha": "50c24ccbca21" }],
+      "packages/memory/src/memory-consolidation-apply.ts:968-1041": [{ "text": "async function applyConsolidationBatched(", "sha": "8b52c89bada6" }],
+      "packages/memory/src/mgmt/compaction.ts:101-184": [{ "text": "export function compactLowValueMemories(", "sha": "66f9267769f8" }],
+      "packages/memory/src/mgmt/compaction.ts:160-171": [{ "text": "if (!evictSet.has(event.id)) {", "sha": "e22343798dd8" }],
+      "packages/memory/src/mgmt/consolidation.ts:135-230": [{ "text": "export function runConsolidationCycle(log: MemoryEventLog, options: DeterministicConsolidationOptions): ConsolidationCycleReport {", "sha": "b89ec4665654" }],
+      "packages/memory/src/mgmt/consolidation.ts:237-267": [{ "text": "export async function runSemanticConsolidationCycle(", "sha": "39d629e86da7" }],
+      "packages/memory/src/mgmt/consolidation.ts:362-403": [{ "text": "function detectContradictions(", "sha": "156231d738a8" }],
+      "packages/memory/src/mgmt/consolidation.ts:71": [{ "text": "export const DEFAULT_CONSOLIDATION_SIMILARITY = 0.86;", "sha": "e8f7870b59e5" }],
+      "packages/memory/src/mgmt/export.ts:59-189": [{ "text": "export function exportScope(log: MemoryEventLog, scope: OmegaMemoryScopeRef, options: ScopeExportOptions = {}): MemoryExportBundle {", "sha": "b21970172062" }],
+      "packages/memory/src/mgmt/types.ts:112-129": [{ "text": "export function memoryScopeAuthorityKey(scope: OmegaMemoryScopeRef): string {", "sha": "3e4b335005dd" }],
+      "packages/memory/src/mgmt/types.ts:325-337": [{ "text": "export interface MemoryExportBundle {", "sha": "addab6e2230c" }],
+      "packages/memory/src/mgmt/types.ts:49-56": [{ "text": "export type MemoryMgmtErrorCode =", "sha": "08da0ea5261a" }],
+      "packages/memory/src/stores/memory.ts:10433-10439": [{ "text": "", "sha": "1e615292d1b6" }],
+      "packages/memory/src/stores/memory.ts:15357-15359": [{ "text": "}", "sha": "71eafc671d7d" }],
+      "packages/memory/src/stores/memory.ts:15492-15562": [{ "text": "}", "sha": "b5940d1fb70e" }],
+      "packages/memory/src/stores/memory.ts:16137-16155": [{ "text": "\"applyFileMemoryConsolidationBatch\", \"recordId\");", "sha": "44f6e6290cca" }],
+      "packages/memory/src/stores/memory.ts:3740-3790": [{ "text": "...(options.label !== undefined ? { label: options.label } : {}),", "sha": "084f9c286578" }],
+      "packages/memory/src/stores/memory.ts:3765-3788": [{ "text": "}", "sha": "332878cd5bdb" }],
+      "packages/memory/src/stores/memory.ts:4994-5417": [{ "text": "readonly memoryId?: string;", "sha": "fc5ff658adb3" }],
+      "packages/memory/src/stores/memory.ts:6334-6375": [{ "text": "blocks,", "sha": "ea36b022f6d2" }],
+      "packages/memory/src/stores/memory.ts:6405-6530": [{ "text": "", "sha": "06b9beb6bbe1" }],
+      "packages/memory/src/stores/memory.ts:6608-7952": [{ "text": "}", "sha": "e2951849ac65" }],
+      "packages/memory/src/stores/memory.ts:8167-8287": [{ "text": "pressure,", "sha": "09f9da4ae898" }]
+    }
+  }
+}

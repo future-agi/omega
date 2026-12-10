@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/claude-on-vertex.md": {
+      "packages/core/src/vertex-anthropic-chat.ts:122-152": [{ "text": "function vertexTransport(", "sha": "20c6841345af" }],
+      "packages/core/src/vertex-anthropic-chat.ts:180-193": [{ "text": "const provider = new AnthropicMessagesProvider({", "sha": "df5c8b5ed707" }],
+      "packages/core/src/vertex-anthropic-chat.ts:204-260": [{ "text": "export function createVertexAnthropicProviderFromModelSpec(", "sha": "a9932c8746f0" }],
+      "packages/core/src/vertex-anthropic-chat.ts:212-220": [{ "text": "const common = {", "sha": "f0ad2adbd8b9" }],
+      "packages/core/src/vertex-anthropic-chat.ts:221-225": [{ "text": "if (options.apiKey !== undefined && options.apiKey.trim() !== \"\") {", "sha": "b06ea29e51f3" }],
+      "packages/core/src/vertex-anthropic-chat.ts:226-229": [{ "text": "const path = resolveVertexCredentialsPath(env);", "sha": "08c9a4dafcba" }],
+      "packages/core/src/vertex-anthropic-chat.ts:43-64": [{ "text": "export interface VertexAnthropicProviderOptions extends ProviderTuning {", "sha": "908673277d40" }],
+      "packages/core/src/vertex-anthropic-chat.ts:74-83": [{ "text": "export function vertexAnthropicBaseUrl(location: string): string {", "sha": "30ec66e72cdd" }],
+      "packages/core/src/vertex-anthropic-chat.ts:86-99": [{ "text": "function hintFor(status: number, project: string, location: string, model: string): string | undefined {", "sha": "caa31b982f72" }]
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "protocol": "omega-pollution-sweep-lists/v1",
+  "description": "Named lists of existing test files for scripts/pollution-sweep.mjs. An entry is a package directory and either explicit files (relative to the package) or a regular expression over the package's tracked *.test.ts files. Live tests (*.live.test.ts) are always left out.",
+  "lists": {
+    "memory-tenancy": {
+      "package": "packages/memory",
+      "files": [
+        "src/contracts-guards.test.ts",
+        "src/memory-explain-tenancy.test.ts",
+        "src/memory-extraction-tenancy.test.ts",
+        "src/memory-tenant-scoped-store.test.ts",
+        "src/memory-promotion-binding.test.ts",
+        "src/memory-ingest-write-gate.test.ts",
+        "src/memory-erasure-reach.test.ts",
+        "src/mgmt/retention-and-export.test.ts",
+        "src/mgmt/consolidation-compaction.test.ts",
+        "src/event-log/translator-scope-containment.test.ts",
+        "src/ingest/source-ingest-contract.test.ts",
+        "src/stores/memory-consolidation-lifecycle.test.ts"
+      ]
+    },
+    "core-memory": {
+      "package": "packages/core",
+      "files": [
+        "src/memory-layers.test.ts",
+        "src/memory-layers-hardening.test.ts",
+        "src/embodied-layered-memory.test.ts",
+        "src/memory-tools.test.ts",
+        "src/durable-task.test.ts",
+        "src/workflow-dispatch-policy-receipt-store.test.ts",
+        "src/runtime-memory-tenant-ids.test.ts",
+        "src/shared-memory-plane.test.ts"
+      ]
+    },
+    "memory-all": {
+      "package": "packages/memory",
+      "match": "^src/.*\\.test\\.ts$"
+    },
+    "core-memory-all": {
+      "package": "packages/core",
+      "match": "^src/(?:[^/]*memory[^/]*|embodied-[^/]*|delegated-work[^/]*|workflow-dispatch-policy[^/]*|durable-task[^/]*)\\.test\\.ts$"
+    },
+    "core-run-context": {
+      "description": "P-POLL phase A2: core's run-context files (runtime.ts, contexts.ts, framework.ts's handoff, workflow.ts, workflow-nested.ts; PP-43, PP-48) and core's SQLite stores outside SqliteMemoryStore (PP-58), which core-memory-all does not match.",
+      "package": "packages/core",
+      "files": [
+        "src/runtime-memory-tenant-ids.test.ts",
+        "src/runtime-memory-write-gate.test.ts",
+        "src/contexts.test.ts",
+        "src/contexts-handoff-recall.test.ts",
+        "src/framework-run-options.test.ts",
+        "src/framework-handoff-routing.test.ts",
+        "src/framework-handoff-approval.test.ts",
+        "src/workflow.test.ts",
+        "src/workflow-runs.test.ts",
+        "src/workflow-nested.test.ts",
+        "src/sqlite-delegated-work-store.test.ts",
+        "src/sqlite-eval-registry.test.ts"
+      ]
+    }
+  }
+}

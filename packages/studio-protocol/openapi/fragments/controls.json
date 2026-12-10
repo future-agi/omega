@@ -1,0 +1,1699 @@
+{
+  "x-omega-fragment": "controls",
+  "paths": {
+    "/studio/v1/interrupts": {
+      "get": {
+        "operationId": "listInterrupts",
+        "summary": "The waiting list: every pause that waits on a person (approvals, waits, breakpoints) across runs, oldest first.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "pending (default), resolved, withdrawn or all.",
+            "schema": {
+              "enum": [
+                "pending",
+                "resolved",
+                "withdrawn",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "runId",
+            "in": "query",
+            "required": false,
+            "description": "Only this run's interrupts.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "query",
+            "required": false,
+            "description": "Only interrupts of this thread's runs.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The interrupts and how many are pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInterruptList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/interrupts/stream": {
+      "get": {
+        "operationId": "streamInterrupts",
+        "summary": "`interrupt.created`, `interrupt.resolved` and `interrupt.withdrawn` as they happen. Stored events after `Last-Event-ID` are replayed first, then `studio.replayed`; the stream stays open.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "Replay only events after this id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/interrupts/{interruptId}": {
+      "get": {
+        "operationId": "getInterrupt",
+        "summary": "One interrupt: what waits, why, the answer schema it takes, and how it was decided.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "interruptId",
+            "in": "path",
+            "required": true,
+            "description": "The interrupt id (from the waiting list).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The interrupt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInterrupt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No interrupt has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/interrupts/{interruptId}/resolve": {
+      "post": {
+        "operationId": "resolveInterrupt",
+        "summary": "Decide: approve or reject an approval (reject needs a reason), answer a wait (checked against its answerSchema), continue a breakpoint, approve a tool call (optionally with `edits`, its arguments as edited) or reject it; edits (tool call, or approval with inputSchema); respond with response (decline with an instruction the agent reads). The only way a decision enters a run; it leaves a receipt. A wait's or approval's `update` is written as POST /threads/{threadId}/state writes values, by one new run with the decision.",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioInterruptResolveRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "interruptId",
+            "in": "path",
+            "required": true,
+            "description": "The interrupt id (from the waiting list).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replaying the same key (for 24 hours) answers with the same receipt and decides nothing again.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          },
+          {
+            "name": "Prefer",
+            "in": "header",
+            "required": false,
+            "description": "`respond-async` answers 202 once the run has taken the decision.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decided; the run as it stopped executing again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInterruptResolved"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Decided; the run carries on (follow its stream).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInterruptResolved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a resolve request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No interrupt has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already decided (`interrupt_already_resolved`, details name the winning receipt), or the run no longer waits here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The decision does not fit: a reject without a reason, an answer that breaks the schema (details list each path), edits that break the tool's or approval step's input schema (`invalid_tool_arguments`), edits (tool call, or approval with inputSchema) or respond with response on an interrupt that does not take them, a blank response (`invalid_decision`), an `update` on a run no state write reaches (`invalid_decision`), or one the state write refuses (its code and details); nothing was decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/interrupts/resolve": {
+      "post": {
+        "operationId": "resolveInterrupts",
+        "summary": "Resolve distinct open waits and approvals at one run's current waiting checkpoint in ONE resume; receipts stay in request order. With `update`s: one new run.",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioInterruptsResolveRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the same receipts for 24 hours.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          },
+          {
+            "name": "Prefer",
+            "in": "header",
+            "required": false,
+            "description": "respond-async answers 202 once the decisions are recorded.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decided; the run stopped executing again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInterruptsResolved"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Decided; the run carries on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioInterruptsResolved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a nonempty resolutions array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_interrupt_batch: a missing, closed, other-run or stale interrupt; nothing was decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A duplicate interrupt (invalid_interrupt_batch), invalid decision/answer/update or conflicting idempotency key; nothing was decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/receipts": {
+      "get": {
+        "operationId": "listReceipts",
+        "summary": "The audit trail, newest first: one receipt per write (runs started, cancelled, continued; decisions; threads; breakpoints), listed once per stored row with that row's id.",
+        "tags": [
+          "Decisions"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "query",
+            "required": false,
+            "description": "Only this run's receipts.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "query",
+            "required": false,
+            "description": "Only this thread's receipts.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "interruptId",
+            "in": "query",
+            "required": false,
+            "description": "Only this interrupt's receipts.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "At most this many (1 to 1000).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioReceiptList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown filter or a bad limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/receipts/verify": {
+      "post": {
+        "operationId": "verifyReceipts",
+        "summary": "Re-read every stored receipt and check the hash chain; a break names the first receipt that no longer holds.",
+        "tags": [
+          "Decisions"
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the chain holds, and where it breaks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioReceiptVerification"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/runs/{runId}/breakpoints": {
+      "get": {
+        "operationId": "getRunBreakpoints",
+        "summary": "The run's breakpoints now, and whether an attempt executes it here (they apply to it at once).",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The breakpoints.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunBreakpoints"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putRunBreakpoints",
+        "summary": "Replace the run's breakpoints: a live run pauses at them from its next step on; a paused or interrupted one at its Continue.",
+        "tags": [
+          "Runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioBreakpointsRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The breakpoints now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunBreakpoints"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not lists of node ids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run already ended. Even an empty replacement to clear its breakpoints is refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A breakpoint names an unknown node, or this run has no steps that support breakpoints (`breakpoint_unknown_node`). Clearing is always accepted on a run that has not ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioInterruptResolution": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "enum": [
+            "approve",
+            "reject",
+            "answer",
+            "continue",
+            "respond"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answer": {},
+        "edits": {
+          "type": "object"
+        },
+        "response": {
+          "type": "string"
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resolvedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "receiptId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "decision",
+        "reason",
+        "answer",
+        "actor",
+        "resolvedAt",
+        "receiptId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterruptBreakpoint": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "nextNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "listed": {
+          "const": true
+        }
+      },
+      "required": [
+        "before",
+        "after",
+        "nextNodeIds"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterrupt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "threadId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entryId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workflowId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "approval",
+            "wait",
+            "breakpoint",
+            "tool"
+          ]
+        },
+        "nodeId": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childNodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "childLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string"
+        },
+        "input": {},
+        "answerSchema": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "breakpoint": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioInterruptBreakpoint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioToolApproval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "approve",
+              "reject",
+              "answer",
+              "continue",
+              "respond",
+              "edit"
+            ]
+          }
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "resolved",
+            "withdrawn"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioInterruptResolution"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remoteMcp": {
+          "const": true
+        },
+        "allowedDecisions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "approve",
+              "edit",
+              "reject"
+            ]
+          }
+        },
+        "inputSchema": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "runId",
+        "threadId",
+        "entryId",
+        "workflowId",
+        "kind",
+        "nodeId",
+        "label",
+        "key",
+        "checkpointId",
+        "reason",
+        "input",
+        "answerSchema",
+        "breakpoint",
+        "decisions",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "expiresAt",
+        "resolution"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterruptList": {
+      "type": "object",
+      "properties": {
+        "interrupts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioInterrupt"
+          }
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastEventId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "interrupts",
+        "pending",
+        "lastEventId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterruptResolveRequest": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "enum": [
+            "approve",
+            "reject",
+            "answer",
+            "continue",
+            "respond"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "answer": {},
+        "edits": {
+          "type": "object"
+        },
+        "response": {
+          "type": "string",
+          "description": "Respond or rejecting a tool interrupt: the text the model receives instead of the tool's result (at most 16 KiB)."
+        },
+        "update": {
+          "type": "object",
+          "description": "Written as POST /threads/{threadId}/state writes values (1 to 100 keys), with the decision."
+        },
+        "calls": {
+          "type": "object"
+        },
+        "allowUnfingerprintedCheckpoint": {
+          "type": "boolean",
+          "description": "true resumes a checkpoint written before graph fingerprints, unchecked. A decision with update keeps the 409. In a batch it is on only when every resolution says true. Default false."
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterruptsResolveRequest": {
+      "type": "object",
+      "properties": {
+        "resolutions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "interruptId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "decision": {
+                "enum": [
+                  "approve",
+                  "reject",
+                  "answer",
+                  "continue",
+                  "respond"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "answer": {},
+              "edits": {
+                "type": "object"
+              },
+              "response": {
+                "type": "string"
+              },
+              "update": {
+                "type": "object",
+                "description": "Written as POST /threads/{threadId}/state writes values (1 to 100 keys), with the decision."
+              },
+              "calls": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "interruptId",
+              "decision"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "resolutions"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterruptsResolved": {
+      "type": "object",
+      "properties": {
+        "receipts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/components/schemas/StudioReceipt"
+          }
+        }
+      },
+      "required": [
+        "receipts"
+      ],
+      "additionalProperties": false
+    },
+    "StudioReceipt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "segment": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "afterSeq": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "enum": [
+                    "unreadable",
+                    "out_of_order",
+                    "previous_hash_mismatch",
+                    "hash_mismatch",
+                    "envelope_mismatch",
+                    "head_mismatch"
+                  ]
+                }
+              },
+              "required": [
+                "afterSeq",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "enum": [
+            "run.start",
+            "run.cancel",
+            "run.continue",
+            "run.resume",
+            "interrupt.resolve",
+            "thread.create",
+            "thread.update",
+            "thread.delete",
+            "breakpoints.set",
+            "write",
+            "run.fork",
+            "run.replay",
+            "deployment.stop",
+            "deployment.resume",
+            "thread.copy",
+            "thread.import",
+            "run.pause"
+          ]
+        },
+        "operationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string"
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "threadId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interruptId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": "object"
+        },
+        "previousHash": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "seq",
+        "segment",
+        "opens",
+        "at",
+        "actor",
+        "action",
+        "operationId",
+        "summary",
+        "runId",
+        "threadId",
+        "interruptId",
+        "detail",
+        "previousHash",
+        "hash"
+      ],
+      "additionalProperties": false
+    },
+    "StudioListedReceipt": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "segment": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "afterSeq": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "enum": [
+                    "unreadable",
+                    "out_of_order",
+                    "previous_hash_mismatch",
+                    "hash_mismatch",
+                    "envelope_mismatch",
+                    "head_mismatch"
+                  ]
+                }
+              },
+              "required": [
+                "afterSeq",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "enum": [
+            "run.start",
+            "run.cancel",
+            "run.continue",
+            "run.resume",
+            "interrupt.resolve",
+            "thread.create",
+            "thread.update",
+            "thread.delete",
+            "breakpoints.set",
+            "write",
+            "run.fork",
+            "run.replay",
+            "deployment.stop",
+            "deployment.resume",
+            "thread.copy",
+            "thread.import",
+            "run.pause"
+          ]
+        },
+        "operationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string"
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "threadId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interruptId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": "object"
+        },
+        "previousHash": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "rowId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "seq",
+        "segment",
+        "opens",
+        "at",
+        "actor",
+        "action",
+        "operationId",
+        "summary",
+        "runId",
+        "threadId",
+        "interruptId",
+        "detail",
+        "previousHash",
+        "hash",
+        "rowId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioInterruptResolved": {
+      "type": "object",
+      "properties": {
+        "interrupt": {
+          "$ref": "#/components/schemas/StudioInterrupt"
+        },
+        "receipt": {
+          "$ref": "#/components/schemas/StudioReceipt"
+        },
+        "run": {
+          "$ref": "#/components/schemas/StudioRunView"
+        }
+      },
+      "required": [
+        "interrupt",
+        "receipt",
+        "run"
+      ],
+      "additionalProperties": false
+    },
+    "StudioReceiptList": {
+      "type": "object",
+      "properties": {
+        "receipts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioListedReceipt"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "receipts",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "StudioReceiptVerification": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checkedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "break": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "receipt",
+                    "chain"
+                  ]
+                },
+                "segment": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "afterSeq": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "receiptId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "receiptHash": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "enum": [
+                    "unreadable",
+                    "out_of_order",
+                    "previous_hash_mismatch",
+                    "hash_mismatch",
+                    "envelope_mismatch",
+                    "head_mismatch"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "scope",
+                "segment",
+                "seq",
+                "afterSeq",
+                "receiptId",
+                "receiptHash",
+                "reason",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "breaks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "enum": [
+                  "receipt",
+                  "chain"
+                ]
+              },
+              "segment": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "afterSeq": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "receiptId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "receiptHash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "enum": [
+                  "unreadable",
+                  "out_of_order",
+                  "previous_hash_mismatch",
+                  "hash_mismatch",
+                  "envelope_mismatch",
+                  "head_mismatch"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "scope",
+              "segment",
+              "seq",
+              "afterSeq",
+              "receiptId",
+              "receiptHash",
+              "reason",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "segments": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ok",
+        "length",
+        "checkedAt",
+        "break",
+        "breaks",
+        "segments"
+      ],
+      "additionalProperties": false
+    },
+    "StudioBreakpointsRequest": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioRunBreakpoints": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "breakpoints": {
+          "type": "object",
+          "properties": {
+            "before": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "after": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "before",
+            "after"
+          ],
+          "additionalProperties": false
+        },
+        "live": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "runId",
+        "breakpoints",
+        "live"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

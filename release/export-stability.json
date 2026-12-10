@@ -1,0 +1,717 @@
+{
+  "$comment": "The stability tier of every entry point (package.json exports subpath) of every library Omega ships. Read by scripts/version-policy/*.mjs: api-reports.mjs refuses an entry point without a tier, check-export-stability.mjs keeps this file equal to the packages exports and refuses an experimental tier for an entry point a ready docs page teaches, and check-api-changes.mjs turns each tier into the bump an API change needs. Change a tier deliberately: raising one (experimental to evolving to stable) is a minor change with a changeset; lowering one is a breaking change of everything it promised. docs/public-docs/help/versioning.md explains the tiers to users.",
+  "schemaVersion": 1,
+  "tiers": {
+    "stable": "Semantic versioning: a breaking change only in a major release, and only after the item was deprecated in at least one minor release.",
+    "evolving": "May break in a minor release, never in a patch release. Every break is listed under Changed, with an Upgrade paragraph that says what to change.",
+    "experimental": "May change or go away in any minor release, without a deprecation period. A changelog entry still lists the change."
+  },
+  "cli": {
+    "package": "@omega/cli",
+    "note": "The omega command and the declared source-checkout library exports are distinct surfaces. The library exports are classified under packages[@omega/cli]; their typed entries are subject to API reports. Command families remain classified by scripts/docs/cli-experimental-families.json and cli-internal-families.json, with docs/public-docs/reference/cli.md describing the commands. The self-contained npm CLI is staged as a bin-only bundle: these source-export tiers do not assert that the bundle publishes library entry points. A changeset may name the CLI."
+  },
+  "packages": {
+    "@omega/memory": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "The memory library the memory docs import. What a stable entry references from it is stable."
+        },
+        "./event-log": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./eval": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        },
+        "./extract": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./graph": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./guards": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./ingest": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./lexical": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./mgmt": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./ontology": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./rank": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./read": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./service": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./strategy": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./temporal": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./types": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./stores": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./machinery": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./backends": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./quarantine": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./conformance": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./barmem": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./dreaming": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./multimodal": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./living": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        }
+      }
+    },
+    "@omega/core": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "The library most docs pages import. What the stable SDK re-exports or references from it is stable (the SDK's floor)."
+        },
+        "./agent-contract": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./schema": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./schema-versioning": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./sdk-bindings": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./sdk-codegen": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./prompts": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./contexts": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./releases": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./online-evals": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./online-eval-worker": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./builder": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./connectors": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./connector-catalog": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./capability-packs": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-validation": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-runs": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./agent-communication": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./agent-mailbox": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./agent-orchestration": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./agent-society-session": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./runtime-adapters": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./native-runtime-session": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./run-output-files": {
+          "tier": "experimental",
+          "note": "Lists and reads the files of a run's final output for the Studio run view and file route; the shape can change."
+        },
+        "./transport-common": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./portable-trace-replay": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./runtime-session-communication-evals": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./a2a-client": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-evals": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-optimization": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-dispatch-policy-receipts": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-dispatch-policy-receipt-store": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./proof-receipts": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./proof-receipt-store": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-contracts": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-process-kernel": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-promotion-kernel": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-reality-harness": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./evolution": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        },
+        "./harness-os-memory-event-log": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        },
+        "./harness-os-memory-guards": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-memory-read": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-memory-graph": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-memory-strategy": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-memory-eval": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-memory-mgmt": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-artifact-fs": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-deck": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-deliverables": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-sandbox": {
+          "tier": "experimental",
+          "docsAllowed": true,
+          "note": "Referenced in ready events-and-hooks-options docs while experimental."
+        },
+        "./harness-os-sandbox-docker": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        },
+        "./harness-os-sandbox-conformance": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-sandbox-secrets": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-forge": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-managed-sandbox": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-society-scheduler": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-realtime-rooms": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-runtime": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-sdk": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-managed-agents": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        },
+        "./harness-os-model-planner": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-agent-definition": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-memory-service": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-agent-browser": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./harness-os-process-queue": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./live-proof-suite": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./architecture-graph-proposal-queue": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./workflow-communication-policies": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./communication-trace-summary": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./subagents": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./learning": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./personal-tools": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./personal-process": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./permissions": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./realtime": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./realtime-turn-signals": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./realtime-replay": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        },
+        "./framework": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./prototype-readiness": {
+          "tier": "experimental",
+          "note": "No ready docs page imports it yet."
+        },
+        "./testing": {
+          "tier": "evolving",
+          "note": "Ready docs pages teach it."
+        }
+      }
+    },
+    "@omega/sdk": {
+      "entries": {
+        ".": {
+          "tier": "stable",
+          "note": "The SDK's public surface: PUBLIC_SDK_VALUE_EXPORTS, pinned by packages/sdk/src/surface.test.ts, and the entry the docs give for building on Omega. It is the authoring API only: the hosted platform's client is the Future AGI SDK, not part of Omega, so the SDK has no ./client or ./approval-callback entry point."
+        },
+        "./react": {
+          "tier": "experimental",
+          "note": "useStream, a React hook over a deployed agent's resumable run stream. React is an optional peer dependency; the package root never imports it."
+        },
+        "./langgraph": {
+          "tier": "experimental",
+          "note": "The LangGraph-compatible Client: the root Client with threads.search and threads.getHistory answering real arrays, as langgraph-sdk's ThreadsClient does. The package root and connect() answer the page. Ready pages mark this entry point experimental: docs/public-docs/get-started/migrate/from-langgraph.md and docs/public-docs/how-to/deploy/call-a-deployment-with-langgraph-names.md.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/studio-protocol": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "The protocol between omega dev and the Studio page, versioned by its protocol ids (/v1). The platform's Studio tab consumes it."
+        },
+        "./client": {
+          "tier": "evolving",
+          "note": "The client half of the Studio protocol."
+        },
+        "./zone": {
+          "tier": "evolving",
+          "note": "Run analytics bucket boundaries in an IANA time zone, for browsers that label the buckets the server sends."
+        },
+        "./testing": {
+          "tier": "evolving",
+          "note": "Seeded fixtures for testing Studio protocol views, versioned with the protocol they model."
+        }
+      }
+    },
+    "@omega/studio-ui": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "Locates the built Studio page and its asset manifest (studio-ui-assets/1) for omega dev and embedders."
+        }
+      }
+    },
+    "@omega/cli": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "Public source-checkout entry listed in docs/public-docs/reference/index.md:18; command dispatch helpers have no stable library contract."
+        },
+        "./code-worker-command": {
+          "tier": "experimental",
+          "note": "Public source-checkout entry listed in docs/public-docs/reference/index.md:18; the programmatic code-worker command is experimental, independent of CLI command-family status."
+        },
+        "./os-serve-provider": {
+          "tier": "experimental",
+          "note": "Public source-checkout entry listed in docs/public-docs/reference/index.md:18; named-profile provider resolution has no stable embedding contract."
+        }
+      }
+    },
+    "@omega/agent-harness": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./agent": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./agents": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/bench": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/browser-tools-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/code-worker-adapter": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./cli": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/gateway": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "The messaging gateway library: platform adapters (Telegram, Slack, WhatsApp, Teams, Gmail, the signed echo platform), the signed-webhook registry, pairing and the per-message runner. Evolving, not stable: values that follow the platforms (the WhatsApp Graph API version, replay windows) and the gateway's on-disk config may change in a minor release, with an upgrade note, never in a patch."
+        }
+      }
+    },
+    "@omega/model-provider-adapter": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./cli": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/model-chat-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/model-response-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/realtime-adapter": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./cli": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/realtime-room-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/realtime-web-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/realtime-telephony-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/robotics-adapter": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./cli": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/robotics-ros2-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/sandbox-hosted-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./testing": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/workflow-runtime-adapter": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./cli": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    },
+    "@omega/workflow-local-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/workflow-graph-provider": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        }
+      }
+    },
+    "@omega/studio-adapter-omega-agents": {
+      "entries": {
+        ".": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
+          "docsAllowed": true
+        },
+        "./browser": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        }
+      }
+    }
+  }
+}

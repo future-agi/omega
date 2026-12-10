@@ -1,0 +1,16 @@
+{
+  "slack": [
+    {
+      "deploymentId": "support-deployment",
+      "entryId": "greet",
+      "teamId": "T0123ABCD",
+      "appId": "A0123ABCD",
+      "botUserId": "U0123BOT",
+      "allowedChannels": ["C0123SUPPORT"],
+      "allowedUsers": ["U0123ADA", "U0123GRACE"],
+      "allowDirectMessages": true,
+      "signingSecretRef": { "env": "SLACK_SIGNING_SECRET" },
+      "botTokenRef": { "env": "SLACK_BOT_TOKEN" }
+    }
+  ]
+}

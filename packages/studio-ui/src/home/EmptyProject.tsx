@@ -1,0 +1,83 @@
+// Home for a project with no agents (STUDIO-10X §6.2, "Empty project"): one sentence and three cards. "Start from a
+// sample" (given as `start`: StartFromSample.tsx, present only when omega dev can create one) comes first; "Add Studio
+// to my code" shows the manifest to add, with Copy; "Using another framework?" names as supported only what omega dev
+// opens (Omega projects, and a root langgraph.json naming Python ./file.py:graph graphs or JavaScript or TypeScript graphs;
+// critique B2) and lists what Studio can't do yet (§9.1, the public "Not yet" list) one click away. A folder with another
+// framework's project file (`langgraph.json`, from `/info`) that still shows no agents gets one line naming it and the
+// configs that do not open yet, so the empty list is explained, never a card that implies Studio opens it. When Studio
+// shows what was added is said in the words the first card uses for a first agent: Studio reloads on its own once the
+// file is saved (omega dev watches the project), and restarting omega dev covers reloads turned off.
+
+import type { ReactElement, ReactNode } from "react";
+import { CopyButton } from "../connection/CopyButton.js";
+
+/** The card that adds Studio to existing code; the first card's next step names it, as on this page. */
+export const ADD_STUDIO_TITLE = "Add Studio to my code";
+
+export const MANIFEST_SNIPPET = `{ "entries": [
+  { "id": "support", "kind": "workflow",
+    "module": "./src/support.ts",
+    "export": "workflow" }
+] }`;
+
+/** Why a found project file left the list empty: the configs of its framework that still do not open here. */
+const FOUND_WORDS: Readonly<Record<string, string>> = {
+  "langgraph.json": "LangGraph configs that use dotted module selectors, object-form Python graph locations, an env file path, Python dependencies, "
+    + "python_version or other settings Studio does not apply, or TypeScript sources don't open here yet."
+};
+
+/** STUDIO-10X §9.1, the public "Not yet" list: what Studio can't do yet, and until when. */
+export const NOT_YET: ReadonlyArray<readonly [string, string]> = [
+  ["Opening a LangGraph config with dotted module selectors, object-form Python graph locations, an env file path, Python dependencies, "
+    + "python_version or other settings Studio does not apply, or TypeScript sources",
+    "until each is proven on an unmodified project"],
+  ["OpenAI Agents SDK and CrewAI projects", "until each is proven on an unmodified project"],
+  ["Editing the memory store", "not designed yet"],
+  ["Hosted review of tests", "not planned for the local Studio"],
+  ["Attaching a Python debugger", "Node's --inspect only"]
+];
+
+export function EmptyProject({ project, found = [], skipped = [], start }: {
+  readonly project: string; readonly found?: readonly string[];
+  /** Config files Studio found and did not load, each with why and how to fix it (`/info` project.skipped). */
+  readonly skipped?: ReadonlyArray<{ readonly file: string; readonly reason: string; readonly fix: string }>;
+  /** The "Start from a sample" card, when omega dev can create one here. */
+  readonly start?: ReactNode;
+}): ReactElement {
+  const named = found.filter((file) => FOUND_WORDS[file] !== undefined);
+  return (
+    <div className="empty-project" data-testid="home-empty">
+      <h1 className="home-title">No agents found in {project}.</h1>
+      <p className="muted">Studio lists the workflows, teams and agents your project declares.</p>
+      {skipped.map((item) => (
+        <p key={item.file} className="skipped-config" role="status" data-testid="skipped-config">
+          <code>{item.file}</code> was not loaded: {item.reason} Fix: {item.fix}
+        </p>
+      ))}
+      <div className="start-cards">
+        {start}
+        <section className="start-card" aria-labelledby="start-add">
+          <h2 id="start-add" className="start-card-title">{ADD_STUDIO_TITLE}</h2>
+          <p>Save this as <code>omega.studio.json</code> in the project folder, pointing at your own module and export. Studio reloads on its own
+            once it is saved. If your agents do not show, restart <code>omega dev</code>.</p>
+          <pre className="snippet" data-testid="manifest-snippet">{MANIFEST_SNIPPET}</pre>
+          <CopyButton text={MANIFEST_SNIPPET} label="Copy" testId="copy-manifest" />
+        </section>
+        <section className="start-card" aria-labelledby="start-other">
+          <h2 id="start-other" className="start-card-title">Using another framework?</h2>
+          {named.map((file) => (
+            <p key={file} data-testid="found-framework">Found <code>{file}</code>. {FOUND_WORDS[file]}</p>
+          ))}
+          <p>Studio opens Omega projects, and a LangGraph project whose root <code>langgraph.json</code> names Python <code>./file.py:graph</code> graphs
+            or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI projects don't open here yet.</p>
+          <details className="not-yet" data-testid="not-yet">
+            <summary>What Studio can't do yet</summary>
+            <ul className="not-yet-list">
+              {NOT_YET.map(([what, until]) => <li key={what}>{what} <span className="quiet">· {until}</span></li>)}
+            </ul>
+          </details>
+        </section>
+      </div>
+    </div>
+  );
+}

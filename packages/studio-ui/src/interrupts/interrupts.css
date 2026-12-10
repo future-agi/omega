@@ -1,0 +1,112 @@
+/* What waits for you (UX spec §4.11): the header badge and its list, and the DECISION panel. Calm: one filled
+   button at a time, words before colour, no error styling for a decision someone else made. */
+.waiting { position: relative; }
+button.waiting-badge { border: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; }
+/* The pill's icon shows only at a phone's width, where it stands for the words (studio.css). */
+.waiting-badge .waiting-icon { display: none; flex: none; vertical-align: -2px; margin-right: 4px; }
+/* A phone: the count reads "2 waiting" in a 44 px target, and its list opens across the window under the header
+   (the header is its box), so the list is never cut by the window's edge. */
+@media (max-width: 599px) {
+  button.waiting-badge { min-height: 44px; padding: 2px 12px; }
+  .waiting-more { display: none; }
+  .waiting { position: static; }
+  .waiting-list { left: 8px; right: 8px; top: 100%; width: auto; }
+  .waiting-list a { min-height: 44px; justify-content: center; }
+}
+.waiting-list {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 320px; max-height: 60vh; overflow: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px;
+}
+.waiting-list ul { list-style: none; margin: 0; padding: 0; }
+.waiting-list a {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; color: var(--text); text-decoration: none;
+}
+.waiting-list a:hover, .waiting-list a:focus-visible { background: var(--surface-2); }
+.waiting-what { font-weight: 600; font-size: 13px; }
+.waiting-question { font-size: 12px; overflow-wrap: anywhere; }
+.waiting-where { color: var(--text-2); font-size: 12px; }
+.decision { display: flex; flex-direction: column; gap: 12px; }
+.decision-asks { margin: 0; }
+.decision-others { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; }
+.decision-others [aria-current="true"] { color: var(--text); text-decoration: none; font-weight: 600; }
+.decision-form { display: flex; flex-direction: column; gap: 8px; }
+.decision-form .link-button { align-self: flex-start; font-size: 13px; }
+.decision-reason, .decision-raw {
+  width: 100%; resize: vertical; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
+}
+.decision-reason[aria-invalid="true"] { border-color: var(--error); }
+.decision-foot { display: flex; flex-direction: column; gap: 8px; }
+.decision-foot > .decision-actions { margin-top: 0; }
+.decision-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; }
+/* Approve while the edited value shows a problem (OME-842): plainly off, not the filled primary, with the reason above it. */
+.decision-actions .button[data-blocked]:disabled { background: var(--surface-2); border-color: var(--border-strong); color: var(--text-2); opacity: 1; cursor: not-allowed; }
+.decision-blocked { margin: 0; }
+.answer-problems { margin: 0; padding-left: 18px; color: var(--error); font-size: 13px; }
+.decided { background: var(--surface-2); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.decided p { margin: 0; }
+.decided .link-button { align-self: flex-start; font-size: 13px; }
+
+/* The decision card, inline in the story (STUDIO-10X §6.8): one frame for a tool call, an approval and an answer. */
+.decision-card { border: 1px solid var(--warning-line, var(--warning)); border-radius: 10px; background: var(--surface); overflow: hidden; outline: none; }
+.decision-card:focus-visible, .decision-card:focus-within { box-shadow: 0 0 0 3px var(--warning-soft); }
+.decision-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; background: var(--warning-soft); color: var(--warning); font-size: 14px; }
+.decision-head strong { color: var(--text); font-weight: 600; }
+.decision-head .quiet { color: var(--text-2); }
+/* "Waiting for you · 12 s" sits at the right; when the header wraps (390 px) it starts its own line, with no dot first. */
+.decision-wait { margin-left: auto; white-space: nowrap; font-size: 13px; }
+.decision-body { padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+.decision-body .decision-form { gap: 10px; }
+.decision-body .tool-call-line { margin: 0; }
+.decision-body .decision-actions { justify-content: flex-start; flex-direction: row-reverse; }
+.decision-why { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.decision-led { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.decision-led q { color: var(--text); }
+.decision-keys { margin: 0; font-size: 12px; text-align: right; }
+.decision-approving { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--radius); }
+.decided-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.decided-line > span:first-of-type { color: var(--text); }
+.decision-card .link-button { min-height: 24px; display: inline-flex; align-items: center; color: var(--primary-ink, var(--primary)); font-size: 13px; }
+.decision-also { margin: 0; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.decision-value { max-height: 16rem; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-word; }
+/* A tool step's question (workflowInterrupt): the question, then the payload's other fields as a quiet list. */
+.decision-question { display: flex; flex-direction: column; gap: 4px; }
+.decision-question > p { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.decision-question-fields { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* A LangGraph entry's Command beside the answer: goto rows and update rows, each one line that wraps when narrow. */
+.command-editor { border: 1px solid var(--border); border-radius: var(--radius); margin: 0; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+.command-editor legend { padding: 0 4px; }
+.command-part { display: flex; flex-direction: column; gap: 6px; }
+.command-part > .field-label { margin: 0; }
+.command-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.command-row .decision-raw { flex: 1 1 12rem; width: auto; }
+.answer-all { gap: 12px; }
+.answer-all-row { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border, currentColor); border-radius: 6px; padding: 10px; }
+.answer-all-row legend { font-weight: 600; padding: 0 4px; }
+.answer-all textarea:focus-visible, .answer-all button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* A decided line's words (an echoed answer, a reason) wrap inside a narrow column instead of widening the card. */
+.decided-line > span { min-width: 0; overflow-wrap: anywhere; }
+/* Several questions waiting: the line that counts them sits with the send action and wraps rather than overflowing. */
+.decisions-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.decisions-waiting { margin: 0; font-size: 13px; color: var(--text-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
+.decision-actions { flex-wrap: wrap; }
+
+/* A phone: every control that answers a question is at least 44 px tall and wide, and actions and choices wrap. */
+@media (max-width: 599px) {
+  .decision-card .button, .decision .button { height: auto; min-height: 44px; min-width: 44px; white-space: normal; }
+  .story-pane .decision-card .text-button, .story-pane .decision-also .text-button, .story-pane .decisions-send .text-button, .decision .link-button,
+  .decision-card .link-button { min-height: 44px; min-width: 44px; padding: 4px 12px; justify-content: center; }
+  .decision-card :is(textarea, select, input:not([type="checkbox"])), .decision :is(textarea, select, input:not([type="checkbox"])) { min-height: 44px; max-width: 100%; box-sizing: border-box; }
+  .decision-call { display: flex; align-items: center; min-height: 44px; }
+  .decision-actions { gap: 8px; }
+}
+
+/* A rejection that ends the run says so before it is sent (ApprovalForm). */
+.decision-confirm { border-inline-start: 3px solid var(--warning, currentColor); padding-inline-start: 10px; }
+.decision-confirm p { margin: 0 0 4px; }
+
+/* A required field says so in words beside its label (answer forms). */
+.field-required { font-weight: normal; color: var(--text-muted, inherit); }
+.waiting-scope { margin: 0; padding: 8px 12px 4px; font-size: 12px; color: var(--text-2); }
+.waiting-badge { white-space: nowrap; }

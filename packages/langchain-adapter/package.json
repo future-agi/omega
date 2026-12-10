@@ -1,0 +1,25 @@
+{
+  "name": "@omega/langchain-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Use LangChain's tool catalog as Omega tools with an optional LangChain peer.",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/memory": "workspace:*"
+  },
+  "devDependencies": {},
+  "license": "Apache-2.0"
+}

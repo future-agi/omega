@@ -1,0 +1,22 @@
+{
+  "include": [
+    "_server"
+  ],
+  "flags": {
+    "--entry": "The id of the entry whose team it is, one URL path segment.",
+    "--token-file": "Read the bearer token from this file. Use it together with `--server`. Without either flag, OMEGA_TEAM_SERVER and OMEGA_TEAM_TOKEN_FILE are used together, or, when both are unset, the active profile's server and token file. Adding an agent needs the operator's token."
+  },
+  "arguments": {
+    "agentId": "The id of an agent the entry carries, 1 to 200 characters, not blank. `omega team list --entry <id>` lists them.",
+    "teamId": "The id of the agent team whose room holds the reply.",
+    "messageId": "The id of the agent's reply in the team's room."
+  },
+  "subcommands": {
+    "stop-reply": "Stop one agent's reply in a team room while the agent is still answering. The agent stays in the team, the other agents' replies keep going, and the room shows the reply as stopped, with who stopped it and the reason."
+  },
+  "subcommandFlags": {
+    "stop-reply": {
+      "--reason": "Why you stopped the reply, at most 280 characters after the server trims it; the room shows it with the stopped reply."
+    }
+  }
+}

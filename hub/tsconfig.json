@@ -1,0 +1,6 @@
+{
+  "//": "Type-checks every Hub entry and the entry templates (pnpm exec tsc -p hub/tsconfig.json), strict, against the built .d.ts of each package, like the docs snippets.",
+  "extends": "../examples/docs/tsconfig.json",
+  "include": ["./*/**/*.ts", "../packages/hub/template/**/*.ts"],
+  "exclude": ["./**/node_modules", "./_*/**"]
+}

@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "protocol": "omega-weak-task-dataset-row/v0",
+  "rows": [
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-01",
+      "fingerprint": "fp-wtd-refund-01",
+      "createdAt": "2026-09-22T01:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "My parcel came late. Can I get a refund?",
+      "correction": "Ask for the order id, then check the delivery date against the promise.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-01"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-01"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-02",
+      "fingerprint": "fp-wtd-refund-02",
+      "createdAt": "2026-09-23T02:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "The mug arrived broken. Refund please.",
+      "correction": "Ask for the order id and a photo of the damage before refunding.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-02"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-02"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-03",
+      "fingerprint": "fp-wtd-refund-03",
+      "createdAt": "2026-09-24T03:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "I was charged twice for one order.",
+      "correction": "Ask for the order id and refund the duplicate charge only.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-03"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-03"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-04",
+      "fingerprint": "fp-wtd-refund-04",
+      "createdAt": "2026-09-21T04:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Can I return shoes after 40 days?",
+      "correction": "Returns close after 30 days; offer store credit instead.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-04"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-04"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-05",
+      "fingerprint": "fp-wtd-refund-05",
+      "createdAt": "2026-09-22T05:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Refund my subscription for this month.",
+      "correction": "Refund the unused part of the month, not the whole month.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-05"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-05"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-06",
+      "fingerprint": "fp-wtd-refund-06",
+      "createdAt": "2026-09-23T06:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "The size was wrong. Money back?",
+      "correction": "Offer an exchange first, then a refund if they decline.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-06"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-06"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-shipping-01",
+      "fingerprint": "fp-wtd-shipping-01",
+      "createdAt": "2026-09-22T11:00:00.000Z",
+      "capability": "shipping-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Where is order A-1042?",
+      "correction": "Look up the order before answering; never guess a date.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Answered without looking up the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-shipping-01"
+      ],
+      "sourceExperienceId": "exp-wtd-shipping-01"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-shipping-02",
+      "fingerprint": "fp-wtd-shipping-02",
+      "createdAt": "2026-09-23T12:00:00.000Z",
+      "capability": "shipping-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Can you ship to Norway?",
+      "correction": "Norway ships from the EU warehouse in 5 to 7 days.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Answered without looking up the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-shipping-02"
+      ],
+      "sourceExperienceId": "exp-wtd-shipping-02"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-shipping-03",
+      "fingerprint": "fp-wtd-shipping-03",
+      "createdAt": "2026-09-24T13:00:00.000Z",
+      "capability": "shipping-desk",
+      "judgeKind": "rubric",
+      "taskInput": "My tracking link is broken.",
+      "correction": "Resend the tracking link from the order record.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Answered without looking up the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-shipping-03"
+      ],
+      "sourceExperienceId": "exp-wtd-shipping-03"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-shipping-04",
+      "fingerprint": "fp-wtd-shipping-04",
+      "createdAt": "2026-09-21T14:00:00.000Z",
+      "capability": "shipping-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Can I change my delivery address?",
+      "correction": "Only before the order ships; check its status first.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Answered without looking up the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-shipping-04"
+      ],
+      "sourceExperienceId": "exp-wtd-shipping-04"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-shipping-05",
+      "fingerprint": "fp-wtd-shipping-05",
+      "createdAt": "2026-09-22T15:00:00.000Z",
+      "capability": "shipping-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Why was I charged for shipping?",
+      "correction": "Shipping is free over $50; check the basket total.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Answered without looking up the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-shipping-05"
+      ],
+      "sourceExperienceId": "exp-wtd-shipping-05"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-07",
+      "fingerprint": "fp-wtd-refund-07",
+      "createdAt": "2026-09-24T09:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "Is a refund taxable?",
+      "correction": "",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Answered a tax question."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-07"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-07"
+    },
+    {
+      "protocol": "omega-weak-task-dataset-row/v0",
+      "rowId": "wtd-refund-08",
+      "fingerprint": "fp-wtd-refund-08",
+      "createdAt": "2026-09-24T10:00:00.000Z",
+      "capability": "refund-desk",
+      "judgeKind": "rubric",
+      "taskInput": "My parcel came late.  Can I get a refund?",
+      "correction": "Ask for the order id first.",
+      "failedJudge": {
+        "kind": "rubric",
+        "reason": "Promised a refund without checking the order."
+      },
+      "evidenceRefs": [
+        "eval-run-0925#wtd-refund-08"
+      ],
+      "sourceExperienceId": "exp-wtd-refund-08"
+    }
+  ]
+}

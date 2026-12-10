@@ -1,0 +1,6 @@
+{
+  "id": "support-desk",
+  "name": "Acme support desk",
+  "instructions": "You answer billing questions for Acme customers. Be brief.",
+  "model": "house-model"
+}

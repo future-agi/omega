@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/mongodb.md": {
+      "docs/programs/memory-eval/SETTLE-2026-08-08.md:76": [{ "text": "| mongodb | **KIT-PASS (daemon-proven)** — mongo:7, auth-enabled, SCRAM-SHA-256 exercised | landed by THIS settle: `3c219d35` + `d2f81dd5` | hand-rolled OP_MSG + BSON subset (845 lines across 3 modules, each under the bar); measured pre-commit exit 0; the SDK and the sunset Atlas Data API both refused |", "sha": "60f71ccf1b4a" }],
+      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10291-10294": [{ "text": "scope: record.scope,", "sha": "a3afeea86509" }],
+      "packages/core/src/runtime.ts:9206-9281": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "2dd22f054838" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:20-26": [{ "text": "*", "sha": "00013e3862f4" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:221": [{ "text": "const created = createConnection({ host: ownField(options, \"host\") ?? \"127.0.0.1\", port: ownField(options, \"port\") ?? 27017 });", "sha": "aa34f8838607" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:283-291": [{ "text": "let handshake: Promise<void> | undefined;", "sha": "398552bc4bd8" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:283-300": [{ "text": "let handshake: Promise<void> | undefined;", "sha": "0257228dd452" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:30-36": [{ "text": "/** The injectable transport: one command document in, one reply document out. The transport owns", "sha": "81ba744ed4c5" }],
+      "packages/memory/src/backends/memory-mongodb-client.ts:39-62": [{ "text": "export interface MongoClientOptions {", "sha": "dc1c88b75c96" }],
+      "packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17": [{ "text": "*   docker run -d --name omega-integrations-mongo -p 57017:27017 \\", "sha": "66c0687043e7" }],
+      "packages/memory/src/backends/memory-mongodb.ts:100": [{ "text": "const READ_BATCH = 1000;", "sha": "e5138ed6a1ad" }],
+      "packages/memory/src/backends/memory-mongodb.ts:119-142": [{ "text": "private constructor(client: MongoCommandClient, private readonly options: MongoStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "00e8410d7f52" }],
+      "packages/memory/src/backends/memory-mongodb.ts:160-168": [{ "text": "private recordsCollection(): string {", "sha": "804d8c3c8d32" }],
+      "packages/memory/src/backends/memory-mongodb.ts:171-193": [{ "text": "private async findAll(collection: string, filter: Record<string, unknown>, projection?: Record<string, unknown>): Promise<BsonDocument[]> {", "sha": "a72385ea3be7" }, { "text": "private async findAll(collection: string, filter: Record<string, unknown>, projection?: Record<string, unknown>): Promise<BsonDocument[]> {", "sha": "a72385ea3be7" }],
+      "packages/memory/src/backends/memory-mongodb.ts:195-204": [{ "text": "/** `ok: 1` with `writeErrors` is a reply, not a transport failure — so the STORE refuses it.", "sha": "fcf5919f29d5" }],
+      "packages/memory/src/backends/memory-mongodb.ts:197-204": [{ "text": "private assertWriteClean(reply: BsonDocument, operation: string): void {", "sha": "3afb67e58330" }],
+      "packages/memory/src/backends/memory-mongodb.ts:237-239": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-mongodb.ts:244-254": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "6cc860cde540" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "6cc860cde540" }],
+      "packages/memory/src/backends/memory-mongodb.ts:261-281": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "1ad76cbbb67a" }],
+      "packages/memory/src/backends/memory-mongodb.ts:285-303": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-mongodb.ts:334-372": [{ "text": "async indexVectors(): Promise<number> {", "sha": "4c47d7d3017c" }],
+      "packages/memory/src/backends/memory-mongodb.ts:377-418": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "ac80a95e1544" }],
+      "packages/memory/src/backends/memory-mongodb.ts:420-422": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-mongodb.ts:52-58": [{ "text": "* ## Collection shape (all under one injectable prefix, default `omega_memory`)", "sha": "d52ed73991af" }],
+      "packages/memory/src/backends/memory-mongodb.ts:73-94": [{ "text": "export interface MongoStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "19c6171e7567" }],
+      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5597-5623": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

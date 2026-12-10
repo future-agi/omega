@@ -1,0 +1,6 @@
+{
+  "id": "support",
+  "name": "Support",
+  "instructions": "Answer questions about the refund policy in one or two sentences.",
+  "model": "openai:gpt-4o-mini"
+}

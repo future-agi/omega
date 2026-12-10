@@ -1,0 +1,25 @@
+{
+  "project": "Pydantic AI",
+  "version": "v2.63.0",
+  "distribution": "pydantic-ai-slim==2.63.0",
+  "python": ">=3.11",
+  "source": {
+    "url": "https://raw.githubusercontent.com/pydantic/pydantic-ai/v2.63.0/docs/production.md",
+    "path": "upstream/production.md",
+    "sha256": "6e2202cbc314227c3a2681eaa37981c65479c6c5a7fc2a5817e76ab89a90ca87"
+  },
+  "license": {
+    "spdx": "MIT",
+    "url": "https://raw.githubusercontent.com/pydantic/pydantic-ai/v2.63.0/LICENSE",
+    "path": "upstream/LICENSE",
+    "sha256": "bc0e89738f36944c8106e1947c3d69631f9c33b8f1bcb60ec4f89d677d2dfcf4"
+  },
+  "extraction": {
+    "fence": "python {title=\"production_testing.py\"}",
+    "sourceLines": [242, 257],
+    "path": "project/production_testing.py",
+    "sha256": "b39d6b6c84bfc55dacb7d81a1e53d8bb5bbd1486e281afa5e8b9d60201c4646f",
+    "modifications": "none; exact fenced body including trailing newline"
+  },
+  "modelBinding": "The version-pinned unrendered documentation contains the literal {{ anthropic:medium }} template, not a configured live provider. child_driver.py intercepts only the real project's import and assigns its native Agent.model public setter to FunctionModel before execution. Agent, tools, validation, discovery, adapter and bootstrap are not replaced. The driver lives outside project/. The official test function is not called at import."
+}

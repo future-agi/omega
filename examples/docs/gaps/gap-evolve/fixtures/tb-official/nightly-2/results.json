@@ -1,0 +1,9 @@
+{
+  "results": [
+    { "task_id": "fix-permissions", "trial_name": "fix-permissions.1-of-1", "is_resolved": true },
+    { "task_id": "parse-logs", "trial_name": "parse-logs.1-of-1", "is_resolved": true },
+    { "task_id": "build-cache", "trial_name": "build-cache.1-of-1", "is_resolved": false, "failure_mode": "test_failed" },
+    { "task_id": "csv-merge", "trial_name": "csv-merge.1-of-1", "is_resolved": true }
+  ],
+  "pass_at_k": { "1": 0.75 }
+}

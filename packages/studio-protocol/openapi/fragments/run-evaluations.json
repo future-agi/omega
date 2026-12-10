@@ -1,0 +1,276 @@
+{
+  "x-omega-fragment": "run-evaluations",
+  "paths": {
+    "/studio/v1/runs/{runId}/evaluations": {
+      "post": {
+        "operationId": "evaluateRun",
+        "summary": "Scores a terminal stored run without executing it again; registry references are resolved and pinned in the result.",
+        "tags": [
+          "Runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioRunEvaluationRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The stored run's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The persisted evaluation, with resolved evaluators and per-judge scores. The write carries a Studio receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunEvaluation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON or the run id is not a valid encoded path segment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the run was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "run_not_terminal: the run has not ended; run_not_scorable: its stored output, run index or workflow is unavailable (the message gives the reason).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_experiment: an evaluator or registry reference is invalid; details.path names its location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listRunEvaluations",
+        "summary": "Lists a run's persisted evaluations newest first, breaking timestamp ties by insertion order. Deleting the run deletes its evaluations.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The stored run's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The evaluation history, empty before the first evaluation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunEvaluationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the run was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioRunEvaluationRequest": {
+      "type": "object",
+      "properties": {
+        "evaluators": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudioExperimentEvaluator"
+              },
+              {
+                "$ref": "#/components/schemas/StudioExperimentEvaluatorRef"
+              }
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "evaluators"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunEvaluation": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-evaluations/1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evaluators": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentResolvedEvaluator"
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "judges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioExperimentJudgeScore"
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "protocol",
+        "id",
+        "runId",
+        "evaluators",
+        "score",
+        "passed",
+        "judges",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunEvaluationList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-evaluations/1"
+        },
+        "evaluations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioRunEvaluation"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "evaluations"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

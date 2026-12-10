@@ -1,0 +1,14 @@
+{
+  "name": "omega-ci-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The one dependency of the CI policy scripts under scripts/ci (a YAML parser for the workflow policy). Installed only with npm ci --ignore-scripts --prefix scripts/ci; not a workspace package.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "yaml": "2.9.0"
+  }
+}

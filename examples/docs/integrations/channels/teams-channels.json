@@ -1,0 +1,13 @@
+{
+  "teams": [
+    {
+      "deploymentId": "support-deployment",
+      "entryId": "greet",
+      "appId": "00000000-0000-0000-0000-00000000a99c",
+      "tenantId": "contoso.onmicrosoft.com",
+      "allowedTenants": ["11111111-2222-3333-4444-555555555555"],
+      "allowedUsers": ["29:1AbCdEfGhIjKlMnOpQrStUvWxYz"],
+      "appPasswordRef": { "env": "TEAMS_APP_PASSWORD" }
+    }
+  ]
+}

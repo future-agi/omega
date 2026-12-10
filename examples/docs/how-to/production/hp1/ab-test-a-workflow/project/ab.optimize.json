@@ -1,0 +1,10 @@
+{
+  "id": "support-reply-ab",
+  "constraints": { "minScore": 1, "requireAllPassed": true, "minImprovement": 0 },
+  "evalSuites": ["reply.eval.json"],
+  "candidates": [
+    { "id": "production", "workflow": "workflows/production.workflow.json" },
+    { "id": "shorter", "workflow": "workflows/shorter.workflow.json" },
+    { "id": "draft-only", "workflow": "workflows/draft-only.workflow.json" }
+  ]
+}

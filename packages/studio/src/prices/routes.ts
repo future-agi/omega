@@ -1,0 +1,23 @@
+// `/studio/v1/prices`: the price table Studio prices model calls with (`GET`), and your price for a model (`PUT` to set
+// it, `DELETE` to remove it; price-book.ts keeps it in .omega/studio/prices.json).
+
+import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
+import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
+
+const modelOf = (context: StudioRouteContext) => decodePathSegment(context.params.model ?? "", "model id");
+
+export const priceRoutes: readonly StudioRoute[] = [
+  { method: "GET", path: "/studio/v1/prices", group: "api", operationId: "getPrices", handle: (context) => context.reply.json(200, context.state.calls.prices.table()) },
+  {
+    method: "PUT", path: "/studio/v1/prices/{model}", group: "api", operationId: "setPrice",
+    handle: async (context) => {
+      const model = modelOf(context);
+      const body = parseJsonBody(await readBody(context.req, context.state.maxBodyBytes));
+      context.reply.json(200, context.state.calls.prices.set(model, body));
+    }
+  },
+  {
+    method: "DELETE", path: "/studio/v1/prices/{model}", group: "api", operationId: "removePrice",
+    handle: (context) => context.reply.json(200, context.state.calls.prices.remove(modelOf(context)))
+  }
+];

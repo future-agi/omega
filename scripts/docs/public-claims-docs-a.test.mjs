@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const page = (path) => readFileSync(join(root, "docs/public-docs", `${path}.md`), "utf8");
+
+// These assertions pin corrections to public claims, not runtime behavior.
+test("H614-CORE-DOC-02: provider-string guidance includes native routes", () => {
+  for (const path of ["get-started/first-real-model", "get-started/quickstart", "concepts/portability"]) {
+    const text = page(path);
+    assert.match(text, /ollama:/);
+    assert.match(text, /vertex:/);
+    assert.doesNotMatch(text, /have no `vendor:` prefix|need a provider object instead of a string|endpoints with no prefix/);
+  }
+});
+
+test("H614-CORE-DOC-03: budgeted cost is accounting, not a vendor invoice", () => {
+  const text = page("get-started/first-real-model");
+  assert.doesNotMatch(text, /token counts and `costUsd` are what the vendor reported/);
+  assert.match(text, /conservative.*estimate/i);
+  assert.match(text, /not.*invoice/i);
+});
+
+test("H614-CORE-DOC-05: the billed defaults name Anthropic context management and its opt-out", () => {
+  const table = page("get-started/first-real-model").split("### Billed defaults")[1]?.split("\n## ")[0] ?? "";
+  assert.match(table, /^\| Context management[^\n]*`providerDefaults: \{ contextManagement: false \}`[^\n]*\|$/m);
+  assert.match(table, /compact/i);
+  const caution = page("get-started/quickstart").split("## Run it on a real model")[1]?.split("\n## ")[0] ?? "";
+  assert.match(caution, /> \[!CAUTION\][^]*context management/i);
+});
+
+test("H614-CORE-DOC-04: regression coverage is bounded to matching IDs", () => {
+  const text = page("concepts/self-improvement");
+  assert.match(text, /unmatched/);
+  assert.match(text, /identical, complete/);
+  assert.doesNotMatch(text, /the gate refuses any regression/);
+});
+
+test("H614-HOWTO-A-02: Vertex batch command overrides an inherited named model", () => {
+  const text = page("how-to/models/run-the-cookbook-on-your-provider");
+  assert.doesNotMatch(text, /ignores `OMEGA_LIVE_MODEL`/);
+  const command = [...text.matchAll(/`([^`]*node examples\/cookbook\/run-all\.mjs --live)`/g)]
+    .map((match) => match[1]).find((value) => value.includes("OMEGA_VERTEX_CREDS="));
+  assert.ok(command, "the guide must retain its Vertex batch command");
+  const assignments = Object.fromEntries([...command.matchAll(/\b(OMEGA_[A-Z_]+)=([^\s]+)/g)]
+    .map((match) => [match[1], match[2]]));
+  const fixture = mkdtempSync(join(tmpdir(), "omega-cookbook-env-"));
+  try {
+    const cookbook = join(fixture, "examples/cookbook");
+    mkdirSync(join(cookbook, "01-selection"), { recursive: true });
+    mkdirSync(join(fixture, "scripts/lib"), { recursive: true });
+    writeFileSync(join(cookbook, "run-all.mjs"), readFileSync(join(root, "examples/cookbook/run-all.mjs")));
+    writeFileSync(join(fixture, "scripts/lib/no-sign-in-preload.mjs"), "// This fixture has no model or tool code.\n");
+    writeFileSync(join(cookbook, "01-selection/index.mjs"), 'console.log("SELECTED=" + process.env.OMEGA_LIVE_MODEL);\n');
+    const result = spawnSync(process.execPath, [join(cookbook, "run-all.mjs"), "--live", "--verbose"], {
+      cwd: fixture,
+      env: { PATH: process.env.PATH, OMEGA_LIVE_MODEL: "openai:gpt-4o-mini", ...assignments },
+      encoding: "utf8", timeout: 10_000
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /SELECTED=vertex:gemini-3\.5-flash/);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+test("H614-HOWTO-A-03: write paths already have default screening", () => {
+  const text = page("how-to/memory/keep-secrets-out-of-memory");
+  assert.doesNotMatch(text, /neither screens by itself/);
+  assert.match(text, /`omega memory put`.*default gate/);
+});
+
+test("H614-HOWTO-A-04: native Vertex audio is route-specific", () => {
+  const text = page("how-to/models/send-images-and-files");
+  assert.doesNotMatch(text, /No built-in model provider takes audio/);
+  assert.match(text, /native audio/);
+  assert.match(text, /live-vendor/);
+});
+
+test("H614-HOWTO-A-05: local and Vertex prefixes are not excluded", () => {
+  assert.doesNotMatch(page("how-to/models/switch-providers"), /Those have no model-string prefix/);
+});
+
+test("H614-HOWTO-A-06: expiry describes operational notes, not learned outcomes", () => {
+  const text = page("how-to/memory/expire-stale-facts");
+  assert.doesNotMatch(text, /learns from a failed tool call|what an agent learned from a failure/);
+  assert.match(text, /operational note/);
+});
+
+test("H614-DHB-03: full scorer marks do not imply text equality", () => {
+  const text = page("how-to/production/write-a-model-graded-judge");
+  assert.doesNotMatch(text, /strict exact-match only/);
+  assert.match(text, /normalizedEqualityScorer/);
+  assert.match(text, /same distinct tokens/);
+});
+
+test("H614-DHB-04: maxMembers limits concurrency, not total units", () => {
+  const text = page("how-to/multi-agent/scale-workers-elastically");
+  assert.doesNotMatch(text, /At most 8 units run per round/);
+  assert.match(text, /separate.*total-unit/);
+});
+
+test("H614-DHB-05: single-recoverer warning is for custom non-atomic stores", () => {
+  const text = page("how-to/workflows/scale-out-workers");
+  assert.match(text, /compare-and-set/);
+  assert.match(text, /custom stores without.*`recoverStale`/);
+  assert.doesNotMatch(text, /or more than one worker recovers\./);
+});
+
+test("H614-DHB-06: eval recording is opt-in", () => {
+  const text = page("how-to/production/write-an-eval-suite");
+  assert.doesNotMatch(text, /keeps no record of its runs/);
+  for (const option of ["--record-run", "--eval-store", "--label", ".omega/evals.json"]) assert.ok(text.includes(option));
+});
+
+test("H614-DHB-07: fresh plugin fingerprints include dist", () => {
+  const text = page("how-to/tools/install-a-plugin");
+  assert.doesNotMatch(text, /an edit under `dist\/` or `node_modules\/` passes/);
+  assert.match(text, /editing `dist\/` fails/);
+});
+
+test("H614-DOTH-02: provider inference and offline release validation differ", () => {
+  for (const path of ["orchestration/shared-state", "tutorials/coding-agent", "tutorials/research-assistant"]) {
+    const text = page(path);
+    assert.match(text, /ollama:/);
+    assert.match(text, /vertex:/);
+    assert.doesNotMatch(text, /are not model-string prefixes|need a provider object instead of a string/);
+  }
+  assert.match(page("tutorials/ship-to-production"), /empty environment/);
+});
+
+test("H614-DOTH-03: skills are selected eagerly by the application", () => {
+  const text = page("tutorials/agent-skills");
+  assert.doesNotMatch(text, /loads it when the task needs it/);
+  assert.match(text, /application selects.*full instructions/);
+});
+
+test("H614-DOTH-04: tutorial tick is not an OSS daemon service", () => {
+  const text = page("tutorials/inbox-assistant");
+  assert.doesNotMatch(text, /The CLI also has a schedule daemon/);
+  assert.match(text, /no public OSS schedule-daemon/);
+});
+
+test("H614-DOTH-05: schema repair describes the bound, not efficacy", () => {
+  const text = page("tutorials/extract-documents");
+  assert.doesNotMatch(text, /One repair turn fixes most replies/);
+  assert.match(text, /one repair attempt by default/);
+});
+
+test("H614-DOTH-06: when-to-use is an error in ordinary checks", () => {
+  const text = page("contributing/docs-quality");
+  const warningStart = text.indexOf("### Gates that report warnings");
+  assert.ok(text.indexOf("| `when-to-use` |") < warningStart);
+  assert.match(text, /unbaselined.*without `--release`/);
+});
+
+test("Omega Agents page: Studio runs an omegaAgentEntry", () => {
+  const text = page("components/omega-agents");
+  assert.doesNotMatch(text, /Studio has no Omega Agents adapter|no Omega Agents Studio adapter|Has no Omega Agents adapter/);
+  assert.match(text, /omegaAgentEntry/);
+  const start = text.indexOf("\n## Studio and observation\n");
+  assert.ok(start >= 0, "the page must keep its Studio and observation section");
+  const studio = text.slice(start, text.indexOf("\n## ", start + 1));
+  // The manifest shown is a whole omega.studio.json, not one bare entry.
+  const manifests = [...studio.matchAll(/`(\{[^`]*"kind": "omega-agent"[^`]*\})`/g)].map((match) => JSON.parse(match[1]));
+  assert.ok(manifests.length > 0, "the section must show its omega.studio.json");
+  for (const manifest of manifests) {
+    assert.ok(Array.isArray(manifest.entries), "omega.studio.json lists its entries under entries");
+    for (const entry of manifest.entries) {
+      for (const field of ["id", "kind", "module", "export"]) assert.equal(typeof entry[field], "string", field);
+    }
+  }
+  // A keyless module a reader can run: both imports, a defined workspace and the echo model, then omega dev.
+  for (const piece of [/"@omega\/agent-harness\/agents"/, /"@omega\/studio-adapter-omega-agents"/, /model: "echo"/,
+    /workspaceRoot: import\.meta\.dirname/, /Run `omega dev`/]) assert.match(studio, piece);
+  // The adapter is experimental (release/export-stability.json); a ready page that teaches it says so in its callout.
+  const callout = text.match(/^> \*\*Experimental package surfaces?:\*\*[^\n]*/m)?.[0] ?? "";
+  assert.match(callout, /`@omega\/studio-adapter-omega-agents`/, "the experimental callout must name the Studio adapter the page teaches");
+  // The run route refuses breakpoints as invalid (400), so no status code is promised here.
+  assert.doesNotMatch(studio, /breakpoints[^.\n]*\b409\b|\b409\b[^.\n]*breakpoints/);
+  // Observed execution labels by delegation path; a handoff target's events are labelled main.
+  assert.doesNotMatch(studio, /labelled with the agent that emitted it/);
+  assert.match(studio, /delegation path: `main`/);
+});
+
+test("Other pages: Studio runs an omegaAgentEntry; a handoff target's write is the known issue", () => {
+  for (const path of ["deploy/embed-in-a-node-server", "get-started/start"]) {
+    const text = page(path);
+    assert.doesNotMatch(text, /no (Studio|Omega Agents) adapter/, path);
+    assert.match(text, /omegaAgentEntry/, path);
+  }
+  const issues = page("help/known-issues");
+  assert.doesNotMatch(issues, /Studio does not (yet )?attach to Omega Agents runs/);
+  // Site claims gate F (activation-001) approved texts, byte-exact: the heading and the gate B specialist sentence.
+  assert.match(issues, /^### A handoff target's guarded call cannot be suspended for approval$/m);
+  assert.ok(issues.includes("A native handoff target's guarded call is not suspended; without an approval callback returning `true`, it is refused."));
+  assert.doesNotMatch(issues, /^### Studio cannot suspend a specialist's guarded call for approval$/m);
+  assert.doesNotMatch(issues, /^### A delegated specialist's write cannot wait for a decision$/m);
+  // KI-STUDIO-10 retired by a3a51da3: Studio now labels model, tool and approval events with the specialist or the active handoff target.
+  assert.doesNotMatch(issues, /events from a native-handoff target are labelled "main"/);
+});
+
+// langgraph.json limits: the run-start answer for an assistant the caller's filter hides.
+const lgjsonFilterParagraph = () =>
+  page("deploy/langgraph-json").split("A returned dict is a metadata filter")[1]?.split("\n\n")[0] ?? "";
+
+test("LGJSON-RUN-START-UNKNOWN-ASSISTANT-422: a hidden or unknown non-UUID assistant answers 422, a UUID-shaped one 404", () => {
+  const para = lgjsonFilterParagraph();
+  assert.ok(para.length > 0);
+  assert.doesNotMatch(para, /gets the 404 of an unknown assistant/);
+  assert.match(para, /422/);
+  assert.match(para, /Invalid assistant: must be a valid assistant UUID or a registered graph/);
+  assert.match(para, /UUID-shaped.{0,80}404|404.{0,80}UUID-shaped/);
+});
+
+test("LGJSON-PATH-READ-404-KEPT: path-id assistant reads still answer 404", () => {
+  const para = lgjsonFilterParagraph();
+  assert.ok(para.length > 0);
+  assert.match(para, /reading a graph's assistant, its graph, schemas or subgraphs answers 404/);
+});
+
+test("LGJSON-PARA-NO-NEVER-UNTIL: the filter paragraph avoids absolute wording", () => {
+  const para = lgjsonFilterParagraph();
+  assert.ok(para.length > 0);
+  assert.doesNotMatch(para, /\bnever\b/i);
+  assert.doesNotMatch(para, /\buntil\b/i);
+});
+
+test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citation", () => {
+  const para = lgjsonFilterParagraph();
+  assert.ok(para.length > 0);
+  assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
+});

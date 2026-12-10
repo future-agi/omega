@@ -1,0 +1,18 @@
+@media print{
+  :root{--bg:#fff;--bg-soft:#f6f6f6;--bg-code:#f6f6f6;--fg:#000;--fg-soft:#333;--border:#bbb}
+  body{background:#fff;color:#000;font-size:11pt}
+  .skip-link,.banner,header.top,.mobile-bar,nav.side,.backdrop,aside.toc,.toc-inline,.page-actions,.page-foot,.pager,
+  footer.foot .links,.copy,.ask,.prompt-copy,.filter-input,.filter-count,.tab-list{display:none!important}
+  .layout,main{display:block;margin:0;padding:0;max-width:none}
+  article,article>*{max-width:none}
+  .tabs .tab-panel[hidden],.tabs [role="tabpanel"][hidden]{display:block!important}
+  .tabs.ready>.tab-panel>.tab-label{display:block}
+  details::details-content{content-visibility:visible;display:contents}
+  details>summary{list-style:none}
+  .code-block pre{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
+  .code-block,.callout,figure,tr,.glance-row{break-inside:avoid}
+  h1,h2,h3{break-after:avoid}
+  .table-scroll{overflow:visible}
+  .table-scroll :is(th,td):first-child{position:static}
+  a.term .term-def{display:none}
+}

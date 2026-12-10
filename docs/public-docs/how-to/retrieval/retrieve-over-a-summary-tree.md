@@ -1,0 +1,135 @@
+# Retrieve over a summary tree
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/retrieval/raptor-tree.ts applies-to=sdk -->
+
+Cluster your chunks, have a model summarize each cluster, and repeat on the summaries, so a question about a theme finds a summary and a question about a detail finds a chunk. Use it when answers sit across many chunks, such as the themes of a long report.
+
+## Before you start
+
+- Use a built checkout: follow [Installation](../../get-started/installation.md).
+- Have a model provider for the summaries and an embedder with `embedBatch` and `dimensions`, such as `createVertexEmbedder` ([Embeddings](../../memory/embeddings.md)). The check below uses a `functionModel` from `@omega/core/testing` and a stand-in embedder, so it needs no key and no network.
+
+## Steps
+
+<!-- steps -->
+### Build the tree
+
+`buildRaptorTree` embeds every chunk, splits the chunks into clusters of at most `clusterSize` (1), asks the model for one summary per cluster, then clusters and summarizes the summaries. It stops at one root or at `maxLevels` (2). It makes one model call per cluster per level, and fails with `max_calls` before it passes `maxCalls` (3). Give each chunk an `id`; without one the leaf id is a hash of its text.
+
+<!-- include: examples/docs/how-to/retrieval/raptor-tree.ts#L1-L10 -->
+```ts
+import {
+  buildRaptorTree, createRaptorRetriever, raptorTreeDocs,
+  type ModelProvider, type RaptorTree, type RetrieverDocument,
+} from "@omega/core";
+
+/** The embedder surface the tree reads: a batch method and the vector length. */
+export interface TreeEmbedder {
+  dimensions: number;
+  embedBatch(texts: readonly string[], kind?: "document" | "query"): Promise<number[][]>;
+}
+```
+
+<!-- include: examples/docs/how-to/retrieval/raptor-tree.ts#L26-L35 -->
+```ts
+/** Build the tree: five chunks per cluster, so ten chunks give two summaries and one root. */
+export function buildTree(model: ModelProvider, embedder: TreeEmbedder) {
+  return buildRaptorTree(chunks, {
+    model,
+    embedder,
+    clusterSize: 5, // (1) a larger cluster is split in two
+    maxLevels: 3, // (2) stop at one root or at level 3
+    maxCalls: 20, // (3) one model call per cluster per level
+  });
+}
+```
+
+The result holds the `tree`, the `calls` made, the summed `usage` and `truncatedClusters`, the clusters whose text was cut at `maxSummaryInputChars`. The model sees only chunk and summary text; metadata stays out.
+
+### Search it two ways
+
+`createRaptorRetriever` returns a retriever whose `invoke(query)` gives documents with `raptor_level`, `raptor_node_id`, `raptor_source_ids` and `raptor_score` in their metadata. Results leave vectors out.
+
+- `"collapsed"` (the default) scores every node of every level and returns the top `k`. Use it first.
+- `"tree_traversal"` scores the roots, keeps the top `branchK`, scores their children, and so on down to the chunks. It returns every kept node, highest score first, cut to `k`, so it reads like a path from theme to detail.
+
+<!-- include: examples/docs/how-to/retrieval/raptor-tree.ts#L37-L44 -->
+```ts
+/** Search the same tree both ways and return the ids of what each mode found. */
+export async function search(tree: RaptorTree, embedder: TreeEmbedder, query: string) {
+  const collapsed = createRaptorRetriever(tree, { embedder, mode: "collapsed", k: 3 });
+  const traversal = createRaptorRetriever(tree, { embedder, mode: "tree_traversal", branchK: 1, k: 5 });
+  const label = (docs: { id?: string; metadata: Record<string, unknown> }[]) =>
+    docs.map((doc) => `${doc.id}@${String(doc.metadata.raptor_level)}`).join(", ");
+  return { collapsed: label(await collapsed.invoke(query)), traversal: label(await traversal.invoke(query)) };
+}
+```
+
+Pass `includeLeafMetadata: false` to leave the chunk's own metadata out of level-0 results.
+
+### Keep the tree in a vector store
+
+`raptorTreeDocs(tree)` returns every node as a document, with `raptor_level`, `raptor_node_id`, `raptor_children` and `raptor_source_ids` in its metadata. Pass it to any `VectorStore.addDocuments` to search the nodes there. The tree itself is plain JSON, so you can also store it and pass it to `createRaptorRetriever` later, with the same embedder.
+
+<!-- include: examples/docs/how-to/retrieval/raptor-tree.ts#L46-L54 -->
+```ts
+/** Build, search and print, and return what a vector store would receive. */
+export async function main(model: ModelProvider, embedder: TreeEmbedder) {
+  const { tree, calls } = await buildTree(model, embedder);
+  console.log(`levels: ${tree.levels}, nodes: ${tree.nodes.length}, model calls: ${calls}`);
+  const found = await search(tree, embedder, "cat kitten dog puppy");
+  console.log(`collapsed: ${found.collapsed}`);
+  console.log(`tree traversal: ${found.traversal}`);
+  return { tree, found, docs: raptorTreeDocs(tree) };
+}
+```
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+`buildRaptorTree`, `createRaptorRetriever`, `raptorTreeDocs`, `RAPTOR_SUMMARY_PROMPT` and `RaptorTreeError` are in `packages/core/src/raptor-tree.ts`, with their cases in `packages/core/src/raptor-tree.test.ts`.
+
+</details>
+
+## What it costs, and how it differs from the paper
+
+A build makes one model call per cluster per level and embeds every chunk and summary (roughly `n / (0.8 * clusterSize)` calls at level 1, dropping per level; e.g. ~146 calls for 1,000 chunks with `clusterSize: 10`, leaving two roots at default `maxLevels: 3`). Cap spend with `maxCalls`. Builds accept up to 5,000 chunks of 100,000 characters each.
+
+Unlike the paper's UMAP + Gaussian mixture, this module splits oversized clusters deterministically via cosine 2-means seeded from farthest chunks; single-chunk clusters join their nearest neighbor.
+
+## Check that it works
+
+From the repository root, run the example with the test's stand-in embedder and model. This prints the result without running the assertions:
+
+<!-- verified-by: examples/docs/how-to/retrieval/raptor-tree.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/retrieval/raptor-tree.test.ts --example
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/retrieval/raptor-tree.test.ts --example -->
+```text
+levels: 3, nodes: 13, model calls: 3
+collapsed: raptor:fc65b89738a80232@1, cat-3@0, dog-1@0
+tree traversal: raptor:fc65b89738a80232@1, cat-3@0, raptor:28a347d889f37a16@2
+```
+
+Ten chunks make two summaries and one root. Collapsed search returns the animal summary beside two chunks; traversal goes from the root through that summary to one chunk. To run the assertions, omit `--example` and put `--test` before the test file path.
+
+## If something goes wrong
+
+A `RaptorTreeError` carries a `code`, the `stage` (`embed`, `cluster`, `summarize` or `retrieve`) and the `level`. Its message holds only the code, the stage and the level: no reply, chunk text, query, id or vector, and no `cause`.
+
+- **`invalid_option`:** an option is out of range, two chunks share an id, leaf metadata holds a value that cannot be copied, the tree and the embedder disagree on `dimensions`, or a stored tree is malformed: a missing field, a duplicate id, a child on the same or a higher level than its parent, or a vector entry that is not a finite number. Options are read as own data properties.
+- **`TypeError`:** `includeLeafMetadata` is set to something other than `true` or `false`. The message names the option, not the value.
+- **`too_large`:** more than 5,000 chunks, or a chunk over 100,000 characters.
+- **`embedding_failed`:** the embedder threw, or returned the wrong count, the wrong length or a non-finite number.
+- **`model_failed` or `invalid_output`:** the provider threw, or a summary was empty, not text, or over 64,000 characters.
+- **`max_calls`:** the build needs more calls than `maxCalls`. Raise it or raise `clusterSize`.
+- **`aborted`:** your `signal` fired. No call starts after it.
+
+## Related
+
+<!-- cards -->
+- [Improve recall with query transforms](improve-recall-with-query-transforms.md): reshape the question before you search.
+- [Answer from retrieved documents](answer-from-retrieved-documents.md): turn the retrieved nodes into a cited answer.
+- [Embeddings](../../memory/embeddings.md): the embedders a tree can use.
+<!-- /cards -->

@@ -1,0 +1,56 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Shop API", "version": "1.4.0" },
+  "servers": [{ "url": "https://shop.example.com/v1" }],
+  "components": {
+    "securitySchemes": { "shopKey": { "type": "apiKey", "in": "header", "name": "X-API-Key" } }
+  },
+  "security": [{ "shopKey": [] }],
+  "paths": {
+    "/orders": {
+      "get": {
+        "operationId": "listOrders",
+        "summary": "List orders",
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["open", "delivered", "cancelled"] } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50 } }
+        ]
+      }
+    },
+    "/orders/{orderId}": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": { "operationId": "getOrder", "summary": "Get one order" },
+      "delete": { "operationId": "cancelOrder", "summary": "Cancel an order that has not shipped" }
+    },
+    "/orders/{orderId}/refunds": {
+      "parameters": [{ "name": "orderId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "post": {
+        "operationId": "createRefund",
+        "summary": "Refund part or all of an order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountCents": { "type": "integer", "minimum": 1 },
+                  "reason": { "type": "string" }
+                },
+                "required": ["amountCents", "reason"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/{customerId}": {
+      "delete": {
+        "operationId": "deleteCustomer",
+        "summary": "Delete a customer and all their data",
+        "tags": ["admin"],
+        "parameters": [{ "name": "customerId", "in": "path", "required": true, "schema": { "type": "string" } }]
+      }
+    }
+  }
+}

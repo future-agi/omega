@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "osworld-verified",
+    "dataset": "xlang-ai/OSWorld (OSWorld-Verified, 2025-07-28 update line)",
+    "repository": "https://github.com/xlang-ai/OSWorld.git",
+    "commit": "7a17d3abc86d524420ea4ec96752f84d245fea74",
+    "commitDate": "2026-07-07T10:26:13+08:00",
+    "checkout": "research/repos/osworld",
+    "taskSet": {
+      "path": "evaluation_examples/test_all.json",
+      "sha256": "9ebc5187cbd727ef26c24626820076b102fff812863c640a67c467fea9542ab5",
+      "records": 369
+    },
+    "taskFiles": {
+      "root": "evaluation_examples/examples",
+      "manifestSha256": "9e8f327f0c38b14311a53d1afccee6ff89356a3153e7cb1a2e650235d9cb8513",
+      "manifestScope": "sorted '<domain>/<id>.json\\n<sha256 of file bytes>\\n' lines over every test_all.json task file",
+      "domains": {
+        "chrome": 46,
+        "gimp": 26,
+        "libreoffice_calc": 47,
+        "libreoffice_impress": 47,
+        "libreoffice_writer": 23,
+        "multi_apps": 101,
+        "os": 24,
+        "thunderbird": 15,
+        "vlc": 17,
+        "vs_code": 23
+      }
+    },
+    "runtime": "osworld-verified-task-runtime/v1",
+    "grading": "official per-task deterministic evaluator config (evaluator.func metric(s) over evaluator.result state getters vs evaluator.expected reference getters, conj and/or, infeasible => agent must answer FAIL), mirrored bit-for-bit from DesktopEnv.evaluate() in desktop_env/desktop_env.py; wrapper = evaluateOsworldStateCheck (osworld-verified-evaluator.mjs)",
+    "interface": "GUI-desktop VM + computer-use mouse/keyboard control; NOT yet wired into the TUI PTY harness, so every corpus record is runnable:false",
+    "notes": "OSWorld-Verified is the fixed/verified revision of the 369-example OSWorld benchmark maintained in the main xlang-ai/OSWorld repo since 2025-07-28 (see README 'Introducing OSWorld-Verified' and https://xlang.ai/blog/osworld-verified); there is no separate verified repo. 27 of 369 tasks are official 'infeasible' tasks whose expected behaviour is an explicit FAIL answer. Verified-leaderboard REPORTING requires running on the maintainers' side, but the dataset + evaluator code are fully open in this pinned commit."
+  }
+}

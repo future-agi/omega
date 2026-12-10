@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/tools/mcp.md": {
+      "packages/cli/src/cli-main.ts:1457": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:1473": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
+      "packages/cli/src/cli-main.ts:5740": [{ "text": "resolve();", "sha": "b6633ee83102" }],
+      "packages/cli/src/mcp-command.ts:136-204": [{ "text": "if (sub === \"add\") {", "sha": "b1c1fc986bc3" }],
+      "packages/cli/src/mcp-command.ts:20-31": [{ "text": "/**", "sha": "70f2e5317dc0" }],
+      "packages/cli/src/mcp-command.ts:265-270": [{ "text": "// Secret VALUES never print (same rule as `list`/`test`): env and header values are masked, their", "sha": "b615d5713c8a" }],
+      "packages/cli/src/mcp-command.ts:450-458": [{ "text": "}", "sha": "9463ed9c698a" }],
+      "packages/cli/src/mcp-command.ts:81-105": [{ "text": "out(unknownFlagError(\"omega mcp list\", unknown, MCP_LIST_FLAGS, \"listed\"));", "sha": "65067c42e2fb" }],
+      "packages/cli/src/run-mcp.ts:16-194": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "9a6e8598b4bf" }],
+      "packages/cli/src/run-mcp.ts:183-186": [{ "text": "const missing = missingTools(agent, tools);", "sha": "09db30c3ee3e" }],
+      "packages/cli/src/run-mcp.ts:361-376": [{ "text": "export async function noMcpQueueWarning(args: readonly string[], tools: ToolRegistry, agent: AgentSpec, io: McpIo = {}): Promise<RunNotice | undefined> {", "sha": "708255e73b93" }],
+      "packages/core/src/mcp-config.ts:61-252": [{ "text": "/**", "sha": "cc95d8937d4e" }],
+      "packages/core/src/mcp.ts:1031-1056": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83371fed1d66" }],
+      "packages/core/src/mcp.ts:1346-1354": [{ "text": "/**", "sha": "cc066cd66f2f" }],
+      "packages/core/src/mcp.ts:1448-1552": [{ "text": "/** Lists every resource (`resources/list`), following pagination. */", "sha": "f4d717f14f0d" }],
+      "packages/core/src/mcp.ts:1607-1648": [{ "text": "private async connect(): Promise<void> {", "sha": "156487b9d821" }],
+      "packages/core/src/mcp.ts:1650-1690": [{ "text": "private start(): void {", "sha": "0f0c1dc3c738" }],
+      "packages/core/src/mcp.ts:2166-2177": [{ "text": "/**", "sha": "a3a71f93c5ce" }],
+      "packages/core/src/mcp.ts:2367-2461": [{ "text": "/** See {@link McpStdioClient.listResources}. */", "sha": "5d95df268fc5" }],
+      "packages/core/src/mcp.ts:2765-2816": [{ "text": "const sid = res.headers.get(\"mcp-session-id\");", "sha": "a1fb11f67817" }],
+      "packages/core/src/mcp.ts:3161-3166": [{ "text": "export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {", "sha": "a7448f5b676e" }, { "text": "export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {", "sha": "a7448f5b676e" }, { "text": "export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {", "sha": "a7448f5b676e" }],
+      "packages/core/src/mcp.ts:4036-4058": [{ "text": "async execute(input, context) {", "sha": "c1801a3ff7f0" }],
+      "packages/core/src/mcp.ts:4095-4099": [{ "text": "provenance: {", "sha": "f806bd7fa3d6" }],
+      "packages/core/src/mcp.ts:4396-4458": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "76109538b988" }],
+      "packages/core/src/models.ts:1576-1579": [{ "text": ")),", "sha": "a3ecce800c6e" }],
+      "packages/core/src/models.ts:3067-3070": [{ "text": "private responsesBody(request: ModelRequest, stream = false): JsonObject {", "sha": "15629f252a2c" }],
+      "packages/core/src/models.ts:5090-5093": [{ "text": "...base,", "sha": "97d2536ed7ec" }],
+      "packages/core/src/runtime.ts:10101-10117": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:2393": [{ "text": "/**", "sha": "8d64a30d9de1" }]
+    }
+  }
+}

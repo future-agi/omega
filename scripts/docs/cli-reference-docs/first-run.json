@@ -1,0 +1,18 @@
+{
+  "flags": {
+    "--dir": {
+      "summary": "The project directory.",
+      "default": "."
+    },
+    "--evidence": {
+      "summary": "The evidence file that `omega first-run evidence` wrote.",
+      "default": ".omega/first-run-evidence.json"
+    },
+    "--require-complete": "Exit 1 unless every checklist step is complete.",
+    "--secret": "The name of an environment variable that holds a model key. Only whether it is set is recorded, never its value.",
+    "--workflow-run": "A workflow run or trace id, or a file with the run's result.",
+    "--eval-result": "A file with the JSON output of `omega eval`.",
+    "--simulation-result": "A file with the JSON output of `omega simulate`.",
+    "--release": "A release id, or a file with the release record."
+  }
+}

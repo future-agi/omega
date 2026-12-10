@@ -1,0 +1,85 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "local-web-gui",
+  "title": "The omega web GUI on your own model endpoint",
+  "tagline": "Start the omega web chat page on any OpenAI-compatible endpoint and watch its API refuse hostile requests.",
+  "kind": "app",
+  "cover": { "emoji": "🖥️", "from": "gray", "to": "purple" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": [
+    "web",
+    "gui",
+    "openai-compatible",
+    "security"
+  ],
+  "difficulty": "intermediate",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "scripted",
+    "live": [
+      {
+        "model": "openai:gpt-4o-mini",
+        "keys": [
+          "OPENAI_API_KEY"
+        ]
+      },
+      {
+        "model": "anthropic:claude-sonnet-4-6",
+        "keys": [
+          "ANTHROPIC_API_KEY"
+        ]
+      },
+      {
+        "model": "vertex:gemini-3.5-flash",
+        "keys": [
+          "OMEGA_VERTEX_CREDS"
+        ]
+      }
+    ],
+    "maxCalls": 2
+  },
+  "keys": [
+    {
+      "name": "OPENAI_API_KEY",
+      "why": "The model behind the agent, on OpenAI.",
+      "get": "https://platform.openai.com/api-keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "why": "The model behind the agent, on Anthropic.",
+      "get": "https://console.anthropic.com/settings/keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "OMEGA_VERTEX_CREDS",
+      "why": "The model behind the agent, on Vertex AI.",
+      "get": "https://cloud.google.com/vertex-ai/docs/start/cloud-environment",
+      "for": "live",
+      "secret": true
+    }
+  ],
+  "requires": {
+    "bins": [
+      "omega"
+    ]
+  },
+  "run": {
+    "keyless": [
+      "node",
+      "main.mjs"
+    ]
+  },
+  "test": "main.test.mjs",
+  "demo": {
+    "cast": "demo.cast",
+    "redact": [
+      "127\\.0\\.0\\.1:[0-9]+",
+      "browser tools: [0-9]+, where a Playwright browser is installed"
+    ]
+  }
+}

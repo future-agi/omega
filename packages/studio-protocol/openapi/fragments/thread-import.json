@@ -1,0 +1,175 @@
+{
+  "x-omega-fragment": "thread-import",
+  "paths": {
+    "/studio/v1/threads/import": {
+      "post": {
+        "operationId": "importThread",
+        "summary": "Make a new local thread from a thread read from another Studio server: one run per source run, holding its checkpoints as given, on the named entry. Imported runs carry no steps, so the thread can be read and continued but not forked step by step.",
+        "tags": [
+          "Threads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioThreadImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new thread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body or one of its checkpoints is not valid (details.field names it).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "entry_not_found: this project has no entry with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load (entry_unavailable) or keeps its threads in its own process (checkpoint_not_forkable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "body_too_large: the body exceeds 2000000 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioThreadImportRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entryId",
+        "source",
+        "runs"
+      ],
+      "description": "At most 1000 checkpoints across all runs, in a body of at most 2000000 bytes.",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The local entry the new thread belongs to."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The new thread's name; the source thread's id when absent."
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "threadId"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://[^/?#]+$",
+              "description": "The origin of the server the thread was read from."
+            },
+            "threadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The thread's id on that server."
+            }
+          }
+        },
+        "runs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "Oldest run first; each run once.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "runId",
+              "checkpoints"
+            ],
+            "properties": {
+              "runId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "The run's id on the source server."
+              },
+              "checkpoints": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "items": {
+                  "$ref": "#/components/schemas/StudioCheckpoint"
+                },
+                "description": "Oldest first."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

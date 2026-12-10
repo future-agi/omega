@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/concepts/receipts-and-evidence.md": {
+      "packages/agent-harness/src/agent/governance.ts:100": [{ "text": "? new FileOmegaAuditLogStore(join(options.auditDir, \"syscall-audit.json\"))", "sha": "7518cc46c62a" }],
+      "packages/cli/src/audit-command.ts:67-73": [{ "text": "out.write(", "sha": "8069029a3e2e" }],
+      "packages/core/src/audit-chain-anchor.ts:65-67": [{ "text": "export function auditChainAnchorPath(ledgerPath: string): string {", "sha": "2e4346fb4e63" }],
+      "packages/core/src/audit-chain-verify.ts:95-103": [{ "text": "// A keyed (hmac) entry CANNOT be trusted without the key — treat as a break rather than silently passing.", "sha": "cea367739232" }],
+      "packages/core/src/audit-log-store.ts:243": [{ "text": "constructor(private readonly filePath: string, private readonly signingKey?: Buffer) {}", "sha": "f70b6ad19edc" }],
+      "packages/core/src/audit-log-store.ts:274-306": [{ "text": "/**", "sha": "c488bb5908a9" }],
+      "packages/core/src/audit-log-store.ts:38-50": [{ "text": "readonly previousHash?: string | null;", "sha": "59f1bb05d748" }],
+      "packages/core/src/harness-os/promotion/engine.ts:269-290": [{ "text": "if (!Array.isArray(customRules)) {", "sha": "bc208e46aba8" }],
+      "packages/core/src/harness-os/promotion/engine.ts:362-369": [{ "text": "function deriveDecision(", "sha": "0b3b1d8e2ddf" }],
+      "packages/core/src/harness-os/promotion/rules.ts:140-195": [{ "text": "/**", "sha": "6db057fb9324" }],
+      "packages/core/src/harness-os/promotion/rules.ts:259-263": [{ "text": "{", "sha": "108db07bba01" }],
+      "packages/core/src/harness-os/promotion/rules.ts:333-390": [{ "text": "{", "sha": "0acde6d0e499" }],
+      "packages/core/src/harness-os/promotion/rules.ts:364-389": [{ "text": "{", "sha": "bd42e9f9014d" }],
+      "packages/core/src/harness-os/reality/command-oracle.ts:80-97": [{ "text": "", "sha": "1bfb85fbc4ba" }],
+      "packages/core/src/harness-os/reality/harness.ts:1-11": [{ "text": "/**", "sha": "b39e980878ba" }],
+      "packages/core/src/harness-os/reality/harness.ts:248-270": [{ "text": "function oracleInsufficientReceipt(", "sha": "32d5ca3c8ffc" }],
+      "packages/core/src/harness-os/reality/oracle.ts:37-49": [{ "text": "if (input.role !== undefined && input.role !== \"verifier\" && input.role !== \"refuter\") {", "sha": "ac575ad096e6" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:390": [{ "text": "createCommandOracle({ id: \"harness-os-command-oracle\", commandOf: commandRouter.commandOf, exec: commandRouter.exec })", "sha": "5ab5159248fc" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:11-28": [{ "text": "// SCHEMA v2 (Phase 2E.2/2E.4 - evidence-grade hash chain):", "sha": "826e2061b284" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:15-18": [{ "text": "//     `prevHash` is the previous entry's `hash` (the first chained entry links to", "sha": "f5f0eddd9ce2" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:180-191": [{ "text": "const recordedAt = nowIso();", "sha": "0921bfc489be" }],
+      "packages/core/src/harness-os/runtime/release-gate.ts:1-26": [{ "text": "// Omega Agent Harness OS - release promotion gate (Phase 1E / 2D).", "sha": "3d3ca2c25fae" }],
+      "packages/core/src/harness-os/runtime/release-gate.ts:51-88": [{ "text": "/**", "sha": "50cc1fec0250" }],
+      "packages/core/src/harness-os/runtime/types.ts:510-536": [{ "text": "/** The promotion gate injected into every runtime release promotion. */", "sha": "61a0bd307aec" }],
+      "packages/core/src/harness-os/sdk/types.ts:108-109": [{ "text": "/** The trust tier a release must reach to be promoted through the runtime gate. Default `\"medium\"`. */", "sha": "d791998f9d66" }],
+      "packages/memory/src/contracts.ts:291-301": [{ "text": "export type GroundTruthTrustTier = \"strong\" | \"medium\" | \"weak\";", "sha": "0dbac00dd383" }],
+      "packages/memory/src/contracts.ts:390-397": [{ "text": "export interface GroundTruthVerifier {", "sha": "81f3309e57be" }],
+      "packages/memory/src/contracts.ts:443-487": [{ "text": "export interface GroundTruthContractInput {", "sha": "e6049fb407be" }],
+      "packages/memory/src/contracts.ts:490-494": [{ "text": "/**", "sha": "dd0c2b8219da" }],
+      "packages/memory/src/contracts.ts:495-523": [{ "text": "export interface GroundTruthReceiptInput {", "sha": "94361d7c4cd1" }],
+      "packages/memory/src/contracts.ts:594": [{ "text": "enforceGroundTruthContract(input.contract, verifier, checks);", "sha": "9f04a84a1ce4" }],
+      "packages/memory/src/event-log/event-log.ts:376-436": [{ "text": "verifyChain(): MemoryChainVerification {", "sha": "5d007c7a8aa4" }],
+      "packages/memory/src/event-log/hash-chain.ts:1-7": [{ "text": "/**", "sha": "09c4f74382ac" }],
+      "packages/memory/src/event-log/hash-chain.ts:38-60": [{ "text": "/** Recompute the hash chain over `events` (append order) and report the first break, if any. */", "sha": "d720dcd42bac" }],
+      "packages/memory/src/event-log/types.ts:18-25": [{ "text": "export type MemoryEventKind =", "sha": "f94697186abf" }]
+    }
+  }
+}

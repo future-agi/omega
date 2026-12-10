@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.futureagi.com/schemas/proof-receipt.schema.json",
+  "title": "Omega Proof Receipt",
+  "description": "Portable proof receipt contract for visual, command, release, and agent-review evidence that automation can validate before promotion.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/VisualProofReceipt"
+    },
+    {
+      "$ref": "#/$defs/EvidenceProofReceipt"
+    }
+  ],
+  "$defs": {
+    "JsonValue": {
+      "$anchor": "JsonValue",
+      "description": "Any JSON-compatible value.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "JsonObject": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "ProofReceiptStatus": {
+      "type": "string",
+      "enum": [
+        "passed",
+        "failed",
+        "warning",
+        "skipped"
+      ]
+    },
+    "VisualProofReceiptCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "package": {
+          "type": "string",
+          "minLength": 1
+        },
+        "script": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recommendedRootCommand": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "VisualProofReceiptCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "assertions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/ProofReceiptStatus"
+        },
+        "viewport": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assertions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "summary": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "VisualProofReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "status",
+        "generatedAt",
+        "surface",
+        "checks"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "omega-builder-visual-proof/v0"
+        },
+        "status": {
+          "$ref": "#/$defs/ProofReceiptStatus"
+        },
+        "generatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "$ref": "#/$defs/VisualProofReceiptCommand"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "screenshots": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/VisualProofReceiptCheck"
+          }
+        },
+        "metrics": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "integrity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "algorithm",
+            "digest"
+          ],
+          "properties": {
+            "algorithm": {
+              "const": "sha256"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "EvidenceProofReceiptSubject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "EvidenceRefs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "EvidenceProofReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocol",
+        "status",
+        "generatedAt",
+        "surface",
+        "subject",
+        "checks"
+      ],
+      "properties": {
+        "protocol": {
+          "const": "omega-evidence-proof/v0"
+        },
+        "status": {
+          "$ref": "#/$defs/ProofReceiptStatus"
+        },
+        "generatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subject": {
+          "$ref": "#/$defs/EvidenceProofReceiptSubject"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/VisualProofReceiptCheck"
+          }
+        },
+        "evidenceRefs": {
+          "$ref": "#/$defs/EvidenceRefs"
+        },
+        "metrics": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "integrity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "algorithm",
+            "digest"
+          ],
+          "properties": {
+            "algorithm": {
+              "const": "sha256"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

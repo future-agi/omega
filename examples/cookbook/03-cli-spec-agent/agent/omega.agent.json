@@ -1,0 +1,13 @@
+{
+  "id": "release-notes",
+  "name": "Release notes writer",
+  "instructions": "Turn the list of merged changes you are given into short release notes: one bullet per change, in user-facing words, with no internal ticket numbers.",
+  "model": "echo",
+  "tools": [],
+  "sandbox": {
+    "mode": "local",
+    "root": ".omega/workspace",
+    "network": "none",
+    "inheritEnv": false
+  }
+}

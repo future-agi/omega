@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/embedders/gemini.md": {
+      "examples/docs/memory/embeddings/gemini.test.ts:1-74": [{ "text": "// The Gemini API-key embedder against a stand-in on 127.0.0.1 at the path the Gemini API's", "sha": "58a8ab69cbcb" }],
+      "packages/core/src/gemini-embedder.test.ts:1-155": [{ "text": "import { inspect } from \"node:util\";", "sha": "85fd4dc8e627" }],
+      "packages/core/src/gemini-embedder.ts:26-31": [{ "text": "export const GEMINI_EMBEDDING_DEFAULT_MODEL = \"gemini-embedding-001\" as const;", "sha": "3d099022b671" }],
+      "packages/core/src/gemini-embedder.ts:92-114": [{ "text": "export function createGeminiEmbedder(options: GeminiEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "baadb4933ac2" }],
+      "packages/core/src/openai-embedder.ts:155-214": [{ "text": "export function buildOpenAICompatibleEmbedder(options: OpenAIEmbedderOptions, naming: OpenAICompatibleNaming): BatchMemoryEmbedder {", "sha": "75aa9e5d9128" }]
+    }
+  }
+}

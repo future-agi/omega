@@ -1,0 +1,11 @@
+{
+  "name": "@fixture/alpha",
+  "version": "1.2.3",
+  "private": true,
+  "description": "Alpha fixture package. Second sentence.",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./sub": { "types": "./dist/sub/index.d.ts", "import": "./dist/sub/index.js" },
+    "./schema.json": "./schema.json"
+  }
+}

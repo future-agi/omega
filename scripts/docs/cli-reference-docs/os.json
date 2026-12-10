@@ -1,0 +1,54 @@
+{
+  "subcommands": {
+    "status": "Show the server's status.",
+    "processes": "List and control the server's agent processes.",
+    "processes list": "List the processes.",
+    "processes inspect": "Show one process.",
+    "processes events": "List a process's events.",
+    "processes pause": "Pause a process.",
+    "processes resume": "Resume a paused process.",
+    "processes stop": "Ask a process to stop.",
+    "processes kill": "Stop a process at once.",
+    "processes retry": "Run a failed process again.",
+    "promotions": "List, check and roll back promotions.",
+    "promotions list": "List the promotions.",
+    "promotions verify": "Check a promotion's record.",
+    "promotions inspect": "Show one promotion.",
+    "promotions rollback": "Roll back a promotion.",
+    "connectors": "Manage the server's connectors to outside services.",
+    "connectors list": "List the connectors.",
+    "connectors show": "Show one connector.",
+    "connectors tools": "List the tools a connector provides.",
+    "connectors connect": "Connect a connector.",
+    "connectors test": "Test a connector's connection.",
+    "connectors disconnect": "Disconnect a connector.",
+    "connectors oauth": "Connect, reconnect or disconnect a connector that signs in with OAuth.",
+    "connectors api-key": "Connect, rotate or remove a connector's API key.",
+    "channels": "Manage event channels and their webhook subscriptions.",
+    "channels list": "List the channels.",
+    "channels events": "List a channel's events.",
+    "channels event": "Show one event.",
+    "channels subscriptions": "List a channel's webhook subscriptions.",
+    "channels subscription": "Show one subscription.",
+    "channels deliveries": "List the deliveries of an event.",
+    "channels schemas": "List a channel's event schemas.",
+    "channels replays": "List or start replays of a channel's events.",
+    "channels subscribe": "Add a webhook subscription to a channel.",
+    "channels rotate-secret": "Replace a subscription's signing secret.",
+    "channels test": "Send a test event to a subscription's endpoint.",
+    "channels emit": "Emit an event on a channel.",
+    "channels redrive": "Deliver an event to a subscription again.",
+    "channels disable": "Turn off a subscription."
+  },
+  "flags": {
+    "--url": {
+      "summary": "The URL of the Omega server.",
+      "default": "http://127.0.0.1:8787",
+      "env": "OMEGA_OS_URL"
+    },
+    "--api-key": {
+      "summary": "The server's API key.",
+      "env": "OMEGA_OS_API_KEY"
+    }
+  }
+}

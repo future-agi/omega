@@ -1,0 +1,6 @@
+# Codex: add to ~/.codex/config.toml, with /path/to/omega replaced by the absolute path of your
+# Omega checkout (`node scripts/docs/mcp/server.mjs links` prints it).
+[mcp_servers.omega-docs]
+command = "node"
+args = ["/path/to/omega/scripts/docs/mcp/server.mjs", "--auto-build"]
+startup_timeout_sec = 20

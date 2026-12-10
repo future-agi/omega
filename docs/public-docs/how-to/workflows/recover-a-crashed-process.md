@@ -1,0 +1,199 @@
+# Recover a crashed process
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/workflows/hw1/process/report.test.ts evidence=ci-replay applies-to=sdk -->
+
+Find the governed agent processes whose host died, mark them failed, and finish their work from what they saved.
+
+## When to use
+
+- **A long-running agent's host died** and its work must finish ([steps](#steps)).
+- **Model calls are expensive** and must not be paid twice ([Save the expensive result as soon as you have it](#save-the-expensive-result-as-soon-as-you-have-it)).
+- **Each boot should find and fail stale processes** ([Recover at the next boot](#recover-at-the-next-boot)).
+
+## When not to use
+
+- **The work is a workflow with checkpoints** ([Resume after a crash](resume-after-a-crash.md)).
+- **Several workers share runs** and one may die ([Scale out workers](scale-out-workers.md)).
+
+## Before you start
+
+- A built checkout: [Installation](../../get-started/installation.md).
+- Read [Governed processes](../../orchestration/governed-processes.md) first: `defineHarness`, agent processes and their budgets. Every option of both is in [Governed process options](../../orchestration/governed-processes-options.md#agentprocessdefinition).
+- For a real model, `OPENAI_API_KEY`. The steps and the check below run without one.
+
+## Steps
+
+<!-- steps -->
+### Boot the harness on a directory
+
+<!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L5-L18 -->
+```ts
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { defineHarness, runAgent, type HarnessHandle } from "@omega/core";
+import { reports } from "./services.ts";
+
+// Step 1: boot the harness on a directory the next boot reads back.
+export async function bootHarness(root: string) {
+  mkdirSync(join(root, "sandboxes"), { recursive: true });
+  return defineHarness({
+    name: "report-desk",
+    rootDir: join(root, "state"), // (1)
+    sandboxOptions: { baseDir: join(root, "sandboxes") } // (2)
+  }).start();
+}
+```
+
+<!-- annotations -->
+1. With `rootDir`, the process table, the memory event log, stored artifacts and promotion decisions are written to disk as they change. The next boot on the same path reads them back.
+2. Process workspaces go here. The base must be a real directory: a symlinked one is refused. Without it, the system temp directory is used.
+
+### Save the expensive result as soon as you have it
+
+`services.ts` stands in for your reporting service.
+
+<!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L20-L43 -->
+```ts
+// Step 2: the process saves its expensive result as soon as it has it.
+export const METRICS = { opened: 42, closed: 39, incidents: 1 };
+
+export function reportWriter(harness: HarnessHandle, recoveredDraft?: string) {
+  return harness.defineAgentProcess({
+    name: "report-writer",
+    budget: { maxTokens: 4_000 },
+    main: async (ctx) => {
+      let draft = recoveredDraft;
+      if (draft === undefined) {
+        const answer = await runAgent({
+          name: "Reporter",
+          instructions: "Write a one-line support status report from the metrics.",
+          model: "openai:gpt-4o-mini"
+        }, `Metrics: ${JSON.stringify(METRICS)}`);
+        ctx.recordSpend({ tokens: answer.usage?.totalTokens ?? 0 }); // (1)
+        draft = String(answer.content);
+        ctx.memory.append({ text: draft }, { tags: ["draft"] }); // (2)
+      }
+      await reports.publish(draft); // (3)
+      return { report: draft };
+    }
+  });
+}
+```
+
+<!-- annotations -->
+1. The harness learns what the model call cost only through `recordSpend`, which charges the process budget.
+2. The draft goes to the memory log under the process's scope, tagged, and is on disk before the next line runs.
+3. A call the crash interrupts runs again in the rerun: give the reporting service a key to deduplicate on.
+
+<details><summary>Source</summary>
+
+With a `rootDir`, the runtime persists each plane as it changes and rehydrates it at the next boot (`packages/core/src/harness-os/runtime/create-harness-os.ts:10-13`). The workspace base defaults to the system temp directory and must not be a symlink (`packages/core/src/harness-os/sandbox/local-provider.ts:139-149`). `start()` adds a running process, then `memory.append` and `recordSpend` go through the harness (`packages/core/src/harness-os/sdk/define-agent-process.ts:156-198`, `packages/core/src/harness-os/sdk/define-agent-process.ts:292-359`). The memory log writes each event to its file before `append` returns (`packages/memory/src/event-log/event-log.ts:293-315`, `packages/memory/src/event-log/persistence.ts:259-269`).
+
+</details>
+
+### Recover at the next boot
+
+<!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L45-L55 -->
+```ts
+// Step 3: at the next boot, fail what was left running and pick up what it saved.
+export function recoverAfterCrash(harness: HarnessHandle) {
+  const orphans = harness.os.processes
+    .listProcesses({ status: "running" }) // (1)
+    .map((record) => harness.os.processes.fail(record.ref.id, "host died; main() is not resumed"));
+  const ids = new Set(orphans.map((record) => record.ref.id));
+  const drafts = harness.os.memory
+    .list()
+    .filter((event) => event.tags?.includes("draft") && ids.has(event.producer.processId ?? ""));
+  return { orphans, draft: drafts.at(-1)?.content?.text }; // (2)
+}
+```
+
+<!-- annotations -->
+1. `main` was a function in the dead host, so nothing resumes it, and nothing marks the process: it is still `running` on disk. At boot, before new work starts, a `running` process can only be one whose host died.
+2. The dead process's memory is still in the log, with its process id as the producer.
+
+### Finish the work in a new process
+
+<!-- include: examples/docs/how-to/workflows/hw1/process/report.ts#L57-L62 -->
+```ts
+// Step 4: finish the job in a new process, from the saved draft.
+export async function finishReport(harness: HarnessHandle) {
+  const { orphans, draft } = recoverAfterCrash(harness);
+  const rerun = await reportWriter(harness, draft).start(); // (1)
+  return { orphans, rerun };
+}
+```
+
+<!-- annotations -->
+1. The rerun is a new process with a fresh budget. Given the draft, it skips the model call.
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+A process is marked `stopped` or `failed` only when `main` returns or throws, or a verb on the process table stops it, and its workspace is removed in a `finally` block (`packages/core/src/harness-os/sdk/define-agent-process.ts:367-405`). `fail` and `listProcesses` on the process kernel: `packages/core/src/harness-os/process/kernel.ts:301`, `packages/core/src/harness-os/process/kernel.ts:468`.
+
+</details>
+
+## Check that it works
+
+This script runs the report writer in a child process on a recorded model reply, kills that process with `SIGKILL` while the report is being published, then boots the harness again on the same directory:
+
+<!-- verified-by: examples/docs/how-to/workflows/hw1/process/check.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/workflows/hw1/process/check.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/workflows/hw1/process/check.ts -->
+```text
+crash: killed by SIGKILL while publishing
+at boot: report-writer running, tokens=204
+recovered: report-writer failed
+rerun: stopped, tokens=0, report: Closed 39 of 42 new tickets; 1 incident.
+published: 2 times
+next boot: report-writer failed, tokens=204; report-writer stopped, tokens=0
+workspaces left on disk: 0
+```
+
+The next boot found the killed writer still `running`, with the 204 tokens it had recorded. The rerun spent none and published the saved draft. The report was published twice: once by the killed process, once by the rerun. The next boot also removed the workspace the killed writer left behind.
+
+## Variations
+
+- **Processes that may still be alive.** When another host may be running them, send `harness.os.processes.heartbeat(id)` from `main`, and at boot fail only the quiet ones with `harness.os.processes.markStale(thresholdMs, { fail: true })`: [After a crash](../../orchestration/governed-processes.md#after-a-crash).
+- **The runtime's lower-level calls.** [`examples/harness-os-quickstart/index.mjs`](../../../../examples/harness-os-quickstart/index.mjs) seeds state on a directory in one run and reads it back in a second run of the same command.
+- **A workflow instead of a process.** Save its checkpoints and resume it: [Resume after a crash](resume-after-a-crash.md).
+
+<details><summary>Source</summary>
+
+`heartbeat` and `markStale`: `packages/core/src/harness-os/process/kernel.ts:248-262`, `packages/core/src/harness-os/process/kernel.ts:394-428`. A process with no heartbeat is measured from when it started: `packages/core/src/harness-os/process/budget.ts:71-78`. The quickstart's two runs: `examples/harness-os-quickstart/index.mjs:10-17`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - `main` is not resumed, and no recovery runs at boot unless you write it. [Known issue](../../help/known-issues.md#the-runtime-does-not-resume-an-agent-process).
+> - A killed process leaves its workspace directory behind. The next harness start on the same root removes it.
+> - Each rerun has a fresh budget, and the dead process's spend stays on its own row. Add them up yourself when a job's budget must cover its retries.
+> - Cost and token limits are checked only when `main` calls `recordSpend`; `maxWallMs` is also enforced by a timer.
+> - One process per root directory: a harness that starts on a root another live process holds throws `invalid_options`.
+
+## If something goes wrong
+
+- `defineAgentProcess` is a method of the handle that `defineHarness(config).start()` returns; `@omega/sdk` does not export it on its own.
+- `start()` rejects with `invalid_workspace`: the sandbox base directory is a symlink, such as `/tmp` on macOS. Pass its real path.
+- More in [Workflows and durable runs](../../help/troubleshooting/workflows-and-durable-runs.md).
+
+<details><summary>Source</summary>
+
+A symlinked base is refused with `invalid_workspace`: `packages/core/src/harness-os/sandbox/local-provider.ts:145-147`, `packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:47-66`.
+
+</details>
+
+## Related
+
+<!-- cards -->
+- [Governed processes](../../orchestration/governed-processes.md#after-a-crash): budgets, receipts, and every failure outcome of a process.
+- [Cookbook 44](../../../../examples/cookbook/44-crash-recovering-governed-process/README.md): the same recovery, with a verified report stored as an artifact.
+- [The governed runtime](../../concepts/governed-runtime.md): processes, the audit ledger and why tools go through it.
+- [Durability](../../concepts/durability.md): which mechanism to use when.
+<!-- /cards -->

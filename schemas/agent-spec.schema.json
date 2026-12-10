@@ -1,0 +1,928 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.futureagi.com/schemas/agent-spec.schema.json",
+  "title": "Omega AgentSpec",
+  "description": "Portable Omega agent contract for SDKs, builders, CLIs, workers, and generated language bindings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "instructions",
+    "model"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instructions": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "temperature": {
+      "type": "number"
+    },
+    "reasoningEffort": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reasoning effort sent on every turn to a provider that takes one. A run's modelSettings.reasoningEffort wins over it; it wins over the provider's own setting."
+    },
+    "promptCaching": {
+      "type": "boolean",
+      "description": "Set false to disable prompt caching for this agent on supported routes."
+    },
+    "askPolicy": {
+      "type": "object",
+      "description": "Who may ask this agent with ask_agent: from is workspace (the default), none, or a list of agent ids.",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "workspace",
+                "none"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Who manages this agent's askPolicy, as a person reads it, for example a name and a team."
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "outputTruncation": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "const": false
+        }
+      ],
+      "description": "Caps the model's answer at this many UTF-8 bytes, or false for no cap. The run option of the same name overrides it."
+    },
+    "modalities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Modality"
+      },
+      "uniqueItems": true
+    },
+    "tools": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "const": "all"
+        }
+      ]
+    },
+    "toolAccess": {
+      "const": "all"
+    },
+    "deniedTools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "Tool names the agent is not offered and cannot call: function tools, MCP connector tools the agent's provider declares (a tool name or server/tool) and the server tools web_search and web_fetch. Wins over tools and toolAccess."
+    },
+    "toolConcurrency": {
+      "type": "number"
+    },
+    "toolUseBehavior": {
+      "description": "Portable tool-output selection. Callback behaviors are in-process only and cannot be serialized.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "run_llm_again",
+            "stop_on_first_tool"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "stopAtTools"
+          ],
+          "properties": {
+            "stopAtTools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reliabilityPolicy": {
+      "$ref": "#/$defs/ReliabilityPolicy"
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "handoffs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "handoffPolicies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/HandoffRoutePolicy"
+      }
+    },
+    "memory": {
+      "$ref": "#/$defs/MemoryPolicy"
+    },
+    "memoryConflictPolicy": {
+      "$ref": "#/$defs/MemoryWriteConflictPolicy"
+    },
+    "learning": {
+      "$ref": "#/$defs/LearningPolicy"
+    },
+    "sandbox": {
+      "$ref": "#/$defs/SandboxPolicy"
+    },
+    "guardrails": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/GuardrailPolicy"
+      }
+    },
+    "metadata": {
+      "$ref": "#/$defs/JsonObject"
+    }
+  },
+  "$defs": {
+    "JsonValue": {
+      "$anchor": "JsonValue",
+      "description": "Any JSON-compatible value.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        }
+      ]
+    },
+    "JsonObject": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
+    },
+    "Modality": {
+      "type": "string",
+      "enum": [
+        "text",
+        "image",
+        "audio",
+        "video",
+        "file",
+        "event"
+      ]
+    },
+    "MemoryScope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "org",
+        "workspace",
+        "agent",
+        "user",
+        "session"
+      ]
+    },
+    "MemoryKind": {
+      "type": "string",
+      "enum": [
+        "working",
+        "episodic",
+        "semantic",
+        "procedural",
+        "preference"
+      ]
+    },
+    "MemoryPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "scopes"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemoryScope"
+          },
+          "uniqueItems": true
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemoryKind"
+          },
+          "uniqueItems": true
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "sharedBlockIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sharedBlockEditors": {
+          "type": "boolean"
+        },
+        "unboundBlockEdits": {
+          "type": "boolean"
+        },
+        "workingMemory": {
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope"
+              ],
+              "properties": {
+                "scope": {
+                  "enum": [
+                    "session",
+                    "user"
+                  ]
+                },
+                "template": {
+                  "type": "string"
+                },
+                "schema": {
+                  "type": "object"
+                }
+              },
+              "not": {
+                "required": [
+                  "template",
+                  "schema"
+                ]
+              }
+            }
+          ]
+        },
+        "topK": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "contextBudget": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "budgetFirstRecall": {
+          "type": "boolean"
+        },
+        "retrieval": {
+          "$ref": "#/$defs/MemoryRetrievalPolicy"
+        },
+        "writeUserMessages": {
+          "type": "boolean"
+        },
+        "writeAssistantMessages": {
+          "type": "boolean"
+        },
+        "sourceTimestamps": {
+          "type": "boolean",
+          "default": true
+        },
+        "proceduralInstructions": {
+          "type": "boolean",
+          "default": true
+        },
+        "proceduralLearning": {
+          "type": "boolean",
+          "default": true
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extractionModel": {
+          "type": "string"
+        }
+      }
+    },
+    "MemoryRetrievalPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "keyword",
+            "hybrid",
+            "exact"
+          ]
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "focused",
+            "entity",
+            "relational",
+            "temporal",
+            "aggregate",
+            "auto",
+            "off"
+          ]
+        },
+        "includeDiagnostics": {
+          "type": "boolean"
+        },
+        "termSpecificity": {
+          "type": "boolean"
+        },
+        "rankResolution": {
+          "type": "boolean"
+        },
+        "echoDemotion": {
+          "type": "boolean"
+        },
+        "keywordStem": {
+          "type": "boolean"
+        },
+        "queryMorphology": {
+          "type": "boolean"
+        },
+        "joinCompletion": {
+          "type": "boolean"
+        },
+        "replyPromotion": {
+          "type": "boolean"
+        },
+        "lexicalAssociation": {
+          "type": "boolean"
+        },
+        "associationAnchors": {
+          "type": "number"
+        },
+        "associationPeriod": {
+          "type": "number"
+        },
+        "legInterleave": {
+          "type": "boolean"
+        },
+        "rankFusion": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "rrf",
+                "linear"
+              ]
+            }
+          ]
+        },
+        "rankFusionTies": {
+          "type": "string",
+          "enum": [
+            "position",
+            "competition",
+            "average"
+          ]
+        },
+        "keywordWeight": {
+          "type": "number"
+        },
+        "entityWeight": {
+          "type": "number"
+        },
+        "tagWeight": {
+          "type": "number"
+        },
+        "importanceWeight": {
+          "type": "number"
+        },
+        "recencyWeight": {
+          "type": "number"
+        },
+        "exactPhraseWeight": {
+          "type": "number"
+        },
+        "kindBoosts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "working": {
+              "type": "number"
+            },
+            "episodic": {
+              "type": "number"
+            },
+            "semantic": {
+              "type": "number"
+            },
+            "procedural": {
+              "type": "number"
+            },
+            "preference": {
+              "type": "number"
+            }
+          }
+        },
+        "minScore": {
+          "type": "number"
+        },
+        "gistRescue": {
+          "type": "boolean"
+        },
+        "gistBlend": {
+          "type": "boolean"
+        },
+        "gistAnchors": {
+          "type": "number"
+        },
+        "gistCutoff": {
+          "type": "number"
+        },
+        "gistMargin": {
+          "type": "boolean"
+        },
+        "answerFromRecalledEvidence": {
+          "type": "boolean"
+        },
+        "budgetFirstRecall": {
+          "type": "boolean"
+        },
+        "reasonOverMemories": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "question-type"
+              ]
+            }
+          ]
+        },
+        "preferenceAnswerContract": {
+          "type": "boolean"
+        },
+        "derivedNotes": {
+          "type": "boolean"
+        },
+        "jointAnswerSupport": {
+          "type": "boolean"
+        },
+        "preferenceProfile": {
+          "type": "boolean"
+        },
+        "sessionGroupedContext": {
+          "type": "boolean"
+        },
+        "recordTimes": {
+          "type": "boolean"
+        },
+        "sessionSummaries": {
+          "type": "boolean"
+        },
+        "answerTimeSelection": {
+          "type": "boolean"
+        },
+        "selectionNoPad": {
+          "type": "boolean"
+        },
+        "selectionPool": {
+          "type": "number"
+        },
+        "factResolve": {
+          "type": "boolean"
+        },
+        "factResolveCandidateLimit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ingestSeqTieBreak": {
+          "type": "boolean"
+        },
+        "ingestSeqRecency": {
+          "type": "boolean"
+        }
+      }
+    },
+    "MemoryWriteConflictPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "review",
+            "strict"
+          ]
+        },
+        "maxOpenContradictions": {
+          "type": "number"
+        },
+        "maxClusterSize": {
+          "type": "number"
+        },
+        "allowMissingEndpoints": {
+          "type": "boolean"
+        },
+        "reviewerId": {
+          "type": "string"
+        }
+      }
+    },
+    "ReliabilityDisposition": {
+      "type": "string",
+      "enum": [
+        "forgiving",
+        "fail_fast"
+      ]
+    },
+    "ReliabilityPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/ReliabilityDisposition"
+        },
+        "perTool": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ReliabilityDisposition"
+          }
+        }
+      }
+    },
+    "LearningPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "off",
+            "candidate",
+            "supervised",
+            "automatic"
+          ]
+        },
+        "minConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "promoteAfter": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemoryScope"
+          },
+          "uniqueItems": true
+        },
+        "reviewRequiredFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "SandboxPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "local",
+            "docker",
+            "remote"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "description": "Hosted provider for mode remote: e2b or daytona."
+        },
+        "egressAllowlist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "image": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "containerWorkspaceRoot": {
+          "type": "string",
+          "minLength": 2,
+          "pattern": "^/"
+        },
+        "network": {
+          "type": "string",
+          "enum": [
+            "none",
+            "egress",
+            "full"
+          ]
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "inheritEnv": {
+          "type": "boolean"
+        },
+        "secretEnv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commandAllowlist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commandDenylist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "maxOutputBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 268435456
+        }
+      }
+    },
+    "GuardrailPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "description",
+        "severity"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warn",
+            "block"
+          ]
+        },
+        "builtin": {
+          "type": "string",
+          "enum": [
+            "secrets",
+            "pii",
+            "pattern"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output",
+              "tool_call",
+              "tool_result"
+            ]
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "HandoffRouteContextLeasePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "read",
+              "cite",
+              "write_back",
+              "delegate",
+              "retain"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "maxRefs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ttlMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retainable": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "HandoffRouteBudgetPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxDurationMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxModelCalls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxToolCalls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    },
+    "HandoffRoutePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "toAgentId"
+      ],
+      "properties": {
+        "toAgentId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputSchema": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "trustLevel": {
+          "type": "string",
+          "enum": [
+            "local",
+            "trusted",
+            "review_required",
+            "external"
+          ]
+        },
+        "trustDomain": {
+          "type": "string"
+        },
+        "requireApproval": {
+          "type": "boolean"
+        },
+        "returnToSource": {
+          "type": "boolean"
+        },
+        "contextLease": {
+          "$ref": "#/$defs/HandoffRouteContextLeasePolicy"
+        },
+        "budget": {
+          "$ref": "#/$defs/HandoffRouteBudgetPolicy"
+        },
+        "expectedEvidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "escalationAgentId": {
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      }
+    }
+  }
+}

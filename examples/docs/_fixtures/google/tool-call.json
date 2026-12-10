@@ -1,0 +1,269 @@
+{
+  "description": "google:gemini-3.5-flash: the agent calls the add tool with 27 and 15, then answers from the tool result. Both turns carry the streaming and the JSON body.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "expect": {
+          "model": "gemini-3.5-flash",
+          "tools": [
+            "add"
+          ],
+          "system": "Use the add tool.",
+          "userIncludes": [
+            "27 + 15"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "chatcmpl-01",
+          "object": "chat.completion",
+          "created": 1758700000,
+          "model": "gemini-3.5-flash",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [
+                  {
+                    "id": "call_01",
+                    "type": "function",
+                    "function": {
+                      "name": "add",
+                      "arguments": "{\"a\":27,\"b\":15}"
+                    },
+                    "extra_content": {
+                      "google": {
+                        "thought_signature": "c2lnbmF0dXJlLTAx"
+                      }
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 58,
+            "completion_tokens": 18,
+            "total_tokens": 76
+          }
+        },
+        "sse": [
+          {
+            "data": {
+              "id": "chatcmpl-01",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "role": "assistant",
+                    "content": ""
+                  },
+                  "finish_reason": null
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-01",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "tool_calls": [
+                      {
+                        "index": 0,
+                        "id": "call_01",
+                        "type": "function",
+                        "function": {
+                          "name": "add",
+                          "arguments": "{\"a\":27,\"b\":15}"
+                        },
+                        "extra_content": {
+                          "google": {
+                            "thought_signature": "c2lnbmF0dXJlLTAx"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "finish_reason": null
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-01",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {},
+                  "finish_reason": "tool_calls"
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-01",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [],
+              "usage": {
+                "prompt_tokens": 58,
+                "completion_tokens": 18,
+                "total_tokens": 76
+              }
+            }
+          },
+          {
+            "data": "[DONE]"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "expect": {
+          "model": "gemini-3.5-flash",
+          "tools": [
+            "add"
+          ],
+          "toolResultIncludes": [
+            "42"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "chatcmpl-02",
+          "object": "chat.completion",
+          "created": 1758700000,
+          "model": "gemini-3.5-flash",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "27 + 15 = 42."
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 84,
+            "completion_tokens": 9,
+            "total_tokens": 93
+          }
+        },
+        "sse": [
+          {
+            "data": {
+              "id": "chatcmpl-02",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "role": "assistant",
+                    "content": ""
+                  },
+                  "finish_reason": null
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-02",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "content": "27 + 15"
+                  },
+                  "finish_reason": null
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-02",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {
+                    "content": " = 42."
+                  },
+                  "finish_reason": null
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-02",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [
+                {
+                  "index": 0,
+                  "delta": {},
+                  "finish_reason": "stop"
+                }
+              ]
+            }
+          },
+          {
+            "data": {
+              "id": "chatcmpl-02",
+              "object": "chat.completion.chunk",
+              "created": 1758700000,
+              "model": "gemini-3.5-flash",
+              "choices": [],
+              "usage": {
+                "prompt_tokens": 84,
+                "completion_tokens": 9,
+                "total_tokens": 93
+              }
+            }
+          },
+          {
+            "data": "[DONE]"
+          }
+        ]
+      }
+    }
+  ]
+}

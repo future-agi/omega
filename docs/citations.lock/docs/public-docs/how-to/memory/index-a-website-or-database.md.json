@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/memory/index-a-website-or-database.md": {
+      "packages/memory/src/ingest/chunk-dispatch.ts:85-88": [{ "text": "const detection = detectDocumentFormat(document, options.format);", "sha": "ac319ea7de29" }],
+      "packages/memory/src/ingest/chunk.ts:75-83": [{ "text": "* Pure: the same document and options always produce the same chunks, byte for byte, including ids.", "sha": "532b350e6dd4" }],
+      "packages/memory/src/ingest/connector-crawl.ts:115-116": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1ae2e2ee2220" }],
+      "packages/memory/src/ingest/connector-crawl.ts:115-118": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "b4643aebb349" }],
+      "packages/memory/src/ingest/connector-crawl.ts:19-22": [{ "text": "* No JavaScript is executed. A site that renders its content client-side yields little text here,", "sha": "24180e97450a" }],
+      "packages/memory/src/ingest/connector-crawl.ts:246-283": [{ "text": "const host = hostOf(item.url);", "sha": "88aff7647cee" }],
+      "packages/memory/src/ingest/connector-crawl.ts:357-368": [{ "text": "export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {", "sha": "82b202c1b419" }],
+      "packages/memory/src/ingest/connector-crawl.ts:357-383": [{ "text": "export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {", "sha": "569eebf2c5d3" }],
+      "packages/memory/src/ingest/connector-database.ts:190-200": [{ "text": "function rowKeyOf(row: Readonly<Record<string, MemoryDatabaseValue>>, keyColumns: readonly string[]): string | undefined {", "sha": "4d513b33613b" }],
+      "packages/memory/src/ingest/connector-database.ts:249-271": [{ "text": "const keyColumns = (spec.keyColumns ?? []).filter((name) => columns.includes(name));", "sha": "43cef02e40cb" }],
+      "packages/memory/src/ingest/connector-database.ts:354-357": [{ "text": "export function databaseSourceUri(client: MemoryDatabaseClient, spec: MemoryDatabaseQuerySpec): string {", "sha": "02761808c1e5" }],
+      "packages/memory/src/ingest/connector-database.ts:98-108": [{ "text": "export interface MemoryDatabaseClient {", "sha": "9348d0763c4d" }],
+      "packages/memory/src/ingest/crawl-boilerplate.ts:128-158": [{ "text": "const minPages = options.minPages ?? DEFAULT_BOILERPLATE_MIN_PAGES;", "sha": "d3f91406e0b8" }],
+      "packages/memory/src/ingest/crawl-policy.ts:251-254": [{ "text": "const hosts = scope.allowHosts !== undefined && scope.allowHosts.length > 0 ? scope.allowHosts : seedHosts;", "sha": "c96801f8e4f3" }],
+      "packages/memory/src/ingest/pipeline.ts:143-152": [{ "text": "memIngFail(", "sha": "3ee5d02445e3" }],
+      "packages/memory/src/ingest/pipeline.ts:183-195": [{ "text": "for (const field of [\"sourceUri\", \"channel\", \"actor\"] as const) {", "sha": "d03a9261bcbc" }],
+      "packages/memory/src/ingest/pipeline.ts:311-318": [{ "text": "const value: unknown = Object.getOwnPropertyDescriptor(record, key)!.value;", "sha": "30c3a40cd8e4" }],
+      "packages/memory/src/ingest/pipeline.ts:462-497": [{ "text": "if (result.length === limit) return result;", "sha": "b03913b77402" }],
+      "packages/memory/src/ingest/puller-database.ts:105-118": [{ "text": "export function nodeSqliteClient(db: NodeSqliteLike, database = \"sqlite\"): MemoryDatabaseClient {", "sha": "83ef282e8ff2" }],
+      "packages/memory/src/ingest/puller-database.ts:47-85": [{ "text": "export function databasePuller(options: MemoryDatabasePullOptions): MemorySourcePuller {", "sha": "9a2c8310c97e" }],
+      "packages/memory/src/ingest/source-pull.ts:128": [{ "text": "export const DEFAULT_FEED_MAX_DOCUMENTS = 500;", "sha": "41e31bc7b12e" }],
+      "packages/memory/src/ingest/source-pull.ts:176-178": [{ "text": "export function feedDocumentId(feedId: string, key: string): string {", "sha": "905cf32c48dc" }],
+      "packages/memory/src/ingest/source-pull.ts:199-218": [{ "text": "}", "sha": "76c6effeffc0" }],
+      "packages/memory/src/ingest/source-pull.ts:218-222": [{ "text": "for await (const pulled of puller.pull()) {", "sha": "035841feb951" }],
+      "packages/memory/src/ingest/source-pull.ts:273-283": [{ "text": "} catch (error) {", "sha": "d89518af5f78" }],
+      "packages/memory/src/ingest/source-pull.ts:280-285": [{ "text": "if (truncated) {", "sha": "72364b199ce5" }]
+    }
+  }
+}

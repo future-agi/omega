@@ -1,0 +1,13 @@
+{
+  "agent_servers": {
+    "Omega": {
+      "command": "node",
+      "args": ["integrations/acp/omega-acp.mjs"],
+      "env": {
+        "OPENAI_API_KEY": "${OPENAI_API_KEY}",
+        "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}",
+        "GEMINI_API_KEY": "${GEMINI_API_KEY}"
+      }
+    }
+  }
+}

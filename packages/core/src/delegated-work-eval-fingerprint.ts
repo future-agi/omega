@@ -1,0 +1,54 @@
+import { createHash } from "node:crypto";
+import type { JsonObject, JsonValue } from "./types.js";
+
+/**
+ * Fields on a delegated-work eval record that carry the record's own identity
+ * rather than the evaluated inputs or the scored result. They are legitimately
+ * per-run — `evaluatedAt` is the wall clock of the evaluation, and `evalId` and
+ * `fingerprint` are stamped from it — so they stay on the record but must never
+ * be hashed into the fingerprint.
+ *
+ * A fingerprint salted with the run's timestamp changes for identical inputs,
+ * which defeats content-addressed caching (the delegated-work artifact store
+ * keys records as `odw-<fingerprint>`) and every downstream idempotency check:
+ * re-running one eval under a pinned `--eval-record-id` used to fail with
+ * `artifact record identity conflict` because only the timestamp had moved.
+ */
+export const DELEGATED_WORK_EVAL_IDENTITY_FIELDS = ["evalId", "evaluatedAt", "fingerprint"] as const;
+
+/**
+ * Content fingerprint for a delegated-work eval: a stable hash over the
+ * evaluated inputs and the scored result, with the record-identity fields above
+ * removed. Two evals of the same receipt with the same options hash the same no
+ * matter when they ran; any change to an input, a metric, a finding, the status
+ * or the score still moves the fingerprint.
+ */
+export function delegatedWorkEvalContentFingerprint(shape: JsonObject): string {
+  return stableFingerprint(delegatedWorkEvalContentShape(shape) as unknown as JsonValue);
+}
+
+/** The fingerprinted subset of an eval shape: everything except record identity. */
+export function delegatedWorkEvalContentShape(shape: JsonObject): JsonObject {
+  const content: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(shape)) {
+    if ((DELEGATED_WORK_EVAL_IDENTITY_FIELDS as readonly string[]).includes(key)) {
+      continue;
+    }
+    content[key] = value as JsonValue;
+  }
+  return content as unknown as JsonObject;
+}
+
+function stableFingerprint(value: JsonValue): string {
+  return createHash("sha256").update(stableStringify(value)).digest("hex");
+}
+
+function stableStringify(value: JsonValue): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify((value as Record<string, JsonValue>)[key] ?? null)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}

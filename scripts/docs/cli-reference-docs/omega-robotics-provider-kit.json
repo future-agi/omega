@@ -1,0 +1,9 @@
+{
+  "include": ["_kit"],
+  "subcommands": {
+    "run": "Run the conformance kit against a robotics provider module and write the result."
+  },
+  "arguments": {
+    "kit-module": "Your robotics provider module. It exports the kit options, a function that returns them, or a finished kit result."
+  }
+}

@@ -1,0 +1,5910 @@
+import { suspendableTool } from "./tool-suspension.js";
+import { createHash, randomUUID } from "node:crypto";
+import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
+import path from "node:path";
+import { nowIso } from "./id.js";
+import { types as utilTypes } from "node:util";
+import { canonicalJson } from "./canonical-json.js";
+import { modelResponseFinishReason } from "./model-finish-reason.js";
+import {
+  collectKnownSecretValues, knownSecretValuesNow, maskKnownSecretSpellings, maskKnownSecretSpellingsUnion,
+  maskKnownSecretSpellingsInJson,
+  secretValueSpellings,
+  secretValueSpellingsOf, KNOWN_SECRET_ENV_MIN_LENGTH
+} from "./provider-secret-mask.js";
+import { defineTool } from "./tools.js"; import { ownField, regExpTester } from "./own-fields.js"; import { reservedBuiltInToolNameReason } from "./built-in-tool-identity.js"; import { screenToolErrorAtSource } from "./runtime-tool-result-screen.js"; import { toolWireBaseName } from "./tool-wire-aliases.js"; import { noteToolSource } from "./registered-tool-name.js"; import { scanSecretsAndPii } from "@omega/memory/guards";
+import type {
+  JsonObject,
+  JsonValue,
+  Message,
+  ModelProvider,
+  ModelRequest,
+  ToolAnnotations,
+  ToolDefinition,
+  ToolExecutionContext,
+  ToolPermissionRequirement,
+  ToolRiskLevel
+} from "./types.js";
+
+/** Name and version the client reports to the server when it connects. */
+export interface McpClientInfo {
+  /** Client name sent in `initialize`. */
+  readonly name: string;
+  /** Client version sent in `initialize`. */
+  readonly version: string;
+}
+
+/**
+ * How `McpStdioClient` starts a local MCP server process.
+ *
+ * @remarks Security: the server process gets only a minimal environment (`PATH`, `HOME`, the temp and
+ * locale variables, and their Windows equivalents) plus what `env` grants. Host secrets are not
+ * inherited.
+ */
+export interface McpStdioClientOptions {
+  /** Executable that starts the server, for example `npx` or `node`. */
+  readonly command: string;
+  /** Arguments for `command`. */
+  readonly args?: readonly string[];
+  /** Working directory of the server process. When absent, the current one. */
+  readonly cwd?: string;
+  /** Explicit child environment grants, added to a fixed minimal execution environment. */
+  readonly env?: Record<string, string>;
+  /**
+   * MCP protocol version sent in `initialize`.
+   *
+   * @default "2025-06-18"
+   */
+  readonly protocolVersion?: string;
+  /**
+   * Reuse the complete tool list for this connection until invalidated.
+   * @default false
+   */
+  readonly cacheToolsList?: boolean;
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.0.1" }`. */
+  readonly clientInfo?: McpClientInfo;
+  /**
+   * How long each request waits for its response before it fails, in milliseconds.
+   *
+   * @default 30000
+   */
+  readonly requestTimeoutMs?: number;
+  /** Receives the server's stderr output as it arrives. */
+  readonly stderr?: (chunk: string) => void;
+  /** Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. */
+  readonly sampling?: {
+    readonly provider: ModelProvider;
+    /** Approves the server's raw params before inference; server is this client's configured command. */
+    readonly policy: (request: Readonly<JsonObject>, context: { readonly server: string }) => boolean | Promise<boolean>;
+    /** Maximum requested output tokens; defaults to 4096. Invalid or larger requests are refused. */
+    readonly maxTokens?: number;
+  };
+  /**
+   * Opt-in form elicitation only; URL mode is never advertised or accepted. Accepts flat primitive
+   * schemas with enums, defaults, titles/descriptions, numeric bounds and string length bounds;
+   * unsupported schema keywords are refused, not ignored. Messages are limited to 2000 code units,
+   * schemas to 32 KiB canonical UTF-8 JSON. Answers must match and may not contain extra fields.
+   * At most four asks run per child; closing the client or losing the child aborts their signals.
+   */
+  readonly elicitation?: McpElicitationOptions;
+  /**
+   * Opt-in roots: the client declares `roots` with `listChanged` and answers the server's `roots/list` with
+   * `list()`. Each uri must be an absolute `file://` URI without a query or fragment; names are at most 256
+   * characters; at most 64 roots. An invalid list or a throwing `list()` answers -32603 without its details.
+   */
+  readonly roots?: McpRootsOptions;
+  /**
+   * Called after a `notifications/tools/list_changed`, `resources/list_changed` or `prompts/list_changed`
+   * notification. Tools keep their cache invalidation beside it. A throwing callback is caught and dropped.
+   */
+  readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
+  /**
+   * Called for `notifications/resources/updated` about a URI this client subscribed to with
+   * `subscribeResource`; others are ignored. A throwing callback is caught and dropped.
+   */
+  readonly onResourceUpdated?: (uri: string) => void;
+  /** Receives the server's log messages. See {@link McpLogEntry}. */
+  readonly onLog?: McpLogHandler;
+  /** Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. */
+  readonly logLevel?: McpLogLevel;
+}
+
+/** One filesystem root the client exposes to an MCP server. */
+export interface McpRoot {
+  /** Absolute `file://` URI, without a query or fragment. */
+  readonly uri: string;
+  /** Display name, at most 256 characters. */
+  readonly name?: string;
+}
+
+/** The opt-in that lets a stdio client answer an MCP server's `roots/list` requests. */
+export interface McpRootsOptions {
+  /** The current roots, asked on every `roots/list`. At most 64. */
+  readonly list: () => readonly McpRoot[] | Promise<readonly McpRoot[]>;
+}
+
+/** The eight RFC 5424 severities MCP log messages use, least severe first. */
+export type McpLogLevel = "debug" | "info" | "notice" | "warning" | "error" | "critical" | "alert" | "emergency";
+
+/**
+ * One server log message (`notifications/message`). Untrusted server content: a message with an unknown
+ * level, a logger over 128 characters or data over 16 KiB of canonical JSON is dropped, and the client's
+ * known credential values are masked in `logger` and `data` before delivery.
+ */
+export interface McpLogEntry {
+  readonly level: McpLogLevel;
+  readonly logger?: string;
+  readonly data: JsonValue;
+}
+
+/** Called once per valid server log message. A throw or a rejection is caught and dropped. */
+export type McpLogHandler = (entry: McpLogEntry) => void | Promise<void>;
+
+/**
+ * The opt-in that lets a client collect a person's answers to an MCP server's form questions: held
+ * `elicitation/create` requests (stdio) and stateless `input_required` rounds of `tools/call` (stdio and HTTP).
+ */
+export interface McpElicitationOptions {
+  /** Ask the person. Resolve with the MCP result; reject or abort = cancel. */
+  readonly ask: (request: { readonly message: string; readonly requestedSchema: Readonly<JsonObject> },
+    context: { readonly server: string; readonly signal: AbortSignal }) => Promise<McpInputResponse>;
+}
+
+/** A person's answer to one form question. */
+export type McpInputResponse = { readonly action: "accept"; readonly content: Readonly<JsonObject> } | { readonly action: "decline" | "cancel" };
+
+/** One validated form question of an `input_required` result. */
+export type McpInputRequest = {
+  readonly method: "elicitation/create";
+  readonly params: { readonly mode: "form"; readonly message: string; readonly requestedSchema: Readonly<JsonObject> };
+};
+
+/**
+ * A `tools/call` result asking for input instead of answering (`resultType: "input_required"`). `callTool` resolves
+ * with it only in `inputRequired: "return"` mode; resend with `resume` to continue. `requestState` is opaque.
+ */
+export type McpInputRequiredResult = McpCallToolResult & {
+  readonly resultType: "input_required";
+  readonly inputRequests: Readonly<Record<string, McpInputRequest>>;
+  readonly requestState: string;
+};
+
+export interface McpTool {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly inputSchema?: JsonObject;
+  readonly outputSchema?: JsonObject;
+  readonly annotations?: JsonObject;
+}
+
+export interface McpCallToolResult {
+  readonly content?: JsonValue[];
+  readonly structuredContent?: JsonValue;
+  readonly isError?: boolean;
+  readonly [key: string]: JsonValue | undefined;
+}
+
+export interface McpResource {
+  readonly uri: string;
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly mimeType?: string;
+  readonly size?: number;
+  readonly annotations?: JsonObject;
+  readonly _meta?: JsonObject;
+}
+
+export interface McpResourceTemplate {
+  readonly uriTemplate: string;
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly mimeType?: string;
+  readonly annotations?: JsonObject;
+  readonly _meta?: JsonObject;
+}
+
+export interface McpResourceContent {
+  readonly uri: string;
+  readonly mimeType?: string;
+  readonly text?: string;
+  readonly blob?: string;
+  readonly _meta?: JsonObject;
+}
+
+export interface McpReadResourceResult {
+  readonly contents: readonly McpResourceContent[];
+  readonly _meta?: JsonObject;
+}
+
+export interface McpPromptArgument {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly required?: boolean;
+  readonly _meta?: JsonObject;
+}
+
+export interface McpPrompt {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly arguments?: readonly McpPromptArgument[];
+  readonly _meta?: JsonObject;
+}
+
+export interface McpPromptMessage {
+  readonly role: string;
+  readonly content: JsonObject;
+  readonly _meta?: JsonObject;
+}
+
+export interface McpGetPromptResult {
+  readonly description?: string;
+  readonly messages: readonly McpPromptMessage[];
+  readonly _meta?: JsonObject;
+}
+
+/** What `McpClient.complete` completes: a prompt's argument or a resource template's variable. */
+export type McpCompletionRef =
+  | { readonly type: "ref/prompt"; readonly name: string }
+  | { readonly type: "ref/resource"; readonly uri: string };
+
+/** The argument being completed and its current partial value. */
+export interface McpCompletionArgument {
+  readonly name: string;
+  readonly value: string;
+}
+
+/** Values of the other arguments already chosen, which the server may use to narrow its suggestions. */
+export interface McpCompletionContext {
+  readonly arguments?: Readonly<Record<string, string>>;
+}
+
+/** A server's suggestions: at most 100 values; `total` and `hasMore` only when the server sent them. */
+export interface McpCompletionResult {
+  /** Suggested values, in the server's order: at most 100, each at most 1000 characters. */
+  readonly values: readonly string[];
+  /** How many matches the server has in all, a non-negative safe integer; may exceed `values.length`. */
+  readonly total?: number;
+  /** True when the server has more matches than it sent. */
+  readonly hasMore?: boolean;
+}
+
+/** Per-call options for `McpClient.callTool`. */
+export interface McpCallToolOptions {
+  /** Cancels the call: it rejects, and the server is sent `notifications/cancelled` for it. */
+  readonly signal?: AbortSignal;
+  /** Caller `_meta` for the `tools/call` params; the client's own keys (capabilities, protocol version) win. */
+  readonly _meta?: JsonObject;
+  /**
+   * What an `input_required` result does. `"ask"` (the default when the client has `elicitation`) asks the person
+   * for each request in key order and resends, at most 4 rounds. `"return"` resolves with the
+   * {@link McpInputRequiredResult}. Otherwise, without `elicitation`, it resolves as an `isError` result.
+   */
+  readonly inputRequired?: "ask" | "return";
+  /** Continue a call that returned `input_required`: adds `requestState` and `inputResponses` to the params. */
+  readonly resume?: { readonly requestState: string; readonly inputResponses: Readonly<Record<string, McpInputResponse>> };
+  /**
+   * Receives the server's `notifications/progress` for this call. When set, each `tools/call` request carries a fresh
+   * `_meta.progressToken` (merged with the caller `_meta`). A notification is dropped unless its params hold only
+   * `progressToken`, `progress`, `total`, `message` and `_meta` as own keys, `progress` is a finite number that never
+   * decreases, `total` (when present) is a finite number, and `message` (when present) is a string of at most 1000
+   * characters. Notifications for another or a finished call are ignored, and an error thrown here is caught and dropped.
+   * The message is server text: it is passed to this callback only and never logged.
+   */
+  readonly onProgress?: (progress: McpProgress) => void;
+  /**
+   * Whether a valid progress notification restarts the per-request timeout (`requestTimeoutMs`). Only applies with
+   * `onProgress`.
+   *
+   * @default true
+   */
+  readonly resetTimeoutOnProgress?: boolean;
+  /**
+   * With `onProgress`, the longest a single `tools/call` request may run, in milliseconds from its start, however much
+   * progress it reports. The call then fails with the usual timeout error and the server is sent
+   * `notifications/cancelled`. At most 60 minutes; ignored without `onProgress`.
+   *
+   * @default 600000
+   */
+  readonly maxTotalTimeoutMs?: number;
+}
+
+/** One `notifications/progress` update for a tool call, as passed to `McpCallToolOptions.onProgress`. */
+export interface McpProgress {
+  readonly progress: number;
+  readonly total?: number;
+  readonly message?: string;
+}
+
+/**
+ * The client side of an MCP server connection. `McpStdioClient` and `McpHttpClient` implement it;
+ * `importMcpTools` needs only `listTools` and `callTool`.
+ */
+export interface McpClient {
+  /** Every tool the server offers, following pagination. */
+  listTools(): Promise<McpTool[]>;
+  /** Discard this client's discovered tools so the next list request fetches them again. */
+  invalidateToolsList?(): void;
+  /**
+   * Calls one tool with arguments and returns the server's result. When `options.signal` aborts
+   * before the answer, the call rejects and the built-in clients send the server
+   * `notifications/cancelled` for that request.
+   */
+  callTool(name: string, args: JsonObject, options?: McpCallToolOptions): Promise<McpCallToolResult>;
+  /** Every resource the server offers, following pagination. */
+  listResources?(): Promise<McpResource[]>;
+  /** Reads one resource by URI. */
+  readResource?(uri: string): Promise<McpReadResourceResult>;
+  /** Every resource template the server offers, following pagination. */
+  listResourceTemplates?(): Promise<McpResourceTemplate[]>;
+  /**
+   * Suggests values for one prompt or resource-template argument (`completion/complete`). Rejects unless the
+   * server declared `capabilities.completions`.
+   */
+  complete?(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult>;
+  /** Every prompt the server offers, following pagination. */
+  listPrompts?(): Promise<McpPrompt[]>;
+  /** Renders one prompt with arguments. */
+  getPrompt?(name: string, args?: JsonObject): Promise<McpGetPromptResult>;
+  /** Asks the server for `notifications/resources/updated` about one URI (`resources/subscribe`). */
+  subscribeResource?(uri: string): Promise<void>;
+  /** Stops a subscription made with `subscribeResource` (`resources/unsubscribe`). */
+  unsubscribeResource?(uri: string): Promise<void>;
+  /** Asks the server to send log messages at `level` and above (`logging/setLevel`). */
+  setLogLevel?(level: McpLogLevel): Promise<void>;
+  /** Closes the connection. */
+  close?(): Promise<void>;
+  /** Checks the server is alive (`ping`): resolves with the round-trip milliseconds. */
+  ping?(options?: McpPingOptions): Promise<number>;
+}
+
+/** Per-ping options for `McpClient.ping`. */
+export interface McpPingOptions {
+  /** Cancels the ping: it rejects, and the server is sent `notifications/cancelled` for it. */
+  readonly signal?: AbortSignal;
+  /** How long to wait for the answer, in whole milliseconds (default: the client's request timeout); at most 60 000. */
+  readonly timeoutMs?: number;
+}
+
+/** The longest a ping waits for its answer. */
+const MCP_PING_TIMEOUT_CAP_MS = 60_000;
+
+/** A ping's own timeout: the given or the request timeout, capped at 60 s; anything but a positive whole number is refused. */
+function mcpPingTimeout(options: McpPingOptions | undefined, requestTimeoutMs: number): number {
+  const given = options !== undefined && Object.hasOwn(options, "timeoutMs") ? options.timeoutMs : undefined;
+  if (given !== undefined && !(typeof given === "number" && Number.isSafeInteger(given) && given > 0)) {
+    throw new TypeError("MCP ping timeoutMs must be a positive whole number of milliseconds.");
+  }
+  return Math.min(given ?? requestTimeoutMs, MCP_PING_TIMEOUT_CAP_MS);
+}
+
+/** How `importMcpTools` names imported tools and whether it believes the server's annotations. */
+export interface ImportMcpToolsOptions {
+  /**
+   * Prefix added to every imported tool name. Defaults to `<server>_` (the sanitized `source`, or `"mcp_"`). Pass `""` to opt out (subject to cross-source wire-name collision refusal). Name clashes get a numeric suffix. A tool whose name, with the prefix, is a name Omega reserves for its own tools is refused: the call throws.
+   *
+   * @default "<source>_"
+   */
+  readonly namePrefix?: string;
+  /**
+   * Name of the server recorded in each tool's provenance.
+   *
+   * @default "mcp"
+   */
+  readonly source?: string;
+  /**
+   * Believe the `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` the server sets. A hint it leaves
+   * out takes its default from the MCP specification (2025-06-18, schema `ToolAnnotations`): not read-only, destructive,
+   * not idempotent, open-world. When `false`, every tool gets those defaults: `high` risk, destructive and open-world, so it
+   * needs approval at the default `approvalRiskThreshold`. When `true`, a tool marked read-only and not destructive is `low` risk with the approval policy `never`.
+   *
+   * @default false
+   */
+  readonly trustedServer?: boolean;
+  /**
+   * Mark imported tools as deferred, so a provider with tool search (`toolSearch`) sends them with `defer_loading` and the model finds them by search. `true` defers every tool; a list of the server's own tool names (before `namePrefix`) defers those; a function gets each server tool and returns whether to defer it. Anything else throws a `TypeError`.
+   *
+   * @default false
+   */
+  readonly deferLoading?: boolean | readonly string[] | ((tool: McpTool) => boolean);
+  /**
+   * Runs each imported tool's `tools/call` in place of the plain call, such as a managed run's input rounds
+   * (`createManagedMcpInputRounds`), which pause the run on an upstream `input_required` result and resume it later.
+   */
+  readonly inputRounds?: McpToolInputRounds;
+}
+
+/** A replacement for an imported MCP tool's `tools/call`; see {@link ImportMcpToolsOptions.inputRounds}. */
+export interface McpToolInputRounds {
+  /** Calls `tool` on `client` and resolves with the result the model is given; it may throw a `ToolSuspension`. */
+  readonly call: (request: {
+    readonly client: McpClient; readonly tool: string; readonly arguments: JsonObject; readonly context?: ToolExecutionContext;
+    /** The model's tool call id, when the runtime supplied one. */
+    readonly callId?: string;
+  }) => Promise<McpCallToolResult>;
+}
+
+export type McpToolBridgeTarget = "server" | "frontend" | "hybrid";
+export type McpToolBridgeReviewStatus = "ready" | "review_required";
+
+export interface McpToolBridgePlanOptions extends ImportMcpToolsOptions {
+  /**
+   * Where the planned tools will run: on the server, in a frontend bridge, or either.
+   *
+   * @default "server"
+   */
+  readonly bridgeTarget?: McpToolBridgeTarget;
+}
+
+export interface McpToolBridgePlanSummary {
+  readonly totalTools: number;
+  readonly lowRiskTools: number;
+  readonly approvalRequiredTools: number;
+  readonly reviewRequiredTools: number;
+  readonly frontendBridgeTools: number;
+}
+
+export interface McpToolBridgeReview {
+  readonly status: McpToolBridgeReviewStatus;
+  readonly reasons: readonly string[];
+}
+
+export interface McpToolBridgeRuntime {
+  readonly target: McpToolBridgeTarget;
+  readonly transport: "server_mcp_client" | "frontend_tool_bridge" | "server_or_frontend_bridge";
+  readonly registration: "register_directly" | "review_then_register";
+  readonly evidence: readonly string[];
+}
+
+export interface McpToolBridgePlanItem {
+  readonly mcpName: string;
+  readonly omegaName: string;
+  readonly title: string;
+  readonly description: string;
+  readonly risk: ToolRiskLevel;
+  readonly approvalMode: NonNullable<ToolAnnotations["approval"]>["mode"];
+  readonly permissions: readonly ToolPermissionRequirement[];
+  readonly dataClasses: readonly string[];
+  readonly bridge: McpToolBridgeRuntime;
+  readonly review: McpToolBridgeReview;
+  readonly inputSchema?: JsonObject;
+  readonly outputSchema?: JsonObject;
+  readonly annotations: ToolAnnotations;
+}
+
+export interface McpToolBridgePlan {
+  readonly source: string;
+  readonly trustedServer: boolean;
+  readonly bridgeTarget: McpToolBridgeTarget;
+  readonly summary: McpToolBridgePlanSummary;
+  readonly tools: readonly McpToolBridgePlanItem[];
+}
+
+export type McpToolBridgeIntakeStatus = "pending" | "accepted" | "rejected" | "retired";
+
+export interface McpToolBridgeIntakeCreateInput {
+  readonly plan: McpToolBridgePlan;
+  readonly status?: McpToolBridgeIntakeStatus;
+  readonly ownerId?: string;
+  readonly reviewerId?: string;
+  readonly reviewNotes?: string;
+  readonly releaseId?: string;
+  readonly tags?: readonly string[];
+  readonly metadata?: JsonObject;
+}
+
+export interface McpToolBridgeIntakeReviewInput {
+  readonly status: McpToolBridgeIntakeStatus;
+  readonly reviewerId?: string;
+  readonly reviewNotes?: string;
+  readonly releaseId?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface McpToolBridgeIntakeRecordFilter {
+  readonly status?: McpToolBridgeIntakeStatus;
+  readonly source?: string;
+  readonly bridgeTarget?: McpToolBridgeTarget;
+  readonly reviewRequired?: boolean;
+  readonly limit?: number;
+}
+
+export interface McpToolBridgeIntakeRecord {
+  readonly id: string;
+  readonly source: string;
+  readonly bridgeTarget: McpToolBridgeTarget;
+  readonly trustedServer: boolean;
+  readonly version: number;
+  readonly status: McpToolBridgeIntakeStatus;
+  readonly fingerprint: string;
+  readonly summary: McpToolBridgePlanSummary;
+  readonly plan: McpToolBridgePlan;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly ownerId?: string;
+  readonly reviewerId?: string;
+  readonly reviewedAt?: string;
+  readonly reviewNotes?: string;
+  readonly releaseId?: string;
+  readonly previousVersionId?: string;
+  readonly tags: readonly string[];
+  readonly metadata?: JsonObject;
+}
+
+export interface McpToolBridgeIntakeSummary {
+  readonly id: string;
+  readonly source: string;
+  readonly bridgeTarget: McpToolBridgeTarget;
+  readonly trustedServer: boolean;
+  readonly version: number;
+  readonly status: McpToolBridgeIntakeStatus;
+  readonly totalTools: number;
+  readonly reviewRequiredTools: number;
+  readonly approvalRequiredTools: number;
+  readonly frontendBridgeTools: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly reviewerId?: string;
+  readonly reviewedAt?: string;
+  readonly releaseId?: string;
+}
+
+export interface McpToolBridgeIntakeStore {
+  save(input: McpToolBridgeIntakeCreateInput): Promise<McpToolBridgeIntakeRecord>;
+  get(id: string): Promise<McpToolBridgeIntakeRecord | undefined>;
+  latest(filter?: McpToolBridgeIntakeRecordFilter | string): Promise<McpToolBridgeIntakeRecord | undefined>;
+  list(filter?: McpToolBridgeIntakeRecordFilter | string): Promise<McpToolBridgeIntakeRecord[]>;
+  review(id: string, input: McpToolBridgeIntakeReviewInput): Promise<McpToolBridgeIntakeRecord>;
+  accept(id: string, input?: Omit<McpToolBridgeIntakeReviewInput, "status">): Promise<McpToolBridgeIntakeRecord>;
+  reject(id: string, input?: Omit<McpToolBridgeIntakeReviewInput, "status">): Promise<McpToolBridgeIntakeRecord>;
+  retire(id: string, input?: Omit<McpToolBridgeIntakeReviewInput, "status">): Promise<McpToolBridgeIntakeRecord>;
+}
+
+export type McpToolBridgeActivationPlanStatus = "blocked" | "ready";
+export type McpToolBridgeActivationReceiptStatus = "blocked" | "activated";
+export type McpToolBridgeActivationToolStatus = "blocked" | "ready";
+export type McpToolBridgeActivationMode = "server_tool_registration" | "frontend_bridge_registration" | "hybrid_bridge_registration";
+export type McpToolBridgeTrustProviderStatus = "verified" | "review_required" | "failed";
+export type McpToolBridgeActivationGateName =
+  | "intake_accepted"
+  | "permission_surface_reviewed"
+  | "trust_provider_reviewed"
+  | "bridge_adapter_bound"
+  | "release_linked"
+  | "rollback_ref_recorded";
+
+export interface McpToolBridgeTrustProviderEvidence {
+  readonly providerId: string;
+  readonly status: McpToolBridgeTrustProviderStatus;
+  readonly verifiedAt?: string;
+  readonly expiresAt?: string;
+  readonly trustRoot?: string;
+  readonly evidenceRefs?: readonly string[];
+  readonly findings?: readonly string[];
+}
+
+export interface McpToolBridgeActivationEvidence {
+  readonly permissionSurfaceReviewed?: boolean;
+  readonly trustProviderReviewed?: boolean;
+  readonly trustProviders?: readonly McpToolBridgeTrustProviderEvidence[];
+  readonly bridgeAdapterId?: string;
+  readonly releaseId?: string;
+  readonly rollbackRef?: string;
+  readonly activatedBy?: string;
+  readonly metadata?: JsonObject;
+}
+
+/**
+ * Which gates must pass before a bridge intake can be activated. A gate left unset takes the default
+ * below.
+ */
+export interface McpToolBridgeActivationPolicy {
+  /**
+   * The intake must have been accepted.
+   *
+   * @default true
+   */
+  readonly requireAcceptedIntake?: boolean;
+  /**
+   * The approval and permission surface must have been reviewed.
+   *
+   * @default true
+   */
+  readonly requirePermissionSurfaceReview?: boolean;
+  /**
+   * Trust-provider evidence must be verified. Always required for an untrusted server.
+   *
+   * @default false
+   */
+  readonly requireTrustProviderReview?: boolean;
+  /**
+   * A bridge adapter id must be bound.
+   *
+   * @default true
+   */
+  readonly requireBridgeAdapter?: boolean;
+  /**
+   * A release id must be linked.
+   *
+   * @default false
+   */
+  readonly requireReleaseLink?: boolean;
+  /**
+   * A rollback reference must be recorded.
+   *
+   * @default false
+   */
+  readonly requireRollbackRef?: boolean;
+}
+
+export interface McpToolBridgeActivationGate {
+  readonly name: McpToolBridgeActivationGateName;
+  readonly passed: boolean;
+  readonly required: boolean;
+  readonly reason: string;
+}
+
+export interface McpToolBridgeActivationPlanSummary {
+  readonly totalTools: number;
+  readonly readyTools: number;
+  readonly blockedTools: number;
+  readonly approvalRequiredTools: number;
+  readonly frontendBridgeTools: number;
+}
+
+export interface McpToolBridgeActivationTool {
+  readonly mcpName: string;
+  readonly omegaName: string;
+  readonly title: string;
+  readonly bridgeTarget: McpToolBridgeTarget;
+  readonly transport: McpToolBridgeRuntime["transport"];
+  readonly registration: McpToolBridgeRuntime["registration"];
+  readonly activationMode: McpToolBridgeActivationMode;
+  readonly status: McpToolBridgeActivationToolStatus;
+  readonly permissionIds: readonly string[];
+  readonly requiredReceipts: readonly string[];
+  readonly blockers: readonly McpToolBridgeActivationGateName[];
+}
+
+export interface McpToolBridgeActivationPlan {
+  readonly id: string;
+  readonly intakeId: string;
+  readonly source: string;
+  readonly bridgeTarget: McpToolBridgeTarget;
+  readonly status: McpToolBridgeActivationPlanStatus;
+  readonly generatedAt: string;
+  readonly bridgeAdapterId?: string;
+  readonly releaseId?: string;
+  readonly rollbackRef?: string;
+  readonly gates: readonly McpToolBridgeActivationGate[];
+  readonly summary: McpToolBridgeActivationPlanSummary;
+  readonly tools: readonly McpToolBridgeActivationTool[];
+  readonly evidence: McpToolBridgeActivationEvidence;
+}
+
+export interface McpToolBridgeActivationReceiptOptions {
+  readonly activatedBy?: string;
+  readonly metadata?: JsonObject;
+  readonly evidenceRefs?: readonly string[];
+}
+
+export interface McpToolBridgeActivationReceipt {
+  readonly id: string;
+  readonly planId: string;
+  readonly intakeId: string;
+  readonly source: string;
+  readonly status: McpToolBridgeActivationReceiptStatus;
+  readonly generatedAt: string;
+  readonly activatedAt?: string;
+  readonly activatedBy?: string;
+  readonly bridgeAdapterId?: string;
+  readonly releaseId?: string;
+  readonly rollbackRef?: string;
+  readonly toolsActivated: number;
+  readonly blockers: readonly McpToolBridgeActivationGateName[];
+  readonly evidenceRefs: readonly string[];
+  readonly metadata?: JsonObject;
+}
+
+export interface McpToolBridgeActivationReceiptFilter {
+  readonly intakeId?: string;
+  readonly source?: string;
+  readonly status?: McpToolBridgeActivationReceiptStatus;
+  readonly bridgeAdapterId?: string;
+  readonly limit?: number;
+}
+
+export interface McpToolBridgeActivationReceiptStore {
+  save(receipt: McpToolBridgeActivationReceipt): Promise<McpToolBridgeActivationReceipt>;
+  get(id: string): Promise<McpToolBridgeActivationReceipt | undefined>;
+  latest(filter?: McpToolBridgeActivationReceiptFilter | string): Promise<McpToolBridgeActivationReceipt | undefined>;
+  list(filter?: McpToolBridgeActivationReceiptFilter | string): Promise<McpToolBridgeActivationReceipt[]>;
+}
+
+export interface McpToolBridgeExecutionRequest {
+  readonly intakeId: string;
+  readonly receiptId: string;
+  readonly source: string;
+  readonly mcpName: string;
+  readonly omegaName: string;
+  readonly bridgeTarget: McpToolBridgeTarget;
+  readonly bridgeAdapterId?: string;
+  readonly activationMode: McpToolBridgeActivationMode;
+  readonly evidenceRefs: readonly string[];
+  readonly input: JsonObject;
+  readonly context: ToolExecutionContext;
+}
+
+export type McpToolBridgeExecutor = (request: McpToolBridgeExecutionRequest) => Promise<McpCallToolResult>;
+
+export interface McpToolBridgeRuntimeToolOptions {
+  /**
+   * Bridge targets to create runtime tools for. When absent, all of `server`, `frontend` and `hybrid`.
+   */
+  readonly targets?: readonly McpToolBridgeTarget[];
+}
+
+// Keep the whole discovery promise so concurrent readers share all pages. Dropping it
+// invalidates even an unfinished discovery; its eventual result cannot refill the cache.
+class McpToolsListCache {
+  private current: Promise<McpTool[]> | undefined;
+  constructor(readonly enabled: boolean) {}
+
+  async read(discover: () => Promise<McpTool[]>): Promise<McpTool[]> {
+    if (!this.enabled) return discover();
+    const current = this.current ??= discover();
+    try {
+      return structuredClone(await current);
+    } catch (error) {
+      if (this.current === current) this.invalidate();
+      throw error;
+    }
+  }
+
+  appendPage(page: JsonObject, tools: McpTool[]): string | undefined {
+    if (!this.enabled) {
+      tools.push(...arrayValue(page.tools).filter(isObject).map(mcpToolFromJson));
+      return typeof page.nextCursor === "string" ? page.nextCursor : undefined;
+    }
+    const records = Object.hasOwn(page, "tools") ? page.tools : undefined;
+    if (!Array.isArray(records)) throw new Error("MCP tools/list result must include a tools array.");
+    for (const record of records) {
+      if (!isObject(record) || !Object.hasOwn(record, "name")) throw new Error(MCP_TOOL_NAME_ERROR);
+      for (const field of ["title", "description"] as const) {
+        if (Object.hasOwn(record, field) && typeof record[field] !== "string") throw new Error(`MCP tool ${field} must be a string.`);
+      }
+      for (const field of ["inputSchema", "outputSchema", "annotations"] as const) {
+        if (Object.hasOwn(record, field) && !isObject(record[field])) throw new Error(`MCP tool ${field} must be an object.`);
+      }
+      tools.push(mcpToolFromJson(Object.assign(Object.create(null), record)));
+    }
+    if (!Object.hasOwn(page, "nextCursor")) return undefined;
+    if (typeof page.nextCursor !== "string") throw new Error("MCP tools/list nextCursor must be a string.");
+    return page.nextCursor;
+  }
+
+  // The strict path follows every supplied cursor, including "". Preserve the legacy truthiness check otherwise.
+  hasCursor(cursor: string | undefined): cursor is string { return this.enabled ? cursor !== undefined : !!cursor; }
+
+  invalidate(): void { this.current = undefined; }
+}
+
+function isToolsListChanged(message: unknown): boolean {
+  return isObject(message) && !Object.hasOwn(message, "id") &&
+    mcpSamplingField(message, "method") === "notifications/tools/list_changed" &&
+    mcpSamplingField(message, "jsonrpc") === "2.0";
+}
+
+type McpListChangedKind = "tools" | "resources" | "prompts";
+
+/** The opt-in notification callbacks both clients accept. */
+interface McpNotificationOptions {
+  readonly onListChanged?: (kind: McpListChangedKind) => void;
+  readonly onResourceUpdated?: (uri: string) => void;
+}
+
+const MCP_LIST_CHANGED_KINDS: Readonly<Record<string, McpListChangedKind>> = Object.freeze(Object.assign(Object.create(null), {
+  "notifications/tools/list_changed": "tools",
+  "notifications/resources/list_changed": "resources",
+  "notifications/prompts/list_changed": "prompts"
+}));
+const MCP_RESOURCE_URI_MAX_LENGTH = 2048;
+const MCP_RESOURCE_SUBSCRIBE_UNSUPPORTED = "MCP server does not support resource subscriptions.";
+
+function mcpResourceUri(uri: unknown): string {
+  if (typeof uri !== "string" || uri.length === 0 || uri.length > MCP_RESOURCE_URI_MAX_LENGTH) {
+    throw new TypeError(`MCP resource URI must be a non-empty string of at most ${MCP_RESOURCE_URI_MAX_LENGTH} characters.`);
+  }
+  return uri;
+}
+
+/** The `capabilities` object of an `initialize` result, or undefined. */
+function mcpServerCapabilities(result: unknown): JsonObject | undefined {
+  const capabilities = isObject(result) && Object.hasOwn(result, "capabilities") ? result.capabilities : undefined;
+  return isObject(capabilities) ? capabilities as JsonObject : undefined;
+}
+
+function mcpSupportsResourceSubscribe(capabilities: JsonObject | undefined): boolean {
+  const resources = capabilities !== undefined && Object.hasOwn(capabilities, "resources") ? capabilities.resources : undefined;
+  return isObject(resources) && Object.hasOwn(resources, "subscribe") && resources.subscribe === true;
+}
+
+/**
+ * Routes one server notification (a JSON-RPC message with a method and no id) to the opt-in callbacks.
+ * Tool-list invalidation stays with the caller; a throwing callback is dropped.
+ */
+function dispatchMcpNotification(message: unknown, options: McpNotificationOptions, subscribed: { has(uri: string): boolean }): void {
+  if (!isObject(message) || Object.hasOwn(message, "id") || mcpSamplingField(message, "jsonrpc") !== "2.0") return;
+  const method = mcpSamplingField(message, "method");
+  if (typeof method !== "string") return;
+  try {
+    const kind = Object.hasOwn(MCP_LIST_CHANGED_KINDS, method) ? MCP_LIST_CHANGED_KINDS[method] : undefined;
+    if (kind !== undefined) {
+      options.onListChanged?.(kind);
+    } else if (method === "notifications/resources/updated" && options.onResourceUpdated) {
+      const params = mcpSamplingField(message, "params");
+      const uri = isObject(params) ? mcpSamplingField(params, "uri") : undefined;
+      if (typeof uri === "string" && subscribed.has(uri)) options.onResourceUpdated(uri);
+    }
+  } catch {
+    // An embedder callback must not break the connection.
+  }
+}
+
+function hasMcpNotificationOptions(options: McpNotificationOptions): boolean {
+  return typeof options.onListChanged === "function" || typeof options.onResourceUpdated === "function";
+}
+
+const MCP_LOG_LEVELS: ReadonlySet<string> = new Set(["debug", "info", "notice", "warning", "error", "critical", "alert", "emergency"]);
+const MCP_LOG_LOGGER_MAX = 128;
+const MCP_LOG_DATA_MAX_BYTES = 16 * 1024;
+const MCP_LOGGING_UNSUPPORTED = "MCP server did not declare the logging capability.";
+
+function isMcpLogMessage(message: unknown): boolean {
+  return isObject(message) && !Object.hasOwn(message, "id") &&
+    mcpSamplingField(message, "method") === "notifications/message" &&
+    mcpSamplingField(message, "jsonrpc") === "2.0";
+}
+
+/** Validate a log level option or argument; undefined passes for the optional option. */
+function mcpLogLevelOption(level: unknown, name = "logLevel"): void {
+  if (level !== undefined && (typeof level !== "string" || !MCP_LOG_LEVELS.has(level))) {
+    throw new TypeError(`MCP ${name} must be one of ${[...MCP_LOG_LEVELS].join(", ")}.`);
+  }
+}
+
+function mcpServerDeclaresLogging(initialized: JsonValue | undefined): boolean {
+  const capabilities = isObject(initialized) ? mcpSamplingField(initialized, "capabilities") : undefined;
+  return isObject(capabilities) && isObject(mcpSamplingField(capabilities, "logging"));
+}
+
+/**
+ * Validate, cap and mask one server log message, then hand it to the embedder's callback. Server text is
+ * untrusted: nothing here is ever written to Omega's own logs or errors, and every failure drops the entry.
+ * `longValues` are masked only through spellings of 8 or more characters; `exactValues` at any length.
+ */
+function deliverMcpLog(onLog: McpLogHandler, params: unknown, longValues: readonly string[], exactValues: readonly string[]): void {
+  if (!isObject(params)) return;
+  const level = mcpSamplingField(params, "level"), logger = mcpSamplingField(params, "logger");
+  if (typeof level !== "string" || !MCP_LOG_LEVELS.has(level) || !Object.hasOwn(params, "data")) return;
+  if (logger !== undefined && (typeof logger !== "string" || logger.length > MCP_LOG_LOGGER_MAX)) return;
+  let entry: McpLogEntry;
+  try {
+    const data = mcpSamplingField(params, "data") as JsonValue;
+    if (Buffer.byteLength(canonicalJson(data), "utf8") > MCP_LOG_DATA_MAX_BYTES) return;
+    const values = [...new Set([...longValues, ...exactValues, ...knownSecretValuesNow()])].filter((value) => value.length > 0);
+    const groups = [secretValueSpellings(values), ...[...new Set(exactValues)].filter((value) => value.length > 0 && value.length < 8)
+      .sort((left, right) => right.length - left.length).map(secretValueSpellingsOf)];
+    // Mask the server's text only; the level is from the fixed vocabulary above.
+    let masked: JsonValue = { ...(logger === undefined ? {} : { logger }), data };
+    // Masking covers string leaves only: an object key holding a known value drops the whole entry.
+    const keys = mcpJsonObjectKeys(data);
+    for (const spellings of groups) {
+      if (keys.length > 0 && JSON.stringify(maskKnownSecretSpellingsInJson(keys, spellings)) !== JSON.stringify(keys)) return;
+      masked = maskKnownSecretSpellingsInJson(masked, spellings);
+    }
+    entry = { level: level as McpLogLevel, ...(masked as { logger?: string; data: JsonValue }) };
+  } catch {
+    // Unserializable data or incomplete credential masking: drop the entry rather than deliver it unmasked.
+    return;
+  }
+  try {
+    const result = onLog(entry);
+    if (result !== undefined && typeof (result as Promise<void>).then === "function") (result as Promise<void>).then(undefined, () => undefined);
+  } catch {
+    // The embedder's callback must not affect the connection.
+  }
+}
+
+/** Every object key in a JSON value, depth first. */
+function mcpJsonObjectKeys(value: JsonValue): string[] {
+  const keys: string[] = [];
+  const visit = (item: JsonValue): void => {
+    if (Array.isArray(item)) { for (const entry of item) visit(entry); return; }
+    if (item === null || typeof item !== "object") return;
+    for (const [key, entry] of Object.entries(item)) { keys.push(key); visit(entry as JsonValue); }
+  };
+  visit(value);
+  return keys;
+}
+interface PendingRequest {
+  readonly resolve: (value: JsonValue) => void;
+  readonly reject: (error: Error) => void;
+  /** Restarted by a valid progress notification when the call asked for it. */
+  timeout: NodeJS.Timeout;
+  /** The credential values known when a stdio request was sent: its JSON-RPC error text is masked with them too. */
+  readonly known?: McpStdioKnownValues;
+}
+const MCP_PROGRESS_MESSAGE_LIMIT = 1000;
+const DEFAULT_MCP_PROGRESS_TOTAL_TIMEOUT_MS = 10 * 60_000;
+const MAX_MCP_PROGRESS_TOTAL_TIMEOUT_MS = 60 * 60_000;
+const MCP_PROGRESS_PARAM_KEYS: ReadonlySet<string> = new Set(["progressToken", "progress", "total", "message", "_meta"]);
+
+/** A call's validated progress settings; `undefined` when the caller set no `onProgress`. */
+interface McpProgressPolicy {
+  readonly onProgress: (progress: McpProgress) => void;
+  readonly resetTimeout: boolean;
+  readonly maxTotalTimeoutMs: number;
+}
+
+/** One `tools/call` request's progress subscription: a fresh token and the last progress value it accepted. */
+interface McpProgressTracker {
+  readonly token: string;
+  readonly resetTimeout: boolean;
+  readonly maxTotalTimeoutMs: number;
+  /** Set when the request failed on its timeout, so the caller sends `notifications/cancelled`. */
+  timedOut: boolean;
+  /** Validates one notification's params and delivers it; true when it was valid. */
+  accept(params: unknown): boolean;
+}
+
+/** Reads the progress options (own properties only). Throws `TypeError` on an out-of-range `maxTotalTimeoutMs`. */
+function mcpProgressPolicy(options: McpCallToolOptions): McpProgressPolicy | undefined {
+  const onProgress = Object.hasOwn(options, "onProgress") ? options.onProgress : undefined;
+  if (typeof onProgress !== "function") return undefined;
+  const maxTotalTimeoutMs = (Object.hasOwn(options, "maxTotalTimeoutMs") ? options.maxTotalTimeoutMs : undefined)
+    ?? DEFAULT_MCP_PROGRESS_TOTAL_TIMEOUT_MS;
+  if (!Number.isSafeInteger(maxTotalTimeoutMs) || maxTotalTimeoutMs <= 0 || maxTotalTimeoutMs > MAX_MCP_PROGRESS_TOTAL_TIMEOUT_MS) {
+    throw new TypeError(`maxTotalTimeoutMs must be a positive integer no greater than ${MAX_MCP_PROGRESS_TOTAL_TIMEOUT_MS}.`);
+  }
+  const resetTimeout = !(Object.hasOwn(options, "resetTimeoutOnProgress") && options.resetTimeoutOnProgress === false);
+  return { onProgress, resetTimeout, maxTotalTimeoutMs };
+}
+
+/** Starts one request's subscription with a fresh opaque token. */
+function mcpProgressTracker(policy: McpProgressPolicy): McpProgressTracker {
+  let last = Number.NEGATIVE_INFINITY;
+  return {
+    token: `omega-progress-${randomUUID()}`,
+    resetTimeout: policy.resetTimeout,
+    maxTotalTimeoutMs: policy.maxTotalTimeoutMs,
+    timedOut: false,
+    accept(params) {
+      if (!isObject(params) || Object.keys(params).some((key) => !MCP_PROGRESS_PARAM_KEYS.has(key))) return false;
+      const progress = mcpSamplingField(params, "progress");
+      if (typeof progress !== "number" || !Number.isFinite(progress) || progress < last) return false;
+      const hasTotal = Object.hasOwn(params, "total"), total = hasTotal ? params.total : undefined;
+      if (hasTotal && (typeof total !== "number" || !Number.isFinite(total))) return false;
+      const hasMessage = Object.hasOwn(params, "message"), message = hasMessage ? params.message : undefined;
+      if (hasMessage && (typeof message !== "string" || message.length > MCP_PROGRESS_MESSAGE_LIMIT)) return false;
+      last = progress;
+      const update: McpProgress = {
+        progress, ...(typeof total === "number" ? { total } : {}), ...(typeof message === "string" ? { message } : {})
+      };
+      // A caller's callback never breaks the call: a throw, or an async callback's rejection, is dropped.
+      try {
+        const returned: unknown = policy.onProgress(update);
+        if (returned !== null && typeof returned === "object" && typeof (returned as { then?: unknown }).then === "function") {
+          Promise.resolve(returned as PromiseLike<unknown>).then(undefined, () => undefined);
+        }
+      } catch { /* dropped */ }
+      return true;
+    }
+  };
+}
+
+/** The params with the tracker's token added to the caller `_meta`. */
+function withMcpProgressToken(params: JsonObject, tracker: McpProgressTracker | undefined): JsonObject {
+  if (tracker === undefined) return params;
+  const meta = mcpSamplingField(params, "_meta");
+  return { ...params, _meta: { ...(isObject(meta) ? meta : {}), progressToken: tracker.token } };
+}
+
+/** A `notifications/progress` notification (no `id`). */
+function isMcpProgressNotification(message: unknown): boolean {
+  return isObject(message) && !Object.hasOwn(message, "id") && mcpSamplingField(message, "method") === "notifications/progress";
+}
+
+/** The `progressToken` of a `notifications/progress` params object, when it is an own string. */
+function mcpProgressToken(params: unknown): string | undefined {
+  const token = mcpSamplingField(params, "progressToken");
+  return typeof token === "string" ? token : undefined;
+}
+
+/** Host variables required for executable lookup and common cross-platform runtimes. */
+const MCP_STDIO_MINIMAL_ENV_KEYS = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "LANG",
+  "SystemRoot",
+  "WINDIR",
+  "ComSpec",
+  "PATHEXT"
+] as const;
+
+function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of MCP_STDIO_MINIMAL_ENV_KEYS) {
+    const value = process.env[key];
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
+  for (const [key, value] of Object.entries(explicit ?? {})) {
+    env[key] = value;
+  }
+  return env;
+}
+
+/** Most pages one paginated list walk may follow before the server is judged to be looping. */
+export const MCP_MAX_LIST_PAGES = 1000;
+const MCP_STDIO_REPLY_QUEUE_LIMIT_BYTES = 8 * 1024 * 1024;
+// Each child may retain at most eight sampling requests across pending policy and provider calls.
+const MCP_STDIO_SAMPLING_CONCURRENCY_LIMIT = 8;
+
+/**
+ * Guards a paginated list walk: a server that repeats a cursor, or never ends, would make the
+ * client request forever and pile up results without bound. Returns the cursor to follow next.
+ */
+function mcpPager(method: string): (cursor: string | undefined) => string | undefined {
+  const seen = new Set<string>();
+  return (cursor) => {
+    if (cursor === undefined) return undefined;
+    if (seen.has(cursor)) throw new Error(`MCP server returned a repeated cursor for ${method}: ${JSON.stringify(cursor)}`);
+    seen.add(cursor);
+    if (seen.size > MCP_MAX_LIST_PAGES) throw new Error(`MCP server returned more than ${MCP_MAX_LIST_PAGES} pages for ${method}`);
+    return cursor;
+  };
+}
+
+function mcpSamplingField(value: unknown, key: string): unknown {
+  return isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
+}
+
+function mcpSamplingContent(value: unknown): { type: "text"; text: string } | { type: "image"; data: string; mimeType: string } {
+  const type = mcpSamplingField(value, "type"), text = mcpSamplingField(value, "text");
+  if (type === "text" && typeof text === "string") return { type, text };
+  const data = mcpSamplingField(value, "data"), mimeType = mcpSamplingField(value, "mimeType");
+  if (type === "image" && typeof data === "string" && typeof mimeType === "string" && mimeType.startsWith("image/")) {
+    return { type, data, mimeType };
+  }
+  throw new Error("MCP sampling request refused.");
+}
+
+function mcpSamplingRequest(params: JsonObject, provider: ModelProvider, cap: number): ModelRequest {
+  const list = mcpSamplingField(params, "messages"), system = mcpSamplingField(params, "systemPrompt");
+  const maxTokens = mcpSamplingField(params, "maxTokens");
+  if (!Array.isArray(list) || list.length === 0 || (system !== undefined && typeof system !== "string") ||
+      typeof maxTokens !== "number" || !Number.isSafeInteger(maxTokens) || maxTokens <= 0 ||
+      !Number.isSafeInteger(cap) || cap <= 0 || maxTokens > cap) throw new Error("MCP sampling request refused.");
+  const messages: Message[] = typeof system === "string" ? [{ role: "system", content: system }] : [];
+  let image = false;
+  for (let index = 0; index < list.length; index++) {
+    const entry: unknown = Object.hasOwn(list, index) ? list[index] : undefined;
+    const role = mcpSamplingField(entry, "role");
+    if (role !== "user" && role !== "assistant") throw new Error("MCP sampling request refused.");
+    const content = mcpSamplingContent(mcpSamplingField(entry, "content"));
+    image ||= content.type === "image";
+    messages.push({ role, content: [content] });
+  }
+  return {
+    agent: { id: "mcp-sampling", name: "MCP sampling", instructions: typeof system === "string" ? system : "", model: provider.id },
+    messages, tools: [], modalities: image ? ["text", "image"] : ["text"], maxOutputTokens: maxTokens
+  };
+}
+
+const MCP_STDIO_ELICITATION_CONCURRENCY_LIMIT = 4;
+const MCP_ELICITATION_SCHEMA_LIMIT_BYTES = 32 * 1024;
+
+function invalidMcpElicitation(): never {
+  throw new Error("Invalid MCP elicitation params.");
+}
+
+// Unlike ownField (which deliberately supports class getters/prototypes), this boundary accepts
+// only JSON's own enumerable data. Copy into null-prototype records before any semantic reads.
+function mcpElicitationRecord(value: unknown): Record<string, unknown> {
+  if (!isObject(value) || utilTypes.isProxy(value)) return invalidMcpElicitation();
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== null && prototype !== Object.prototype) return invalidMcpElicitation();
+  const result: Record<string, unknown> = Object.create(null);
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") return invalidMcpElicitation();
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || !descriptor.enumerable) return invalidMcpElicitation();
+    result[key] = descriptor.value;
+  }
+  return result;
+}
+
+function mcpElicitationArray(value: unknown): unknown[] {
+  if (!Array.isArray(value) || utilTypes.isProxy(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length > MCP_ELICITATION_SCHEMA_LIMIT_BYTES || Reflect.ownKeys(value).length !== value.length + 1) return invalidMcpElicitation();
+  const result: unknown[] = [];
+  for (let index = 0; index < value.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || !descriptor.enumerable) return invalidMcpElicitation();
+    result.push(descriptor.value);
+  }
+  return result;
+}
+
+function mcpElicitationKeys(record: Record<string, unknown>, allowed: readonly string[]): void {
+  if (Object.keys(record).some((key) => !allowed.includes(key))) invalidMcpElicitation();
+}
+
+function mcpElicitationAnnotations(record: Record<string, unknown>): void {
+  for (const key of ["title", "description"]) {
+    if (Object.hasOwn(record, key) && typeof record[key] !== "string") invalidMcpElicitation();
+  }
+}
+
+function mcpElicitationMatches(value: unknown, field: Record<string, unknown>): boolean {
+  if (field.type === "integer" ? typeof value !== "number" || !Number.isInteger(value) : typeof value !== field.type) return false;
+  if (Array.isArray(field.enum) && !field.enum.includes(value)) return false;
+  if (typeof value === "number" && (!Number.isFinite(value) ||
+      (typeof field.minimum === "number" && value < field.minimum) ||
+      (typeof field.maximum === "number" && value > field.maximum))) return false;
+  if (typeof value === "string") {
+    const length = Array.from(value).length;
+    if ((typeof field.minLength === "number" && length < field.minLength) ||
+        (typeof field.maxLength === "number" && length > field.maxLength)) return false;
+  }
+  return true;
+}
+
+function mcpElicitationField(value: unknown): JsonObject {
+  const field = mcpElicitationRecord(value);
+  const type = field.type;
+  if (type !== "string" && type !== "number" && type !== "integer" && type !== "boolean") return invalidMcpElicitation();
+  const bounds = type === "string" ? ["minLength", "maxLength"] : type === "boolean" ? [] : ["minimum", "maximum"];
+  mcpElicitationKeys(field, ["type", "title", "description", "default", "enum", ...bounds]);
+  mcpElicitationAnnotations(field);
+  for (const key of bounds) {
+    const bound = field[key];
+    if (Object.hasOwn(field, key) && (typeof bound !== "number" || !Number.isFinite(bound) ||
+        (type === "string" && (!Number.isSafeInteger(bound) || bound < 0)))) return invalidMcpElicitation();
+  }
+  const min = field[bounds[0] ?? ""], max = field[bounds[1] ?? ""];
+  if (typeof min === "number" && typeof max === "number" && min > max) return invalidMcpElicitation();
+  if (Object.hasOwn(field, "enum")) {
+    const choices = mcpElicitationArray(field.enum);
+    if (!choices.length || new Set(choices).size !== choices.length) return invalidMcpElicitation();
+    // Check type and bounds before installing the enum, so no unvalidated enum can authorize a value.
+    delete field.enum;
+    if (!choices.every((choice) => mcpElicitationMatches(choice, field))) return invalidMcpElicitation();
+    field.enum = Object.freeze(choices);
+  }
+  if (Object.hasOwn(field, "default") && !mcpElicitationMatches(field.default, field)) return invalidMcpElicitation();
+  return Object.freeze(field) as JsonObject;
+}
+
+function mcpElicitationRequest(value: unknown): { readonly message: string; readonly requestedSchema: Readonly<JsonObject> } {
+  const params = mcpElicitationRecord(value);
+  mcpElicitationKeys(params, ["message", "mode", "requestedSchema", "_meta"]);
+  if (typeof params.message !== "string" || params.message.length === 0 || params.message.length > 2000 ||
+      (Object.hasOwn(params, "mode") && params.mode !== "form")) return invalidMcpElicitation();
+  if (Object.hasOwn(params, "_meta")) mcpElicitationRecord(params._meta);
+  const schema = mcpElicitationRecord(params.requestedSchema);
+  mcpElicitationKeys(schema, ["type", "properties", "required", "additionalProperties", "title", "description"]);
+  mcpElicitationAnnotations(schema);
+  if (schema.type !== "object" || (Object.hasOwn(schema, "additionalProperties") && typeof schema.additionalProperties !== "boolean")) return invalidMcpElicitation();
+  const properties = mcpElicitationRecord(schema.properties);
+  for (const key of Object.keys(properties)) properties[key] = mcpElicitationField(properties[key]);
+  schema.properties = Object.freeze(properties);
+  if (Object.hasOwn(schema, "required")) {
+    const required = mcpElicitationArray(schema.required);
+    if (!required.every((key) => typeof key === "string" && Object.hasOwn(properties, key)) ||
+        new Set(required).size !== required.length) return invalidMcpElicitation();
+    schema.required = Object.freeze(required);
+  }
+  // Only flat, copied JSON data reaches the canonical serializer: no getters, hooks, refs or recursion.
+  if (Buffer.byteLength(canonicalJson(schema), "utf8") > MCP_ELICITATION_SCHEMA_LIMIT_BYTES) return invalidMcpElicitation();
+  return Object.freeze({ message: params.message, requestedSchema: Object.freeze(schema) as JsonObject });
+}
+
+function mcpElicitationAnswer(value: unknown, schema: Readonly<JsonObject>): JsonObject {
+  const answer = mcpElicitationRecord(value);
+  if (answer.action === "decline" || answer.action === "cancel") return { action: answer.action };
+  if (answer.action !== "accept") return { action: "cancel" };
+  const content = mcpElicitationRecord(answer.content);
+  const properties = schema.properties as JsonObject;
+  const required = schema.required as string[] | undefined;
+  if (required?.some((key) => !Object.hasOwn(content, key)) || Object.keys(content).some((key) =>
+    !Object.hasOwn(properties, key) || !mcpElicitationMatches(content[key], properties[key] as JsonObject))) return { action: "cancel" };
+  // Rebuilt primitive content cannot change after validation, including through toJSON or getters.
+  return { action: "accept", content: content as JsonObject };
+}
+
+/**
+ * A person's answer to one question of an `input_required` result, checked as `callTool`'s own asks check it: decline and
+ * cancel as they are, accept only with content that matches the question's `requestedSchema`. Undefined when it is not one.
+ */
+export function checkMcpInputResponse(value: unknown, request: McpInputRequest): McpInputResponse | undefined {
+  let answer: JsonObject;
+  try { answer = mcpElicitationAnswer(value, request.params.requestedSchema); } catch { return undefined; }
+  const asked = typeof value === "object" && value !== null && Object.hasOwn(value, "action") ? (value as { action: unknown }).action : undefined;
+  return answer.action === asked ? answer as McpInputResponse : undefined;
+}
+
+const MCP_INPUT_ROUND_LIMIT = 4;
+const MCP_CLIENT_CAPABILITIES_META = "io.modelcontextprotocol/clientCapabilities";
+
+/** Validates an `input_required` result (fail closed, before anyone is asked) into a frozen copy. */
+function mcpInputRequired(result: JsonObject): McpInputRequiredResult {
+  try {
+    const record = mcpElicitationRecord(result);
+    const requests = mcpElicitationRecord(record.inputRequests);
+    const keys = Object.keys(requests);
+    if (keys.length < 1 || keys.length > 8 || keys.some((key) => key.length < 1 || key.length > 128)) throw new Error();
+    const inputRequests: Record<string, McpInputRequest> = Object.create(null);
+    for (const key of keys) {
+      const entry = mcpElicitationRecord(requests[key]);
+      mcpElicitationKeys(entry, ["method", "params"]);
+      if (entry.method !== "elicitation/create") throw new Error();
+      const { message, requestedSchema } = mcpElicitationRequest(entry.params);
+      inputRequests[key] = Object.freeze({ method: "elicitation/create", params: Object.freeze({ mode: "form", message, requestedSchema }) });
+    }
+    const requestState = record.requestState;
+    if (typeof requestState !== "string" || requestState.length < 1 || requestState.length > 16_384) throw new Error();
+    return Object.freeze({ resultType: "input_required", inputRequests: Object.freeze(inputRequests), requestState }) as McpInputRequiredResult;
+  } catch {
+    throw new Error("Invalid MCP input_required result.");
+  }
+}
+
+/** One person's answer: an invalid or rejected answer is cancel; an abort of the call cancels the request and rejects. */
+async function askMcpInput(elicitation: McpElicitationOptions, request: McpInputRequest, server: string,
+  signal: AbortSignal | undefined, cancel: () => void, track?: (controller: AbortController) => () => void): Promise<McpInputResponse> {
+  if (signal?.aborted) {
+    cancel();
+    throw new Error("MCP request was cancelled: tools/call");
+  }
+  const controller = new AbortController();
+  const onAbort = (): void => controller.abort();
+  let settleAborted: () => void = () => undefined;
+  const aborted = new Promise<undefined>((resolve) => { settleAborted = () => resolve(undefined); });
+  controller.signal.addEventListener("abort", settleAborted, { once: true });
+  signal?.addEventListener("abort", onAbort, { once: true });
+  // The transport may abort it too: closing the client or losing the server ends the ask.
+  const untrack = track?.(controller);
+  try {
+    const { message, requestedSchema } = request.params;
+    let answer: unknown;
+    // Settle even when an embedder ignores the signal and never settles its ask promise.
+    try { answer = await Promise.race([elicitation.ask({ message, requestedSchema }, { server, signal: controller.signal }), aborted]); }
+    catch { answer = undefined; }
+    if (controller.signal.aborted) {
+      // The cancellation names the round's tools/call, whose reply already arrived: MCP lets a receiver ignore it for a finished
+      // request, and a stateless server may use it to drop the round's requestState. The slice spec asks for it here.
+      cancel();
+      throw new Error(signal?.aborted ? "MCP request was cancelled: tools/call" : "MCP client closed while asking for input.");
+    }
+    try { return mcpElicitationAnswer(answer, requestedSchema) as McpInputResponse; } catch { return { action: "cancel" }; }
+  } finally {
+    untrack?.();
+    signal?.removeEventListener("abort", onAbort);
+    controller.signal.removeEventListener("abort", settleAborted);
+  }
+}
+
+/**
+ * Runs `tools/call` with stateless input rounds. `send` makes one request and returns its result and a way to send
+ * `notifications/cancelled` for it. Never resends without the server's `requestState`.
+ */
+async function callMcpToolWithInputRounds(
+  send: (params: JsonObject, signal: AbortSignal | undefined) => Promise<{
+    readonly result: JsonValue; readonly cancel: () => void; readonly track?: (controller: AbortController) => () => void;
+  }>,
+  name: string, args: JsonObject, options: McpCallToolOptions, elicitation: McpElicitationOptions | undefined, server: string
+): Promise<McpCallToolResult> {
+  const meta = elicitation === undefined ? options._meta
+    : { ...(options._meta ?? {}), [MCP_CLIENT_CAPABILITIES_META]: { elicitation: { form: {} } } };
+  const mode = options.inputRequired ?? (elicitation === undefined ? undefined : "ask");
+  let resume = options.resume;
+  for (let round = 0; ; round++) {
+    const params: JsonObject = {
+      name, arguments: args, ...(meta === undefined ? {} : { _meta: meta }),
+      ...(resume === undefined ? {} : { requestState: resume.requestState, inputResponses: resume.inputResponses as JsonObject })
+    };
+    const { result, cancel, track } = await send(params, options.signal);
+    const object = asObject(result, "MCP tools/call result");
+    if (!Object.hasOwn(object, "resultType") || object.resultType === "complete") return object as McpCallToolResult;
+    if (object.resultType !== "input_required") throw new Error("Unsupported MCP tools/call resultType.");
+    const required = mcpInputRequired(object);
+    if (mode === "return") return required;
+    if (mode !== "ask" || elicitation === undefined) {
+      return { isError: true, content: [{ type: "text", text: "The MCP server needs input that this client cannot collect." }] };
+    }
+    if (round >= MCP_INPUT_ROUND_LIMIT) throw new Error("MCP server kept asking for input.");
+    const inputResponses: Record<string, McpInputResponse> = Object.create(null);
+    for (const key of Object.keys(required.inputRequests)) {
+      inputResponses[key] = await askMcpInput(elicitation, required.inputRequests[key]!, server, options.signal, cancel, track);
+    }
+    resume = { requestState: required.requestState, inputResponses };
+  }
+}
+
+/**
+ * An MCP client for a local server started as a child process, speaking JSON-RPC over its stdin and
+ * stdout. The process starts, and `initialize` runs, on the first request.
+ *
+ * @remarks Security: the server process runs with your user's permissions and sees only a minimal
+ * environment plus `options.env`. Import its tools with `importMcpTools`, which treats them as high
+ * risk unless you mark the server trusted.
+ */
+export class McpStdioClient implements McpClient {
+  private child: ChildProcessWithoutNullStreams | undefined;
+  private stdoutBuffer = "";
+  private nextId = 1;
+  private readonly toolsListCache: McpToolsListCache;
+  private initialized = false;
+  private connecting: Promise<void> | undefined;
+  private readonly pending = new Map<number, PendingRequest>();
+  /** Open progress subscriptions of in-flight tools/call requests, by token. */
+  private readonly progressHandlers = new Map<string, (params: unknown) => void>();
+  private readonly samplingInFlight = new WeakMap<ChildProcessWithoutNullStreams, number>();
+  private readonly elicitationInFlight = new WeakMap<ChildProcessWithoutNullStreams, Set<AbortController>>();
+  /** Asks of stateless input rounds, per child: closing the client or losing the child aborts them. */
+  private readonly inputAsks = new WeakMap<ChildProcessWithoutNullStreams, Set<AbortController>>();
+  private readonly protocolVersion: string;
+  private readonly clientInfo: McpClientInfo;
+  private readonly requestTimeoutMs: number;
+  /** The current child's `initialize` capabilities. */
+  private serverCapabilities: JsonObject | undefined;
+  /** URIs subscribed on the current child, each with its latest subscribe attempt; dropped with the child. */
+  private readonly subscribedResources = new Map<string, symbol>();
+  /** The child whose `initialize` declared `capabilities.completions`; a restarted child must declare it again. */
+  private completionsChild: ChildProcessWithoutNullStreams | undefined;
+  /** Whether the connected server declared `capabilities.logging` in its initialize result. */
+  private serverLogging = false;
+
+  /** Stores the options; nothing starts until the first request. */
+  constructor(private readonly options: McpStdioClientOptions) { MCP_CLIENT_GRANTED_VALUES.set(this, () => Object.values(this.options.env ?? {})); // its env grants mask the failure text it returns
+    mcpLogLevelOption(options.logLevel);
+    this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
+    this.protocolVersion = options.protocolVersion ?? "2025-06-18";
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.0.1" };
+    this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
+  }
+
+  /** Lists every tool (`tools/list`), following `nextCursor` until the last page. */
+  listTools(): Promise<McpTool[]> {
+    return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** Snapshot the raw names of imported tools withheld after losing the child, without sending a request. */
+  getWithheldToolNames(): readonly string[] {
+    return [...(mcpToolAvailability.get(this)?.outage?.downNames ?? [])];
+  }
+
+  /** Discard the tool list without starting a request. */
+  invalidateToolsList(): void { this.toolsListCache.invalidate(); }
+
+  private async discoverTools(): Promise<McpTool[]> {
+    await this.connect();
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("tools/list");
+
+    do {
+      const result = await this.request("tools/list", this.toolsListCache.hasCursor(cursor) ? { cursor } : {});
+      const object = asObject(result, "MCP tools/list result");
+      cursor = pager(this.toolsListCache.appendPage(object, tools));
+    } while (this.toolsListCache.hasCursor(cursor));
+
+    return tools;
+  }
+
+  /**
+   * Calls a tool (`tools/call`) and returns the server's result object, including `isError`. When
+   * `options.signal` aborts first, the call rejects with `MCP request was cancelled: tools/call` and
+   * the server is sent `notifications/cancelled` with the request's id.
+   */
+  async callTool(name: string, args: JsonObject, options: McpCallToolOptions = {}): Promise<McpCallToolResult> {
+    const progress = mcpProgressPolicy(options);
+    await this.connect();
+    let first: ChildProcessWithoutNullStreams | undefined;
+    return callMcpToolWithInputRounds(async (params, signal) => {
+      const child = this.child;
+      // Answers and requestState belong to the server process that asked; never resend them to a restarted one.
+      if (first !== undefined && child !== first) throw new Error("MCP client closed while asking for input.");
+      first = child;
+      let id = 0;
+      const tracker = progress === undefined ? undefined : mcpProgressTracker(progress);
+      const result = await this.requestRaw("tools/call", withMcpProgressToken(params, tracker), signal, (sent) => { id = sent; }, tracker);
+      return {
+        result,
+        cancel: () => { if (this.child === child) this.notify("notifications/cancelled", { requestId: id, reason: "cancelled by the client" }); },
+        track: (controller) => {
+          if (child === undefined || this.child !== child) { controller.abort(); return () => undefined; }
+          let asks = this.inputAsks.get(child);
+          if (!asks) this.inputAsks.set(child, asks = new Set());
+          asks.add(controller);
+          return () => { asks.delete(controller); };
+        }
+      };
+    }, name, args, options, this.options.elicitation, this.options.command);
+  }
+
+  /** Lists every resource (`resources/list`), following pagination. */
+  async listResources(): Promise<McpResource[]> {
+    await this.connect();
+    const resources: McpResource[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/list");
+
+    do {
+      const result = await this.request("resources/list", cursor ? { cursor } : {});
+      const object = asObject(result, "MCP resources/list result");
+      resources.push(...arrayValue(object.resources).filter(isObject).map(mcpResourceFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+
+    return resources;
+  }
+
+  /** Reads one resource by URI (`resources/read`). */
+  async readResource(uri: string): Promise<McpReadResourceResult> {
+    await this.connect();
+    const result = await this.request("resources/read", { uri });
+    return mcpReadResourceResultFromJson(asObject(result, "MCP resources/read result"));
+  }
+
+  /**
+   * Subscribes to one resource (`resources/subscribe`), so `onResourceUpdated` hears about it. Rejects
+   * with `MCP server does not support resource subscriptions.` unless the server declared
+   * `capabilities.resources.subscribe`. The URI must be a string of at most 2048 characters.
+   * Closing the client or losing the server process drops every subscription.
+   */
+  async subscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    await this.connect();
+    if (!mcpSupportsResourceSubscribe(this.serverCapabilities)) throw new Error(MCP_RESOURCE_SUBSCRIBE_UNSUPPORTED);
+    const child = this.child;
+    const had = this.subscribedResources.has(target), attempt = Symbol(target);
+    // Track first: an update may arrive in the same read as the reply.
+    this.subscribedResources.set(target, attempt);
+    try {
+      await this.requestRaw("resources/subscribe", { uri: target });
+    } catch (error) {
+      // Roll back only this attempt's own entry: a concurrent or later subscribe of the URI keeps it.
+      if (!had && this.child === child && this.subscribedResources.get(target) === attempt) this.subscribedResources.delete(target);
+      throw error;
+    }
+  }
+
+  /** Ends a subscription (`resources/unsubscribe`). A URI that is not subscribed sends nothing. */
+  async unsubscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    if (!this.subscribedResources.delete(target) || !this.child) return;
+    await this.requestRaw("resources/unsubscribe", { uri: target });
+  }
+
+  /** Lists every resource template (`resources/templates/list`), following pagination. */
+  async listResourceTemplates(): Promise<McpResourceTemplate[]> {
+    await this.connect();
+    const templates: McpResourceTemplate[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/templates/list");
+
+    do {
+      const result = await this.request("resources/templates/list", cursor ? { cursor } : {});
+      const object = asObject(result, "MCP resources/templates/list result");
+      templates.push(...arrayValue(object.resourceTemplates).filter(isObject).map(mcpResourceTemplateFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+
+    return templates;
+  }
+
+  /** Lists every prompt (`prompts/list`), following pagination. */
+  async listPrompts(): Promise<McpPrompt[]> {
+    await this.connect();
+    const prompts: McpPrompt[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("prompts/list");
+
+    do {
+      const result = await this.request("prompts/list", cursor ? { cursor } : {});
+      const object = asObject(result, "MCP prompts/list result");
+      prompts.push(...arrayValue(object.prompts).filter(isObject).map(mcpPromptFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+
+    return prompts;
+  }
+
+  /**
+   * Asks the server to send log messages at `level` and above (`logging/setLevel`). Rejects without
+   * sending when the server did not declare `capabilities.logging`.
+   */
+  async setLogLevel(level: McpLogLevel): Promise<void> {
+    mcpLogLevelOption(level, "level");
+    await this.connect();
+    if (!this.serverLogging) throw new Error(MCP_LOGGING_UNSUPPORTED);
+    await this.request("logging/setLevel", { level });
+  }
+
+  /** Renders one prompt with arguments (`prompts/get`). */
+  async getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult> {
+    await this.connect();
+    const result = await this.request("prompts/get", cleanObject({ name, arguments: args }));
+    return mcpGetPromptResultFromJson(asObject(result, "MCP prompts/get result"));
+  }
+
+  /**
+   * Suggests values for one argument (`completion/complete`). Rejects with `TypeError` `Invalid MCP completion request.`
+   * before any request when a name is not 1-128 characters, the resource URI not 1-4096, a value over 4096, or the ref
+   * type is unknown.
+   * Rejects with `MCP server does not support completions.` unless the server declared `capabilities.completions`, and
+   * with `Invalid MCP completion result.` unless the result has at most 100 string values of at most 1000 characters, a
+   * non-negative safe integer `total` and a boolean `hasMore` (each read as an own key; the last two optional).
+   */
+  async complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult> {
+    const params = mcpCompletionParams(ref, argument, context);
+    await this.connect();
+    if (this.completionsChild === undefined || this.completionsChild !== this.child) throw new Error(MCP_COMPLETIONS_UNSUPPORTED);
+    return mcpCompletionResultFromJson(await this.request("completion/complete", params));
+  }
+
+  /**
+   * Sends `ping` and resolves with the round-trip milliseconds. Its own timer (`timeoutMs`, default the request timeout,
+   * at most 60 s) rejects with `MCP request timed out: ping`; other requests' timers are untouched.
+   */
+  async ping(options: McpPingOptions = {}): Promise<number> {
+    const timeoutMs = mcpPingTimeout(options, this.requestTimeoutMs);
+    const signal = Object.hasOwn(options, "signal") ? options.signal : undefined;
+    if (signal?.aborted) throw new Error("MCP request was cancelled: ping");
+    await this.connect();
+    const started = performance.now();
+    await this.requestRaw("ping", {}, signal, undefined, undefined, timeoutMs);
+    return Math.max(0, performance.now() - started);
+  }
+
+  /**
+   * Stops the server process and rejects every pending request with `MCP stdio client closed.` Safe to
+   * call when not connected.
+   */
+  async close(): Promise<void> {
+    if (!this.child) {
+      return;
+    }
+
+    const child = this.child;
+    this.child = undefined;
+    this.toolsListCache.invalidate();
+    this.initialized = false;
+    this.serverCapabilities = undefined;
+    this.subscribedResources.clear();
+    this.stdoutBuffer = "";
+    child.stdout.removeAllListeners("data");
+    child.stdout.destroy();
+    child.kill();
+    this.rejectAll(new Error("MCP stdio client closed."));
+    // Embedder abort listeners may synchronously reconnect; old requests must already be settled.
+    this.abortElicitations(child);
+  }
+
+  private async connect(): Promise<void> {
+    if (this.initialized) {
+      return;
+    }
+    if (this.connecting) {
+      return this.connecting;
+    }
+
+    this.connecting = (async () => {
+      this.start(); rememberMcpStdioSpawnEnv(this.child, this.options.env);
+      const child = this.child;
+      const initialized = await this.requestRaw("initialize", {
+        protocolVersion: this.protocolVersion,
+        capabilities: {
+          ...(this.options.sampling ? { sampling: {} } : {}),
+          ...(this.options.elicitation ? { elicitation: { form: {} } } : {}),
+          ...(this.options.roots ? { roots: { listChanged: true } } : {})
+        },
+        clientInfo: {
+          name: this.clientInfo.name,
+          version: this.clientInfo.version
+        }
+      });
+      this.serverCapabilities = mcpServerCapabilities(initialized);
+      this.completionsChild = mcpDeclaresCompletions(initialized) ? child : undefined;
+      this.notify("notifications/initialized", {});
+      this.serverLogging = mcpServerDeclaresLogging(initialized);
+      if (this.options.logLevel !== undefined && this.serverLogging) {
+        // A refused level must not fail the connection; setLogLevel reports errors to its own caller.
+        await this.requestRaw("logging/setLevel", { level: this.options.logLevel }).catch(() => undefined);
+        // The child may have exited, or the client closed, while that request was pending.
+        if (this.child !== child) throw new Error("MCP stdio client closed during initialize.");
+      }
+      this.initialized = true;
+    })();
+
+    try {
+      await this.connecting;
+    } finally {
+      this.connecting = undefined;
+    }
+  }
+
+  private start(): void {
+    if (this.child) {
+      return;
+    }
+
+    const spawnOptions: SpawnOptionsWithoutStdio = {
+      stdio: "pipe",
+      ...(this.options.cwd !== undefined ? { cwd: this.options.cwd } : {}),
+      // MCP servers are third-party code. Never expose the daemon's ambient credentials.
+      env: buildMcpStdioEnvironment(this.options.env)
+    };
+    const child = spawn(this.options.command, [...(this.options.args ?? [])], spawnOptions);
+    this.child = child;
+    this.stdoutBuffer = "";
+
+    // Decode incrementally on this child's stream: a UTF-8 character may span data events.
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      this.acceptStdout(child, chunk);
+    });
+    if (this.toolsListCache.enabled) {
+      const lost = () => this.failAndTerminateChild(child, new Error("MCP stdio server stdout closed."));
+      child.stdout.once("end", lost);
+      child.stdout.once("close", lost);
+      child.stdout.once("error", lost);
+    }
+    child.stderr.on("data", (chunk: Buffer) => {
+      this.options.stderr?.(chunk.toString("utf8"));
+    });
+    child.stdin.on("error", (error) => {
+      this.failAndTerminateChild(child, error);
+    });
+    child.stdin.on("close", () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        this.failAndTerminateChild(child, new Error("MCP stdio server stdin closed."));
+      }
+    });
+    child.on("error", (error) => {
+      this.failChild(child, error);
+    });
+    child.on("exit", (code, signal) => {
+      this.failChild(
+        child,
+        new Error(`MCP stdio server exited with code ${code ?? "null"} signal ${signal ?? "null"}.`)
+      );
+    });
+  }
+
+  private async request(method: string, params: JsonObject): Promise<JsonValue> {
+    await this.connect();
+    return this.requestRaw(method, params);
+  }
+
+  private requestRaw(
+    method: string, params: JsonObject, signal?: AbortSignal, sent?: (id: number) => void, progress?: McpProgressTracker,
+    timeoutMs = this.requestTimeoutMs
+  ): Promise<JsonValue> {
+    const child = this.child;
+    if (!child) {
+      throw new Error("MCP stdio client is not started.");
+    }
+    if (signal?.aborted) {
+      return Promise.reject(new Error(`MCP request was cancelled: ${method}`));
+    }
+    const known = mcpStdioKnownValuesNow(); if (signal?.aborted || this.child !== child) return Promise.reject(new Error(signal?.aborted ? `MCP request was cancelled: ${method}` : "MCP stdio client closed.")); // the sources may abort or close
+    const id = this.nextId;
+    this.nextId += 1;
+    sent?.(id);
+    const message = {
+      jsonrpc: "2.0",
+      id,
+      method,
+      params: withProtocolMeta(params, this.protocolVersion)
+    };
+
+    return new Promise<JsonValue>((resolve, reject) => {
+      // With progress: the request's maximum total time, and the end of its subscription however it settles.
+      let totalTimeout: NodeJS.Timeout | undefined;
+      const unsubscribe = (): void => {
+        if (progress === undefined) return;
+        clearTimeout(totalTimeout);
+        if (this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
+      };
+      const onAbort = (): void => {
+        const pending = this.pending.get(id);
+        if (pending === undefined) return;
+        this.pending.delete(id);
+        clearTimeout(pending.timeout);
+        unsubscribe();
+        // Tell the server to stop working on it; a reply that still arrives is ignored.
+        if (this.child === child) this.notify("notifications/cancelled", { requestId: id, reason: "cancelled by the client" });
+        reject(new Error(`MCP request was cancelled: ${method}`));
+      };
+      const settle = <T>(finish: (value: T) => void) => (value: T): void => {
+        signal?.removeEventListener("abort", onAbort);
+        unsubscribe();
+        finish(value);
+      };
+      const expire = (): void => {
+        if (progress !== undefined) {
+          const pending = this.pending.get(id);
+          if (pending === undefined) return;
+          clearTimeout(pending.timeout);
+          unsubscribe();
+          progress.timedOut = true;
+        }
+        this.pending.delete(id);
+        signal?.removeEventListener("abort", onAbort);
+        // A call that asked for progress may run long: tell the server to stop, as a cancelled call does.
+        if (progress !== undefined && this.child === child) {
+          this.notify("notifications/cancelled", { requestId: id, reason: "cancelled by the client" });
+        }
+        reject(new Error(`MCP request timed out: ${method}`));
+      };
+      const onProgress = (update: unknown): void => {
+        if (progress === undefined || !progress.accept(update) || !progress.resetTimeout) return;
+        const pending = this.pending.get(id);
+        if (pending === undefined) return;
+        clearTimeout(pending.timeout);
+        pending.timeout = setTimeout(expire, timeoutMs);
+      };
+      const timeout = setTimeout(expire, timeoutMs);
+      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject), timeout, known });
+      if (progress !== undefined) {
+        this.progressHandlers.set(progress.token, onProgress);
+        totalTimeout = setTimeout(expire, progress.maxTotalTimeoutMs);
+      }
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.writeToChild(child, `${JSON.stringify(message)}\n`);
+    });
+  }
+
+  /**
+   * Tells the server the roots changed (`notifications/roots/list_changed`). Does nothing without the `roots`
+   * opt-in or before the connection is initialized: the server lists roots after it connects anyway.
+   */
+  notifyRootsChanged(): void {
+    if (!this.options.roots || !this.initialized || !this.child) return;
+    this.notify("notifications/roots/list_changed", {});
+  }
+
+  private notify(method: string, params: JsonObject): void {
+    const child = this.child;
+    if (!child) {
+      throw new Error("MCP stdio client is not started.");
+    }
+    this.writeToChild(
+      child,
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        method,
+        params: withProtocolMeta(params, this.protocolVersion)
+      })}\n`
+    );
+  }
+
+  private writeToChild(child: ChildProcessWithoutNullStreams, message: string, serverReply = false): void {
+    if (this.child !== child) return;
+    // Replies to server requests may queue behind a slow pipe, but only up to a fixed byte bound.
+    if (serverReply && child.stdin.writableLength + Buffer.byteLength(message, "utf8") > MCP_STDIO_REPLY_QUEUE_LIMIT_BYTES) {
+      this.failResponseBuffer(child);
+      return;
+    }
+    if (child.stdin.destroyed || !child.stdin.writable) {
+      this.failAndTerminateChild(child, new Error("MCP stdio server stdin is not writable."));
+      return;
+    }
+
+    try {
+      child.stdin.write(message, "utf8", (error) => {
+        if (error) {
+          this.failAndTerminateChild(child, error);
+        }
+      });
+    } catch (error) {
+      this.failAndTerminateChild(child, error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
+  private acceptStdout(child: ChildProcessWithoutNullStreams, chunk: string): void {
+    if (this.child !== child) return;
+    const MAX_STDIO_BUFFER_BYTES = 16 * 1024 * 1024;
+    const prevLen = this.stdoutBuffer.length;
+    this.stdoutBuffer += chunk;
+    if (Buffer.byteLength(this.stdoutBuffer, "utf8") > MAX_STDIO_BUFFER_BYTES) {
+      this.stdoutBuffer = "";
+      this.failAndTerminateChild(child, new Error("MCP stdio response exceeded maximum buffer size (16 MiB)"));
+      return;
+    }
+    let newline = this.stdoutBuffer.indexOf("\n", prevLen);
+    while (newline >= 0 && this.child === child) {
+      const line = this.stdoutBuffer.slice(0, newline).trim();
+      this.stdoutBuffer = this.stdoutBuffer.slice(newline + 1);
+      if (line) {
+        this.acceptMessage(child, line);
+      }
+      newline = this.stdoutBuffer.indexOf("\n");
+    }
+  }
+
+  private acceptMessage(child: ChildProcessWithoutNullStreams, line: string): void {
+    if (this.child !== child) return;
+    let message: unknown;
+    try {
+      message = JSON.parse(line) as unknown;
+    } catch {
+      this.rejectAll(new Error(MCP_STDIO_INVALID_LINE));
+      return;
+    }
+
+    if (isToolsListChanged(message)) {
+      this.toolsListCache.invalidate();
+      dispatchMcpNotification(message, this.options, this.subscribedResources);
+      return;
+    }
+    if (isMcpProgressNotification(message)) {
+      const params = mcpSamplingField(message, "params"), token = mcpProgressToken(params);
+      if (token !== undefined) this.progressHandlers.get(token)?.(params);
+      return;
+    }
+    if (isMcpLogMessage(message)) {
+      if (this.options.onLog && mcpStdioSpawnEnv.get(child)?.complete !== false) deliverMcpLog(this.options.onLog, mcpSamplingField(message, "params"), mcpStdioEnvValues(child, this.options.env), []);
+      return;
+    }
+    if (hasMcpNotificationOptions(this.options)) dispatchMcpNotification(message, this.options, this.subscribedResources);
+    const id = mcpSamplingField(message, "id"), method = mcpSamplingField(message, "method");
+    if ((typeof id === "string" || typeof id === "number") && typeof method === "string") {
+      void this.answerServerRequest(child, id, method, mcpSamplingField(message, "params"));
+      return;
+    }
+    if (typeof id !== "number") return;
+    const pending = this.pending.get(id);
+    if (!pending) return;
+    this.pending.delete(id);
+    clearTimeout(pending.timeout);
+    const error = mcpSamplingField(message, "error");
+    if (isObject(error)) {
+      pending.reject(new Error(boundedMcpStdioErrorText(mcpSamplingField(error, "message") ?? `MCP request failed: ${id}`, this.options, [pending.known, mcpStdioSpawnEnv.get(child)])));
+      return;
+    }
+    pending.resolve((mcpSamplingField(message, "result") as JsonValue | undefined) ?? null);
+  }
+
+  private async answerServerRequest(child: ChildProcessWithoutNullStreams, id: string | number, method: string, params: unknown): Promise<void> {
+    const sampling = this.options.sampling;
+    let reply: JsonObject;
+    // Liveness is base protocol: always answered at once, never handed to a callback.
+    if (method === "ping") {
+      reply = { result: {} };
+    } else if (method === "elicitation/create" && this.options.elicitation) {
+      reply = await this.answerElicitation(child, params, this.options.elicitation);
+    } else if (method === "roots/list" && this.options.roots) {
+      reply = await mcpRootsAnswer(this.options.roots);
+    } else if (method !== "sampling/createMessage" || !sampling) {
+      reply = { error: { code: -32601, message: "Method not found." } };
+    } else if ((this.samplingInFlight.get(child) ?? 0) >= MCP_STDIO_SAMPLING_CONCURRENCY_LIMIT) {
+      reply = { error: { code: -32000, message: "MCP sampling request refused." } };
+    } else {
+      this.samplingInFlight.set(child, (this.samplingInFlight.get(child) ?? 0) + 1);
+      try {
+        if (!isObject(params)) throw new Error("MCP sampling request refused.");
+        const request = mcpSamplingRequest(params, sampling.provider, sampling.maxTokens ?? 4096);
+        if (await sampling.policy(params, { server: this.options.command }) !== true) throw new Error("MCP sampling request refused.");
+        if (this.child !== child) return;
+        const response = await sampling.provider.generate(request);
+        const parts = typeof response.content === "string" ? [{ type: "text", text: response.content }] : response.content;
+        const blocks = parts.map(mcpSamplingContent);
+        if (!blocks.length || response.toolCalls?.length) throw new Error("MCP sampling request refused.");
+        const content = blocks.every((part) => part.type === "text")
+          ? { type: "text", text: blocks.map((part) => part.type === "text" ? part.text : "").join("") }
+          : blocks.length === 1 ? blocks[0]! : undefined;
+        if (!content) throw new Error("MCP sampling request refused.");
+        const reason = modelResponseFinishReason(response)?.replaceAll("_", "").toLowerCase();
+        const stopReason = ["length", "maxtokens", "maxoutputtokens"].includes(reason ?? "") ? "maxTokens"
+          : reason === "stopsequence" ? "stopSequence" : "endTurn";
+        reply = { result: { role: "assistant", content, model: sampling.provider.route?.modelId ?? sampling.provider.id, stopReason } };
+      } catch {
+        reply = { error: { code: -32000, message: "MCP sampling request refused." } };
+      } finally {
+        this.samplingInFlight.set(child, this.samplingInFlight.get(child)! - 1);
+      }
+    }
+    // Never deliver an old request's answer to a restarted server process.
+    if (this.child === child) this.writeToChild(child, `${JSON.stringify({ jsonrpc: "2.0", id, ...reply })}\n`, true);
+  }
+
+  private async answerElicitation(child: ChildProcessWithoutNullStreams, params: unknown,
+    elicitation: NonNullable<McpStdioClientOptions["elicitation"]>): Promise<JsonObject> {
+    let request: ReturnType<typeof mcpElicitationRequest>;
+    try {
+      request = mcpElicitationRequest(params);
+    } catch {
+      return { error: { code: -32602, message: "Invalid MCP elicitation params." } };
+    }
+    let pending = this.elicitationInFlight.get(child);
+    if (!pending) {
+      pending = new Set();
+      this.elicitationInFlight.set(child, pending);
+    }
+    if (pending.size >= MCP_STDIO_ELICITATION_CONCURRENCY_LIMIT) {
+      return { error: { code: -32603, message: "MCP elicitation request refused." } };
+    }
+    const controller = new AbortController();
+    pending.add(controller);
+    let onAbort: () => void = () => undefined;
+    const aborted = new Promise<undefined>((resolve) => {
+      onAbort = () => resolve(undefined);
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      // Settle our work even when an embedder ignores the signal and never settles its ask promise.
+      const answer = await Promise.race([
+        elicitation.ask(request, { server: this.options.command, signal: controller.signal }), aborted
+      ]);
+      return { result: controller.signal.aborted ? { action: "cancel" } : mcpElicitationAnswer(answer, request.requestedSchema) };
+    } catch {
+      return { result: { action: "cancel" } };
+    } finally {
+      controller.signal.removeEventListener("abort", onAbort);
+      pending.delete(controller);
+    }
+  }
+
+  private abortElicitations(child: ChildProcessWithoutNullStreams): void {
+    const pending = this.elicitationInFlight.get(child);
+    this.elicitationInFlight.delete(child);
+    if (pending) for (const controller of pending) controller.abort();
+    const asks = this.inputAsks.get(child);
+    this.inputAsks.delete(child);
+    if (asks) for (const controller of asks) controller.abort();
+  }
+
+  private failResponseBuffer(child: ChildProcessWithoutNullStreams): void {
+    this.failAndTerminateChild(child, new Error("MCP stdio response buffer limit exceeded."));
+    child.stdin.destroy();
+  }
+
+  private rejectAll(error: Error): void {
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timeout);
+      pending.reject(error);
+    }
+    this.pending.clear();
+  }
+
+  private failChild(child: ChildProcessWithoutNullStreams, error: Error): boolean {
+    if (this.child !== child) {
+      return false;
+    }
+    this.child = undefined;
+    this.toolsListCache.invalidate();
+    this.initialized = false;
+    this.serverCapabilities = undefined;
+    this.subscribedResources.clear();
+    this.stdoutBuffer = "";
+    child.stdout.removeAllListeners("data");
+    child.stdout.destroy();
+    markMcpToolOutage(this);
+    this.rejectAll(error);
+    // Abort callbacks belong to the old child, but may start requests on a replacement.
+    this.abortElicitations(child);
+    return true;
+  }
+
+  private failAndTerminateChild(child: ChildProcessWithoutNullStreams, error: Error): void {
+    if (this.failChild(child, error)) {
+      child.kill();
+    }
+  }
+}
+
+const MCP_ROOTS_LIMIT = 64;
+const MCP_ROOT_NAME_LIMIT = 256;
+const MCP_ROOTS_REFUSED: JsonObject = { error: { code: -32603, message: "MCP roots request refused." } };
+
+/** Answer `roots/list` from the embedder's list; anything invalid or thrown is one fixed refusal. */
+async function mcpRootsAnswer(roots: McpRootsOptions): Promise<JsonObject> {
+  try {
+    const listed: unknown = await roots.list();
+    if (!Array.isArray(listed)) return MCP_ROOTS_REFUSED;
+    const count: number = listed.length;
+    if (count > MCP_ROOTS_LIMIT) return MCP_ROOTS_REFUSED;
+    const answer: JsonObject[] = [];
+    // Index own elements once: a custom iterator or a proxy cannot widen the list past the checked count.
+    for (let index = 0; index < count; index++) {
+      if (!Object.hasOwn(listed, index)) return MCP_ROOTS_REFUSED;
+      const entry: unknown = listed[index];
+      if (!isObject(entry) || !Object.hasOwn(entry, "uri")) return MCP_ROOTS_REFUSED;
+      const uri = entry.uri;
+      if (typeof uri !== "string" || !isMcpRootUri(uri)) return MCP_ROOTS_REFUSED;
+      const root: JsonObject = { uri };
+      if (Object.hasOwn(entry, "name") && entry.name !== undefined) {
+        const name = entry.name;
+        if (typeof name !== "string" || name.length > MCP_ROOT_NAME_LIMIT) return MCP_ROOTS_REFUSED;
+        root.name = name;
+      }
+      answer.push(root);
+    }
+    return { result: { roots: answer } };
+  } catch {
+    return MCP_ROOTS_REFUSED;
+  }
+}
+
+/** An absolute `file://` URI with no query or fragment, and nothing the URL parser would silently drop. */
+function isMcpRootUri(uri: string): boolean {
+  if (!/^file:\/\//i.test(uri) || uri.includes("?") || uri.includes("#") || /[\u0000-\u0020\u007f\\]/.test(uri)) return false;
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === "file:" && parsed.search === "" && parsed.hash === "";
+  } catch {
+    return false;
+  }
+}
+
+/** Why {@link McpHttpClientOptions.authTokenProvider} is being asked for a bearer token. */
+export interface McpHttpAuthTokenContext {
+  /** `"initial"` before the client's first request; `"unauthorized"` after the server answered HTTP 401 to the current token. */
+  readonly reason: "initial" | "unauthorized";
+  /** Aborts once every request waiting on this ask was cancelled or timed out; each waits at most `requestTimeoutMs`. */
+  readonly signal?: AbortSignal;
+}
+
+/** Supplies the bearer token of an {@link McpHttpClient}; `undefined` means "no token". */
+export type McpHttpAuthTokenProvider = (context: McpHttpAuthTokenContext) => Promise<string | undefined>;
+
+export interface McpHttpClientOptions {
+  /** The MCP server endpoint (Streamable HTTP transport), e.g. https://host/mcp. */
+  readonly url: string;
+  /** Extra headers (auth, tenant, etc.). */
+  readonly headers?: Record<string, string>;
+  /** Explicit routing settings only; known authentication values still take precedence. */
+  readonly nonSecretHeaders?: readonly string[];
+  /** Bearer token shortcut, or a query key when authQueryParam is set. */
+  readonly authToken?: string;
+  /** Inject authToken into this query parameter only while issuing a request. */
+  readonly authQueryParam?: string;
+  /** Credential values to redact from every error, whatever header carries them. */
+  readonly redact?: readonly string[];
+  /**
+   * Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token.
+   * Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it
+   * returns replaces any `authorization` entry in `headers`.
+   *
+   * The client asks once with `reason: "initial"` before its first request and reuses the answer. When the
+   * server answers HTTP 401 to a request that carried that token, the client asks once with
+   * `reason: "unauthorized"` (requests failing at the same time share that one ask). If the token changed,
+   * the failed request is retried ONCE with it; when that retry finds the session gone (HTTP 404), the client
+   * re-initializes the session first. A second 401, or an answer that is `undefined`, the same token or a
+   * rejection, surfaces the original 401 error unchanged. Other statuses are never retried and the client
+   * never loops. Every returned token is redacted from errors and failure results. Waiting on the provider counts
+   * against each request's own `requestTimeoutMs` and abort signal; requests sharing one ask never cancel each other.
+   *
+   * A 401 means the server did not process the request, so the one retry is safe even for `tools/call`.
+   */
+  readonly authTokenProvider?: McpHttpAuthTokenProvider;
+  /**
+   * MCP protocol version sent in `initialize`.
+   *
+   * @default "2025-06-18"
+   */
+  readonly protocolVersion?: string;
+  /**
+   * Reuse the complete tool list for this connection until invalidated.
+   * @default false
+   */
+  readonly cacheToolsList?: boolean;
+  /** Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. */
+  readonly clientInfo?: McpClientInfo;
+  /**
+   * How long each request waits for its response, in milliseconds, at most 5 minutes.
+   *
+   * @default 30000
+   */
+  readonly requestTimeoutMs?: number;
+  /** Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). */
+  readonly maxResponseBytes?: number;
+  /** Injectable for tests (no network). */
+  readonly fetch?: typeof fetch;
+  /** Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). */
+  readonly elicitation?: McpElicitationOptions;
+  /**
+   * Called after a `notifications/tools/list_changed`, `resources/list_changed` or `prompts/list_changed`
+   * notification. Tools keep their cache invalidation beside it. A throwing callback is caught and dropped.
+   */
+  readonly onListChanged?: (kind: "tools" | "resources" | "prompts") => void;
+  /**
+   * Called for `notifications/resources/updated` about a URI this client subscribed to with
+   * `subscribeResource`; others are ignored. A throwing callback is caught and dropped.
+   */
+  readonly onResourceUpdated?: (uri: string) => void;
+  /** Receives the server's log messages sent in SSE replies. See {@link McpLogEntry}. */
+  readonly onLog?: McpLogHandler;
+  /** Log level requested with `logging/setLevel` right after initialize, when the server declared `capabilities.logging`. */
+  readonly logLevel?: McpLogLevel;
+}
+
+const DEFAULT_MCP_HTTP_RESPONSE_BYTES = 1024 * 1024;
+const MAX_MCP_HTTP_RESPONSE_BYTES = 16 * 1024 * 1024;
+const MAX_MCP_HTTP_TIMEOUT_MS = 5 * 60_000;
+const MCP_HTTP_ERROR_CODE = "OMEGA_MCP_HTTP_TRANSPORT";
+
+class McpHttpTransportError extends Error {
+  readonly code = MCP_HTTP_ERROR_CODE;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "McpHttpTransportError";
+  }
+}
+
+/** A provider ask shared by every request waiting on it. */
+interface McpHttpTokenAsk {
+  readonly promise: Promise<string | undefined>;
+  readonly controller: AbortController;
+  waiters: number;
+  settled: boolean;
+}
+
+/** The HTTP status (and the session id it was sent in) of a failed MCP HTTP response, kept off the error itself. */
+const mcpDiscoverySessionChanged = new WeakSet<Error>();
+const mcpHttpStatusFailures = new WeakMap<Error, { readonly status: number; readonly session: string | undefined }>();
+
+/**
+ * Remote MCP client over the Streamable-HTTP transport (the dominant pattern for HOSTED MCP servers,
+ * which the stdio client cannot reach). Same `McpClient` surface as `McpStdioClient` — initialize →
+ * tools/list → tools/call over JSON-RPC, but each call is an HTTP POST. Handles both a plain
+ * `application/json` JSON-RPC reply and a `text/event-stream` (SSE) reply, and threads the server's
+ * `Mcp-Session-Id`. So `importMcpTools(new McpHttpClient({ url }))` bridges a remote server's tools
+ * identically to a local one, with the same governance.
+ *
+ * @remarks Security: the `authToken`, every `authTokenProvider` token, credential headers and the
+ * session id are redacted from error messages. Imported tools are `high` risk unless you import them
+ * with `trustedServer: true`.
+ */
+export class McpHttpClient implements McpClient {
+  private readonly url: string;
+  private readonly queryAuth?: readonly [string, string];
+  private readonly fetchImpl: typeof fetch;
+  private readonly protocolVersion: string;
+  private readonly clientInfo: McpClientInfo;
+  private readonly baseHeaders: Headers;
+  private readonly requestTimeoutMs: number;
+  private readonly maxResponseBytes: number;
+  private readonly secretValues = new Set<string>();
+  private readonly onLog: McpLogHandler | undefined;
+  private readonly logLevel: McpLogLevel | undefined;
+  /** Whether the server declared `capabilities.logging` in the current session's initialize result. */
+  private serverLogging = false;
+  private readonly failureHeaderValues: readonly string[];
+  private readonly elicitation: McpElicitationOptions | undefined;
+  /** The endpoint's origin (no userinfo, path, query or fragment), as `elicitation.ask` sees the server. */
+  private readonly serverLabel: string;
+  private nextId = 1;
+  private sessionId: string | undefined;
+  private generation = 0; // The connection/handshake lifetime, ending on retirement.
+  private sessionEpoch = 0; // A session ID may rotate and later be reused within that connection.
+  /** The generation whose `initialize` declared `capabilities.completions`; each handshake sets it again. */
+  private completionsGeneration: number | undefined;
+  private readonly toolsListCache: McpToolsListCache;
+  private initialized = false;
+  private connecting: Promise<void> | undefined;
+  /** Open progress subscriptions of in-flight tools/call requests, by token, whichever response stream carries them. */
+  private readonly progressHandlers = new Map<string, (params: unknown) => void>();
+  private readonly notificationOptions: McpNotificationOptions;
+  /** The current connection's `initialize` capabilities. */
+  private serverCapabilities: JsonObject | undefined;
+  /** URIs subscribed in the current connection, each with its latest subscribe attempt; dropped when it is retired. */
+  private readonly subscribedResources = new Map<string, symbol>();
+  /** Ends with each retirement, so late replies and events never act on a newer connection's subscriptions. */
+  private subscriptionLifetime = 0;
+  private readonly tokenProvider: McpHttpAuthTokenProvider | undefined;
+  /** The provider's current answer, once the initial ask has settled. */
+  private providerToken: { readonly value: string | undefined } | undefined;
+  private initialTokenAsk: McpHttpTokenAsk | undefined;
+  /** The single in-flight "unauthorized" ask, keyed by the token the server refused. */
+  private tokenRefresh: { readonly refused: string; readonly ask: McpHttpTokenAsk } | undefined;
+  /** Counts settled "unauthorized" asks, so a 401 for a request sent before the last one settled reuses its answer. */
+  private tokenAskEpoch = 0;
+  private lastRefusal: { readonly refused: string; readonly epoch: number; readonly value: string | undefined } | undefined;
+  /** Counts session re-initializations after a refreshed token found its session gone. */
+  private authReconnects = 0;
+
+  /**
+   * Validates the headers and limits; no request is made until the first call. Throws `TypeError` on
+   * invalid headers or out-of-range limits, or when `authTokenProvider` is combined with `authToken`
+   * or `authQueryParam`.
+   */
+  constructor(options: McpHttpClientOptions) {
+    this.url = options.url;
+    const tokenProvider = Object.hasOwn(options, "authTokenProvider") ? options.authTokenProvider : undefined;
+    if (tokenProvider !== undefined) {
+      if (typeof tokenProvider !== "function") throw new TypeError("MCP HTTP authTokenProvider must be a function.");
+      if ((Object.hasOwn(options, "authToken") && options.authToken !== undefined) || (Object.hasOwn(options, "authQueryParam") && options.authQueryParam !== undefined)) {
+        throw new TypeError("MCP HTTP authTokenProvider cannot be combined with authToken or authQueryParam.");
+      }
+    }
+    this.tokenProvider = tokenProvider;
+    if (options.authQueryParam !== undefined) {
+      try {
+        const endpoint = new URL(options.url);
+        if (typeof options.authQueryParam !== "string" || !/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/u.test(options.authQueryParam)
+          || !/^https?:$/u.test(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.hash
+          || endpoint.searchParams.has(options.authQueryParam)) throw new Error();
+      } catch { throw new TypeError("MCP HTTP query authentication is invalid."); }
+      const queryToken = Object.hasOwn(options, "authToken") ? options.authToken : undefined;
+      if (queryToken) {
+        this.queryAuth = [options.authQueryParam, queryToken];
+        this.secretValues.add(new URLSearchParams({ q: queryToken }).toString().slice(2));
+      }
+    }
+    this.fetchImpl = options.fetch ?? fetch;
+    this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
+    this.elicitation = options.elicitation;
+    this.notificationOptions = {
+      ...(options.onListChanged ? { onListChanged: options.onListChanged } : {}),
+      ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
+    };
+    let serverLabel = "mcp";
+    // The origin only: a path, query or userinfo may carry a credential, and an ask's server label reaches the embedder's UI.
+    try { serverLabel = new URL(options.url).origin; } catch { /* the first request reports the URL */ }
+    this.serverLabel = serverLabel;
+    this.protocolVersion = options.protocolVersion ?? "2025-06-18";
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
+    this.maxResponseBytes = boundedMcpHttpOption(
+      "maxResponseBytes",
+      options.maxResponseBytes,
+      DEFAULT_MCP_HTTP_RESPONSE_BYTES,
+      MAX_MCP_HTTP_RESPONSE_BYTES
+    );
+
+    let headers: Headers;
+    try {
+      headers = new Headers(options.headers);
+    } catch {
+      throw new TypeError("MCP HTTP headers are invalid.");
+    }
+    // Snapshot caller-supplied values before adding protocol headers. Custom auth headers need no name heuristic.
+    const failureHeaderValues: string[] = [];
+    const ordinaryHeaders = new Set((options.nonSecretHeaders ?? []).map((name) => name.toLowerCase()));
+    headers.forEach((value, name) => { if (value.length > 0 && !ordinaryHeaders.has(name)) failureHeaderValues.push(value); });
+    this.failureHeaderValues = failureHeaderValues;
+    headers.set("content-type", "application/json");
+    headers.set("accept", "application/json, text/event-stream");
+    if (options.authQueryParam !== undefined || this.tokenProvider !== undefined) headers.delete("authorization");
+    if (options.authQueryParam === undefined && options.authToken !== undefined && !headers.has("authorization")) {
+      headers.set("authorization", `Bearer ${options.authToken}`);
+    }
+    this.baseHeaders = headers;
+    collectMcpHttpSecrets(headers, options.authToken, this.secretValues);
+    if (this.toolsListCache.enabled) {
+      // Treat a supplied header as the initial session, not a permanent header that resurfaces after close/404.
+      const initial = headers.get("mcp-session-id");
+      if (initial) this.sessionId = validMcpSessionId(initial);
+      headers.delete("mcp-session-id");
+    }
+    for (const value of options.redact ?? []) if (value.length > 0) this.secretValues.add(value);
+    mcpLogLevelOption(options.logLevel);
+    this.onLog = options.onLog;
+    this.logLevel = options.logLevel; mcpRemoteHandshakes.set(this, async () => { await this.connect(); }); // McpAutoClient's probe
+  }
+
+  /** See {@link McpStdioClient.listTools}. */
+  listTools(): Promise<McpTool[]> {
+    return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** Discard the tool list without starting a request. */
+  invalidateToolsList(): void { this.toolsListCache.invalidate(); }
+
+  private async discoverTools(): Promise<McpTool[]> {
+    const reconnects = this.authReconnects;
+    try {
+      return await this.discoverToolsOnce();
+    } catch (error) {
+      // A refreshed token re-initialized a dropped session mid-discovery: list once more, on that session.
+      if (!this.toolsListCache.enabled || this.authReconnects === reconnects || !mcpDiscoverySessionChanged.has(error as Error)) throw error;
+      return await this.discoverToolsOnce();
+    }
+  }
+
+  private async discoverToolsOnce(): Promise<McpTool[]> {
+    const generation = await this.connect();
+    const epoch = this.sessionEpoch;
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("tools/list");
+    do {
+      const result = await this.requestResult(generation, "tools/list", this.toolsListCache.hasCursor(cursor) ? { cursor } : {});
+      // Also check the last page: its own reply may have announced the next session.
+      if (this.toolsListCache.enabled && (generation !== this.generation || epoch !== this.sessionEpoch)) {
+        const changed = new McpHttpTransportError("MCP HTTP session changed during tool discovery.");
+        mcpDiscoverySessionChanged.add(changed);
+        throw changed;
+      }
+      const object = asObject(result, "MCP tools/list result");
+      cursor = pager(this.toolsListCache.appendPage(object, tools));
+    } while (this.toolsListCache.hasCursor(cursor));
+    return tools;
+  }
+
+  /** See {@link McpStdioClient.callTool}. */
+  async callTool(name: string, args: JsonObject, options: McpCallToolOptions = {}): Promise<McpCallToolResult> {
+    const progress = mcpProgressPolicy(options);
+    const generation = await this.connect();
+    const secrets = captureMcpFailureSecrets([...this.failureHeaderValues, ...this.secretValues]);
+    const result = await callMcpToolWithInputRounds(async (params, signal) => {
+      let id = 0;
+      const tracker = progress === undefined ? undefined : mcpProgressTracker(progress);
+      const result = await this.requestResult(
+        generation, "tools/call", withMcpProgressToken(params, tracker), signal, (sent) => { id = sent; }, tracker
+      );
+      const cancel = (): void => { void this.post(generation, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } }, true)
+        .catch(() => undefined); };
+      return { result, cancel };
+    }, name, args, options, this.elicitation, this.serverLabel);
+    return maskMcpFailureResult(result, {
+      ...secrets,
+      // A successful HTTP response may have supplied a new session id while this request was in flight.
+      values: [...secrets.values, ...this.secretValues]
+    });
+  }
+
+  /** See {@link McpStdioClient.listResources}. */
+  async listResources(): Promise<McpResource[]> {
+    const generation = await this.connect();
+    const resources: McpResource[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/list");
+    do {
+      const result = await this.requestResult(generation, "resources/list", cursor ? { cursor } : {});
+      const object = asObject(result, "MCP resources/list result");
+      resources.push(...arrayValue(object.resources).filter(isObject).map(mcpResourceFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return resources;
+  }
+
+  /** See {@link McpStdioClient.readResource}. */
+  async readResource(uri: string): Promise<McpReadResourceResult> {
+    const generation = await this.connect();
+    const result = await this.requestResult(generation, "resources/read", { uri });
+    return mcpReadResourceResultFromJson(asObject(result, "MCP resources/read result"));
+  }
+
+  /**
+   * See {@link McpStdioClient.subscribeResource}. Updates arrive only as events of an SSE reply to a
+   * later request; the client opens no background stream. `close()` drops every subscription.
+   */
+  async subscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    const generation = await this.connect();
+    if (!mcpSupportsResourceSubscribe(this.serverCapabilities)) throw new Error(MCP_RESOURCE_SUBSCRIBE_UNSUPPORTED);
+    const lifetime = this.subscriptionLifetime;
+    const had = this.subscribedResources.has(target), attempt = Symbol(target);
+    // Track first: an update may share the reply's event stream.
+    this.subscribedResources.set(target, attempt);
+    try {
+      await this.requestResult(generation, "resources/subscribe", { uri: target });
+    } catch (error) {
+      // Roll back only this attempt's own entry: a concurrent or later subscribe of the URI keeps it.
+      if (!had && lifetime === this.subscriptionLifetime && this.subscribedResources.get(target) === attempt) this.subscribedResources.delete(target);
+      throw error;
+    }
+  }
+
+  /** See {@link McpStdioClient.unsubscribeResource}. */
+  async unsubscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    if (!this.subscribedResources.delete(target)) return;
+    const generation = await this.connect();
+    await this.requestResult(generation, "resources/unsubscribe", { uri: target });
+  }
+
+  /** See {@link McpStdioClient.listResourceTemplates}. */
+  async listResourceTemplates(): Promise<McpResourceTemplate[]> {
+    const generation = await this.connect();
+    const templates: McpResourceTemplate[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/templates/list");
+    do {
+      const result = await this.requestResult(generation, "resources/templates/list", cursor ? { cursor } : {});
+      const object = asObject(result, "MCP resources/templates/list result");
+      templates.push(...arrayValue(object.resourceTemplates).filter(isObject).map(mcpResourceTemplateFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return templates;
+  }
+
+  /** See {@link McpStdioClient.listPrompts}. */
+  async listPrompts(): Promise<McpPrompt[]> {
+    const generation = await this.connect();
+    const prompts: McpPrompt[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("prompts/list");
+    do {
+      const result = await this.requestResult(generation, "prompts/list", cursor ? { cursor } : {});
+      const object = asObject(result, "MCP prompts/list result");
+      prompts.push(...arrayValue(object.prompts).filter(isObject).map(mcpPromptFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return prompts;
+  }
+
+  /** See {@link McpStdioClient.setLogLevel}. */
+  async setLogLevel(level: McpLogLevel): Promise<void> {
+    mcpLogLevelOption(level, "level");
+    const generation = await this.connect();
+    if (!this.serverLogging) throw new Error(MCP_LOGGING_UNSUPPORTED);
+    await this.requestResult(generation, "logging/setLevel", { level });
+  }
+
+  /** See {@link McpStdioClient.getPrompt}. */
+  async getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult> {
+    const generation = await this.connect();
+    const result = await this.requestResult(generation, "prompts/get", cleanObject({ name, arguments: args }));
+    return mcpGetPromptResultFromJson(asObject(result, "MCP prompts/get result"));
+  }
+
+  /** See {@link McpStdioClient.complete}. */
+  async complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult> {
+    const params = mcpCompletionParams(ref, argument, context);
+    const generation = await this.connect();
+    if (this.completionsGeneration !== generation) throw new Error(MCP_COMPLETIONS_UNSUPPORTED);
+    return mcpCompletionResultFromJson(await this.requestResult(generation, "completion/complete", params));
+  }
+
+  /** See {@link McpStdioClient.ping}; a ping that runs out of time rejects with `MCP HTTP request timed out.` */
+  async ping(options: McpPingOptions = {}): Promise<number> {
+    const timeoutMs = mcpPingTimeout(options, this.requestTimeoutMs);
+    const signal = Object.hasOwn(options, "signal") ? options.signal : undefined;
+    if (signal?.aborted) throw new McpHttpTransportError("MCP request was cancelled: ping");
+    const generation = await this.connect();
+    const started = performance.now();
+    await this.requestResult(generation, "ping", {}, signal, undefined, undefined, timeoutMs);
+    return Math.max(0, performance.now() - started);
+  }
+
+  /**
+   * Marks the client uninitialized without sending a request. With tool-list caching enabled,
+   * retires the assigned session too: the next request starts a fresh handshake even if the old
+   * one is still in flight.
+   */
+  async close(): Promise<void> {
+    this.retireConnection();
+  }
+
+  private retireConnection(): void {
+    this.toolsListCache.invalidate();
+    this.initialized = false;
+    this.serverCapabilities = undefined;
+    this.subscribedResources.clear();
+    ++this.subscriptionLifetime;
+    if (this.toolsListCache.enabled) {
+      ++this.generation;
+      this.connecting = undefined;
+      this.sessionId = undefined;
+    }
+  }
+
+  private async connect(): Promise<number> {
+    const generation = this.generation;
+    if (!this.initialized) {
+      const connecting = this.connecting ??= this.initialize(generation);
+      try {
+        await connecting;
+      } finally {
+        if (this.connecting === connecting) this.connecting = undefined;
+      }
+    }
+    return generation;
+  }
+
+  private async initialize(generation: number): Promise<void> {
+    const initialized = await this.requestResult(generation, "initialize", {
+      protocolVersion: this.protocolVersion,
+      capabilities: {},
+      clientInfo: { name: this.clientInfo.name, version: this.clientInfo.version }
+    }).catch(markMcpInitializeFailure); // McpAutoClient falls back to SSE only on a refusal of this request
+    if (generation === this.generation) this.completionsGeneration = mcpDeclaresCompletions(initialized) ? generation : undefined;
+    await this.post(generation, { jsonrpc: "2.0", method: "notifications/initialized", params: {} }, true);
+    const logging = mcpServerDeclaresLogging(initialized);
+    if (generation === this.generation) this.serverLogging = logging;
+    if (logging && this.logLevel !== undefined) {
+      // A refused level must not fail the connection; setLogLevel reports errors to its own caller.
+      await this.requestResult(generation, "logging/setLevel", { level: this.logLevel }).catch(() => undefined);
+    }
+    if (generation === this.generation) {
+      // Set together with `initialized`, so an initialized client always has its handshake's capabilities.
+      this.serverCapabilities = mcpServerCapabilities(initialized);
+      this.initialized = true;
+    }
+  }
+
+  private async requestResult(
+    generation: number, method: string, params: JsonObject, signal?: AbortSignal, sent?: (id: number) => void, progress?: McpProgressTracker,
+    timeoutMs?: number
+  ): Promise<JsonValue> {
+    if (signal?.aborted) {
+      throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
+    }
+    const id = this.nextId;
+    this.nextId += 1;
+    sent?.(id);
+    let response: JsonValue | undefined;
+    const epoch = this.sessionEpoch;
+    try {
+      response = await this.post(
+        generation, { jsonrpc: "2.0", id, method, params: withProtocolMeta(params, this.protocolVersion) }, false, signal, progress, timeoutMs
+      );
+    } catch (error) {
+      // A call that asked for progress may run long: on its timeout, tell the server to stop, as a cancelled call does.
+      if (progress?.timedOut === true && signal?.aborted !== true && epoch === this.sessionEpoch) void this.post(
+        generation, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } },
+        true
+      ).catch(() => undefined);
+      if (signal?.aborted !== true) throw error;
+      // Best effort, and only in the session where this request was issued.
+      if (epoch === this.sessionEpoch) void this.post(
+        generation, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } },
+        true
+      ).catch(() => undefined);
+      throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
+    }
+    if (response === undefined || !isObject(response)) {
+      throw new Error(`MCP HTTP server returned no JSON-RPC response for ${method}.`);
+    }
+    const hasResult = Object.prototype.hasOwnProperty.call(response, "result");
+    const hasError = Object.prototype.hasOwnProperty.call(response, "error");
+    if (response.jsonrpc !== "2.0" || response.id !== id || hasResult === hasError) {
+      throw new McpHttpTransportError(`MCP HTTP server returned a malformed JSON-RPC response for ${method}.`);
+    }
+    if (hasError) {
+      const err = response.error;
+      if (!isObject(err)) {
+        throw new McpHttpTransportError(`MCP HTTP server returned a malformed JSON-RPC error for ${method}.`);
+      }
+      const remoteMessage = typeof err.message === "string" ? sanitizeMcpHttpErrorText(err.message, this.secretValues) : "remote JSON-RPC error";
+      throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
+    }
+    return (response.result ?? null) as JsonValue;
+  }
+
+  private async post(
+    generation: number, body: JsonObject, notification: boolean, signal?: AbortSignal, progress?: McpProgressTracker,
+    timeoutMs = this.requestTimeoutMs
+  ): Promise<JsonValue | undefined> {
+    if (this.tokenProvider === undefined) return await this.postOnce(generation, body, notification, signal, progress, undefined, timeoutMs);
+    const bearer = await this.currentProviderToken(signal);
+    const askEpoch = this.tokenAskEpoch;
+    try {
+      return await this.postOnce(generation, body, notification, signal, progress, bearer, timeoutMs);
+    } catch (error) {
+      if (bearer === undefined || mcpHttpStatusFailures.get(error as Error)?.status !== 401) throw error;
+      const fresh = await this.refreshProviderToken(bearer, askEpoch, signal);
+      if (fresh === undefined || fresh === bearer) throw error;
+      // A 401 means the server did not process the request: one retry with the new token is safe.
+      let retryGeneration = generation;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          return await this.postOnce(retryGeneration, body, notification, signal, progress, this.providerToken?.value ?? fresh, timeoutMs);
+        } catch (retryError) {
+          const failure = mcpHttpStatusFailures.get(retryError as Error);
+          if (failure?.status === 401) throw error;
+          // The server dropped the session along with the old token: a new handshake, then the same request
+          // (a 404 is equally unprocessed). Never for the handshake itself, and only once.
+          if (attempt > 0 || failure?.status !== 404 || failure.session === undefined
+            || body.method === "initialize" || body.method === "notifications/initialized") throw retryError;
+          retryGeneration = await this.reconnectDroppedSession(retryGeneration, failure.session);
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async currentProviderToken(signal: AbortSignal | undefined): Promise<string | undefined> {
+    if (this.providerToken !== undefined) return this.providerToken.value;
+    const ask = this.initialTokenAsk ??= this.startTokenAsk("initial", (value) => {
+      this.providerToken ??= { value };
+      return this.providerToken.value;
+    }, () => {
+      // A rejection is not an answer: the next request asks again.
+      if (this.initialTokenAsk === ask) this.initialTokenAsk = undefined;
+    }, true);
+    return await this.awaitTokenAsk(ask, signal);
+  }
+
+  private async refreshProviderToken(refused: string, askEpoch: number, signal: AbortSignal | undefined): Promise<string | undefined> {
+    const current = this.providerToken?.value;
+    // Another request already replaced the refused token.
+    if (current !== undefined && current !== refused) return current;
+    // Every request sent with the refused token shares one ask: the one in flight, or the one that settled after it was sent.
+    if (this.tokenRefresh?.refused === refused) return await this.awaitTokenAsk(this.tokenRefresh.ask, signal);
+    if (this.lastRefusal?.refused === refused && this.lastRefusal.epoch > askEpoch) return this.lastRefusal.value;
+    const ask = this.startTokenAsk("unauthorized", (value) => {
+      if (value !== undefined && value !== refused) this.providerToken = { value };
+      this.settleRefusal(refused, ask, value);
+      return value;
+    }, () => this.settleRefusal(refused, ask, undefined), false);
+    this.tokenRefresh = { refused, ask };
+    return await this.awaitTokenAsk(ask, signal);
+  }
+
+  private settleRefusal(refused: string, ask: McpHttpTokenAsk, value: string | undefined): void {
+    this.tokenAskEpoch += 1;
+    this.lastRefusal = { refused, epoch: this.tokenAskEpoch, value };
+    if (this.tokenRefresh?.ask === ask) this.tokenRefresh = undefined;
+  }
+
+  /**
+   * One shared provider ask. Its signal belongs to the ask, not to the request that started it, and aborts
+   * only when every request waiting on it has given up. `rethrow` passes a rejection on (the initial ask);
+   * otherwise a rejection reads as "no new token".
+   */
+  private startTokenAsk(
+    reason: McpHttpAuthTokenContext["reason"], onValue: (value: string | undefined) => string | undefined,
+    onRejected: () => void, rethrow: boolean
+  ): McpHttpTokenAsk {
+    const controller = new AbortController();
+    const provider = this.tokenProvider!;
+    const promise = Promise.resolve().then(() => provider({ reason, signal: controller.signal })).then((value: unknown) => {
+      if (value !== undefined && typeof value !== "string") throw new TypeError("MCP HTTP authTokenProvider returned a non-string token.");
+      if (value === undefined || value.length === 0) return onValue(undefined);
+      this.secretValues.add(value);
+      return onValue(value);
+    }).catch((error: unknown) => {
+      onRejected();
+      if (rethrow) throw error;
+      return undefined;
+    });
+    const ask: McpHttpTokenAsk = { promise, controller, waiters: 0, settled: false };
+    // Observed even when every waiter has left.
+    promise.then(() => { ask.settled = true; }, () => { ask.settled = true; });
+    return ask;
+  }
+
+  /** Wait for a shared ask within this request's own deadline and abort signal. */
+  private async awaitTokenAsk(ask: McpHttpTokenAsk, signal: AbortSignal | undefined): Promise<string | undefined> {
+    const deadline = createMcpHttpDeadline(this.requestTimeoutMs, signal);
+    ask.waiters += 1;
+    let onAbort: () => void = () => undefined;
+    const stopped = new Promise<never>((_, reject) => {
+      onAbort = () => reject(new McpHttpTransportError(deadline.timedOut() ? "MCP HTTP request timed out." : "MCP HTTP request was cancelled."));
+      if (deadline.signal.aborted) onAbort();
+      else deadline.signal.addEventListener("abort", onAbort, { once: true });
+    });
+    stopped.catch(() => undefined);
+    try {
+      return await Promise.race([ask.promise, stopped]);
+    } finally {
+      deadline.signal.removeEventListener("abort", onAbort);
+      deadline.dispose();
+      ask.waiters -= 1;
+      // Nobody is left to use the answer.
+      if (ask.waiters === 0 && !ask.settled) ask.controller.abort();
+    }
+  }
+
+  private async reconnectDroppedSession(generation: number, dropped: string): Promise<number> {
+    this.authReconnects += 1;
+    // The tool-list cache path already retired the connection on the 404; otherwise forget the dropped session here.
+    if (!this.toolsListCache.enabled && generation === this.generation && this.sessionId === dropped) {
+      this.sessionId = undefined;
+      this.initialized = false;
+    }
+    return await this.connect();
+  }
+
+  private async postOnce(
+    generation: number, body: JsonObject, notification: boolean, signal: AbortSignal | undefined,
+    progress: McpProgressTracker | undefined, bearer: string | undefined, timeoutMs = this.requestTimeoutMs
+  ): Promise<JsonValue | undefined> {
+    if (generation !== this.generation) throw new McpHttpTransportError("MCP HTTP connection was closed.");
+    const sentSession = this.sessionId, sentEpoch = this.sessionEpoch, sentLifetime = this.subscriptionLifetime;
+    const isCurrent = (epoch: number) => generation === this.generation && epoch === this.sessionEpoch;
+    const deadline = createMcpHttpDeadline(timeoutMs, signal, progress?.maxTotalTimeoutMs);
+    const onProgress = (update: unknown): void => {
+      if (progress !== undefined && progress.accept(update) && progress.resetTimeout) deadline.restart();
+    };
+    if (progress !== undefined) this.progressHandlers.set(progress.token, onProgress);
+    try {
+      const headers = new Headers(this.baseHeaders);
+      for (const [name, value] of Object.entries(activeTraceHeaders())) headers.set(name, value); // the calling tool's span
+      if (sentSession !== undefined) headers.set("mcp-session-id", sentSession);
+      if (bearer !== undefined) headers.set("authorization", `Bearer ${bearer}`);
+      // Keep the credential-bearing URL local to this request; never mutate the stored endpoint.
+      let requestUrl = this.url;
+      if (this.queryAuth !== undefined) {
+        const url = new URL(this.url);
+        url.searchParams.set(...this.queryAuth);
+        requestUrl = url.href;
+      }
+      const fetchOperation = Promise.resolve().then(() =>
+        this.fetchImpl(requestUrl, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: deadline.signal,
+          redirect: "error",
+          credentials: "omit",
+          cache: "no-store",
+          referrerPolicy: "no-referrer"
+        })
+      );
+      const res = await abortableMcpHttpOperation(fetchOperation, deadline.signal);
+      if (res.redirected) {
+        cancelMcpHttpBody(res.body);
+        throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
+      }
+      if (!res.ok) {
+        if (this.toolsListCache.enabled && res.status === 404 && sentSession !== undefined && isCurrent(sentEpoch)) {
+          this.retireConnection();
+        }
+        await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
+        if (res.status >= 300 && res.status < 400) {
+          throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
+        }
+        const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${res.status}.`);
+        mcpHttpStatusFailures.set(failure, { status: res.status, session: sentSession });
+        throw failure;
+      }
+      const sid = res.headers.get("mcp-session-id");
+      const currentAtResponse = isCurrent(sentEpoch);
+      let responseEpoch = sentEpoch;
+      const responseSession = sid ? validMcpSessionId(sid) : sentSession;
+      if (sid && responseSession !== undefined) {
+        this.secretValues.add(responseSession);
+        if (!this.toolsListCache.enabled || currentAtResponse) {
+          if (this.toolsListCache.enabled && sentSession !== responseSession) {
+            responseEpoch = ++this.sessionEpoch;
+            // The initial handshake precedes discovery; no pages belong to the old session yet.
+            if (this.initialized) this.toolsListCache.invalidate();
+          }
+          this.sessionId = responseSession;
+        }
+      }
+      if (notification) {
+        const notificationBody = await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
+        if (notificationBody.length > 0) {
+          throw new McpHttpTransportError("MCP HTTP notification response contained an unexpected body.");
+        }
+        return undefined;
+      }
+      const contentType = mcpHttpContentType(res.headers.get("content-type"));
+      if (contentType === "sse") {
+        const invalidate = this.toolsListCache.enabled && currentAtResponse;
+        const notify = hasMcpNotificationOptions(this.notificationOptions);
+        const onNotification = invalidate || notify ? (message: JsonObject) => {
+          if (invalidate && isToolsListChanged(message) && isCurrent(responseEpoch)) this.toolsListCache.invalidate();
+          // Never report the events of a connection retired since this request was sent.
+          if (notify && sentLifetime === this.subscriptionLifetime) dispatchMcpNotification(message, this.notificationOptions, this.subscribedResources);
+        } : undefined;
+        const routeProgress = (params: unknown): void => {
+          const token = mcpProgressToken(params);
+          if (token !== undefined) this.progressHandlers.get(token)?.(params);
+        };
+        const onLog = this.onLog;
+        const onLogParams = onLog === undefined ? undefined
+          : (params: unknown) => deliverMcpLog(onLog, params, [], [...this.failureHeaderValues, ...this.secretValues]);
+        return await readJsonRpcFromSse(
+          res, body.id as number, this.maxResponseBytes, deadline.signal, onNotification, routeProgress, progress?.token, onLogParams
+        );
+      }
+      const text = await readBoundedMcpHttpText(res, this.maxResponseBytes, deadline.signal);
+      if (text.length === 0) return undefined;
+      if (contentType !== "json") {
+        throw new McpHttpTransportError("MCP HTTP response has an unsupported content type.");
+      }
+      try {
+        return JSON.parse(text) as JsonValue;
+      } catch {
+        throw new McpHttpTransportError("MCP HTTP response contained invalid JSON.");
+      }
+    } catch (error) {
+      if (deadline.timedOut()) {
+        if (progress !== undefined) progress.timedOut = true;
+        throw new McpHttpTransportError("MCP HTTP request timed out.");
+      }
+      if (isMcpHttpTransportError(error)) throw error;
+      throw new McpHttpTransportError("MCP HTTP request failed.");
+    } finally {
+      deadline.dispose();
+      if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
+    }
+  }
+}
+
+/** Read an SSE body and return the first JSON-RPC frame whose `id` matches (Streamable HTTP). */
+async function readJsonRpcFromSse(
+  response: Response,
+  id: number,
+  maxBytes: number,
+  signal: AbortSignal,
+  onNotification?: (message: JsonObject) => void,
+  onProgress?: (params: unknown) => void,
+  ownProgressToken?: string,
+  onLog?: (params: unknown) => void
+): Promise<JsonValue | undefined> {
+  assertMcpHttpContentLength(response, maxBytes);
+  if (response.body === null) return undefined;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let buffer = "";
+  let totalBytes = 0;
+  let dataLines: string[] = [];
+  let eventType = "";
+  let streamDone = false;
+  let replied = false; // After the reply, this request's own progress belongs to a finished request.
+
+  const dispatch = (atBoundary = true): JsonValue | undefined => { // EOF without an empty line may settle a reply, never notify
+    if (dataLines.length === 0) {
+      eventType = "";
+      return undefined;
+    }
+    const data = dataLines.join("\n");
+    dataLines = [];
+    const dispatchedType = eventType;
+    eventType = "";
+    if (dispatchedType !== "" && dispatchedType !== "message") {
+      throw new McpHttpTransportError("MCP SSE response contained an unsupported event type.");
+    }
+    let parsed: JsonValue;
+    try {
+      parsed = JSON.parse(data) as JsonValue;
+    } catch {
+      throw new McpHttpTransportError("MCP SSE response contained a malformed event.");
+    }
+    if (!isObject(parsed)) {
+      throw new McpHttpTransportError("MCP SSE response contained a malformed JSON-RPC event.");
+    }
+    if (atBoundary && !Object.hasOwn(parsed, "id")) onNotification?.(parsed as JsonObject);
+    if (atBoundary && onProgress !== undefined && isMcpProgressNotification(parsed)) {
+      const params = mcpSamplingField(parsed, "params");
+      if (!replied || ownProgressToken === undefined || mcpProgressToken(params) !== ownProgressToken) onProgress(params);
+    }
+    if (atBoundary && onLog !== undefined && isMcpLogMessage(parsed)) onLog(mcpSamplingField(parsed, "params"));
+    return parsed.id === id ? parsed : undefined;
+  };
+
+  const acceptLine = (line: string): JsonValue | undefined => {
+    if (line === "") return dispatch();
+    if (line.startsWith(":")) return undefined;
+    const separator = line.indexOf(":");
+    const field = separator < 0 ? line : line.slice(0, separator);
+    let value = separator < 0 ? "" : line.slice(separator + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
+    if (field === "data") dataLines.push(value);
+    else if (field === "event") eventType = value;
+    return undefined;
+  };
+
+  const acceptBufferedLines = (endOfStream: boolean): JsonValue | undefined => {
+    let reply: JsonValue | undefined;
+    while (true) {
+      const line = takeMcpSseLine(buffer, endOfStream, reply !== undefined);
+      if (line === undefined) break;
+      buffer = buffer.slice(line.consumed);
+      if (reply !== undefined) {
+        // The reply already settled this request. Only observe complete events in this read;
+        // a malformed trailing frame cannot turn a successful call into a transport failure.
+        try { acceptLine(line.value); } catch { /* Ignore invalid trailing events. */ }
+      } else {
+        reply = acceptLine(line.value);
+        if (reply !== undefined) replied = true;
+        if (reply !== undefined && !onNotification && !onLog) return reply;
+      }
+    }
+    if (reply !== undefined) return reply;
+    if (endOfStream && (dataLines.length > 0 || eventType !== "")) return dispatch(false);
+    return undefined;
+  };
+
+  try {
+    while (true) {
+      const next = await abortableMcpHttpOperation(reader.read(), signal);
+      if (next.done) {
+        streamDone = true;
+        try {
+          buffer += decoder.decode();
+        } catch {
+          throw new McpHttpTransportError("MCP SSE response contained invalid UTF-8.");
+        }
+        return acceptBufferedLines(true);
+      }
+      totalBytes += next.value.byteLength;
+      if (totalBytes > maxBytes) {
+        throw new McpHttpTransportError(`MCP HTTP response exceeds the ${maxBytes}-byte limit.`);
+      }
+      try {
+        buffer += decoder.decode(next.value, { stream: true });
+      } catch {
+        throw new McpHttpTransportError("MCP SSE response contained invalid UTF-8.");
+      }
+      const matched = acceptBufferedLines(false);
+      if (matched !== undefined) return matched;
+    }
+  } finally {
+    finishMcpHttpReader(reader, streamDone);
+  }
+}
+
+async function readBoundedMcpHttpText(response: Response, maxBytes: number, signal: AbortSignal): Promise<string> {
+  assertMcpHttpContentLength(response, maxBytes);
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let totalBytes = 0;
+  let text = "";
+  let streamDone = false;
+  try {
+    while (true) {
+      const next = await abortableMcpHttpOperation(reader.read(), signal);
+      if (next.done) {
+        streamDone = true;
+        try {
+          return text + decoder.decode();
+        } catch {
+          throw new McpHttpTransportError("MCP HTTP response contained invalid UTF-8.");
+        }
+      }
+      totalBytes += next.value.byteLength;
+      if (totalBytes > maxBytes) {
+        throw new McpHttpTransportError(`MCP HTTP response exceeds the ${maxBytes}-byte limit.`);
+      }
+      try {
+        text += decoder.decode(next.value, { stream: true });
+      } catch {
+        throw new McpHttpTransportError("MCP HTTP response contained invalid UTF-8.");
+      }
+    }
+  } finally {
+    finishMcpHttpReader(reader, streamDone);
+  }
+}
+
+function assertMcpHttpContentLength(response: Response, maxBytes: number): void {
+  const declared = response.headers.get("content-length");
+  if (declared === null) return;
+  if (!/^\d+$/.test(declared)) {
+    cancelMcpHttpBody(response.body);
+    throw new McpHttpTransportError("MCP HTTP response has an invalid content length.");
+  }
+  if (Number(declared) > maxBytes) {
+    cancelMcpHttpBody(response.body);
+    throw new McpHttpTransportError(`MCP HTTP response exceeds the ${maxBytes}-byte limit.`);
+  }
+}
+
+function mcpHttpContentType(value: string | null): "json" | "sse" | "unsupported" {
+  if (value === null || value.includes(",")) return "unsupported";
+  const [rawMediaType, ...parameters] = value.split(";");
+  const mediaType = rawMediaType?.trim().toLowerCase();
+  let sawCharset = false;
+  for (const parameter of parameters) {
+    if (sawCharset || !/^\s*charset\s*=\s*(?:"utf-8"|utf-8|utf8)\s*$/i.test(parameter)) return "unsupported";
+    sawCharset = true;
+  }
+  if (mediaType === "application/json") return "json";
+  if (mediaType === "text/event-stream") return "sse";
+  return "unsupported";
+}
+
+function takeMcpSseLine(buffer: string, endOfStream: boolean, drainingReply: boolean): { readonly value: string; readonly consumed: number } | undefined {
+  for (let index = 0; index < buffer.length; index += 1) {
+    const character = buffer[index];
+    if (character === "\n") return { value: buffer.slice(0, index), consumed: index + 1 };
+    if (character !== "\r") continue;
+    // After a reply there will be no further read: CR already ends this line, even if an LF would follow.
+    if (index + 1 === buffer.length && !endOfStream && !drainingReply) return undefined;
+    const width = buffer[index + 1] === "\n" ? 2 : 1;
+    return { value: buffer.slice(0, index), consumed: index + width };
+  }
+  if (endOfStream && buffer.length > 0) return { value: buffer, consumed: buffer.length };
+  return undefined;
+}
+
+function finishMcpHttpReader(reader: ReadableStreamDefaultReader<Uint8Array>, streamDone: boolean): void {
+  if (streamDone) {
+    try {
+      reader.releaseLock();
+    } catch {
+      // The stream is already terminal; there is no remote data left to retain.
+    }
+    return;
+  }
+  void reader.cancel().catch(() => undefined).finally(() => {
+    try {
+      reader.releaseLock();
+    } catch {
+      // A hostile stream may ignore cancellation; the request deadline still bounds the caller.
+    }
+  });
+}
+
+function cancelMcpHttpBody(body: ReadableStream<Uint8Array> | null): void {
+  if (body !== null) void body.cancel().catch(() => undefined);
+}
+
+function createMcpHttpDeadline(timeoutMs: number, caller?: AbortSignal, maxTotalMs?: number): {
+  readonly signal: AbortSignal;
+  readonly timedOut: () => boolean;
+  /** Starts the per-request timer over (a valid progress notification); `maxTotalMs` still bounds the request. */
+  readonly restart: () => void;
+  readonly dispose: () => void;
+} {
+  const controller = new AbortController();
+  let timedOut = false;
+  const expire = (): void => {
+    timedOut = true;
+    controller.abort();
+  };
+  let timer = setTimeout(expire, timeoutMs);
+  timer.unref?.();
+  const total = maxTotalMs === undefined ? undefined : setTimeout(expire, maxTotalMs);
+  total?.unref?.();
+  // The caller's signal (a cancelled tool call) aborts the request too, without counting as a timeout.
+  const onCallerAbort = (): void => controller.abort();
+  if (caller?.aborted) controller.abort();
+  else caller?.addEventListener("abort", onCallerAbort, { once: true });
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    restart: () => {
+      if (controller.signal.aborted) return;
+      clearTimeout(timer);
+      timer = setTimeout(expire, timeoutMs);
+      timer.unref?.();
+    },
+    dispose: () => {
+      clearTimeout(timer);
+      clearTimeout(total);
+      caller?.removeEventListener("abort", onCallerAbort);
+    }
+  };
+}
+
+function abortableMcpHttpOperation<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new McpHttpTransportError("MCP HTTP request was cancelled."));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new McpHttpTransportError("MCP HTTP request was cancelled."));
+    signal.addEventListener("abort", onAbort, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        reject(new McpHttpTransportError("MCP HTTP request failed."));
+      }
+    );
+  });
+}
+
+function boundedMcpHttpOption(name: string, value: number | undefined, fallback: number, maximum: number): number {
+  const resolved = value ?? fallback;
+  if (!Number.isSafeInteger(resolved) || resolved <= 0 || resolved > maximum) {
+    throw new TypeError(`${name} must be a positive integer no greater than ${maximum}.`);
+  }
+  return resolved;
+}
+
+function validMcpSessionId(value: string): string {
+  if (value.length > 1024 || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw new McpHttpTransportError("MCP HTTP response contained an invalid session identifier.");
+  }
+  return value;
+}
+
+function collectMcpHttpSecrets(headers: Headers, authToken: string | undefined, target: Set<string>): void {
+  if (authToken !== undefined && authToken.length > 0) target.add(authToken);
+  headers.forEach((value, name) => {
+    if (!/(?:authorization|api[-_]?key|token|secret|cookie|credential|session[-_]?id)/i.test(name)) return;
+    if (value.length > 0) target.add(value);
+    const credential = value.match(/^\s*(?:bearer|basic|token|apikey)\s+(.+)$/i)?.[1]?.trim();
+    if (credential) target.add(credential);
+  });
+}
+
+function sanitizeMcpHttpErrorText(value: string, secrets: ReadonlySet<string>): string {
+  let sanitized = value;
+  for (const secret of [...secrets].sort((left, right) => right.length - left.length)) {
+    if (secret.length === 0) continue;
+    sanitized = sanitized.split(secret).join("[REDACTED]");
+    try {
+      const encoded = encodeURIComponent(secret);
+      if (encoded !== secret) sanitized = sanitized.split(encoded).join("[REDACTED]");
+    } catch {
+      // Invalid surrogate pairs are already covered by exact-value redaction above.
+    }
+  }
+  sanitized = sanitized
+    .replace(/\b(bearer|basic)\s+[^\s,;]+/gi, "$1 [REDACTED]")
+    .replace(/((?:access|refresh|id)[-_ ]?token|api[-_ ]?key|client[-_ ]?secret)\s*[:=]\s*["']?[^\s"',;&}]+/gi, "$1=[REDACTED]")
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (sanitized.length === 0) return "remote JSON-RPC error";
+  return sanitized.length > 512 ? `${sanitized.slice(0, 512)}...` : sanitized;
+}
+
+function isMcpHttpTransportError(error: unknown): error is McpHttpTransportError {
+  return error instanceof Error && (error as { readonly code?: unknown }).code === MCP_HTTP_ERROR_CODE;
+}
+
+/**
+ * Turns every tool an MCP server lists into an Omega tool that calls it. A result with `isError`
+ * becomes a failed tool result.
+ *
+ * @remarks Security: server annotations are not believed unless `options.trustedServer` is `true`, so
+ * by default every imported tool is `high` risk and needs approval: with no `approveTool` handler, the
+ * runtime denies every call. A tool whose name, with `namePrefix`, would be a name Omega reserves for its own tools is refused: the import throws with the reason and imports nothing.
+ *
+ * Losing the stdio child withholds that client's tools for the next model turn, even if a request starts a replacement first.
+ * Later turns check `listTools()` for recovery. The built-in {@link McpStdioClient} detects process failure directly. Other clients match a thrown `Error`
+ * whose message starts with the stdio process or stream failure wording. Other clients' tools are unaffected.
+ */
+export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {
+  const defer = readMcpDeferLoading(options);
+  const tools = await client.listTools();
+  const usedNames = new Map<string, number>();
+  return tools.map((tool) => createMcpTool(client, tool, options, mcpImportName(tool, options, usedNames), defer(tool)));
+}
+
+/**
+ * Lists the server's tools and returns a bridge plan for them, without registering anything. See
+ * `createMcpToolBridgePlan`.
+ */
+export async function planMcpToolBridge(client: McpClient, options: McpToolBridgePlanOptions = {}): Promise<McpToolBridgePlan> {
+  return createMcpToolBridgePlan(await client.listTools(), options);
+}
+
+/**
+ * Plans how a list of MCP tools would be registered: each tool's Omega name, risk, approval mode,
+ * permissions, bridge target, and whether it needs review. Nothing is registered. It throws, as `importMcpTools` does, for a tool whose name would be a name Omega reserves for its own tools.
+ */
+export function createMcpToolBridgePlan(tools: readonly McpTool[], options: McpToolBridgePlanOptions = {}): McpToolBridgePlan {
+  const source = options.source ?? "mcp";
+  const trustedServer = options.trustedServer ?? false;
+  const bridgeTarget = options.bridgeTarget ?? "server";
+  const usedNames = new Map<string, number>();
+  const planTools = tools.map((tool) => {
+    const omegaName = mcpImportName(tool, options, usedNames);
+    const annotations = mcpToolAnnotations(tool, options);
+    const risk = annotations.risk ?? "high";
+    const approvalMode = annotations.approval?.mode ?? "on-risk";
+    const review = mcpToolBridgeReview(tool, annotations, trustedServer, bridgeTarget);
+    const bridge = mcpToolBridgeRuntime(tool, review, bridgeTarget);
+    return {
+      mcpName: tool.name,
+      omegaName,
+      title: annotations.title ?? tool.title ?? tool.name,
+      description: tool.description ?? tool.title ?? tool.name,
+      risk,
+      approvalMode,
+      permissions: annotations.permissions ?? [],
+      dataClasses: annotations.dataClasses ?? [],
+      bridge,
+      review,
+      ...(tool.inputSchema !== undefined ? { inputSchema: tool.inputSchema } : {}),
+      ...(tool.outputSchema !== undefined ? { outputSchema: tool.outputSchema } : {}),
+      annotations
+    };
+  });
+
+  return {
+    source,
+    trustedServer,
+    bridgeTarget,
+    summary: {
+      totalTools: planTools.length,
+      lowRiskTools: planTools.filter((tool) => tool.risk === "low").length,
+      approvalRequiredTools: planTools.filter((tool) => tool.approvalMode !== "never").length,
+      reviewRequiredTools: planTools.filter((tool) => tool.review.status === "review_required").length,
+      frontendBridgeTools: planTools.filter((tool) => tool.bridge.target === "frontend" || tool.bridge.target === "hybrid").length
+    },
+    tools: planTools
+  };
+}
+
+interface McpToolBridgeIntakeStorePayload {
+  readonly version: 1;
+  readonly intakes: readonly McpToolBridgeIntakeRecord[];
+}
+
+interface McpToolBridgeActivationReceiptStorePayload {
+  readonly version: 1;
+  readonly receipts: readonly McpToolBridgeActivationReceipt[];
+}
+
+/** Keeps bridge intake records (reviewed plans) in memory. They are lost when the process exits. */
+export class InMemoryMcpToolBridgeIntakeStore implements McpToolBridgeIntakeStore {
+  private readonly records = new Map<string, McpToolBridgeIntakeRecord>();
+
+  /**
+   * Records a plan as a new intake version. Saving a plan identical to the latest one with the same
+   * status returns that record.
+   */
+  async save(input: McpToolBridgeIntakeCreateInput): Promise<McpToolBridgeIntakeRecord> {
+    const record = createMcpToolBridgeIntakeRecord(input, Array.from(this.records.values()));
+    this.records.set(record.id, record);
+    return record;
+  }
+
+  /** The intake with this id, or `undefined`. */
+  async get(id: string): Promise<McpToolBridgeIntakeRecord | undefined> {
+    return this.records.get(id);
+  }
+
+  /** The newest intake matching the filter, or `undefined`. */
+  async latest(filter?: McpToolBridgeIntakeRecordFilter | string): Promise<McpToolBridgeIntakeRecord | undefined> {
+    return selectMcpToolBridgeIntakeRecord(Array.from(this.records.values()), filter);
+  }
+
+  /** Intakes matching the filter. */
+  async list(filter?: McpToolBridgeIntakeRecordFilter | string): Promise<McpToolBridgeIntakeRecord[]> {
+    return filterMcpToolBridgeIntakeRecords(Array.from(this.records.values()), filter);
+  }
+
+  /**
+   * Sets an intake's status, with optional reviewer, notes and release id. Throws when the id is
+   * unknown.
+   */
+  async review(id: string, input: McpToolBridgeIntakeReviewInput): Promise<McpToolBridgeIntakeRecord> {
+    const current = this.records.get(id);
+    if (current === undefined) {
+      throw new Error(`MCP bridge intake not found: ${id}`);
+    }
+    const reviewed = reviewMcpToolBridgeIntakeRecord(current, input);
+    this.records.set(reviewed.id, reviewed);
+    return reviewed;
+  }
+
+  /** Marks an intake `accepted`. */
+  async accept(id: string, input: Omit<McpToolBridgeIntakeReviewInput, "status"> = {}): Promise<McpToolBridgeIntakeRecord> {
+    return this.review(id, { ...input, status: "accepted" });
+  }
+
+  /** Marks an intake `rejected`. */
+  async reject(id: string, input: Omit<McpToolBridgeIntakeReviewInput, "status"> = {}): Promise<McpToolBridgeIntakeRecord> {
+    return this.review(id, { ...input, status: "rejected" });
+  }
+
+  /** Marks an intake `retired`. */
+  async retire(id: string, input: Omit<McpToolBridgeIntakeReviewInput, "status"> = {}): Promise<McpToolBridgeIntakeRecord> {
+    return this.review(id, { ...input, status: "retired" });
+  }
+}
+
+/**
+ * Keeps bridge intake records in one JSON file. A read returns the file's current contents; a change takes
+ * `<filePath>.lock`, reads the file again inside it and rewrites it, so other stores and processes keep theirs.
+ */
+export class FileMcpToolBridgeIntakeStore implements McpToolBridgeIntakeStore {
+  private loaded = false;
+  private records = new Map<string, McpToolBridgeIntakeRecord>();
+
+  /** `filePath` is the JSON file. It is created on the first write. */
+  constructor(private readonly filePath: string) {}
+
+  /** Records a plan as a new intake version and writes the file. */
+  async save(input: McpToolBridgeIntakeCreateInput): Promise<McpToolBridgeIntakeRecord> {
+    return withFileStoreLock(this.filePath, "MCP bridge intake store", async () => {
+      this.loaded = false; // read the file again inside the lock, so a record another store or process saved is kept
+      await this.load();
+      const record = createMcpToolBridgeIntakeRecord(input, Array.from(this.records.values()));
+      this.records.set(record.id, record);
+      await this.flush();
+      return record;
+    });
+  }
+
+  /** The intake with this id, or `undefined`. */
+  async get(id: string): Promise<McpToolBridgeIntakeRecord | undefined> {
+    const view = await this.freshView();
+    return view.records.get(id);
+  }
+
+  /** The newest intake matching the filter, or `undefined`. */
+  async latest(filter?: McpToolBridgeIntakeRecordFilter | string): Promise<McpToolBridgeIntakeRecord | undefined> {
+    const view = await this.freshView();
+    return selectMcpToolBridgeIntakeRecord(Array.from(view.records.values()), filter);
+  }
+
+  /** Intakes matching the filter. */
+  async list(filter?: McpToolBridgeIntakeRecordFilter | string): Promise<McpToolBridgeIntakeRecord[]> {
+    const view = await this.freshView();
+    return filterMcpToolBridgeIntakeRecords(Array.from(view.records.values()), filter);
+  }
+
+  /** Sets an intake's status and writes the file. Throws when the id is unknown. */
+  async review(id: string, input: McpToolBridgeIntakeReviewInput): Promise<McpToolBridgeIntakeRecord> {
+    return withFileStoreLock(this.filePath, "MCP bridge intake store", async () => {
+      this.loaded = false;
+      await this.load();
+      const current = this.records.get(id);
+      if (current === undefined) {
+        throw new Error(`MCP bridge intake not found: ${id}`);
+      }
+      const reviewed = reviewMcpToolBridgeIntakeRecord(current, input);
+      this.records.set(reviewed.id, reviewed);
+      await this.flush();
+      return reviewed;
+    });
+  }
+
+  /** Marks an intake `accepted`. */
+  async accept(id: string, input: Omit<McpToolBridgeIntakeReviewInput, "status"> = {}): Promise<McpToolBridgeIntakeRecord> {
+    return this.review(id, { ...input, status: "accepted" });
+  }
+
+  /** Marks an intake `rejected`. */
+  async reject(id: string, input: Omit<McpToolBridgeIntakeReviewInput, "status"> = {}): Promise<McpToolBridgeIntakeRecord> {
+    return this.review(id, { ...input, status: "rejected" });
+  }
+
+  /** Marks an intake `retired`. */
+  async retire(id: string, input: Omit<McpToolBridgeIntakeReviewInput, "status"> = {}): Promise<McpToolBridgeIntakeRecord> {
+    return this.review(id, { ...input, status: "retired" });
+  }
+
+  /** A copy of this store that reads the file afresh; a read uses it, so it cannot replace what a save in progress writes. */
+  private async freshView(): Promise<this> {
+    const view: this = Object.create(this) as this;
+    view.loaded = false;
+    await view.load();
+    return view;
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded) {
+      return;
+    }
+    try {
+      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const records = Array.isArray(raw)
+        ? raw
+        : isObject(raw) && Array.isArray(raw.intakes)
+          ? raw.intakes
+          : [];
+      this.records = new Map(records.filter(isMcpToolBridgeIntakeRecord).map((record) => [record.id, record]));
+    } catch (error) {
+      if (!isMissingFileError(error)) {
+        throw error;
+      }
+    }
+    this.loaded = true;
+  }
+
+  private async flush(): Promise<void> {
+    await mkdir(path.dirname(this.filePath), { recursive: true });
+    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
+    const payload: McpToolBridgeIntakeStorePayload = {
+      version: 1,
+      intakes: sortedMcpToolBridgeIntakeRecords(Array.from(this.records.values())).map(mcpToolBridgeIntakeRecordToJson)
+    };
+    await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    await rename(tmpPath, this.filePath);
+  }
+}
+
+/** Keeps bridge activation receipts in memory. */
+export class InMemoryMcpToolBridgeActivationReceiptStore implements McpToolBridgeActivationReceiptStore {
+  private readonly records = new Map<string, McpToolBridgeActivationReceipt>();
+
+  /** Stores a receipt. */
+  async save(receipt: McpToolBridgeActivationReceipt): Promise<McpToolBridgeActivationReceipt> {
+    const record = mcpToolBridgeActivationReceiptToJson(receipt);
+    this.records.set(record.id, record);
+    return record;
+  }
+
+  /** The receipt with this id, or `undefined`. */
+  async get(id: string): Promise<McpToolBridgeActivationReceipt | undefined> {
+    return this.records.get(id);
+  }
+
+  /** The newest receipt matching the filter, or `undefined`. */
+  async latest(filter?: McpToolBridgeActivationReceiptFilter | string): Promise<McpToolBridgeActivationReceipt | undefined> {
+    return latestMcpToolBridgeActivationReceipt(Array.from(this.records.values()), filter);
+  }
+
+  /** Receipts matching the filter. */
+  async list(filter?: McpToolBridgeActivationReceiptFilter | string): Promise<McpToolBridgeActivationReceipt[]> {
+    return filterMcpToolBridgeActivationReceipts(Array.from(this.records.values()), filter);
+  }
+}
+
+/**
+ * Keeps bridge activation receipts in one JSON file. A read returns the file's current contents; a save takes
+ * `<filePath>.lock`, reads the file again inside it and rewrites it.
+ */
+export class FileMcpToolBridgeActivationReceiptStore implements McpToolBridgeActivationReceiptStore {
+  private loaded = false;
+  private records = new Map<string, McpToolBridgeActivationReceipt>();
+
+  /** `filePath` is the JSON file. It is created on the first write. */
+  constructor(private readonly filePath: string) {}
+
+  /** Stores a receipt and writes the file. */
+  async save(receipt: McpToolBridgeActivationReceipt): Promise<McpToolBridgeActivationReceipt> {
+    return withFileStoreLock(this.filePath, "MCP bridge activation receipt store", async () => {
+      this.loaded = false; // read the file again inside the lock, so a receipt another store or process saved is kept
+      await this.load();
+      const record = mcpToolBridgeActivationReceiptToJson(receipt);
+      this.records.set(record.id, record);
+      await this.flush();
+      return record;
+    });
+  }
+
+  /** The receipt with this id, or `undefined`. */
+  async get(id: string): Promise<McpToolBridgeActivationReceipt | undefined> {
+    const view = await this.freshView();
+    return view.records.get(id);
+  }
+
+  /** The newest receipt matching the filter, or `undefined`. */
+  async latest(filter?: McpToolBridgeActivationReceiptFilter | string): Promise<McpToolBridgeActivationReceipt | undefined> {
+    const view = await this.freshView();
+    return latestMcpToolBridgeActivationReceipt(Array.from(view.records.values()), filter);
+  }
+
+  /** Receipts matching the filter. */
+  async list(filter?: McpToolBridgeActivationReceiptFilter | string): Promise<McpToolBridgeActivationReceipt[]> {
+    const view = await this.freshView();
+    return filterMcpToolBridgeActivationReceipts(Array.from(view.records.values()), filter);
+  }
+
+  /** A copy of this store that reads the file afresh; a read uses it, so it cannot replace what a save in progress writes. */
+  private async freshView(): Promise<this> {
+    const view: this = Object.create(this) as this;
+    view.loaded = false;
+    await view.load();
+    return view;
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded) {
+      return;
+    }
+    try {
+      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const records = Array.isArray(raw)
+        ? raw
+        : isObject(raw) && Array.isArray(raw.receipts)
+          ? raw.receipts
+          : [];
+      this.records = new Map(records.filter(isMcpToolBridgeActivationReceipt).map((record) => [record.id, record]));
+    } catch (error) {
+      if (!isMissingFileError(error)) {
+        throw error;
+      }
+    }
+    this.loaded = true;
+  }
+
+  private async flush(): Promise<void> {
+    await mkdir(path.dirname(this.filePath), { recursive: true });
+    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
+    const payload: McpToolBridgeActivationReceiptStorePayload = {
+      version: 1,
+      receipts: sortedMcpToolBridgeActivationReceipts(Array.from(this.records.values())).map(mcpToolBridgeActivationReceiptToJson)
+    };
+    await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    await rename(tmpPath, this.filePath);
+  }
+}
+
+/**
+ * Builds an intake record from a plan, numbered one after the latest record for the same source and
+ * target. Returns that latest record instead when the plan and status are unchanged.
+ */
+export function createMcpToolBridgeIntakeRecord(
+  input: McpToolBridgeIntakeCreateInput,
+  existing: readonly McpToolBridgeIntakeRecord[] = []
+): McpToolBridgeIntakeRecord {
+  const plan = cloneJson(input.plan) as McpToolBridgePlan;
+  const fingerprint = mcpToolBridgePlanFingerprint(plan);
+  const source = plan.source;
+  const previous = latestMcpToolBridgeIntakeRecord(existing, { source, bridgeTarget: plan.bridgeTarget });
+  const duplicate = previous?.fingerprint === fingerprint && previous.status === (input.status ?? "pending") ? previous : undefined;
+  if (duplicate !== undefined) {
+    return duplicate;
+  }
+
+  const version = previous === undefined ? 1 : previous.version + 1;
+  const createdAt = nowIso();
+  const status = input.status ?? "pending";
+  const reviewedAt = status === "pending" ? undefined : createdAt;
+  return cleanObject({
+    id: `mcp_bridge_intake_${stableFingerprint({ source, bridgeTarget: plan.bridgeTarget, version, fingerprint }).slice(0, 16)}`,
+    source,
+    bridgeTarget: plan.bridgeTarget,
+    trustedServer: plan.trustedServer,
+    version,
+    status,
+    fingerprint,
+    summary: cloneJson(plan.summary),
+    plan,
+    createdAt,
+    updatedAt: createdAt,
+    ownerId: input.ownerId,
+    reviewerId: input.reviewerId,
+    reviewedAt,
+    reviewNotes: input.reviewNotes,
+    releaseId: input.releaseId,
+    previousVersionId: previous?.id,
+    tags: uniqueStrings([...(input.tags ?? []), "mcp-bridge-intake"]),
+    metadata: input.metadata
+  }) as unknown as McpToolBridgeIntakeRecord;
+}
+
+/**
+ * Returns a copy of the record with the new status and review details. `reviewedAt` is cleared when the
+ * status goes back to `pending`.
+ */
+export function reviewMcpToolBridgeIntakeRecord(
+  record: McpToolBridgeIntakeRecord,
+  input: McpToolBridgeIntakeReviewInput
+): McpToolBridgeIntakeRecord {
+  const updatedAt = nowIso();
+  return cleanObject({
+    ...record,
+    status: input.status,
+    updatedAt,
+    reviewerId: input.reviewerId ?? record.reviewerId,
+    reviewedAt: input.status === "pending" ? undefined : updatedAt,
+    reviewNotes: input.reviewNotes ?? record.reviewNotes,
+    releaseId: input.releaseId ?? record.releaseId,
+    metadata: cleanObject({
+      ...(record.metadata ?? {}),
+      ...(input.metadata ?? {})
+    })
+  }) as unknown as McpToolBridgeIntakeRecord;
+}
+
+/** A JSON copy of an intake record, with undefined fields removed. */
+export function mcpToolBridgeIntakeRecordToJson(record: McpToolBridgeIntakeRecord): McpToolBridgeIntakeRecord {
+  return cleanObject({
+    id: record.id,
+    source: record.source,
+    bridgeTarget: record.bridgeTarget,
+    trustedServer: record.trustedServer,
+    version: record.version,
+    status: record.status,
+    fingerprint: record.fingerprint,
+    summary: cloneJson(record.summary),
+    plan: cloneJson(record.plan),
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    ownerId: record.ownerId,
+    reviewerId: record.reviewerId,
+    reviewedAt: record.reviewedAt,
+    reviewNotes: record.reviewNotes,
+    releaseId: record.releaseId,
+    previousVersionId: record.previousVersionId,
+    tags: [...record.tags],
+    metadata: record.metadata
+  }) as unknown as McpToolBridgeIntakeRecord;
+}
+
+/**
+ * A short summary of an intake record: ids, status, tool counts and review details, without the plan.
+ */
+export function summarizeMcpToolBridgeIntakeRecord(record: McpToolBridgeIntakeRecord): McpToolBridgeIntakeSummary {
+  return cleanObject({
+    id: record.id,
+    source: record.source,
+    bridgeTarget: record.bridgeTarget,
+    trustedServer: record.trustedServer,
+    version: record.version,
+    status: record.status,
+    totalTools: record.summary.totalTools,
+    reviewRequiredTools: record.summary.reviewRequiredTools,
+    approvalRequiredTools: record.summary.approvalRequiredTools,
+    frontendBridgeTools: record.summary.frontendBridgeTools,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    reviewerId: record.reviewerId,
+    reviewedAt: record.reviewedAt,
+    releaseId: record.releaseId
+  }) as unknown as McpToolBridgeIntakeSummary;
+}
+
+/**
+ * Intake records matching a filter (status, source, target, whether review is required), newest first,
+ * cut to `limit`. A string filter matches the status.
+ */
+export function filterMcpToolBridgeIntakeRecords(
+  records: readonly McpToolBridgeIntakeRecord[],
+  filter?: McpToolBridgeIntakeRecordFilter | string
+): McpToolBridgeIntakeRecord[] {
+  const normalized = typeof filter === "string" ? { status: filter as McpToolBridgeIntakeStatus } : filter ?? {};
+  const filtered = records.filter((record) => {
+    if (normalized.status !== undefined && record.status !== normalized.status) {
+      return false;
+    }
+    if (normalized.source !== undefined && record.source !== normalized.source) {
+      return false;
+    }
+    if (normalized.bridgeTarget !== undefined && record.bridgeTarget !== normalized.bridgeTarget) {
+      return false;
+    }
+    if (normalized.reviewRequired !== undefined && (record.summary.reviewRequiredTools > 0) !== normalized.reviewRequired) {
+      return false;
+    }
+    return true;
+  });
+  return sortedMcpToolBridgeIntakeRecords(filtered).slice(0, normalized.limit);
+}
+
+/** The newest intake record matching the filter, or `undefined`. */
+export function latestMcpToolBridgeIntakeRecord(
+  records: readonly McpToolBridgeIntakeRecord[],
+  filter?: McpToolBridgeIntakeRecordFilter | string
+): McpToolBridgeIntakeRecord | undefined {
+  return filterMcpToolBridgeIntakeRecords(records, { ...(typeof filter === "string" ? { status: filter as McpToolBridgeIntakeStatus } : filter ?? {}), limit: 1 })[0];
+}
+
+/** Same as `latestMcpToolBridgeIntakeRecord`. */
+export function selectMcpToolBridgeIntakeRecord(
+  records: readonly McpToolBridgeIntakeRecord[],
+  filter?: McpToolBridgeIntakeRecordFilter | string
+): McpToolBridgeIntakeRecord | undefined {
+  return latestMcpToolBridgeIntakeRecord(records, filter);
+}
+
+const defaultMcpToolBridgeActivationPolicy: Required<McpToolBridgeActivationPolicy> = {
+  requireAcceptedIntake: true,
+  requirePermissionSurfaceReview: true,
+  requireTrustProviderReview: false,
+  requireBridgeAdapter: true,
+  requireReleaseLink: false,
+  requireRollbackRef: false
+};
+
+/**
+ * Checks an intake against the activation gates (accepted intake, reviewed permission surface,
+ * trust-provider evidence for an untrusted server, a bound bridge adapter, and optionally a release
+ * link and rollback reference) and lists, per tool, what still blocks activation. The plan is `ready`
+ * only when every required gate passes.
+ */
+export function createMcpToolBridgeActivationPlan(
+  intake: McpToolBridgeIntakeRecord,
+  evidence: McpToolBridgeActivationEvidence = {},
+  policy: McpToolBridgeActivationPolicy = {}
+): McpToolBridgeActivationPlan {
+  const resolvedPolicy = { ...defaultMcpToolBridgeActivationPolicy, ...policy };
+  const releaseId = evidence.releaseId ?? intake.releaseId;
+  const permissionSurfaceReviewed =
+    intake.summary.approvalRequiredTools === 0 && intake.summary.reviewRequiredTools === 0 ||
+    evidence.permissionSurfaceReviewed === true ||
+    (intake.status === "accepted" && intake.reviewerId !== undefined);
+  const trustProviderReviewRequired = resolvedPolicy.requireTrustProviderReview || !intake.trustedServer;
+  const trustProviders = mcpToolBridgeTrustProviders(evidence);
+  const now = Date.now();
+  const verifiedTrustProviderCount = trustProviders.filter((provider) =>
+    provider.status === "verified" &&
+    (provider.expiresAt === undefined || mcpToolBridgeTrustProviderExpiryIsFuture(provider.expiresAt, now))
+  ).length;
+  const trustProviderReviewed =
+    evidence.trustProviderReviewed === true ||
+    verifiedTrustProviderCount > 0 ||
+    (!trustProviderReviewRequired && intake.trustedServer);
+  const gates: McpToolBridgeActivationGate[] = [
+    mcpToolBridgeActivationGate(
+      "intake_accepted",
+      intake.status === "accepted",
+      resolvedPolicy.requireAcceptedIntake,
+      "The discovered bridge intake must be accepted before activation."
+    ),
+    mcpToolBridgeActivationGate(
+      "permission_surface_reviewed",
+      permissionSurfaceReviewed,
+      resolvedPolicy.requirePermissionSurfaceReview,
+      "Approval prompts, permission surfaces, and review reasons must be reviewed before bridge registration."
+    ),
+    mcpToolBridgeActivationGate(
+      "trust_provider_reviewed",
+      trustProviderReviewed,
+      trustProviderReviewRequired,
+      "Untrusted bridge sources must carry verified trust-provider evidence before tool registration."
+    ),
+    mcpToolBridgeActivationGate(
+      "bridge_adapter_bound",
+      evidence.bridgeAdapterId !== undefined,
+      resolvedPolicy.requireBridgeAdapter,
+      "A server, frontend, or hybrid bridge adapter id must be bound before tools can be registered."
+    ),
+    mcpToolBridgeActivationGate(
+      "release_linked",
+      releaseId !== undefined,
+      resolvedPolicy.requireReleaseLink,
+      "Activation should link to release evidence when promotion policy requires it."
+    ),
+    mcpToolBridgeActivationGate(
+      "rollback_ref_recorded",
+      evidence.rollbackRef !== undefined,
+      resolvedPolicy.requireRollbackRef,
+      "Activation should record a rollback reference when promotion policy requires it."
+    )
+  ];
+  const blockers = gates.filter((gate) => gate.required && !gate.passed).map((gate) => gate.name);
+  const status: McpToolBridgeActivationPlanStatus = blockers.length > 0 ? "blocked" : "ready";
+  const generatedAt = nowIso();
+  const tools = intake.plan.tools.map((tool) => mcpToolBridgeActivationTool(tool, intake.id, status, blockers));
+  return cleanObject({
+    id: `mcp_bridge_activation_plan_${stableFingerprint({
+      intakeId: intake.id,
+      fingerprint: intake.fingerprint,
+      bridgeAdapterId: evidence.bridgeAdapterId,
+      releaseId,
+      rollbackRef: evidence.rollbackRef,
+      trustProviderReviewed,
+      trustProviders,
+      policy: resolvedPolicy
+    }).slice(0, 16)}`,
+    intakeId: intake.id,
+    source: intake.source,
+    bridgeTarget: intake.bridgeTarget,
+    status,
+    generatedAt,
+    bridgeAdapterId: evidence.bridgeAdapterId,
+    releaseId,
+    rollbackRef: evidence.rollbackRef,
+    gates,
+    summary: {
+      totalTools: tools.length,
+      readyTools: tools.filter((tool) => tool.status === "ready").length,
+      blockedTools: tools.filter((tool) => tool.status === "blocked").length,
+      approvalRequiredTools: intake.summary.approvalRequiredTools,
+      frontendBridgeTools: intake.summary.frontendBridgeTools
+    },
+    tools,
+    evidence: cleanObject({
+      permissionSurfaceReviewed,
+      trustProviderReviewed,
+      trustProviders: trustProviders.length > 0 ? trustProviders : undefined,
+      bridgeAdapterId: evidence.bridgeAdapterId,
+      releaseId,
+      rollbackRef: evidence.rollbackRef,
+      activatedBy: evidence.activatedBy,
+      metadata: evidence.metadata
+    })
+  }) as unknown as McpToolBridgeActivationPlan;
+}
+
+/**
+ * Records the outcome of an activation plan: `activated` when no required gate failed, else `blocked`
+ * with the failing gates.
+ */
+export function createMcpToolBridgeActivationReceipt(
+  plan: McpToolBridgeActivationPlan,
+  options: McpToolBridgeActivationReceiptOptions = {}
+): McpToolBridgeActivationReceipt {
+  const generatedAt = nowIso();
+  const blockers = plan.gates.filter((gate) => gate.required && !gate.passed).map((gate) => gate.name);
+  const status: McpToolBridgeActivationReceiptStatus = blockers.length > 0 ? "blocked" : "activated";
+  const trustProviderGate = plan.gates.find((gate) => gate.name === "trust_provider_reviewed");
+  const evidenceRefs = uniqueStrings([
+    `mcp_bridge_intake:${plan.intakeId}`,
+    `mcp_bridge_activation_plan:${plan.id}`,
+    ...plan.tools.flatMap((tool) => tool.requiredReceipts),
+    ...(trustProviderGate?.required || (plan.evidence.trustProviders?.length ?? 0) > 0 ? ["trust.provider.review"] : []),
+    ...mcpToolBridgeTrustProviderEvidenceRefs(plan.evidence.trustProviders ?? []),
+    ...(options.evidenceRefs ?? [])
+  ]);
+  return cleanObject({
+    id: `mcp_bridge_activation_${stableFingerprint({
+      planId: plan.id,
+      status,
+      activatedBy: options.activatedBy ?? plan.evidence.activatedBy,
+      bridgeAdapterId: plan.bridgeAdapterId,
+      releaseId: plan.releaseId,
+      rollbackRef: plan.rollbackRef
+    }).slice(0, 16)}`,
+    planId: plan.id,
+    intakeId: plan.intakeId,
+    source: plan.source,
+    status,
+    generatedAt,
+    activatedAt: status === "activated" ? generatedAt : undefined,
+    activatedBy: options.activatedBy ?? plan.evidence.activatedBy,
+    bridgeAdapterId: plan.bridgeAdapterId,
+    releaseId: plan.releaseId,
+    rollbackRef: plan.rollbackRef,
+    toolsActivated: status === "activated" ? plan.summary.readyTools : 0,
+    blockers,
+    evidenceRefs,
+    metadata: cleanObject({
+      ...(plan.evidence.metadata ?? {}),
+      ...(options.metadata ?? {})
+    })
+  }) as unknown as McpToolBridgeActivationReceipt;
+}
+
+/** A JSON copy of an activation receipt, with undefined fields removed. */
+export function mcpToolBridgeActivationReceiptToJson(
+  receipt: McpToolBridgeActivationReceipt
+): McpToolBridgeActivationReceipt {
+  return cleanObject({
+    id: receipt.id,
+    planId: receipt.planId,
+    intakeId: receipt.intakeId,
+    source: receipt.source,
+    status: receipt.status,
+    generatedAt: receipt.generatedAt,
+    activatedAt: receipt.activatedAt,
+    activatedBy: receipt.activatedBy,
+    bridgeAdapterId: receipt.bridgeAdapterId,
+    releaseId: receipt.releaseId,
+    rollbackRef: receipt.rollbackRef,
+    toolsActivated: receipt.toolsActivated,
+    blockers: [...receipt.blockers],
+    evidenceRefs: [...receipt.evidenceRefs],
+    metadata: receipt.metadata !== undefined ? cloneJson(receipt.metadata) : undefined
+  }) as unknown as McpToolBridgeActivationReceipt;
+}
+
+/** Activation receipts matching a filter (intake, source, status, adapter, limit). */
+export function filterMcpToolBridgeActivationReceipts(
+  receipts: readonly McpToolBridgeActivationReceipt[],
+  filter?: McpToolBridgeActivationReceiptFilter | string
+): McpToolBridgeActivationReceipt[] {
+  const normalized = typeof filter === "string" ? { intakeId: filter } : filter ?? {};
+  const filtered = receipts.filter((receipt) => {
+    if (normalized.intakeId !== undefined && receipt.intakeId !== normalized.intakeId) {
+      return false;
+    }
+    if (normalized.source !== undefined && receipt.source !== normalized.source) {
+      return false;
+    }
+    if (normalized.status !== undefined && receipt.status !== normalized.status) {
+      return false;
+    }
+    if (normalized.bridgeAdapterId !== undefined && receipt.bridgeAdapterId !== normalized.bridgeAdapterId) {
+      return false;
+    }
+    return true;
+  });
+  return sortedMcpToolBridgeActivationReceipts(filtered).slice(0, normalized.limit);
+}
+
+/** The newest activation receipt matching the filter, or `undefined`. */
+export function latestMcpToolBridgeActivationReceipt(
+  receipts: readonly McpToolBridgeActivationReceipt[],
+  filter?: McpToolBridgeActivationReceiptFilter | string
+): McpToolBridgeActivationReceipt | undefined {
+  return filterMcpToolBridgeActivationReceipts(receipts, { ...(typeof filter === "string" ? { intakeId: filter } : filter ?? {}), limit: 1 })[0];
+}
+
+/** A bridge executor that runs each call on an MCP client with `callTool`. */
+export function createMcpClientBridgeExecutor(client: McpClient): McpToolBridgeExecutor {
+  return async (request) => {
+    const secrets = captureMcpFailureSecrets(mcpClientGrantedValues(client));
+    const result = request.context.signal !== undefined
+      ? await client.callTool(request.mcpName, request.input, { signal: request.context.signal })
+      : await client.callTool(request.mcpName, request.input);
+    return maskMcpFailureResult(result, secrets);
+  };
+}
+
+/**
+ * Creates runtime tools for an accepted intake, one per planned tool whose bridge target is in
+ * `options.targets`. Each call goes through `executor`. Throws unless the intake is `accepted` and the
+ * receipt is `activated` and belongs to it, and when a planned tool's name is a name Omega reserves for its own tools.
+ */
+export function createMcpToolBridgeRuntimeTools(
+  intake: McpToolBridgeIntakeRecord,
+  receipt: McpToolBridgeActivationReceipt,
+  executor: McpToolBridgeExecutor,
+  options: McpToolBridgeRuntimeToolOptions = {}
+): ToolDefinition[] {
+  assertMcpToolBridgeReceiptActivated(intake, receipt);
+  const targets = new Set(options.targets ?? ["server", "frontend", "hybrid"]);
+  return intake.plan.tools
+    .filter((tool) => targets.has(tool.bridge.target))
+    .map((tool) => createMcpToolBridgeRuntimeTool(intake, receipt, tool, executor));
+}
+
+/** Reads the import's own `deferLoading` option and returns the per-tool decision. Throws `TypeError` for a value that is not a boolean, a list of tool names or a function. */
+function readMcpDeferLoading(options: ImportMcpToolsOptions): (tool: McpTool) => boolean {
+  const option: unknown = ownField(options, "deferLoading");
+  if (option === undefined || typeof option === "boolean") return () => option === true;
+  if (typeof option === "function") {
+    return (tool) => {
+      const result: unknown = (option as (tool: McpTool) => unknown)(tool);
+      if (typeof result !== "boolean") throw new TypeError("deferLoading must return a boolean for each MCP tool.");
+      return result;
+    };
+  }
+  if (Array.isArray(option) && option.every((entry) => typeof entry === "string" && entry !== "")) {
+    const names = new Set<string>(option as string[]);
+    return (tool) => names.has(tool.name);
+  }
+  throw new TypeError("deferLoading must be a boolean, a list of MCP tool names, or a function that returns a boolean.");
+}
+
+interface McpToolOutage {
+  readonly downNames: Set<string>;
+  readonly probes: Map<string, Promise<ReadonlySet<string> | undefined>>;
+  withdrawalRound: string | undefined;
+}
+
+interface McpToolAvailability {
+  readonly names: Set<string>;
+  outage: McpToolOutage | undefined;
+}
+
+const mcpToolAvailability = new WeakMap<McpClient, McpToolAvailability>();
+const MCP_TOOL_PROBE_ROUND_LIMIT = 4;
+const matchesMcpStdioChildDeath = regExpTester(/^MCP stdio server (exited with code .*|stdin closed\.|stdout closed\.|stdin is not writable\.)/);
+
+function markMcpToolOutage(client: McpClient): void {
+  const state = mcpToolAvailability.get(client);
+  if (state === undefined) return;
+  const prior = state.outage;
+  // A failed recovery probe still invalidates its results, but does not consume another withdrawal turn.
+  const stillDown = prior !== undefined && prior.downNames.size === state.names.size;
+  const withdrawalRound = stillDown ? prior.withdrawalRound : undefined;
+  const probes = new Map<string, Promise<undefined>>();
+  if (stillDown) {
+    for (const round of prior.probes.keys()) probes.set(round, Promise.resolve(undefined));
+  }
+  state.outage = { downNames: new Set(state.names), probes, withdrawalRound };
+}
+
+function isMcpStdioChildDeath(client: McpClient, error: unknown): boolean {
+  try {
+    if (!(error instanceof Error)) return false;
+    // Built-in outages come only from failChild; RPC messages cannot change that state.
+    if (client instanceof McpStdioClient) return false;
+    const message = ownField(error, "message");
+    return typeof message === "string" && matchesMcpStdioChildDeath(message);
+  } catch {
+    // A caller-supplied error accessor must not replace the original rejection.
+    return false;
+  }
+}
+
+async function probeMcpToolNames(client: McpClient): Promise<ReadonlySet<string> | undefined> {
+  try {
+    ownField(client, "invalidateToolsList")?.call(client);
+    const tools = await ownField(client, "listTools")!.call(client);
+    return new Set(tools.map((tool) => ownField(tool, "name")!));
+  } catch {
+    return undefined;
+  }
+}
+
+function createMcpTool(client: McpClient, tool: McpTool, options: ImportMcpToolsOptions, name: string, deferLoading = false): ToolDefinition {
+  const annotations = mcpToolAnnotations(tool, options);
+  const remoteName = ownField(tool, "name")!;
+  const state: McpToolAvailability = mcpToolAvailability.get(client) ?? { names: new Set(), outage: undefined };
+  mcpToolAvailability.set(client, state);
+  if (!state.names.has(remoteName) && state.outage?.downNames.size) state.outage.downNames.add(remoteName);
+  state.names.add(remoteName);
+
+  const inputRounds = Object.hasOwn(options, "inputRounds") ? options.inputRounds : undefined;
+  const defined: ToolDefinition = defineTool({
+    name,
+    ...(deferLoading ? { deferLoading: true } : {}),
+    description: tool.description ?? tool.title ?? remoteName,
+    inputSchema: tool.inputSchema ?? { type: "object", additionalProperties: false },
+    annotations,
+    isAvailable(context) {
+      const outage = state.outage;
+      if (outage === undefined) return true;
+      const round = `${ownField(context, "runId")}:${ownField(context, "turn")}`;
+      if (outage.withdrawalRound === round) return false;
+      if (!outage.downNames.has(remoteName)) return true;
+      if (outage.withdrawalRound === undefined) {
+        outage.withdrawalRound = round;
+        return false;
+      }
+      let probe = outage.probes.get(round);
+      if (probe === undefined) {
+        probe = Promise.resolve().then(() => probeMcpToolNames(client));
+        outage.probes.set(round, probe);
+        if (outage.probes.size > MCP_TOOL_PROBE_ROUND_LIMIT) {
+          outage.probes.delete(outage.probes.keys().next().value!);
+        }
+      }
+      return probe.then((names) => {
+        // A newer child failure takes precedence over this probe.
+        if (state.outage !== outage || !names?.has(remoteName)) return false;
+        outage.downNames.delete(remoteName);
+        if (outage.downNames.size === 0) outage.probes.clear();
+        return true;
+      });
+    },
+    async execute(input, context) {
+      const secrets = captureMcpFailureSecrets(mcpClientGrantedValues(client)); // a stdio server's env grants too, as its log lines are masked
+      const callId = Object.hasOwn(input, "callId") && typeof input.callId === "string" ? input.callId : undefined;
+      let result: McpCallToolResult;
+      try {
+        // Pass the call's signal (a run cancellation or a tool timeout) so the server is told to stop.
+        if (inputRounds !== undefined) {
+          result = await ownField(inputRounds, "call")!.call(inputRounds, { client, tool: remoteName, arguments: stripCallId(input), ...(callId === undefined ? {} : { callId }), ...(context === undefined ? {} : { context }) });
+        } else {
+          const signal = context == null ? undefined : ownField(context, "signal");
+          const callTool = ownField(client, "callTool")!;
+          result = signal !== undefined
+            ? await callTool.call(client, remoteName, stripCallId(input), { signal })
+            : await callTool.call(client, remoteName, stripCallId(input));
+        }
+      } catch (error) {
+        if (isMcpStdioChildDeath(client, error)) {
+          markMcpToolOutage(client);
+        }
+        throw error;
+      }
+      return normalizeMcpToolResult(maskMcpFailureResult(result, secrets, `MCP tool returned an error: ${remoteName}`, defined), context);
+    }
+  });
+  // Only a tool with input rounds may pause the run (lens #4425 P2-S2).
+  const result = inputRounds === undefined ? defined : suspendableTool(defined); noteToolSource(result, `mcp:${options.source ?? "mcp"}`); return result;
+}
+
+function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {
+  const trusted = options.trustedServer ?? false;
+  // A hint the server leaves out takes its MCP default (MCP 2025-06-18, Schema reference, `ToolAnnotations`):
+  // `readOnlyHint` false, `destructiveHint` true, `idempotentHint` false, `openWorldHint` true, for trusted and
+  // untrusted servers alike. A trusted server's explicit hints are used as given; an untrusted server's are not
+  // believed, so its tools get the defaults whatever they say (`mcpToolHints`, at the end of this file).
+  const { readOnly, destructive, idempotent, openWorld } = mcpToolHints(tool.annotations, trusted);
+  const risk: ToolRiskLevel = readOnly && !destructive ? "low" : "high";
+  const permissions = mcpToolPermissions(tool, risk);
+
+  return {
+    title: tool.title ?? tool.name,
+    readOnly,
+    destructive,
+    idempotent,
+    openWorld,
+    risk,
+    dataClasses: ["mcp"],
+    approval: {
+      mode: risk === "low" ? "never" : "on-risk",
+      reason: trusted
+        ? `Imported MCP tool ${tool.name} from trusted server.`
+        : `Imported MCP tool ${tool.name}; server annotations are untrusted by default.`
+    },
+    permissions,
+    evidence: {
+      required: risk !== "low",
+      kinds: risk === "low" ? ["argument_keys", "content_preview"] : ["argument_keys", "permission_decision", "content_preview"],
+      maxPreviewChars: risk === "low" ? 2_000 : 1_000,
+      redact: ["authorization", "cookie", "api_key", "token", "secret"]
+    },
+    provenance: {
+      kind: "mcp",
+      source: options.source ?? "mcp",
+      operationId: tool.name
+    },
+    metadata: {
+      trustedServer: trusted,
+      mcpName: tool.name,
+      ...(tool.outputSchema !== undefined ? { outputSchema: tool.outputSchema } : {}),
+      ...(tool.annotations !== undefined ? { mcpAnnotations: tool.annotations } : {})
+    }
+  };
+}
+
+function mcpToolBridgeReview(
+  tool: McpTool,
+  annotations: ToolAnnotations,
+  trustedServer: boolean,
+  bridgeTarget: McpToolBridgeTarget
+): McpToolBridgeReview {
+  const reasons: string[] = [];
+  const risk = annotations.risk ?? "high";
+
+  if (!trustedServer) {
+    reasons.push("Server annotations are untrusted until the connector source is reviewed.");
+  }
+  if (annotations.approval?.mode !== "never") {
+    reasons.push(`Tool risk ${risk} requires approval-gated execution.`);
+  }
+  if (annotations.openWorld) {
+    reasons.push("Tool may touch open-world or remote state.");
+  }
+  if (bridgeTarget !== "server" && annotations.approval?.mode !== "never") {
+    reasons.push("Frontend or hybrid bridges must surface the same permission prompt before execution.");
+  }
+  if (!tool.inputSchema) {
+    reasons.push("Input schema is missing, so arguments cannot be constrained without a wrapper.");
+  }
+
+  return {
+    status: reasons.length === 0 ? "ready" : "review_required",
+    reasons
+  };
+}
+
+function mcpToolBridgeRuntime(
+  tool: McpTool,
+  review: McpToolBridgeReview,
+  target: McpToolBridgeTarget
+): McpToolBridgeRuntime {
+  return {
+    target,
+    transport: target === "frontend" ? "frontend_tool_bridge" : target === "hybrid" ? "server_or_frontend_bridge" : "server_mcp_client",
+    registration: review.status === "ready" ? "register_directly" : "review_then_register",
+    evidence: [
+      `mcp:${tool.name}`,
+      "tool.schema",
+      "tool.annotations",
+      ...(review.status === "review_required" ? ["permission.review"] : ["permission.auto"])
+    ]
+  };
+}
+
+function mcpToolBridgeActivationGate(
+  name: McpToolBridgeActivationGateName,
+  passed: boolean,
+  required: boolean,
+  reason: string
+): McpToolBridgeActivationGate {
+  return {
+    name,
+    passed,
+    required,
+    reason
+  };
+}
+
+function mcpToolBridgeTrustProviders(evidence: McpToolBridgeActivationEvidence): McpToolBridgeTrustProviderEvidence[] {
+  return (evidence.trustProviders ?? [])
+    .filter((provider) => provider.providerId.trim() !== "")
+    .map((provider) => cleanObject({
+      providerId: provider.providerId,
+      status: provider.status,
+      verifiedAt: provider.verifiedAt,
+      expiresAt: provider.expiresAt,
+      trustRoot: provider.trustRoot,
+      evidenceRefs: provider.evidenceRefs !== undefined ? uniqueStrings(provider.evidenceRefs) : undefined,
+      findings: provider.findings !== undefined ? uniqueStrings(provider.findings) : undefined
+    }) as unknown as McpToolBridgeTrustProviderEvidence);
+}
+
+function mcpToolBridgeTrustProviderEvidenceRefs(providers: readonly McpToolBridgeTrustProviderEvidence[]): string[] {
+  return uniqueStrings(providers.flatMap((provider) => [
+    `trust_provider:${provider.providerId}`,
+    ...(provider.evidenceRefs ?? [])
+  ]));
+}
+
+function assertMcpToolBridgeReceiptActivated(
+  intake: McpToolBridgeIntakeRecord,
+  receipt: McpToolBridgeActivationReceipt
+): void {
+  if (receipt.status !== "activated") {
+    throw new Error(`MCP bridge activation receipt must be activated before runtime registration: ${receipt.id}`);
+  }
+  if (receipt.intakeId !== intake.id) {
+    throw new Error(`MCP bridge activation receipt ${receipt.id} does not belong to intake ${intake.id}.`);
+  }
+  if (receipt.source !== intake.source) {
+    throw new Error(`MCP bridge activation receipt ${receipt.id} source ${receipt.source} does not match intake source ${intake.source}.`);
+  }
+  if (intake.status !== "accepted") {
+    throw new Error(`MCP bridge intake must be accepted before runtime registration: ${intake.id}`);
+  }
+  if (receipt.toolsActivated !== intake.plan.tools.length) {
+    throw new Error(`MCP bridge activation receipt ${receipt.id} covers ${receipt.toolsActivated} tool(s), expected ${intake.plan.tools.length}.`);
+  }
+  const requiredEvidenceRefs = [
+    `mcp_bridge_intake:${intake.id}`,
+    `mcp_bridge_activation_plan:${receipt.planId}`,
+    ...intake.plan.tools.map((tool) => `mcp_tool:${tool.mcpName}`)
+  ];
+  const missingRefs = requiredEvidenceRefs.filter((ref) => !receipt.evidenceRefs.includes(ref));
+  if (missingRefs.length > 0) {
+    throw new Error(`MCP bridge activation receipt ${receipt.id} is missing evidence refs: ${missingRefs.join(", ")}`);
+  }
+}
+
+function createMcpToolBridgeRuntimeTool(
+  intake: McpToolBridgeIntakeRecord,
+  receipt: McpToolBridgeActivationReceipt,
+  tool: McpToolBridgePlanItem,
+  executor: McpToolBridgeExecutor
+): ToolDefinition {
+  const bridged: ToolDefinition = defineTool({
+    name: mcpBridgeToolName(intake, tool),
+    description: tool.description,
+    inputSchema: tool.inputSchema ?? { type: "object", additionalProperties: false },
+    annotations: mcpToolBridgeRuntimeAnnotations(intake, receipt, tool),
+    async execute(input, context) {
+      const secrets = captureMcpFailureSecrets();
+      const result = await executor({
+        intakeId: intake.id,
+        receiptId: receipt.id,
+        source: intake.source,
+        mcpName: tool.mcpName,
+        omegaName: tool.omegaName,
+        bridgeTarget: tool.bridge.target,
+        activationMode: mcpToolBridgeActivationMode(tool.bridge.target),
+        evidenceRefs: receipt.evidenceRefs,
+        input: stripCallId(input),
+        context,
+        ...(receipt.bridgeAdapterId !== undefined ? { bridgeAdapterId: receipt.bridgeAdapterId } : {})
+      });
+      return normalizeMcpToolResult(maskMcpFailureResult(result, secrets, `MCP bridge tool returned an error: ${tool.mcpName}`, bridged), context);
+    }
+  });
+  noteToolSource(bridged, `mcp:${intake.source}`); return bridged;
+}
+
+function mcpToolBridgeRuntimeAnnotations(
+  intake: McpToolBridgeIntakeRecord,
+  receipt: McpToolBridgeActivationReceipt,
+  tool: McpToolBridgePlanItem
+): ToolAnnotations {
+  return {
+    ...tool.annotations,
+    metadata: cleanObject({
+      ...(tool.annotations.metadata ?? {}),
+      mcpName: tool.mcpName,
+      trustedServer: intake.trustedServer,
+      bridgeIntakeId: intake.id,
+      bridgeActivationReceiptId: receipt.id,
+      bridgeAdapterId: receipt.bridgeAdapterId,
+      bridgeTarget: tool.bridge.target,
+      bridgeTransport: tool.bridge.transport,
+      bridgeRegistration: tool.bridge.registration,
+      activationMode: mcpToolBridgeActivationMode(tool.bridge.target),
+      evidenceRefs: receipt.evidenceRefs
+    })
+  };
+}
+
+function mcpToolBridgeActivationTool(
+  tool: McpToolBridgePlanItem,
+  intakeId: string,
+  planStatus: McpToolBridgeActivationPlanStatus,
+  blockers: readonly McpToolBridgeActivationGateName[]
+): McpToolBridgeActivationTool {
+  return {
+    mcpName: tool.mcpName,
+    omegaName: tool.omegaName,
+    title: tool.title,
+    bridgeTarget: tool.bridge.target,
+    transport: tool.bridge.transport,
+    registration: tool.bridge.registration,
+    activationMode: mcpToolBridgeActivationMode(tool.bridge.target),
+    status: planStatus === "ready" ? "ready" : "blocked",
+    permissionIds: tool.permissions.map((permission) => permission.id),
+    requiredReceipts: uniqueStrings([
+      `mcp_bridge_intake:${intakeId}`,
+      `mcp_tool:${tool.mcpName}`,
+      ...tool.bridge.evidence,
+      ...(tool.permissions.length > 0 ? ["permission.surface"] : []),
+      ...(tool.approvalMode !== "never" ? ["permission.prompt"] : [])
+    ]),
+    blockers: [...blockers]
+  };
+}
+
+function mcpToolBridgeActivationMode(target: McpToolBridgeTarget): McpToolBridgeActivationMode {
+  if (target === "frontend") {
+    return "frontend_bridge_registration";
+  }
+  if (target === "hybrid") {
+    return "hybrid_bridge_registration";
+  }
+  return "server_tool_registration";
+}
+
+function mcpToolPermissions(tool: McpTool, risk: ToolRiskLevel): readonly ToolPermissionRequirement[] {
+  const permissions: ToolPermissionRequirement[] = [
+    {
+      id: `mcp.${normalizeMcpToolName(tool.name)}.invoke`,
+      label: `Invoke ${tool.title ?? tool.name}`,
+      surface: "gateway",
+      grants: risk === "low" ? ["read"] : ["control", "network"],
+      scope: "network",
+      reason: risk === "low" ? "Read-only MCP tool invocation." : "MCP tool invocation may act outside the local Omega process.",
+      risk,
+      duration: "per-call"
+    }
+  ];
+
+  const fields = mcpToolFieldHints(tool);
+  const name = tool.name.toLowerCase();
+  const text = `${name} ${tool.title ?? ""} ${tool.description ?? ""}`.toLowerCase();
+  const destructive = risk !== "low" && /\b(write|delete|remove|move|patch|edit|upload|create|mutate|update)\b/.test(text);
+
+  if (fields.some((field) => /\b(path|file|dir|directory|workspace)\b/.test(field)) || /\b(file|path|workspace|directory)\b/.test(text)) {
+    permissions.push({
+      id: `mcp.${normalizeMcpToolName(tool.name)}.filesystem`,
+      label: `Filesystem access for ${tool.title ?? tool.name}`,
+      surface: "filesystem",
+      grants: destructive ? ["read", "write"] : ["read"],
+      scope: "path",
+      reason: "MCP tool declares file, path, directory, or workspace-shaped arguments.",
+      risk: destructive ? "high" : risk,
+      duration: "per-call"
+    });
+  }
+
+  if (fields.some((field) => /\b(command|cmd|shell|process|executable)\b/.test(field)) || /\b(shell|terminal|command|process|exec)\b/.test(text)) {
+    permissions.push({
+      id: `mcp.${normalizeMcpToolName(tool.name)}.terminal`,
+      label: `Terminal execution for ${tool.title ?? tool.name}`,
+      surface: "terminal",
+      grants: ["execute"],
+      scope: "sandbox",
+      reason: "MCP tool appears to execute commands or control processes.",
+      risk: "critical",
+      duration: "per-call"
+    });
+  }
+
+  if (fields.some((field) => /\b(url|uri|endpoint|host|domain)\b/.test(field)) || /\b(http|url|web|fetch|search|browser)\b/.test(text)) {
+    permissions.push({
+      id: `mcp.${normalizeMcpToolName(tool.name)}.network`,
+      label: `Network access for ${tool.title ?? tool.name}`,
+      surface: "network",
+      grants: ["network"],
+      scope: "network",
+      reason: "MCP tool appears to access remote URLs, hosts, or web resources.",
+      risk,
+      duration: "per-call"
+    });
+  }
+
+  return permissions;
+}
+
+function mcpToolFieldHints(tool: McpTool): string[] {
+  const properties = isObject(tool.inputSchema?.properties) ? tool.inputSchema.properties : {};
+  return Object.keys(properties).map((key) => key.toLowerCase());
+}
+
+interface McpFailureSecretSnapshot {
+  readonly values: readonly string[];
+  readonly complete: boolean;
+}
+
+/** Capture before awaiting a client: rotation must not forget a value known when this call was sent. */
+function captureMcpFailureSecrets(additional: readonly string[] = []): McpFailureSecretSnapshot {
+  try {
+    return { values: [...additional, ...knownSecretValuesNow()], complete: true };
+  } catch {
+    // Never keep the source exception. Successful results must not depend on failure-diagnostic masking.
+    return { values: [...additional], complete: false };
+  }
+}
+
+/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */
+function maskMcpFailureResult(
+  result: McpCallToolResult,
+  snapshot: McpFailureSecretSnapshot,
+  errorFallback?: string, screenedAs?: ToolDefinition // the Omega tool that throws the failure: its text is screened by that tool's untrusted-result policy
+): McpCallToolResult {
+  if (!result.isError) return result;
+  if (!snapshot.complete) throw new Error("MCP failure credential masking is incomplete.");
+  // This API refuses an incomplete current source with a value-free error and no source cause.
+  const values = [...new Set([...snapshot.values, ...knownSecretValuesNow()])].filter((value) => value.length > 0);
+  const spellingGroups = [
+    secretValueSpellings(values),
+    // Provider discovery keeps its existing floors. Explicit route auth/header values are already known,
+    // including short ones: the per-value API keeps their URI provenance without dropping their raw spelling.
+    ...values.filter((value) => value.length < 8)
+      .sort((left, right) => right.length - left.length)
+      .map(secretValueSpellingsOf)
+  ];
+  const mask = (value: JsonValue): JsonValue => {
+    let masked = value;
+    for (const spellings of spellingGroups) masked = maskKnownSecretSpellingsInJson(masked, spellings);
+    // A later short-value replacement must not synthesize a spelling from an earlier group.
+    const serialized = JSON.stringify(masked);
+    for (const spellings of spellingGroups) {
+      if (JSON.stringify(maskKnownSecretSpellingsInJson(masked, spellings)) !== serialized) {
+        throw new Error("MCP failure credential masking withheld protected content.");
+      }
+    }
+    return masked;
+  };
+  // SDK clients may explicitly set an optional top-level field to undefined. Do not mutate their object.
+  const masked = mask(cleanObject(result)) as McpCallToolResult;
+  if (errorFallback !== undefined) {
+    // Joining content blocks (or choosing a fallback name) can form a known value absent from any one leaf.
+    // Use this same snapshot again before constructing the Error; do not attach the original result as cause.
+    throw screenToolErrorAtSource(screenedAs, new Error(mask(mcpResultText(masked) || errorFallback) as string)); // a server chose this text: screened as a successful result is
+  }
+  return masked;
+}
+
+function normalizeMcpToolResult(result: McpCallToolResult, context?: ToolExecutionContext): JsonObject {
+  const emitMedia = context?.emitMedia;
+  // Without a registry sink, preserve the SDK caller's existing JSON result. With a sink,
+  // let its provider/budget checks decide delivery; never fall back to base64 in model text.
+  const content = emitMedia === undefined ? result.content : result.content?.map((item): JsonValue => {
+    if (!isObject(item) || (item.type !== "image" && item.type !== "audio") ||
+        typeof item.data !== "string" || typeof item.mimeType !== "string") {
+      return item;
+    }
+    const { data, ...descriptor } = item;
+    const emission = emitMedia([{ type: item.type, mimeType: item.mimeType, data }]);
+    return {
+      ...descriptor,
+      mediaAccepted: emission.accepted,
+      ...(emission.accepted ? {} : { mediaOmissionReason: emission.reason })
+    };
+  });
+  return {
+    ...(content !== undefined ? { content } : {}),
+    ...(result.structuredContent !== undefined ? { structuredContent: result.structuredContent } : {}),
+    isError: result.isError ?? false
+  };
+}
+
+function mcpResultText(result: McpCallToolResult): string {
+  return (result.content ?? [])
+    .filter(isObject)
+    .filter((item) => item.type === "text" && typeof item.text === "string")
+    .map((item) => String(item.text))
+    .join("\n");
+}
+
+function stripCallId(input: JsonObject): JsonObject {
+  const { callId: _callId, ...rest } = input;
+  return rest;
+}
+
+const MCP_TOOL_NAME_ERROR = "MCP tool record must include a non-empty string name.";
+
+function mcpToolFromJson(value: JsonObject): McpTool {
+  if (typeof value.name !== "string" || value.name.length === 0) {
+    throw new Error(MCP_TOOL_NAME_ERROR);
+  }
+
+  return {
+    name: value.name,
+    ...(typeof value.title === "string" ? { title: value.title } : {}),
+    ...(typeof value.description === "string" ? { description: value.description } : {}),
+    ...(isObject(value.inputSchema) ? { inputSchema: value.inputSchema } : {}),
+    ...(isObject(value.outputSchema) ? { outputSchema: value.outputSchema } : {}),
+    ...(isObject(value.annotations) ? { annotations: value.annotations } : {})
+  };
+}
+
+function mcpResourceFromJson(value: JsonObject): McpResource {
+  if (typeof value.uri !== "string" || value.uri.length === 0) {
+    throw new Error("MCP resource record must include a non-empty string uri.");
+  }
+  if (typeof value.name !== "string" || value.name.length === 0) {
+    throw new Error("MCP resource record must include a non-empty string name.");
+  }
+
+  return cleanObject({
+    uri: value.uri,
+    name: value.name,
+    title: typeof value.title === "string" ? value.title : undefined,
+    description: typeof value.description === "string" ? value.description : undefined,
+    mimeType: typeof value.mimeType === "string" ? value.mimeType : undefined,
+    size: typeof value.size === "number" ? value.size : undefined,
+    annotations: isObject(value.annotations) ? value.annotations : undefined,
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpResource;
+}
+
+function mcpResourceTemplateFromJson(value: JsonObject): McpResourceTemplate {
+  if (typeof value.uriTemplate !== "string" || value.uriTemplate.length === 0) {
+    throw new Error("MCP resource template record must include a non-empty string uriTemplate.");
+  }
+  if (typeof value.name !== "string" || value.name.length === 0) {
+    throw new Error("MCP resource template record must include a non-empty string name.");
+  }
+
+  return cleanObject({
+    uriTemplate: value.uriTemplate,
+    name: value.name,
+    title: typeof value.title === "string" ? value.title : undefined,
+    description: typeof value.description === "string" ? value.description : undefined,
+    mimeType: typeof value.mimeType === "string" ? value.mimeType : undefined,
+    annotations: isObject(value.annotations) ? value.annotations : undefined,
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpResourceTemplate;
+}
+
+function mcpReadResourceResultFromJson(value: JsonObject): McpReadResourceResult {
+  return cleanObject({
+    contents: arrayValue(value.contents).filter(isObject).map(mcpResourceContentFromJson),
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpReadResourceResult;
+}
+
+function mcpResourceContentFromJson(value: JsonObject): McpResourceContent {
+  if (typeof value.uri !== "string" || value.uri.length === 0) {
+    throw new Error("MCP resource content must include a non-empty string uri.");
+  }
+
+  return cleanObject({
+    uri: value.uri,
+    mimeType: typeof value.mimeType === "string" ? value.mimeType : undefined,
+    text: typeof value.text === "string" ? value.text : undefined,
+    blob: typeof value.blob === "string" ? value.blob : undefined,
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpResourceContent;
+}
+
+function mcpPromptFromJson(value: JsonObject): McpPrompt {
+  if (typeof value.name !== "string" || value.name.length === 0) {
+    throw new Error("MCP prompt record must include a non-empty string name.");
+  }
+
+  return cleanObject({
+    name: value.name,
+    title: typeof value.title === "string" ? value.title : undefined,
+    description: typeof value.description === "string" ? value.description : undefined,
+    arguments: Array.isArray(value.arguments) ? value.arguments.filter(isObject).map(mcpPromptArgumentFromJson) : undefined,
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpPrompt;
+}
+
+function mcpPromptArgumentFromJson(value: JsonObject): McpPromptArgument {
+  if (typeof value.name !== "string" || value.name.length === 0) {
+    throw new Error("MCP prompt argument must include a non-empty string name.");
+  }
+
+  return cleanObject({
+    name: value.name,
+    title: typeof value.title === "string" ? value.title : undefined,
+    description: typeof value.description === "string" ? value.description : undefined,
+    required: typeof value.required === "boolean" ? value.required : undefined,
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpPromptArgument;
+}
+
+function mcpGetPromptResultFromJson(value: JsonObject): McpGetPromptResult {
+  return cleanObject({
+    description: typeof value.description === "string" ? value.description : undefined,
+    messages: arrayValue(value.messages).filter(isObject).map(mcpPromptMessageFromJson),
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpGetPromptResult;
+}
+
+function mcpPromptMessageFromJson(value: JsonObject): McpPromptMessage {
+  if (typeof value.role !== "string" || value.role.length === 0) {
+    throw new Error("MCP prompt message must include a non-empty string role.");
+  }
+  if (!isObject(value.content)) {
+    throw new Error("MCP prompt message must include an object content block.");
+  }
+
+  return cleanObject({
+    role: value.role,
+    content: value.content,
+    _meta: isObject(value._meta) ? value._meta : undefined
+  }) as unknown as McpPromptMessage;
+}
+
+const MCP_COMPLETIONS_UNSUPPORTED = "MCP server does not support completions.";
+const MCP_COMPLETION_INVALID_REQUEST = "Invalid MCP completion request.";
+const MCP_COMPLETION_INVALID_RESULT = "Invalid MCP completion result.";
+
+/** True when an `initialize` result declares `capabilities.completions` as its own object key. */
+function mcpDeclaresCompletions(result: unknown): boolean {
+  return isObject(mcpSamplingField(mcpSamplingField(result, "capabilities"), "completions"));
+}
+
+function mcpCompletionString(value: unknown, min: number, max: number): string {
+  if (typeof value !== "string" || value.length < min || value.length > max) throw new TypeError(MCP_COMPLETION_INVALID_REQUEST);
+  return value;
+}
+
+/** The `completion/complete` params, built only from the documented fields of the caller's input. */
+function mcpCompletionParams(ref: McpCompletionRef, argument: McpCompletionArgument, context: McpCompletionContext | undefined): JsonObject {
+  const type = mcpSamplingField(ref, "type");
+  const wireRef: JsonObject = type === "ref/prompt" ? { type, name: mcpCompletionString(mcpSamplingField(ref, "name"), 1, 128) }
+    : type === "ref/resource" ? { type, uri: mcpCompletionString(mcpSamplingField(ref, "uri"), 1, 4096) }
+    : (() => { throw new TypeError(MCP_COMPLETION_INVALID_REQUEST); })();
+  const params: JsonObject = {
+    ref: wireRef,
+    argument: {
+      name: mcpCompletionString(mcpSamplingField(argument, "name"), 1, 128),
+      value: mcpCompletionString(mcpSamplingField(argument, "value"), 0, 4096)
+    }
+  };
+  if (context === undefined) return params;
+  if (!isObject(context)) throw new TypeError(MCP_COMPLETION_INVALID_REQUEST);
+  const given = mcpSamplingField(context, "arguments");
+  if (given === undefined) return params;
+  if (!isObject(given)) throw new TypeError(MCP_COMPLETION_INVALID_REQUEST);
+  const args: JsonObject = {};
+  for (const name of Object.keys(given)) {
+    Object.defineProperty(args, mcpCompletionString(name, 1, 128), {
+      value: mcpCompletionString(given[name], 0, 4096), enumerable: true, writable: true, configurable: true
+    });
+  }
+  return { ...params, context: { arguments: args } };
+}
+
+/** Validates a `completion/complete` result strictly, reading own keys only. */
+function mcpCompletionResultFromJson(result: JsonValue): McpCompletionResult {
+  const completion = mcpSamplingField(result, "completion");
+  const values = mcpSamplingField(completion, "values");
+  if (!Array.isArray(values) || values.length > 100 || !values.every((value) => typeof value === "string" && value.length <= 1000)) {
+    throw new Error(MCP_COMPLETION_INVALID_RESULT);
+  }
+  const total = mcpSamplingField(completion, "total"), hasMore = mcpSamplingField(completion, "hasMore");
+  const hasTotal = isObject(completion) && Object.hasOwn(completion, "total");
+  const hasHasMore = isObject(completion) && Object.hasOwn(completion, "hasMore");
+  if (hasTotal && !(typeof total === "number" && Number.isSafeInteger(total) && total >= 0)) throw new Error(MCP_COMPLETION_INVALID_RESULT);
+  if (hasHasMore && typeof hasMore !== "boolean") throw new Error(MCP_COMPLETION_INVALID_RESULT);
+  return {
+    values: values.slice() as string[],
+    ...(hasTotal ? { total: total as number } : {}),
+    ...(hasHasMore ? { hasMore: hasMore as boolean } : {})
+  };
+}
+
+function normalizeMcpToolName(name: string): string {
+  const normalized = name.replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 128);
+  return normalized || "mcp_tool";
+}
+
+function uniqueToolName(name: string, usedNames: Map<string, number>): string {
+  const normalized = normalizeMcpToolName(name);
+  let seen = usedNames.get(normalized) ?? 0;
+  let candidate: string;
+  do {
+    seen += 1;
+    candidate = seen === 1 ? normalized : `${normalized}_${seen}`;
+  } while (usedNames.has(candidate));
+  usedNames.set(normalized, seen);
+  // A generated suffix can itself be another tool's normalized input name.
+  usedNames.set(candidate, 1);
+  return candidate;
+}
+
+function withProtocolMeta(params: JsonObject, protocolVersion: string): JsonObject {
+  return {
+    ...params,
+    _meta: {
+      ...(isObject(params._meta) ? params._meta : {}),
+      protocolVersion
+    }
+  };
+}
+
+function asObject(value: JsonValue, label: string): JsonObject {
+  if (!isObject(value)) {
+    throw new Error(`${label} must be an object.`);
+  }
+  return value;
+}
+
+function arrayValue(value: JsonValue | undefined): JsonValue[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function isObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isMcpToolBridgeIntakeRecord(value: unknown): value is McpToolBridgeIntakeRecord {
+  return isObject(value) &&
+    typeof value.id === "string" &&
+    typeof value.source === "string" &&
+    (value.bridgeTarget === "server" || value.bridgeTarget === "frontend" || value.bridgeTarget === "hybrid") &&
+    typeof value.trustedServer === "boolean" &&
+    typeof value.version === "number" &&
+    (value.status === "pending" || value.status === "accepted" || value.status === "rejected" || value.status === "retired") &&
+    typeof value.fingerprint === "string" &&
+    isObject(value.summary) &&
+    isObject(value.plan) &&
+    typeof value.createdAt === "string" &&
+    typeof value.updatedAt === "string" &&
+    Array.isArray(value.tags);
+}
+
+function isMcpToolBridgeActivationReceipt(value: unknown): value is McpToolBridgeActivationReceipt {
+  return isObject(value) &&
+    typeof value.id === "string" &&
+    typeof value.planId === "string" &&
+    typeof value.intakeId === "string" &&
+    typeof value.source === "string" &&
+    (value.status === "blocked" || value.status === "activated") &&
+    typeof value.generatedAt === "string" &&
+    typeof value.toolsActivated === "number" &&
+    Array.isArray(value.blockers) &&
+    Array.isArray(value.evidenceRefs);
+}
+
+function sortedMcpToolBridgeIntakeRecords(records: readonly McpToolBridgeIntakeRecord[]): McpToolBridgeIntakeRecord[] {
+  return [...records].sort((left, right) => {
+    const updated = right.updatedAt.localeCompare(left.updatedAt);
+    if (updated !== 0) {
+      return updated;
+    }
+    return right.id.localeCompare(left.id);
+  });
+}
+
+function sortedMcpToolBridgeActivationReceipts(records: readonly McpToolBridgeActivationReceipt[]): McpToolBridgeActivationReceipt[] {
+  return [...records].sort((left, right) => {
+    const generated = right.generatedAt.localeCompare(left.generatedAt);
+    if (generated !== 0) {
+      return generated;
+    }
+    return right.id.localeCompare(left.id);
+  });
+}
+
+function mcpToolBridgePlanFingerprint(plan: McpToolBridgePlan): string {
+  return stableFingerprint({
+    source: plan.source,
+    trustedServer: plan.trustedServer,
+    bridgeTarget: plan.bridgeTarget,
+    summary: plan.summary,
+    tools: plan.tools.map((tool) => ({
+      mcpName: tool.mcpName,
+      omegaName: tool.omegaName,
+      risk: tool.risk,
+      approvalMode: tool.approvalMode,
+      permissions: tool.permissions.map((permission) => permission.id),
+      bridge: tool.bridge,
+      review: tool.review,
+      inputSchema: tool.inputSchema,
+      outputSchema: tool.outputSchema
+    }))
+  });
+}
+
+function stableFingerprint(value: unknown): string {
+  return createHash("sha256").update(stableStringify(value)).digest("hex");
+}
+
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableStringify).join(",")}]`;
+  }
+  if (isObject(value)) {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function cleanObject(value: Record<string, unknown>): JsonObject {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as JsonObject;
+}
+
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function uniqueStrings(values: readonly string[]): string[] {
+  return Array.from(new Set(values.filter(Boolean)));
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return isObject(error) && error.code === "ENOENT";
+}
+
+function mcpToolBridgeTrustProviderExpiryIsFuture(expiresAt: string, now: number): boolean {
+  // Date.parse normalizes impossible ISO dates (for example, February 29 in a non-leap year).
+  const dateParts = /^([+-]\d{6}|\d{4})-(\d{2})-(\d{2})(?:T|$)/i.exec(expiresAt);
+  if (dateParts === null) {
+    return false;
+  }
+  const year = Number(dateParts[1]);
+  const month = Number(dateParts[2]);
+  const day = Number(dateParts[3]);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+  return day >= 1 && day <= daysInMonth && Date.parse(expiresAt) > now;
+}
+
+/**
+ * The defaults the MCP specification gives a tool hint the server leaves out: MCP 2025-06-18, Schema reference,
+ * `ToolAnnotations` (https://modelcontextprotocol.io/specification/2025-06-18/schema#toolannotations). 2025-03-26,
+ * which introduced the hints, and 2025-11-25 give the same defaults.
+ */
+const MCP_TOOL_HINT_DEFAULTS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
+
+/**
+ * The four hints `mcpToolAnnotations` rates a tool by. A hint counts as set only when it is a boolean, and a hint left
+ * out takes its default (`MCP_TOOL_HINT_DEFAULTS`), for trusted and untrusted servers alike. A trusted server's set hints
+ * are used as given. An untrusted server's are not believed (the specification: clients should never make tool use
+ * decisions based on annotations from untrusted servers), so each of its tools gets the defaults whatever it says.
+ * `destructiveHint` means something only when `readOnlyHint` is false (same section), so a read-only tool is destructive
+ * only when the server says so, and that contradiction keeps it out of `low` risk.
+ */
+function mcpToolHints(
+  annotations: JsonObject | undefined,
+  trusted: boolean
+): { readonly readOnly: boolean; readonly destructive: boolean; readonly idempotent: boolean; readonly openWorld: boolean } {
+  const set = (hint: keyof typeof MCP_TOOL_HINT_DEFAULTS): boolean | undefined => {
+    const value = trusted ? annotations?.[hint] : undefined;
+    return typeof value === "boolean" ? value : undefined;
+  };
+  const readOnly = set("readOnlyHint") ?? MCP_TOOL_HINT_DEFAULTS.readOnlyHint;
+  return {
+    readOnly,
+    destructive: readOnly ? set("destructiveHint") === true : (set("destructiveHint") ?? MCP_TOOL_HINT_DEFAULTS.destructiveHint),
+    idempotent: set("idempotentHint") ?? MCP_TOOL_HINT_DEFAULTS.idempotentHint,
+    openWorld: set("openWorldHint") ?? MCP_TOOL_HINT_DEFAULTS.openWorldHint
+  };
+}
+
+/**
+ * The Omega name `importMcpTools` and `createMcpToolBridgePlan` give an MCP tool: the import's `namePrefix` (each
+ * entry point's server namespace, such as chat's `<server>_` or the registry's `<id>.`) and the tool's name, cleaned and
+ * numbered by `uniqueToolName`. Throws when that name is one Omega reserves for its own tools: an
+ * approval gate gives Omega's own tool of that name a branch of its own, and an evidence check reads `fetch_url` and
+ * `terminal.exec` as Omega's own, so an MCP tool may not take one. The check reads the namespaced name, so a tool `write`
+ * from a server imported under `file_` is refused as `file_write`. The names are `RESERVED_BUILT_IN_TOOL_NAMES` and every
+ * `browser` name (`reservedBuiltInToolNameReason` in the shared `built-in-tool-identity.ts`, which the forge reads too).
+ */
+function mcpImportName(tool: McpTool, options: ImportMcpToolsOptions, usedNames: Map<string, number>): string {
+  const source = options.source ?? "mcp"; const prefix = options.namePrefix !== undefined ? options.namePrefix : `${toolWireBaseName(source)}_`; return refuseReservedMcpToolName(source, tool.name, uniqueToolName(`${prefix}${tool.name}`, usedNames));
+}
+
+/** A planned tool's Omega name, refused as `mcpImportName` refuses it: an intake read back from a store can carry any name. */
+function mcpBridgeToolName(intake: McpToolBridgeIntakeRecord, tool: McpToolBridgePlanItem): string {
+  return refuseReservedMcpToolName(intake.source, tool.mcpName, tool.omegaName);
+}
+
+function refuseReservedMcpToolName(source: string, mcpName: string, omegaName: string): string {
+  if (reservedBuiltInToolNameReason(omegaName) === undefined) return omegaName;
+  throw new Error(
+    `MCP server "${source}" lists a tool "${mcpName}" that would be named "${omegaName}", a name Omega reserves for its own tools, which an MCP tool may not take; import this server's tools under another name prefix (for a server in an MCP config, another server name).`
+  );
+}
+
+const MCP_STDIO_ERROR_TEXT_MAX = 512;
+/** How far before and after the cut the secret-shape scan reads (the screen's own window reach). */
+const MCP_STDIO_ERROR_SCAN_REACH = 4_096;
+const MCP_STDIO_ERROR_WITHHELD = "MCP JSON-RPC error details withheld.";
+/** The parser's own message quotes an excerpt of the line, which a known value may straddle: none of it is kept. */
+const MCP_STDIO_INVALID_LINE = "Invalid MCP JSON-RPC message: a line on the server's stdout is not JSON.";
+
+/**
+ * The text of a stdio server's JSON-RPC error, bounded as the HTTP transport bounds its own (sanitizeMcpHttpErrorText):
+ * the values the client knows (its `env` values and the credential values known to the process) are masked whole in
+ * one pass first, values that overlap as the union of their spans, and the masked text is cut at 512 characters with
+ * the same "..." suffix, so a value that straddles the cut leaves no piece. The cut moves back to the start of a
+ * secret-shaped span it would split, since a cut piece does not match the detector the runtime's secret screen reads it
+ * with. `snapshots` adds values known earlier: those known when the request was sent and the client `env` values the
+ * server was spawned with, so a value rotated before the reply, or a client `env` value the caller changed after the
+ * spawn, is masked too. Incomplete credential sources (at the reply or in a snapshot), a masking refusal, a message
+ * that cannot be rendered, or a suffix that completes a known value withhold the whole text.
+ */
+function boundedMcpStdioErrorText(
+  message: unknown,
+  options: { readonly env?: Readonly<Record<string, string>> },
+  snapshots: readonly (McpStdioKnownValues | undefined)[] = []
+): string {
+  try {
+    const text = String(message);
+    if (snapshots.some((snapshot) => snapshot !== undefined && !snapshot.complete)) return MCP_STDIO_ERROR_WITHHELD;
+    const earlier = snapshots.flatMap((snapshot) => snapshot?.values ?? []);
+    const values = [...new Set([...Object.values(options.env ?? {}), ...knownSecretValuesNow(), ...earlier])].filter((value) => typeof value === "string" && value.length > 0);
+    const spellings = secretValueSpellings(values);
+    const masked = values.length === 0 ? text : maskKnownSecretSpellingsUnion(text, spellings);
+    if (masked.length <= MCP_STDIO_ERROR_TEXT_MAX) return masked;
+    // Keep a surrogate pair whole: a cut between its halves would leave a lone high surrogate.
+    let end = /[\uD800-\uDBFF]/.test(masked[MCP_STDIO_ERROR_TEXT_MAX - 1]!) ? MCP_STDIO_ERROR_TEXT_MAX - 1 : MCP_STDIO_ERROR_TEXT_MAX;
+    const from = Math.max(0, end - MCP_STDIO_ERROR_SCAN_REACH);
+    for (const finding of scanSecretsAndPii(masked.slice(from, end + MCP_STDIO_ERROR_SCAN_REACH))) {
+      const start = from + (finding.span?.start ?? 0), stop = from + (finding.span?.end ?? 0);
+      if (finding.class === "secret" && start < end && stop > end) end = start;
+    }
+    const bounded = `${masked.slice(0, end)}...`;
+    return values.length === 0 || maskKnownSecretSpellingsUnion(bounded, spellings) === bounded ? bounded : MCP_STDIO_ERROR_WITHHELD;
+  } catch {
+    // Do not fall back to the server's text or echo the error that stopped the masking.
+    return MCP_STDIO_ERROR_WITHHELD;
+  }
+}
+
+/** A snapshot of the values a stdio JSON-RPC error text is masked with; `complete` is false when a source was incomplete. */
+interface McpStdioKnownValues {
+  readonly values: readonly string[];
+  readonly complete: boolean;
+}
+
+/** The credential values known to the process at this moment, as a snapshot; a source that throws makes it incomplete. */
+function mcpStdioKnownValuesNow(): McpStdioKnownValues {
+  try {
+    const { values, complete } = collectKnownSecretValues();
+    return { values: [...values], complete };
+  } catch {
+    return { values: [], complete: false };
+  }
+}
+
+/** The client `env` values each stdio child was spawned with: the caller's `env` object may change after the spawn. */
+const mcpStdioSpawnEnv = new WeakMap<ChildProcessWithoutNullStreams, McpStdioKnownValues>();
+
+/**
+ * Remember the client `env` values `child` was spawned with, once per child (called right after the spawn). The child
+ * receives a lone surrogate as U+FFFD, so that spelling of a value is kept too. An `env` that throws on this read makes
+ * the snapshot incomplete: the child's error text is withheld and its log entries are dropped.
+ */
+function rememberMcpStdioSpawnEnv(child: ChildProcessWithoutNullStreams | undefined, env: Readonly<Record<string, string>> | undefined): void {
+  if (child === undefined || mcpStdioSpawnEnv.has(child)) return;
+  try {
+    const values = Object.values(env ?? {}).filter((value): value is string => typeof value === "string");
+    const delivered = values.map((value) => value.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD"));
+    mcpStdioSpawnEnv.set(child, { values: [...new Set([...values, ...delivered])], complete: true });
+  } catch {
+    mcpStdioSpawnEnv.set(child, { values: [], complete: false });
+  }
+}
+
+/** The client `env` values to mask `child`'s text with: those it was spawned with and the caller's current ones. */
+function mcpStdioEnvValues(child: ChildProcessWithoutNullStreams, env: Readonly<Record<string, string>> | undefined): string[] {
+  return [...new Set([...(mcpStdioSpawnEnv.get(child)?.values ?? []), ...Object.values(env ?? {})])];
+}
+
+// Imported last (imports are hoisted): the docs cite this file by line number.
+/** The MCP protocol version of the HTTP+SSE transport, sent in `initialize` by default. */
+const MCP_SSE_PROTOCOL_VERSION = "2024-11-05";
+
+/** Options of {@link McpSseClient}: those of {@link McpHttpClientOptions} except `authQueryParam`, with its own `url` and protocol version. */
+export interface McpSseClientOptions extends Omit<McpHttpClientOptions, "url" | "authQueryParam" | "protocolVersion"> {
+  /**
+   * The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. https://host/sse. The
+   * client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be
+   * on the same origin.
+   */
+  readonly url: string;
+  /**
+   * MCP protocol version sent in `initialize`.
+   *
+   * @default "2024-11-05"
+   */
+  readonly protocolVersion?: string;
+}
+
+/** One open event stream: the endpoint it announced and the requests waiting for their reply on it. */
+interface McpSseConnection {
+  readonly generation: number;
+  readonly controller: AbortController;
+  endpoint: string;
+  readonly pending: Map<number, { readonly resolve: (message: JsonObject) => void; readonly reject: (error: Error) => void }>;
+  closed: boolean;
+  /** Whether `initialize` declared `capabilities.completions` and `capabilities.logging`. */
+  completions: boolean;
+  logging: boolean;
+  capabilities: JsonObject | undefined;
+}
+
+/** The handshake of a client the auto transport probes, kept off the public surface. */
+const mcpRemoteHandshakes = new WeakMap<object, () => Promise<void>>();
+/** Errors of the `initialize` request itself, as opposed to a later step of the handshake. */
+const mcpInitializeFailures = new WeakSet<Error>();
+
+/**
+ * Remote MCP client over the HTTP+SSE transport of protocol version 2024-11-05, which servers built before Streamable
+ * HTTP still speak. The client opens a `GET` event stream at `url`, reads the `endpoint` event, and posts each JSON-RPC
+ * message to that endpoint; replies and notifications arrive as `message` events on the stream. Same `McpClient`
+ * surface as {@link McpHttpClient}. The stream opens, and `initialize` runs, on the first request; when the stream ends,
+ * waiting requests fail and the next request opens a new stream and handshake.
+ *
+ * @remarks Security: the announced endpoint must be on the origin of `url`, so headers and tokens go to that origin
+ * only. The `authToken`, every `authTokenProvider` token, credential headers and the endpoint's query values are
+ * redacted from error messages. The client answers a server's `ping` request and refuses every other server request.
+ * Imported tools are `high` risk unless you import them with `trustedServer: true`.
+ */
+export class McpSseClient implements McpClient {
+  private readonly url: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly protocolVersion: string;
+  private readonly clientInfo: McpClientInfo;
+  private readonly baseHeaders: Headers;
+  private readonly requestTimeoutMs: number;
+  private readonly maxResponseBytes: number;
+  private readonly secretValues = new Set<string>();
+  private readonly failureHeaderValues: readonly string[];
+  private readonly onLog: McpLogHandler | undefined;
+  private readonly logLevel: McpLogLevel | undefined;
+  private readonly elicitation: McpElicitationOptions | undefined;
+  private readonly serverLabel: string;
+  private readonly toolsListCache: McpToolsListCache;
+  private readonly notificationOptions: McpNotificationOptions;
+  private readonly tokenProvider: McpHttpAuthTokenProvider | undefined;
+  private providerToken: { readonly value: string | undefined } | undefined;
+  private tokenAsk: Promise<string | undefined> | undefined;
+  private nextId = 1;
+  private generation = 0;
+  private connection: McpSseConnection | undefined;
+  private connecting: Promise<McpSseConnection> | undefined;
+  /** The connection still in its handshake, so `close()` can end it too. */
+  private opening: McpSseConnection | undefined;
+  private readonly progressHandlers = new Map<string, (params: unknown) => void>();
+  private readonly subscribedResources = new Map<string, symbol>();
+
+  /**
+   * Validates the URL, headers and limits; no request is made until the first call. Throws `TypeError` on a URL that is
+   * not `http:` or `https:` or carries credentials, on invalid headers or out-of-range limits, or when
+   * `authTokenProvider` is combined with `authToken`.
+   */
+  constructor(options: McpSseClientOptions) {
+    let endpoint: URL;
+    try {
+      endpoint = new URL(options.url);
+    } catch {
+      throw new TypeError("MCP SSE url must be an absolute http or https URL.");
+    }
+    if (!/^https?:$/u.test(endpoint.protocol) || endpoint.username || endpoint.password) {
+      throw new TypeError("MCP SSE url must be an absolute http or https URL without credentials.");
+    }
+    this.url = endpoint.href;
+    this.serverLabel = endpoint.origin;
+    const tokenProvider = Object.hasOwn(options, "authTokenProvider") ? options.authTokenProvider : undefined;
+    const authToken = Object.hasOwn(options, "authToken") ? options.authToken : undefined;
+    if (tokenProvider !== undefined) {
+      if (typeof tokenProvider !== "function") throw new TypeError("MCP HTTP authTokenProvider must be a function.");
+      if (authToken !== undefined) {
+        throw new TypeError("MCP HTTP authTokenProvider cannot be combined with authToken or authQueryParam.");
+      }
+    }
+    if (Object.hasOwn(options, "authQueryParam") && (options as { authQueryParam?: unknown }).authQueryParam !== undefined) {
+      throw new TypeError("MCP SSE transport does not support authQueryParam.");
+    }
+    this.tokenProvider = tokenProvider;
+    this.fetchImpl = options.fetch ?? fetch;
+    this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
+    this.elicitation = options.elicitation;
+    this.notificationOptions = {
+      ...(options.onListChanged ? { onListChanged: options.onListChanged } : {}),
+      ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
+    };
+    this.protocolVersion = options.protocolVersion ?? MCP_SSE_PROTOCOL_VERSION;
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
+    this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
+    let headers: Headers;
+    try {
+      headers = new Headers(options.headers);
+    } catch {
+      throw new TypeError("MCP HTTP headers are invalid.");
+    }
+    const failureHeaderValues: string[] = [];
+    const ordinaryHeaders = new Set((options.nonSecretHeaders ?? []).map((name) => name.toLowerCase()));
+    headers.forEach((value, name) => { if (value.length > 0 && !ordinaryHeaders.has(name)) failureHeaderValues.push(value); });
+    this.failureHeaderValues = failureHeaderValues;
+    headers.delete("content-type");
+    headers.delete("accept");
+    headers.delete("mcp-session-id");
+    if (this.tokenProvider !== undefined) headers.delete("authorization");
+    if (authToken !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${authToken}`);
+    this.baseHeaders = headers;
+    collectMcpHttpSecrets(headers, authToken, this.secretValues);
+    for (const value of options.redact ?? []) if (value.length > 0) this.secretValues.add(value);
+    mcpLogLevelOption(options.logLevel);
+    this.onLog = options.onLog;
+    this.logLevel = options.logLevel;
+    mcpRemoteHandshakes.set(this, async () => { await this.connect(); });
+  }
+
+  /** See {@link McpStdioClient.listTools}. */
+  listTools(): Promise<McpTool[]> {
+    return this.toolsListCache.read(() => this.discoverTools());
+  }
+
+  /** Discard the tool list without starting a request. */
+  invalidateToolsList(): void { this.toolsListCache.invalidate(); }
+
+  private async discoverTools(): Promise<McpTool[]> {
+    const connection = await this.connect();
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("tools/list");
+    do {
+      const result = await this.requestResult(connection, "tools/list", this.toolsListCache.hasCursor(cursor) ? { cursor } : {});
+      cursor = pager(this.toolsListCache.appendPage(asObject(result, "MCP tools/list result"), tools));
+    } while (this.toolsListCache.hasCursor(cursor));
+    return tools;
+  }
+
+  /** See {@link McpStdioClient.callTool}. */
+  async callTool(name: string, args: JsonObject, options: McpCallToolOptions = {}): Promise<McpCallToolResult> {
+    const progress = mcpProgressPolicy(options);
+    const connection = await this.connect();
+    const secrets = captureMcpFailureSecrets([...this.failureHeaderValues, ...this.secretValues]);
+    const result = await callMcpToolWithInputRounds(async (params, signal) => {
+      let id = 0;
+      const tracker = progress === undefined ? undefined : mcpProgressTracker(progress);
+      const result = await this.requestResult(connection, "tools/call", withMcpProgressToken(params, tracker), signal, (sent) => { id = sent; }, tracker);
+      const cancel = (): void => { this.sendCancelled(connection, id); };
+      return { result, cancel };
+    }, name, args, options, this.elicitation, this.serverLabel);
+    return maskMcpFailureResult(result, { ...secrets, values: [...secrets.values, ...this.secretValues] });
+  }
+
+  /** See {@link McpStdioClient.listResources}. */
+  async listResources(): Promise<McpResource[]> {
+    const connection = await this.connect();
+    const resources: McpResource[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/list");
+    do {
+      const object = asObject(await this.requestResult(connection, "resources/list", cursor ? { cursor } : {}), "MCP resources/list result");
+      resources.push(...arrayValue(object.resources).filter(isObject).map(mcpResourceFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return resources;
+  }
+
+  /** See {@link McpStdioClient.readResource}. */
+  async readResource(uri: string): Promise<McpReadResourceResult> {
+    const connection = await this.connect();
+    return mcpReadResourceResultFromJson(asObject(await this.requestResult(connection, "resources/read", { uri }), "MCP resources/read result"));
+  }
+
+  /** See {@link McpStdioClient.subscribeResource}. Updates arrive on the event stream; `close()` drops every subscription. */
+  async subscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    const connection = await this.connect();
+    if (!mcpSupportsResourceSubscribe(connection.capabilities)) throw new Error(MCP_RESOURCE_SUBSCRIBE_UNSUPPORTED);
+    const had = this.subscribedResources.has(target), attempt = Symbol(target);
+    this.subscribedResources.set(target, attempt);
+    try {
+      await this.requestResult(connection, "resources/subscribe", { uri: target });
+    } catch (error) {
+      if (!had && this.subscribedResources.get(target) === attempt) this.subscribedResources.delete(target);
+      throw error;
+    }
+  }
+
+  /** See {@link McpStdioClient.unsubscribeResource}. */
+  async unsubscribeResource(uri: string): Promise<void> {
+    const target = mcpResourceUri(uri);
+    if (!this.subscribedResources.delete(target)) return;
+    const connection = await this.connect();
+    await this.requestResult(connection, "resources/unsubscribe", { uri: target });
+  }
+
+  /** See {@link McpStdioClient.listResourceTemplates}. */
+  async listResourceTemplates(): Promise<McpResourceTemplate[]> {
+    const connection = await this.connect();
+    const templates: McpResourceTemplate[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("resources/templates/list");
+    do {
+      const object = asObject(await this.requestResult(connection, "resources/templates/list", cursor ? { cursor } : {}), "MCP resources/templates/list result");
+      templates.push(...arrayValue(object.resourceTemplates).filter(isObject).map(mcpResourceTemplateFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return templates;
+  }
+
+  /** See {@link McpStdioClient.listPrompts}. */
+  async listPrompts(): Promise<McpPrompt[]> {
+    const connection = await this.connect();
+    const prompts: McpPrompt[] = [];
+    let cursor: string | undefined;
+    const pager = mcpPager("prompts/list");
+    do {
+      const object = asObject(await this.requestResult(connection, "prompts/list", cursor ? { cursor } : {}), "MCP prompts/list result");
+      prompts.push(...arrayValue(object.prompts).filter(isObject).map(mcpPromptFromJson));
+      cursor = pager(typeof object.nextCursor === "string" ? object.nextCursor : undefined);
+    } while (cursor);
+    return prompts;
+  }
+
+  /** See {@link McpStdioClient.getPrompt}. */
+  async getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult> {
+    const connection = await this.connect();
+    return mcpGetPromptResultFromJson(asObject(await this.requestResult(connection, "prompts/get", cleanObject({ name, arguments: args })), "MCP prompts/get result"));
+  }
+
+  /** See {@link McpStdioClient.complete}. */
+  async complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult> {
+    const params = mcpCompletionParams(ref, argument, context);
+    const connection = await this.connect();
+    if (!connection.completions) throw new Error(MCP_COMPLETIONS_UNSUPPORTED);
+    return mcpCompletionResultFromJson(await this.requestResult(connection, "completion/complete", params));
+  }
+
+  /** See {@link McpStdioClient.setLogLevel}. */
+  async setLogLevel(level: McpLogLevel): Promise<void> {
+    mcpLogLevelOption(level, "level");
+    const connection = await this.connect();
+    if (!connection.logging) throw new Error(MCP_LOGGING_UNSUPPORTED);
+    await this.requestResult(connection, "logging/setLevel", { level });
+  }
+
+  /** See {@link McpStdioClient.ping}; a ping that runs out of time rejects with `MCP HTTP request timed out.` */
+  async ping(options: McpPingOptions = {}): Promise<number> {
+    const timeoutMs = mcpPingTimeout(options, this.requestTimeoutMs);
+    const signal = Object.hasOwn(options, "signal") ? options.signal : undefined;
+    if (signal?.aborted) throw new McpHttpTransportError("MCP request was cancelled: ping");
+    const connection = await this.connect();
+    const started = performance.now();
+    await this.requestResult(connection, "ping", {}, signal, undefined, undefined, timeoutMs);
+    return Math.max(0, performance.now() - started);
+  }
+
+  /** Closes the event stream: waiting requests reject, and the next request opens a new stream and handshake. */
+  async close(): Promise<void> {
+    this.generation += 1;
+    this.connecting = undefined;
+    const connection = this.connection, opening = this.opening;
+    this.connection = undefined;
+    this.opening = undefined;
+    for (const ended of [connection, opening]) {
+      if (ended !== undefined) this.dropConnection(ended, new McpHttpTransportError("MCP HTTP connection was closed."));
+    }
+    this.subscribedResources.clear();
+    this.toolsListCache.invalidate();
+  }
+
+  private async connect(): Promise<McpSseConnection> {
+    const current = this.connection;
+    if (current !== undefined && !current.closed) return current;
+    const connecting = this.connecting ??= this.open(this.generation);
+    try {
+      return await connecting;
+    } finally {
+      if (this.connecting === connecting) this.connecting = undefined;
+    }
+  }
+
+  /** Opens the event stream, waits for its endpoint and runs the handshake on it. */
+  private async open(generation: number): Promise<McpSseConnection> {
+    const connection: McpSseConnection = {
+      generation, controller: new AbortController(), endpoint: "", pending: new Map(), closed: false,
+      completions: false, logging: false, capabilities: undefined
+    };
+    this.opening = connection;
+    try {
+      return await this.handshake(connection, generation);
+    } finally {
+      if (this.opening === connection) this.opening = undefined;
+    }
+  }
+
+  private async handshake(connection: McpSseConnection, generation: number): Promise<McpSseConnection> {
+    const deadline = createMcpHttpDeadline(this.requestTimeoutMs);
+    const onTimeout = (): void => connection.controller.abort();
+    deadline.signal.addEventListener("abort", onTimeout, { once: true });
+    let providerFailure: unknown;
+    try {
+      let bearer = await this.currentToken(deadline.signal).catch((error: unknown) => { providerFailure = error; throw error; });
+      let response = await this.openStream(connection, bearer);
+      if (response.status === 401 && bearer !== undefined) {
+        const fresh = await this.refreshToken(bearer, deadline.signal);
+        if (fresh !== undefined && fresh !== bearer) {
+          cancelMcpHttpBody(response.body);
+          bearer = fresh;
+          response = await this.openStream(connection, bearer);
+        }
+      }
+      if (!response.ok) {
+        cancelMcpHttpBody(response.body);
+        if (response.status >= 300 && response.status < 400) throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
+        const failure = new McpHttpTransportError(`MCP HTTP request failed with status ${response.status}.`);
+        mcpHttpStatusFailures.set(failure, { status: response.status, session: undefined });
+        throw failure;
+      }
+      if (mcpHttpContentType(response.headers.get("content-type")) !== "sse" || response.body === null) {
+        cancelMcpHttpBody(response.body);
+        throw new McpHttpTransportError("MCP SSE stream has an unsupported content type.");
+      }
+      // The reader's own failure names the problem best; after a timeout or close the reader may never settle.
+      let endpointFailure: Error | undefined;
+      const endpoint = new Promise<string>((resolve, reject) => {
+        void this.readStream(response.body!, connection, resolve, (error) => { endpointFailure = error; reject(error); });
+      });
+      endpoint.catch(() => undefined);
+      connection.endpoint = await abortableMcpHttpOperation(endpoint, deadline.signal).catch((error: unknown) => {
+        throw endpointFailure ?? error;
+      });
+    } catch (error) {
+      this.dropConnection(connection, error as Error);
+      // A provider's rejection reaches the caller as it is, so a marked refusal keeps its identity.
+      if (providerFailure !== undefined && error === providerFailure) throw error;
+      if (deadline.timedOut()) throw new McpHttpTransportError("MCP HTTP request timed out.");
+      if (isMcpHttpTransportError(error)) throw error;
+      throw new McpHttpTransportError("MCP HTTP request failed.");
+    } finally {
+      deadline.signal.removeEventListener("abort", onTimeout);
+      deadline.dispose();
+    }
+    try {
+      let initialized: JsonValue;
+      try {
+        initialized = await this.requestResult(connection, "initialize", {
+          protocolVersion: this.protocolVersion,
+          capabilities: {},
+          clientInfo: { name: this.clientInfo.name, version: this.clientInfo.version }
+        });
+      } catch (error) {
+        if (error instanceof Error) mcpInitializeFailures.add(error);
+        throw error;
+      }
+      connection.completions = mcpDeclaresCompletions(initialized);
+      connection.logging = mcpServerDeclaresLogging(initialized);
+      connection.capabilities = mcpServerCapabilities(initialized);
+      await this.postMessage(connection, { jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+      if (connection.logging && this.logLevel !== undefined) {
+        await this.requestResult(connection, "logging/setLevel", { level: this.logLevel }).catch(() => undefined);
+      }
+    } catch (error) {
+      this.dropConnection(connection, error as Error);
+      throw error;
+    }
+    if (generation !== this.generation || connection.closed) {
+      this.dropConnection(connection, new McpHttpTransportError("MCP HTTP connection was closed."));
+      throw new McpHttpTransportError("MCP HTTP connection was closed.");
+    }
+    this.connection = connection;
+    return connection;
+  }
+
+  private async openStream(connection: McpSseConnection, bearer: string | undefined): Promise<Response> {
+    const headers = new Headers(this.baseHeaders);
+    headers.set("accept", "text/event-stream");
+    headers.set("cache-control", "no-cache");
+    if (bearer !== undefined) headers.set("authorization", `Bearer ${bearer}`);
+    if (connection.controller.signal.aborted) throw new McpHttpTransportError("MCP HTTP connection was closed.");
+    const operation = Promise.resolve().then(() => this.fetchImpl(this.url, {
+      method: "GET", headers, signal: connection.controller.signal, redirect: "error", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
+    }));
+    operation.catch(() => undefined);
+    const response = await abortableMcpHttpOperation(operation, connection.controller.signal);
+    if (response.redirected) {
+      cancelMcpHttpBody(response.body);
+      throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
+    }
+    return response;
+  }
+
+  /** Ends a connection: aborts its stream and rejects every request waiting on it. */
+  private dropConnection(connection: McpSseConnection, reason: Error): void {
+    if (!connection.closed) {
+      connection.closed = true;
+      connection.controller.abort();
+    }
+    const waiting = [...connection.pending.values()];
+    connection.pending.clear();
+    for (const entry of waiting) entry.reject(reason);
+    if (this.connection === connection) {
+      this.connection = undefined;
+      this.toolsListCache.invalidate();
+      this.subscribedResources.clear();
+    }
+  }
+
+  /** Reads the event stream until it ends, routing replies, notifications and server requests. */
+  private async readStream(
+    body: ReadableStream<Uint8Array>, connection: McpSseConnection, onEndpoint: (endpoint: string) => void, onEndpointFailure: (error: Error) => void
+  ): Promise<void> {
+    const reader = body.getReader();
+    // A body that ignores the fetch signal still stops when the connection ends.
+    const onClosed = (): void => { void reader.cancel().catch(() => undefined); };
+    connection.controller.signal.addEventListener("abort", onClosed, { once: true });
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let buffer = "";
+    let dataLines: string[] = [];
+    let dataBytes = 0;
+    let eventType = "";
+    let announced = false;
+    let streamDone = false;
+    let skipLf = false;
+    const dispatch = (): void => {
+      const type = eventType, data = dataLines.join("\n");
+      const hadData = dataLines.length > 0;
+      eventType = "";
+      dataLines = [];
+      dataBytes = 0;
+      if (!hadData) return;
+      if (type === "endpoint") {
+        if (announced) return;
+        const endpoint = this.endpointUrl(data);
+        announced = true;
+        // Set before routing the next event: a server request may share this read.
+        connection.endpoint = endpoint;
+        onEndpoint(endpoint);
+        return;
+      }
+      if (type !== "" && type !== "message") return;
+      let message: JsonValue;
+      try {
+        message = JSON.parse(data) as JsonValue;
+      } catch {
+        return; // Not JSON-RPC: nothing to route.
+      }
+      if (isObject(message)) this.routeMessage(connection, message);
+    };
+    const acceptLine = (line: string): void => {
+      if (line === "") return dispatch();
+      if (line.startsWith(":")) return;
+      const separator = line.indexOf(":");
+      const field = separator < 0 ? line : line.slice(0, separator);
+      let value = separator < 0 ? "" : line.slice(separator + 1);
+      if (value.startsWith(" ")) value = value.slice(1);
+      if (field === "data") {
+        dataBytes += Buffer.byteLength(value, "utf8") + 1;
+        if (dataBytes > this.maxResponseBytes) throw new McpHttpTransportError(`MCP HTTP response exceeds the ${this.maxResponseBytes}-byte limit.`);
+        dataLines.push(value);
+      } else if (field === "event") eventType = value;
+    };
+    let failure: Error = new McpHttpTransportError("MCP SSE stream closed.");
+    try {
+      while (true) {
+        const next = await reader.read();
+        if (next.done) {
+          streamDone = true;
+          buffer += decoder.decode();
+          break;
+        }
+        let text = decoder.decode(next.value, { stream: true });
+        // A CR ends its line at once on a live stream; an LF right after it, even in the next read, belongs to it.
+        if (skipLf && text.startsWith("\n")) text = text.slice(1);
+        skipLf = false;
+        buffer += text;
+        while (true) {
+          const line = takeMcpSseLine(buffer, false, true);
+          if (line === undefined) break;
+          if (buffer[line.consumed - 1] === "\r") skipLf = true;
+          buffer = buffer.slice(line.consumed);
+          if (skipLf && buffer.startsWith("\n")) { buffer = buffer.slice(1); }
+          if (buffer.length > 0) skipLf = false;
+          acceptLine(line.value);
+        }
+        // A line that never ends is bounded like an event.
+        if (Buffer.byteLength(buffer, "utf8") > this.maxResponseBytes) {
+          throw new McpHttpTransportError(`MCP HTTP response exceeds the ${this.maxResponseBytes}-byte limit.`);
+        }
+      }
+    } catch (error) {
+      if (isMcpHttpTransportError(error)) failure = error;
+      else if (error instanceof TypeError && /decode|utf-?8|encoded/i.test(error.message)) failure = new McpHttpTransportError("MCP SSE response contained invalid UTF-8.");
+    } finally {
+      connection.controller.signal.removeEventListener("abort", onClosed);
+      finishMcpHttpReader(reader, streamDone);
+    }
+    if (!announced) onEndpointFailure(failure.message === "MCP SSE stream closed." ? new McpHttpTransportError("MCP SSE stream closed before it announced an endpoint.") : failure);
+    this.dropConnection(connection, failure);
+  }
+
+  /** The announced endpoint as an absolute URL on the stream's origin; anything else ends the connection. */
+  private endpointUrl(data: string): string {
+    let endpoint: URL;
+    try {
+      endpoint = new URL(data.trim(), this.url);
+    } catch {
+      throw new McpHttpTransportError("MCP SSE server announced an invalid endpoint.");
+    }
+    if (endpoint.origin !== new URL(this.url).origin || endpoint.username || endpoint.password) {
+      throw new McpHttpTransportError("MCP SSE server announced an endpoint on another origin.");
+    }
+    endpoint.hash = "";
+    // The endpoint's query usually carries the session id: keep its values out of errors.
+    endpoint.searchParams.forEach((value) => {
+      if (value.length > 0) {
+        this.secretValues.add(value);
+        this.secretValues.add(new URLSearchParams({ q: value }).toString().slice(2));
+      }
+    });
+    return endpoint.href;
+  }
+
+  /** Routes one JSON-RPC message of the stream: a reply to its request, a notification to its callbacks, a server request to its answer. */
+  private routeMessage(connection: McpSseConnection, message: JsonObject): void {
+    if (mcpSamplingField(message, "jsonrpc") !== "2.0") return;
+    const method = mcpSamplingField(message, "method");
+    const hasId = Object.hasOwn(message, "id");
+    if (typeof method !== "string") {
+      const id = hasId ? message.id : undefined;
+      if (typeof id !== "number") return;
+      const waiting = connection.pending.get(id);
+      if (waiting !== undefined) {
+        connection.pending.delete(id);
+        waiting.resolve(message);
+      }
+      return;
+    }
+    if (hasId) {
+      const id = message.id as JsonValue;
+      if (typeof id !== "string" && typeof id !== "number") return;
+      const reply: JsonObject = method === "ping"
+        ? { jsonrpc: "2.0", id, result: {} }
+        : { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } };
+      void this.postMessage(connection, reply).catch(() => undefined);
+      return;
+    }
+    if (isToolsListChanged(message) && this.connection === connection) this.toolsListCache.invalidate();
+    if (hasMcpNotificationOptions(this.notificationOptions) && this.connection === connection) {
+      dispatchMcpNotification(message, this.notificationOptions, this.subscribedResources);
+    }
+    if (isMcpProgressNotification(message)) {
+      const params = mcpSamplingField(message, "params");
+      const token = mcpProgressToken(params);
+      if (token !== undefined) this.progressHandlers.get(token)?.(params);
+    }
+    if (this.onLog !== undefined && isMcpLogMessage(message)) {
+      deliverMcpLog(this.onLog, mcpSamplingField(message, "params"), [], [...this.failureHeaderValues, ...this.secretValues]);
+    }
+  }
+
+  private sendCancelled(connection: McpSseConnection, id: number): void {
+    if (connection.closed || id === 0) return;
+    void this.postMessage(connection, { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "cancelled by the client" } })
+      .catch(() => undefined);
+  }
+
+  private async requestResult(
+    connection: McpSseConnection, method: string, params: JsonObject, signal?: AbortSignal, sent?: (id: number) => void,
+    progress?: McpProgressTracker, timeoutMs = this.requestTimeoutMs
+  ): Promise<JsonValue> {
+    if (signal?.aborted) throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
+    if (connection.closed) throw new McpHttpTransportError("MCP SSE stream closed.");
+    const id = this.nextId;
+    this.nextId += 1;
+    sent?.(id);
+    const deadline = createMcpHttpDeadline(timeoutMs, signal, progress?.maxTotalTimeoutMs);
+    const onProgress = (update: unknown): void => {
+      if (progress !== undefined && progress.accept(update) && progress.resetTimeout) deadline.restart();
+    };
+    if (progress !== undefined) this.progressHandlers.set(progress.token, onProgress);
+    const reply = new Promise<JsonObject>((resolve, reject) => { connection.pending.set(id, { resolve, reject }); });
+    reply.catch(() => undefined);
+    let response: JsonObject;
+    try {
+      const posted = this.postMessage(connection, { jsonrpc: "2.0", id, method, params: withProtocolMeta(params, this.protocolVersion) }, deadline.signal);
+      posted.catch(() => undefined);
+      // The reply may arrive before the POST's own answer, and a dropped stream rejects it with the reason.
+      await Promise.race([posted, reply.then(() => undefined)]);
+      response = await mcpSseAwaitReply(reply, deadline.signal);
+    } catch (error) {
+      connection.pending.delete(id);
+      if (deadline.timedOut()) {
+        if (progress !== undefined) {
+          progress.timedOut = true;
+          this.sendCancelled(connection, id);
+        }
+        throw new McpHttpTransportError("MCP HTTP request timed out.");
+      }
+      if (signal?.aborted === true) {
+        this.sendCancelled(connection, id);
+        throw new McpHttpTransportError(`MCP request was cancelled: ${method}`);
+      }
+      if (isMcpHttpTransportError(error)) throw error;
+      throw new McpHttpTransportError("MCP HTTP request failed.");
+    } finally {
+      deadline.dispose();
+      if (progress !== undefined && this.progressHandlers.get(progress.token) === onProgress) this.progressHandlers.delete(progress.token);
+    }
+    const hasResult = Object.hasOwn(response, "result");
+    const hasError = Object.hasOwn(response, "error");
+    if (hasResult === hasError) throw new McpHttpTransportError(`MCP HTTP server returned a malformed JSON-RPC response for ${method}.`);
+    if (hasError) {
+      const err = response.error;
+      if (!isObject(err)) throw new McpHttpTransportError(`MCP HTTP server returned a malformed JSON-RPC error for ${method}.`);
+      const remoteMessage = typeof err.message === "string"
+        ? sanitizeMcpHttpErrorText(err.message, new Set([...this.secretValues, ...this.failureHeaderValues]))
+        : "remote JSON-RPC error";
+      throw new McpHttpTransportError(`MCP HTTP error (${method}): ${remoteMessage}`);
+    }
+    return (response.result ?? null) as JsonValue;
+  }
+
+  /** Posts one JSON-RPC message to the announced endpoint; the reply, if any, arrives on the stream. */
+  private async postMessage(connection: McpSseConnection, body: JsonObject, signal?: AbortSignal): Promise<void> {
+    const deadline = signal === undefined ? createMcpHttpDeadline(this.requestTimeoutMs) : undefined;
+    const requestSignal = signal ?? deadline!.signal;
+    try {
+      const bearer = await this.currentToken(requestSignal);
+      const failure = await this.postOnce(connection, body, requestSignal, bearer);
+      if (failure === undefined) return;
+      if (failure.status === 401 && bearer !== undefined) {
+        const fresh = await this.refreshToken(bearer, requestSignal);
+        // A 401 means the server did not process the message: one retry with the new token is safe.
+        if (fresh !== undefined && fresh !== bearer && (await this.postOnce(connection, body, requestSignal, fresh)) === undefined) return;
+      }
+      // A session the server no longer knows: the next request opens a new stream.
+      if (failure.status === 404) this.dropConnection(connection, failure.error);
+      throw failure.error;
+    } catch (error) {
+      if (deadline?.timedOut() === true) throw new McpHttpTransportError("MCP HTTP request timed out.");
+      throw error;
+    } finally {
+      deadline?.dispose();
+    }
+  }
+
+  private async postOnce(
+    connection: McpSseConnection, body: JsonObject, signal: AbortSignal, bearer: string | undefined
+  ): Promise<{ readonly status: number; readonly error: McpHttpTransportError } | undefined> {
+    if (connection.closed) throw new McpHttpTransportError("MCP SSE stream closed.");
+    const headers = new Headers(this.baseHeaders);
+    for (const [name, value] of Object.entries(activeTraceHeaders())) headers.set(name, value);
+    headers.set("content-type", "application/json");
+    if (bearer !== undefined) headers.set("authorization", `Bearer ${bearer}`);
+    const operation = Promise.resolve().then(() => this.fetchImpl(connection.endpoint, {
+      method: "POST", headers, body: JSON.stringify(body), signal, redirect: "error", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
+    }));
+    operation.catch(() => undefined);
+    const response = await abortableMcpHttpOperation(operation, signal);
+    if (response.redirected) {
+      cancelMcpHttpBody(response.body);
+      throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
+    }
+    // The body of an accepted message carries nothing: the reply comes on the stream.
+    await readBoundedMcpHttpText(response, this.maxResponseBytes, signal).catch(() => "");
+    if (response.ok) return undefined;
+    if (response.status >= 300 && response.status < 400) throw new McpHttpTransportError("MCP HTTP redirects are disabled.");
+    const error = new McpHttpTransportError(`MCP HTTP request failed with status ${response.status}.`);
+    mcpHttpStatusFailures.set(error, { status: response.status, session: undefined });
+    return { status: response.status, error };
+  }
+
+  /** The provider's token, asked once with `reason: "initial"` and reused; `undefined` without a provider. */
+  private async currentToken(signal: AbortSignal): Promise<string | undefined> {
+    if (this.tokenProvider === undefined) return undefined;
+    if (this.providerToken !== undefined) return this.providerToken.value;
+    const ask = this.tokenAsk ??= this.askToken("initial").then((value) => {
+      this.providerToken ??= { value };
+      return this.providerToken.value;
+    }).finally(() => { if (this.tokenAsk === ask) this.tokenAsk = undefined; });
+    return await abortableMcpHttpOperation(ask, signal).catch(async (error: unknown) => {
+      // A provider rejection reaches the caller as it is; a timeout or cancellation as the transport's error.
+      if (signal.aborted) throw error;
+      throw await ask.then(() => error, (reason: unknown) => reason);
+    });
+  }
+
+  /** Asks once with `reason: "unauthorized"` after `refused` met a 401; concurrent askers share it. */
+  private async refreshToken(refused: string, signal: AbortSignal): Promise<string | undefined> {
+    const current = this.providerToken?.value;
+    if (current !== undefined && current !== refused) return current;
+    const ask = this.tokenAsk ??= this.askToken("unauthorized").catch(() => undefined).then((value) => {
+      if (value !== undefined && value !== refused) this.providerToken = { value };
+      return value;
+    }).finally(() => { if (this.tokenAsk === ask) this.tokenAsk = undefined; });
+    return await abortableMcpHttpOperation(ask, signal);
+  }
+
+  private async askToken(reason: McpHttpAuthTokenContext["reason"]): Promise<string | undefined> {
+    const value: unknown = await this.tokenProvider!({ reason });
+    if (value !== undefined && typeof value !== "string") throw new TypeError("MCP HTTP authTokenProvider returned a non-string token.");
+    if (value === undefined || value.length === 0) return undefined;
+    this.secretValues.add(value);
+    return value;
+  }
+}
+
+/** Waits for a request's reply within its deadline. */
+function mcpSseAwaitReply(reply: Promise<JsonObject>, signal: AbortSignal): Promise<JsonObject> {
+  if (signal.aborted) return Promise.reject(new McpHttpTransportError("MCP HTTP request was cancelled."));
+  return new Promise<JsonObject>((resolve, reject) => {
+    const onAbort = (): void => reject(new McpHttpTransportError("MCP HTTP request was cancelled."));
+    signal.addEventListener("abort", onAbort, { once: true });
+    reply.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error: unknown) => { signal.removeEventListener("abort", onAbort); reject(error); }
+    );
+  });
+}
+
+/** Which remote transport a client speaks: Streamable HTTP, the HTTP+SSE transport, or Streamable HTTP with the SSE fallback. */
+export type McpRemoteTransport = "http" | "sse" | "auto";
+
+/** Options of {@link McpAutoClient}: those of {@link McpSseClient}. `protocolVersion`, when set, is sent on either transport. */
+export interface McpAutoClientOptions extends Omit<McpSseClientOptions, "url" | "protocolVersion"> {
+  /**
+   * The server's URL, e.g. https://host/mcp: `initialize` is posted here first, and on the fallback the client opens
+   * the event stream at the same URL.
+   */
+  readonly url: string;
+  /** MCP protocol version sent in `initialize`. When absent, each transport sends its own default. */
+  readonly protocolVersion?: string;
+}
+
+/**
+ * Whether a failed Streamable HTTP handshake means "this server speaks the HTTP+SSE transport": a 4xx status
+ * to the `initialize` request itself. A 401 or 403 is about credentials, not the transport, so it is reported as it is.
+ */
+function mcpFallsBackToSse(error: unknown): boolean {
+  if (!(error instanceof Error) || !mcpInitializeFailures.has(error)) return false;
+  const status = mcpHttpStatusFailures.get(error)?.status;
+  return status !== undefined && status >= 400 && status < 500 && status !== 401 && status !== 403;
+}
+
+/**
+ * Remote MCP client that picks the transport as the MCP specification's backwards-compatibility section describes:
+ * it posts `initialize` over Streamable HTTP ({@link McpHttpClient}) and, when the server answers that request with a
+ * 4xx status other than 401 or 403, opens the HTTP+SSE transport ({@link McpSseClient}) at the same URL instead. The
+ * choice is made on the first request and kept until `close()`. Same `McpClient` surface as both.
+ *
+ * @remarks Security: as {@link McpHttpClient} and {@link McpSseClient}. A credential refusal (401 or 403) does not fall
+ * back, so a login prompt sees the original status.
+ */
+export class McpAutoClient implements McpClient {
+  readonly #options: McpAutoClientOptions;
+  private chosen: { readonly transport: "http" | "sse"; readonly client: McpHttpClient | McpSseClient } | undefined;
+  private choosing: Promise<McpHttpClient | McpSseClient> | undefined;
+  private generation = 0;
+
+  /** Validates the options as both transports do; no request is made until the first call. */
+  constructor(options: McpAutoClientOptions) {
+    if (Object.hasOwn(options, "authQueryParam") && (options as { authQueryParam?: unknown }).authQueryParam !== undefined) {
+      throw new TypeError("MCP SSE transport does not support authQueryParam.");
+    }
+    this.#options = { ...options };
+    // Construct both once to surface option errors at construction, as each client does.
+    void new McpSseClient(this.#options);
+    void new McpHttpClient(this.#options);
+  }
+
+  /** The transport the first request settled on: `"http"`, `"sse"`, or `undefined` before it. */
+  get transport(): "http" | "sse" | undefined {
+    return this.chosen?.transport;
+  }
+
+  private async pick(): Promise<McpHttpClient | McpSseClient> {
+    if (this.chosen !== undefined) return this.chosen.client;
+    const generation = this.generation;
+    const choosing = this.choosing ??= this.choose(generation);
+    try {
+      return await choosing;
+    } finally {
+      if (this.choosing === choosing) this.choosing = undefined;
+    }
+  }
+
+  private async choose(generation: number): Promise<McpHttpClient | McpSseClient> {
+    const http = new McpHttpClient(this.#options);
+    try {
+      await mcpRemoteHandshakes.get(http)!();
+      return this.settle(generation, "http", http);
+    } catch (error) {
+      await http.close().catch(() => undefined);
+      if (!mcpFallsBackToSse(error)) throw error;
+      const refused = mcpHttpStatusFailures.get(error as Error)!.status;
+      const sse = new McpSseClient(this.#options);
+      try {
+        await mcpRemoteHandshakes.get(sse)!();
+      } catch (sseError) {
+        await sse.close().catch(() => undefined);
+        const reason = sseError instanceof Error ? sseError.message : "MCP HTTP request failed.";
+        const failure = new McpHttpTransportError(`MCP server refused Streamable HTTP (status ${refused}) and the SSE fallback failed: ${reason}`);
+        const status = sseError instanceof Error ? mcpHttpStatusFailures.get(sseError) : undefined;
+        if (status !== undefined) mcpHttpStatusFailures.set(failure, status);
+        throw failure;
+      }
+      return this.settle(generation, "sse", sse);
+    }
+  }
+
+  private settle(generation: number, transport: "http" | "sse", client: McpHttpClient | McpSseClient): McpHttpClient | McpSseClient {
+    if (generation !== this.generation) {
+      void client.close().catch(() => undefined);
+      throw new McpHttpTransportError("MCP HTTP connection was closed.");
+    }
+    this.chosen = { transport, client };
+    return client;
+  }
+
+  /** See {@link McpStdioClient.listTools}. */
+  async listTools(): Promise<McpTool[]> { return await (await this.pick()).listTools(); }
+
+  /** Discard the tool list without starting a request. */
+  invalidateToolsList(): void { this.chosen?.client.invalidateToolsList(); }
+
+  /** See {@link McpStdioClient.callTool}. */
+  async callTool(name: string, args: JsonObject, options?: McpCallToolOptions): Promise<McpCallToolResult> {
+    return await (await this.pick()).callTool(name, args, options);
+  }
+
+  /** See {@link McpStdioClient.listResources}. */
+  async listResources(): Promise<McpResource[]> { return await (await this.pick()).listResources(); }
+
+  /** See {@link McpStdioClient.readResource}. */
+  async readResource(uri: string): Promise<McpReadResourceResult> { return await (await this.pick()).readResource(uri); }
+
+  /** See {@link McpStdioClient.listResourceTemplates}. */
+  async listResourceTemplates(): Promise<McpResourceTemplate[]> { return await (await this.pick()).listResourceTemplates(); }
+
+  /** See {@link McpStdioClient.complete}. */
+  async complete(ref: McpCompletionRef, argument: McpCompletionArgument, context?: McpCompletionContext): Promise<McpCompletionResult> {
+    return await (await this.pick()).complete(ref, argument, context);
+  }
+
+  /** See {@link McpStdioClient.listPrompts}. */
+  async listPrompts(): Promise<McpPrompt[]> { return await (await this.pick()).listPrompts(); }
+
+  /** See {@link McpStdioClient.getPrompt}. */
+  async getPrompt(name: string, args?: JsonObject): Promise<McpGetPromptResult> { return await (await this.pick()).getPrompt(name, args); }
+
+  /** See {@link McpStdioClient.subscribeResource}. */
+  async subscribeResource(uri: string): Promise<void> { await (await this.pick()).subscribeResource(uri); }
+
+  /** See {@link McpStdioClient.unsubscribeResource}. */
+  async unsubscribeResource(uri: string): Promise<void> { await (await this.pick()).unsubscribeResource(uri); }
+
+  /** See {@link McpStdioClient.setLogLevel}. */
+  async setLogLevel(level: McpLogLevel): Promise<void> { await (await this.pick()).setLogLevel(level); }
+
+  /** See {@link McpStdioClient.ping}. */
+  async ping(options?: McpPingOptions): Promise<number> {
+    // A cancelled ping makes no request, as on either client.
+    if (options !== undefined && Object.hasOwn(options, "signal") && options.signal?.aborted === true) throw new McpHttpTransportError("MCP request was cancelled: ping");
+    return await (await this.pick()).ping(options);
+  }
+
+  /** Closes the chosen client; the next request chooses the transport again. */
+  async close(): Promise<void> {
+    this.generation += 1;
+    this.choosing = undefined;
+    const chosen = this.chosen;
+    this.chosen = undefined;
+    await chosen?.client.close();
+  }
+}
+
+/** Options of {@link createMcpRemoteClient}: a client's options and the transport. */
+export type McpRemoteClientOptions = McpHttpClientOptions & {
+  /**
+   * `"http"` (Streamable HTTP, {@link McpHttpClient}), `"sse"` (the HTTP+SSE transport, {@link McpSseClient}) or
+   * `"auto"` (Streamable HTTP with the SSE fallback, {@link McpAutoClient}).
+   *
+   * @default "http"
+   */
+  readonly transport?: McpRemoteTransport;
+};
+
+/**
+ * The remote MCP client for `options.transport`. Throws `TypeError` on an unknown transport, on `authQueryParam` with
+ * `"sse"` or `"auto"`, and as the chosen client's constructor does.
+ */
+export function createMcpRemoteClient(options: McpRemoteClientOptions): McpHttpClient | McpSseClient | McpAutoClient {
+  const { transport = "http", ...clientOptions } = options;
+  if (transport === "http") return new McpHttpClient(clientOptions);
+  if (transport === "sse") return new McpSseClient(clientOptions);
+  if (transport === "auto") return new McpAutoClient(clientOptions);
+  throw new TypeError(`MCP remote transport must be "http", "sse" or "auto".`);
+}
+
+/** Marks an error of the `initialize` request itself and rethrows it. */
+function markMcpInitializeFailure(error: unknown): never {
+  if (error instanceof Error) mcpInitializeFailures.add(error);
+  throw error;
+}
+
+import { withFileStoreLock } from "./file-store-lock.js";
+
+/** The env grants of each stdio client (`McpStdioClientOptions.env`), read when a call's failure text is masked. */
+const MCP_CLIENT_GRANTED_VALUES = new WeakMap<McpClient, () => readonly string[]>();
+
+/**
+ * The values `client` grants its server in its env config, of 8 characters or more (the floor the stdio log path's
+ * masking uses), for the masking of an `isError` result's text. Empty for a client with no grants.
+ */
+function mcpClientGrantedValues(client: McpClient): string[] {
+  const read = MCP_CLIENT_GRANTED_VALUES.get(client);
+  return read === undefined ? [] : read().filter((value) => typeof value === "string" && value.length >= KNOWN_SECRET_ENV_MIN_LENGTH);
+}

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/34-portable-memory-and-byo-backend/README.md": {
+      "examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:170": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
+      "examples/cookbook/34-portable-memory-and-byo-backend/index.mjs:186": [{ "text": "{ providers: [model], maxTurns: 1 }", "sha": "3e6195b393b6" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/memory/src/eval/held-out.ts:292": [{ "text": "export function holdoutDataset(): MemoryEvalDataset {", "sha": "9b5e322d0f21" }],
+      "packages/memory/src/eval/retrieval.ts:187": [{ "text": "export async function runRetrieval(", "sha": "7679e7f275b2" }],
+      "packages/memory/src/memory-portability-transfer.ts:127-155": [{ "text": "export async function importPortableMemoryBundle(", "sha": "3cd1909c96b9" }],
+      "packages/memory/src/memory-portability-transfer.ts:187-192": [{ "text": "for (const entry of typed.entries) {", "sha": "9fb32e341bbb" }],
+      "packages/memory/src/memory-portability-transfer.ts:239": [{ "text": "export async function captureMemoryRecallProbes(", "sha": "45915663e535" }],
+      "packages/memory/src/memory-portability-transfer.ts:272": [{ "text": "export async function verifyPortableMemoryRecall(", "sha": "ac6a3deb1ec8" }],
+      "packages/memory/src/memory-portability.ts:221": [{ "text": "export function exportPortableMemoryBundle(", "sha": "5634a0c43bfd" }],
+      "packages/memory/src/memory-portability.ts:278-297": [{ "text": "/** Export straight from a store, capturing its operation log when it keeps one. */", "sha": "83755696ac26" }],
+      "packages/memory/src/memory-portability.ts:305": [{ "text": "export function verifyPortableMemoryBundle(", "sha": "23afe878ae01" }],
+      "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
+      "packages/memory/src/memory-store-conformance.ts:163-197": [{ "text": "function corpusInputs(): Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">[] {", "sha": "19ebc9454626" }],
+      "packages/memory/src/memory-store-conformance.ts:199-206": [{ "text": "function corpusQueries(): MemoryQuery[] {", "sha": "8c495cb62235" }],
+      "packages/memory/src/memory-store-conformance.ts:386": [{ "text": "export async function runMemoryStoreConformance(", "sha": "ea252f09a63f" }],
+      "packages/memory/src/memory-store-conformance.ts:429-431": [{ "text": "[\"legs-alive-embedding\", { ...referenceLegs, embedder: null }],", "sha": "99ba15f28d80" }],
+      "packages/memory/src/memory-store-conformance.ts:535-541": [{ "text": "// -- tenancy. REAL and CANARY run for every store; CLAMP needs a vector path to be hostile through.", "sha": "ccb380795498" }],
+      "packages/memory/src/memory-store-conformance.ts:606-609": [{ "text": "const canary = worlds.find((world) => world.world === \"CANARY\");", "sha": "2374dbbbba69" }],
+      "packages/memory/src/stores/memory.ts:258": [{ "text": "export interface MemoryStore {", "sha": "e053de412127" }]
+    }
+  }
+}

@@ -1,0 +1,1900 @@
+/**
+ * @module trajectdb
+ *
+ * TrajectDB (`omega.trajectdb.v1`) — Ultra-Lightweight Step-t Counterfactual Time-Travel,
+ * Live Agent Checkpoint Store, & PII-Scrubbed Production-to-Eval Compiler.
+ *
+ * Shared across `@omega/core`, `@omega/memory` (`BAR-Mem v4` Causal Credit),
+ * `@omega/agent-harness`, `@omega/browser-tools-provider`, `@omega/computer-use-provider`,
+ * and `@omega/managed-runtime` / `@omega/server` Control Plane.
+ *
+ * Guarantees:
+ * - Append-only immutable step-t checkpoints with `<= 0.5 ms` overhead per checkpoint.
+ * - Bounded in-memory ring eviction + optional fail-open non-blocking JSONL persistence.
+ * - `< 1 ms` Step-t counterfactual time-travel fork with **`0` prefix replays**
+ *   (`replayedPrefixSteps === 0`) backed by a deterministic zero-network VCR cassette.
+ * - Deterministic PII-scrubbed regression eval compilation (`omega.trajectdb.eval-case.v1`).
+ * - First-class `TraceSink` adapter (`TrajectDBTraceSink`) for live CLI, TUI, browser,
+ *   computer-use, and Society agent turn capture.
+ */
+
+import { createHash, randomUUID } from "node:crypto";
+import { appendFile } from "node:fs/promises";
+import { canonicalJson } from "./canonical-json.js";
+import type { PcaeProofCertificate } from "./pcae-kernel.js";
+import {
+  TrajectClient,
+  deriveTrajectSpanId,
+  deriveTrajectTraceId
+} from "./trajectdb-client.js";
+import type { TraceEvent, TraceSink } from "./types.js";
+
+// ---------------------------------------------------------------------------
+// 1. Wire Schema Constants (Shared Across Omega Core & Hosted Runtime)
+// ---------------------------------------------------------------------------
+
+export const TRAJECTDB_SCHEMA_VERSION = "omega.trajectdb.v1" as const;
+export const TRAJECTDB_CAPSULE_VERSION = "omega.trajectdb.capsule.v1" as const;
+export const TRAJECTDB_EVAL_CASE_VERSION = "omega.trajectdb.eval-case.v1" as const;
+export const TRAJECTDB_PCAE_CHAIN_GENESIS = "0".repeat(64);
+
+export type TrajectSurface =
+  | "cli"
+  | "tui"
+  | "browser"
+  | "computer_use"
+  | "society"
+  | "managed"
+  | "harness";
+
+export type TrajectActionKind =
+  | "tool"
+  | "model"
+  | "browser"
+  | "computer_use"
+  | "memory"
+  | "society"
+  | "custom";
+
+export type TrajectStatus = "running" | "succeeded" | "failed" | "forked";
+
+export interface TrajectVcrCall {
+  readonly callIndex: number;
+  readonly toolName: string;
+  readonly request: Readonly<Record<string, unknown>>;
+  readonly requestDigest: string;
+  readonly response: unknown;
+  readonly status: "ok" | "error";
+  readonly latencyMs: number;
+}
+
+export interface TrajectStepAction {
+  readonly kind: TrajectActionKind;
+  readonly name: string;
+  readonly argsDigest: string;
+  readonly argsPreview?: Readonly<Record<string, unknown>>;
+  readonly modelId?: string;
+  readonly promptPatch?: string;
+}
+
+export interface TrajectStepOutcome {
+  readonly ok: boolean;
+  /** Scalar step reward in `[-1, 1]` or `[0, 1]` (default `1` if ok, `0` if failed). */
+  readonly reward: number;
+  readonly latencyMs: number;
+  readonly costUsd?: number;
+  readonly error?: string;
+  readonly outputDigest?: string;
+  readonly outputPreview?: unknown;
+}
+
+export interface TrajectStepCheckpointInput {
+  readonly stepIndex?: number;
+  readonly timestamp?: string;
+  readonly action: {
+    readonly kind: TrajectActionKind;
+    readonly name: string;
+    readonly args?: Readonly<Record<string, unknown>>;
+    readonly modelId?: string;
+    readonly promptPatch?: string;
+  };
+  /** Lightweight CoW key-value state snapshot captured AT ENTRY to this step. */
+  readonly cowStateSnapshot?: Readonly<Record<string, string>>;
+  /** Optional raw DOM/URL/screen material or precomputed digest for UI/browser/computer-use turns. */
+  readonly domOrScreenMaterial?: string | Uint8Array;
+  readonly domOrScreenHash?: string;
+  /** Memory atom IDs read/injected from `@omega/memory` at this step. */
+  readonly memoryIdsRead?: readonly string[];
+  /** Optional PCAE proof receipt ID or full certificate attached to this step. */
+  readonly pcaeReceiptId?: string;
+  readonly pcaeCertificate?: PcaeProofCertificate;
+  /** Recorded external tool calls for zero-network VCR replay. */
+  readonly vcrCalls?: readonly Omit<TrajectVcrCall, "requestDigest">[];
+  readonly outcome: {
+    readonly ok: boolean;
+    readonly reward?: number;
+    readonly latencyMs?: number;
+    readonly costUsd?: number;
+    readonly error?: string;
+    readonly output?: unknown;
+  };
+}
+
+export interface TrajectStepCheckpoint {
+  readonly stepIndex: number;
+  readonly timestamp: string;
+  readonly action: TrajectStepAction;
+  readonly stateDigest: string;
+  readonly cowStateSnapshot: Readonly<Record<string, string>>;
+  readonly domOrScreenHash?: string;
+  readonly memoryIdsRead: readonly string[];
+  readonly pcaeReceiptId?: string;
+  readonly pcaeCertificate?: PcaeProofCertificate;
+  readonly pcaeChainHash: string;
+  readonly vcrCalls: readonly TrajectVcrCall[];
+  readonly outcome: TrajectStepOutcome;
+}
+
+export interface TrajectRecord {
+  readonly schemaVersion: typeof TRAJECTDB_SCHEMA_VERSION;
+  readonly trajectoryId: string;
+  readonly runId: string;
+  readonly agentId: string;
+  readonly orgId: string;
+  readonly tenantId: string;
+  readonly surface: TrajectSurface;
+  readonly status: TrajectStatus;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly promptPrefixDigest: string;
+  readonly steps: readonly TrajectStepCheckpoint[];
+  readonly truncatedSteps: number;
+  readonly totalReward: number;
+  readonly meanLatencyMs: number;
+  readonly totalCostUsd: number;
+  readonly causalLift: number;
+  readonly pcaeReceiptIds: readonly string[];
+  readonly pcaeChainHeadHash: string;
+  readonly parentTrajectoryId?: string;
+  readonly forkedFromStep?: number;
+  readonly interventionLabel?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface TrajectSummary {
+  readonly schemaVersion: typeof TRAJECTDB_SCHEMA_VERSION;
+  readonly trajectoryId: string;
+  readonly runId: string;
+  readonly agentId: string;
+  readonly orgId: string;
+  readonly tenantId: string;
+  readonly surface: TrajectSurface;
+  readonly status: TrajectStatus;
+  readonly stepCount: number;
+  readonly truncatedSteps: number;
+  readonly totalReward: number;
+  readonly meanLatencyMs: number;
+  readonly totalCostUsd: number;
+  readonly causalLift: number;
+  readonly pcaeReceiptCount: number;
+  readonly pcaeReceiptIds: readonly string[];
+  readonly parentTrajectoryId?: string;
+  readonly forkedFromStep?: number;
+  readonly interventionLabel?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface BeginTrajectoryInput {
+  readonly trajectoryId?: string;
+  readonly runId: string;
+  readonly agentId: string;
+  readonly orgId?: string;
+  readonly tenantId?: string;
+  readonly surface?: TrajectSurface;
+  readonly promptPrefix?: string;
+  readonly createdAt?: string;
+  readonly parentTrajectoryId?: string;
+  readonly forkedFromStep?: number;
+  readonly interventionLabel?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface TrajectDBOptions {
+  /** Bounded ring capacity of trajectories in memory (default: 512). */
+  readonly maxTrajectories?: number;
+  /** Bounded max steps stored per trajectory (default: 256). */
+  readonly maxStepsPerTrajectory?: number;
+  /** Optional fail-open JSONL file path for non-blocking append-only persistence. */
+  readonly persistPath?: string;
+  /** Optional live `future-agi/trajectdb` v1.6.0 Rust client for real-time span/score/RLVR streaming. */
+  readonly remoteClient?: TrajectClient;
+  /** Optional URL to auto-construct a `TrajectClient` (`OMEGA_TRAJECTDB_URL` / `TRAJECTDB_URL`). */
+  readonly remoteUrl?: string;
+  /** Optional Bearer API key for `remoteUrl`. */
+  readonly remoteApiKey?: string;
+  /** Optional deterministic ISO clock seam. */
+  readonly now?: () => string;
+}
+
+export interface TrajectListFilter {
+  readonly tenantId?: string;
+  readonly orgId?: string;
+  readonly agentId?: string;
+  readonly surface?: TrajectSurface;
+  readonly status?: TrajectStatus;
+  readonly limit?: number;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Counterfactual Intervention & Fork Types
+// ---------------------------------------------------------------------------
+
+export type TrajectInterventionKind =
+  | "model_override"
+  | "prompt_patch"
+  | "tool_args_override"
+  | "state_patch"
+  | "memory_ablation"
+  | "memory_swap"
+  | "skill_patch"
+  | "policy_override";
+
+export interface TrajectCounterfactualIntervention {
+  readonly interventionId?: string;
+  readonly label: string;
+  readonly kind: TrajectInterventionKind;
+  readonly modelId?: string;
+  readonly promptPatch?: string;
+  readonly toolNameOverride?: string;
+  readonly argsOverride?: Readonly<Record<string, unknown>>;
+  readonly statePatch?: Readonly<Record<string, string>>;
+  /** Memory IDs to ablate (`do(!m)`) from step-t context. */
+  readonly ablatedMemoryIds?: readonly string[];
+  /** Replacement memory IDs injected (`do(m')`) at step-t. */
+  readonly injectedMemoryIds?: readonly string[];
+  readonly skillPatchId?: string;
+  readonly policyMetadata?: Readonly<Record<string, unknown>>;
+}
+
+export interface TrajectReplayContext {
+  readonly trajectory: TrajectRecord;
+  readonly stepIndex: number;
+  readonly originalStep: TrajectStepCheckpoint;
+  readonly intervention: TrajectCounterfactualIntervention;
+  /** Isolated mutable CoW workspace state cloned directly from step `t` (never mutates original). */
+  readonly cowState: Record<string, string>;
+  /** Active memory IDs after applying `memory_ablation` / `memory_swap` intervention. */
+  readonly activeMemoryIds: readonly string[];
+  /** Zero-network deterministic VCR tape for suffix steps `t .. N-1`. */
+  readonly vcr: TrajectVcrTape;
+}
+
+export interface TrajectStepDriverResult {
+  readonly ok: boolean;
+  readonly reward?: number;
+  readonly latencyMs?: number;
+  readonly costUsd?: number;
+  readonly output?: unknown;
+  readonly error?: string;
+  readonly toolName?: string;
+  readonly argsOverride?: Readonly<Record<string, unknown>>;
+  readonly domOrScreenHash?: string;
+  readonly pcaeReceiptId?: string;
+  readonly pcaeCertificate?: PcaeProofCertificate;
+  readonly stopAfterStep?: boolean;
+}
+
+export type TrajectStepDriver = (
+  ctx: TrajectReplayContext
+) => Promise<TrajectStepDriverResult> | TrajectStepDriverResult;
+
+export interface TrajectStepDiff {
+  readonly stepIndex: number;
+  readonly baselineOk: boolean;
+  readonly counterfactualOk: boolean;
+  readonly baselineReward: number;
+  readonly counterfactualReward: number;
+  readonly rewardDelta: number;
+  readonly baselineAction: string;
+  readonly counterfactualAction: string;
+  readonly stateChanged: boolean;
+  readonly memoryIdsChanged: boolean;
+}
+
+export interface TrajectForkResult {
+  readonly schemaVersion: typeof TRAJECTDB_SCHEMA_VERSION;
+  readonly parentTrajectoryId: string;
+  readonly forkedTrajectoryId: string;
+  readonly forkStepIndex: number;
+  /** Guaranteed `0`: prefix steps `0 .. t-1` are NEVER re-executed! */
+  readonly replayedPrefixSteps: 0;
+  /** Exact count of prefix steps bypassed (`=== forkStepIndex`). */
+  readonly skippedPrefixSteps: number;
+  readonly executedSuffixSteps: readonly number[];
+  readonly forkLatencyMs: number;
+  readonly baselineTotalReward: number;
+  readonly counterfactualTotalReward: number;
+  /** Exact interventional delta `r(do(intervention)) - r(baseline)`. */
+  readonly causalLift: number;
+  readonly baselineOk: boolean;
+  readonly counterfactualOk: boolean;
+  readonly vcrHits: number;
+  readonly vcrMisses: number;
+  readonly diff: readonly TrajectStepDiff[];
+  readonly forkedTrajectory: TrajectRecord;
+}
+
+// ---------------------------------------------------------------------------
+// 3. PII-Scrubbed Eval Compiler Types
+// ---------------------------------------------------------------------------
+
+export interface TrajectEvalCase {
+  readonly schemaVersion: typeof TRAJECTDB_EVAL_CASE_VERSION;
+  readonly evalCaseId: string;
+  readonly fixtureDigest: string;
+  readonly sourceTrajectoryId: string;
+  readonly sourceRunId: string;
+  readonly agentId: string;
+  readonly surface: TrajectSurface;
+  readonly pivotStepIndex: number;
+  readonly promptPrefixDigest: string;
+  readonly rootCauseSummary: string;
+  readonly expectedFixSummary: string;
+  readonly initialCowState: Readonly<Record<string, string>>;
+  readonly vcrFixtureTape: readonly TrajectVcrCall[];
+  readonly piiRedactionCount: number;
+  readonly assertions: {
+    readonly mustSucceed: boolean;
+    readonly minReward: number;
+    readonly forbiddenErrorSubstrings: readonly string[];
+    readonly requiredStateKeys: readonly string[];
+    readonly expectedActionName?: string;
+    readonly requirePcaeReceiptForIrreversible: boolean;
+  };
+  readonly pcaeReceiptIds: readonly string[];
+  readonly compiledAt: string;
+}
+
+export interface CompileTrajectEvalOptions {
+  readonly pivotStepIndex?: number;
+  readonly rootCauseSummary?: string;
+  readonly expectedFixSummary?: string;
+  readonly forbiddenErrorSubstrings?: readonly string[];
+  readonly requiredStateKeys?: readonly string[];
+  readonly expectedActionName?: string;
+  readonly minReward?: number;
+  readonly requirePcaeReceiptForIrreversible?: boolean;
+  readonly customSensitiveStrings?: readonly string[];
+}
+
+export interface TrajectEvalRunResult {
+  readonly passed: boolean;
+  readonly evalCaseId: string;
+  readonly reward: number;
+  readonly failures: readonly string[];
+  readonly vcrHits: number;
+  readonly vcrMisses: number;
+  readonly latencyMs: number;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Deterministic Hashing, PII Scrubbing, & VCR Replay Tape
+// ---------------------------------------------------------------------------
+
+function sha256Hex(input: string | Uint8Array): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+/** Deterministic SHA-256 digest of a CoW key-value state snapshot. */
+export function computeTrajectStateDigest(snapshot: Readonly<Record<string, string>>): string {
+  const keys = Object.keys(snapshot).sort();
+  const h = createHash("sha256");
+  for (let i = 0; i < keys.length; i += 1) {
+    const k = keys[i]!;
+    h.update(k, "utf8");
+    h.update("\0", "utf8");
+    h.update(snapshot[k] ?? "", "utf8");
+    h.update("\0", "utf8");
+  }
+  return h.digest("hex");
+}
+
+function renderCycleSafeCanonicalJson(value: unknown, path: Set<object>): string {
+  if (value === null) return "null";
+  switch (typeof value) {
+    case "string":
+      return JSON.stringify(value);
+    case "number":
+      return Number.isFinite(value) ? JSON.stringify(value) : "null";
+    case "boolean":
+      return value ? "true" : "false";
+    case "bigint":
+      return JSON.stringify(value.toString());
+    case "undefined":
+    case "function":
+    case "symbol":
+      return "null";
+    default:
+      break;
+  }
+  const obj = value as object;
+  if (path.has(obj)) return JSON.stringify("[Circular]");
+  path.add(obj);
+  try {
+    if (Array.isArray(obj)) {
+      return `[${obj.map((item) => renderCycleSafeCanonicalJson(item, path)).join(",")}]`;
+    }
+    const rec = obj as Record<string, unknown>;
+    const members: string[] = [];
+    for (const key of Object.keys(rec).sort()) {
+      const v = rec[key];
+      if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
+      members.push(`${JSON.stringify(key)}:${renderCycleSafeCanonicalJson(v, path)}`);
+    }
+    return `{${members.join(",")}}`;
+  } finally {
+    path.delete(obj);
+  }
+}
+
+function safeCanonicalJson(value: unknown): string {
+  try {
+    return canonicalJson(value);
+  } catch {
+    return renderCycleSafeCanonicalJson(value, new Set());
+  }
+}
+
+/** Deterministic SHA-256 digest of a tool/action invocation `(name, args)`. */
+export function computeTrajectActionDigest(
+  name: string,
+  args: Readonly<Record<string, unknown>> = {}
+): string {
+  return sha256Hex(`${name}\n${safeCanonicalJson(args)}`);
+}
+
+/** Fast SHA-256 digest for browser DOM snapshots, URLs, or computer-use screen frames. */
+export function computeDomOrScreenHash(material: string | Uint8Array): string {
+  return sha256Hex(material);
+}
+
+function computeNextPcaeChainHash(
+  prevHash: string,
+  stepIndex: number,
+  stateDigest: string,
+  pcaeReceiptId?: string,
+  cert?: PcaeProofCertificate
+): string {
+  const certMaterial =
+    cert !== undefined
+      ? `${cert.certificateId}:${cert.actionDigest}:${cert.signature}`
+      : pcaeReceiptId !== undefined
+        ? pcaeReceiptId
+        : "none";
+  return sha256Hex(`${prevHash}|${stepIndex}|${stateDigest}|${certMaterial}`);
+}
+
+const PEM_PRIVATE_KEY_RE =
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*$)/g;
+const BASIC_AUTH_URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi;
+const URL_QUERY_SECRET_RE =
+  /([?&](?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd|private[_-]?key|session[_-]?token|sig|signature)=)([^&#\s"']+)/gi;
+const PROVIDER_SECRET_RE =
+  /(?<![A-Za-z0-9])(?:sk-ant-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{22,255}|(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,}|xox[baprs]-[A-Za-z0-9-]{10,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{30,})/g;
+const AWS_SECRET_ASSIGN_RE =
+  /((?:aws[_-]?)?secret(?:[_-]?access)?[_-]?key["']?\s*[:=]\s*["']?)([A-Za-z0-9/+][A-Za-z0-9/+=]{39})(?![A-Za-z0-9/+=_-])/gi;
+const JWT_SCRUB_RE =
+  /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9-])/g;
+const BEARER_SECRET_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+const INLINE_ASSIGN_SECRET_RE =
+  /((?<![A-Za-z0-9_.-])(?:[A-Za-z0-9_.-]{0,64}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret|credential)|(?:[A-Za-z0-9_.-]{0,64}[_-])?token)(?![A-Za-z0-9_.-])["']?\s*[:=]\s*["']?)([^\s"'&,;}\]]{4,})/gi;
+const EMAIL_SCRUB_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-])/g;
+const SSN_SCRUB_RE = /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/g;
+const PHONE_E164_SCRUB_RE = /(?<!\d)\+[1-9]\d{7,14}(?!\d)/g;
+const PHONE_US_SCRUB_RE = /(?<!\d)(?:\+1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}(?!\d)/g;
+const CARD_SCRUB_RE = /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g;
+const SECRET_VALUE_PLACEHOLDER_RE = /^(?:\[REDACTED|true$|false$|null$|undefined$|none$|redacted$|placeholder$)/i;
+const SENSITIVE_OBJECT_KEY_RE =
+  /^(?:[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret|credential|authorization)|(?:[A-Za-z0-9_.-]*[_-])?token)$/i;
+
+function luhnCheck(digits: string): boolean {
+  if (digits.length < 13 || digits.length > 19) return false;
+  let sum = 0;
+  let dbl = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let d = digits.charCodeAt(i) - 48;
+    if (d < 0 || d > 9) return false;
+    if (dbl) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    dbl = !dbl;
+  }
+  return sum % 10 === 0;
+}
+
+function scrubPiiText(
+  text: string,
+  extraRedactions: readonly string[],
+  counter: { count: number }
+): string {
+  let out = text;
+  const replaceWithCount = (re: RegExp, token: string): void => {
+    out = out.replace(re, () => {
+      counter.count += 1;
+      return token;
+    });
+  };
+  replaceWithCount(PEM_PRIVATE_KEY_RE, "[REDACTED_SECRET]");
+  replaceWithCount(BASIC_AUTH_URL_RE, "[REDACTED_SECRET]");
+  out = out.replace(URL_QUERY_SECRET_RE, (full, prefix: string, value: string) => {
+    if (SECRET_VALUE_PLACEHOLDER_RE.test(value)) return full;
+    counter.count += 1;
+    return `${prefix}[REDACTED_SECRET]`;
+  });
+  replaceWithCount(PROVIDER_SECRET_RE, "[REDACTED_SECRET]");
+  out = out.replace(AWS_SECRET_ASSIGN_RE, (_full, prefix: string) => {
+    counter.count += 1;
+    return `${prefix}[REDACTED_SECRET]`;
+  });
+  replaceWithCount(JWT_SCRUB_RE, "[REDACTED_SECRET]");
+  replaceWithCount(BEARER_SECRET_RE, "[REDACTED_SECRET]");
+  out = out.replace(INLINE_ASSIGN_SECRET_RE, (full, prefix: string, value: string) => {
+    if (SECRET_VALUE_PLACEHOLDER_RE.test(value)) return full;
+    counter.count += 1;
+    return `${prefix}[REDACTED_SECRET]`;
+  });
+  replaceWithCount(EMAIL_SCRUB_RE, "[REDACTED_EMAIL]");
+  replaceWithCount(SSN_SCRUB_RE, "[REDACTED_SSN]");
+  replaceWithCount(PHONE_E164_SCRUB_RE, "[REDACTED_PHONE]");
+  replaceWithCount(PHONE_US_SCRUB_RE, "[REDACTED_PHONE]");
+  out = out.replace(CARD_SCRUB_RE, (match) => {
+    const digits = match.replace(/[^0-9]/g, "");
+    if (luhnCheck(digits)) {
+      counter.count += 1;
+      return "[REDACTED_CARD]";
+    }
+    return match;
+  });
+  for (const sensitive of extraRedactions) {
+    if (sensitive.length > 0 && out.includes(sensitive)) {
+      const parts = out.split(sensitive);
+      counter.count += parts.length - 1;
+      out = parts.join("[REDACTED_CUSTOM]");
+    }
+  }
+  return out;
+}
+
+/** Recursively scrub PII and credential literals from BOTH keys and values of any JSON-compatible value. */
+export function scrubTrajectPiiDeep<T>(
+  value: T,
+  extraRedactions: readonly string[] = []
+): { readonly scrubbed: T; readonly redactionCount: number } {
+  const counter = { count: 0 };
+  const seen = new WeakSet<object>();
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") return scrubPiiText(v, extraRedactions, counter);
+    if (v === null || typeof v !== "object") return v;
+    if (seen.has(v)) return "[Circular]";
+    seen.add(v);
+    try {
+      if (Array.isArray(v)) return v.map((item) => walk(item));
+      const rec = v as Record<string, unknown>;
+      const next: Record<string, unknown> = {};
+      for (const k of Object.keys(rec).sort()) {
+        const scrubbedKey = scrubPiiText(k, extraRedactions, counter);
+        const rawVal = rec[k];
+        if (
+          typeof rawVal === "string" &&
+          rawVal.trim().length > 0 &&
+          SENSITIVE_OBJECT_KEY_RE.test(k) &&
+          !SECRET_VALUE_PLACEHOLDER_RE.test(rawVal.trim())
+        ) {
+          counter.count += 1;
+          next[scrubbedKey] = "[REDACTED_SECRET]";
+        } else {
+          next[scrubbedKey] = walk(rawVal);
+        }
+      }
+      return next;
+    } finally {
+      seen.delete(v);
+    }
+  };
+  return { scrubbed: walk(value) as T, redactionCount: counter.count };
+}
+
+/** Zero-network deterministic VCR replay tape for recorded external tool calls. */
+export class TrajectVcrTape {
+  private readonly byDigest = new Map<string, TrajectVcrCall[]>();
+  private readonly cursor = new Map<string, number>();
+  private hits = 0;
+  private misses = 0;
+
+  constructor(recordings: readonly TrajectVcrCall[]) {
+    for (const rec of recordings) {
+      const digest = rec.requestDigest || computeTrajectActionDigest(rec.toolName, rec.request);
+      let list = this.byDigest.get(digest);
+      if (list === undefined) {
+        list = [];
+        this.byDigest.set(digest, list);
+      }
+      list.push(rec);
+    }
+  }
+
+  lookup(
+    toolName: string,
+    request: Readonly<Record<string, unknown>>
+  ): { readonly hit: true; readonly call: TrajectVcrCall } | { readonly hit: false } {
+    const digest = computeTrajectActionDigest(toolName, request);
+    const list = this.byDigest.get(digest);
+    if (list === undefined || list.length === 0) {
+      this.misses += 1;
+      return { hit: false };
+    }
+    const idx = this.cursor.get(digest) ?? 0;
+    const clampedIdx = Math.min(idx, list.length - 1);
+    this.cursor.set(digest, idx + 1);
+    this.hits += 1;
+    return { hit: true, call: list[clampedIdx]! };
+  }
+
+  stats(): { readonly hits: number; readonly misses: number } {
+    return Object.freeze({ hits: this.hits, misses: this.misses });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Compact Bounded Preview Helper (Zero Heavy Payload Duplication)
+// ---------------------------------------------------------------------------
+
+const MAX_PREVIEW_STRING_CHARS = 180;
+const MAX_PREVIEW_KEYS = 8;
+
+function compactArgsPreview(args?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> | undefined {
+  if (args === undefined) return undefined;
+  const keys = Object.keys(args);
+  if (keys.length === 0) return undefined;
+  const out: Record<string, unknown> = {};
+  const limit = Math.min(keys.length, MAX_PREVIEW_KEYS);
+  for (let i = 0; i < limit; i += 1) {
+    const k = keys[i]!;
+    const v = args[k];
+    if (typeof v === "string") {
+      out[k] = v.length > MAX_PREVIEW_STRING_CHARS ? `${v.slice(0, MAX_PREVIEW_STRING_CHARS)}…` : v;
+    } else if (typeof v === "number" || typeof v === "boolean" || v === null) {
+      out[k] = v;
+    } else if (v !== undefined) {
+      out[k] = `[${Array.isArray(v) ? `array:${v.length}` : typeof v}]`;
+    }
+  }
+  return Object.freeze(out);
+}
+
+// ---------------------------------------------------------------------------
+// 6. TrajectDB Store (Bounded Ring + Fail-Open JSONL + < 1ms Step-t Fork)
+// ---------------------------------------------------------------------------
+
+interface MutableTrajectory {
+  readonly trajectoryId: string;
+  readonly runId: string;
+  readonly agentId: string;
+  readonly orgId: string;
+  readonly tenantId: string;
+  readonly surface: TrajectSurface;
+  status: TrajectStatus;
+  readonly createdAt: string;
+  updatedAt: string;
+  readonly promptPrefixDigest: string;
+  readonly steps: TrajectStepCheckpoint[];
+  truncatedSteps: number;
+  totalReward: number;
+  totalLatencyMs: number;
+  totalCostUsd: number;
+  causalLift: number;
+  readonly pcaeReceiptIds: string[];
+  pcaeChainHeadHash: string;
+  readonly parentTrajectoryId?: string;
+  readonly forkedFromStep?: number;
+  readonly interventionLabel?: string;
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+function defaultStepDriver(ctx: TrajectReplayContext): TrajectStepDriverResult {
+  const { originalStep, intervention, cowState, vcr } = ctx;
+  const actionName = intervention.toolNameOverride ?? originalStep.action.name;
+  const baseArgs = originalStep.action.argsPreview ?? {};
+  const mergedArgs = intervention.argsOverride ? { ...baseArgs, ...intervention.argsOverride } : baseArgs;
+
+  const vcrOutputs: unknown[] = [];
+  for (const rec of originalStep.vcrCalls) {
+    const lookupReq =
+      rec.toolName === actionName && intervention.argsOverride !== undefined
+        ? { ...rec.request, ...intervention.argsOverride }
+        : rec.request;
+    const hit = vcr.lookup(rec.toolName, lookupReq);
+    if (hit.hit) {
+      vcrOutputs.push(hit.call.response);
+    } else {
+      const fallback = vcr.lookup(rec.toolName, rec.request);
+      if (fallback.hit) vcrOutputs.push(fallback.call.response);
+    }
+  }
+
+  cowState[`__traject_step_${ctx.stepIndex}_action`] = actionName;
+  cowState[`__traject_step_${ctx.stepIndex}_args_digest`] = computeTrajectActionDigest(actionName, mergedArgs);
+  if (intervention.promptPatch !== undefined) {
+    cowState[`__traject_step_${ctx.stepIndex}_prompt_patch`] = intervention.promptPatch.slice(0, 128);
+  }
+  if (intervention.skillPatchId !== undefined) {
+    cowState[`__traject_step_${ctx.stepIndex}_skill_patch`] = intervention.skillPatchId;
+  }
+
+  return {
+    ok: originalStep.outcome.ok,
+    reward: originalStep.outcome.reward,
+    latencyMs: originalStep.outcome.latencyMs,
+    ...(originalStep.outcome.costUsd !== undefined ? { costUsd: originalStep.outcome.costUsd } : {}),
+    ...(originalStep.outcome.error !== undefined ? { error: originalStep.outcome.error } : {}),
+    output: vcrOutputs.length > 0 ? { replayed: vcrOutputs, actionName } : originalStep.outcome.outputPreview,
+    toolName: actionName,
+    ...(originalStep.pcaeReceiptId !== undefined ? { pcaeReceiptId: originalStep.pcaeReceiptId } : {}),
+    ...(originalStep.pcaeCertificate !== undefined ? { pcaeCertificate: originalStep.pcaeCertificate } : {})
+  };
+}
+
+/**
+ * Ultra-lightweight in-process TrajectDB engine with bounded ring storage, optional fail-open
+ * JSONL persistence, `< 1 ms` Step-t counterfactual time-travel forks (`0` prefix replays),
+ * and PII-scrubbed deterministic regression eval compilation.
+ */
+export class TrajectDB {
+  private readonly maxTrajectories: number;
+  private readonly maxStepsPerTrajectory: number;
+  private readonly persistPath: string | undefined;
+  private readonly remote: TrajectClient | undefined;
+  private readonly now: () => string;
+
+  private readonly byId = new Map<string, MutableTrajectory>();
+  private readonly order: string[] = [];
+  private readonly pinnedTrajectoryIds = new Map<string, number>();
+  private persistChain: Promise<void> = Promise.resolve();
+  private persistErrors = 0;
+  private remoteChain: Promise<void> = Promise.resolve();
+  private remoteErrors = 0;
+
+  constructor(options: TrajectDBOptions = {}) {
+    this.maxTrajectories = Math.max(1, Math.floor(options.maxTrajectories ?? 512));
+    this.maxStepsPerTrajectory = Math.max(1, Math.floor(options.maxStepsPerTrajectory ?? 256));
+    this.persistPath = options.persistPath;
+    this.remote =
+      options.remoteClient ??
+      (options.remoteUrl !== undefined && options.remoteUrl.trim().length > 0
+        ? new TrajectClient({
+            baseUrl: options.remoteUrl.trim(),
+            ...(options.remoteApiKey !== undefined ? { apiKey: options.remoteApiKey } : {})
+          })
+        : undefined);
+    this.now = options.now ?? (() => new Date().toISOString());
+  }
+
+  /** Connected remote `future-agi/trajectdb` Rust client, if configured. */
+  get remoteClient(): TrajectClient | undefined {
+    return this.remote;
+  }
+
+  /** Number of non-blocking remote sync errors absorbed (fail-open). */
+  get remoteSyncErrorCount(): number {
+    return this.remoteErrors;
+  }
+
+  /** Number of non-blocking JSONL persistence errors absorbed (fail-open). */
+  get persistenceErrorCount(): number {
+    return this.persistErrors;
+  }
+
+  get size(): number {
+    return this.byId.size;
+  }
+
+  private scheduleRemoteSync(task: (client: TrajectClient) => Promise<unknown>): void {
+    const client = this.remote;
+    if (client === undefined) return;
+    // Fail-open, non-blocking background mirror to the real Rust TrajectDB engine.
+    this.remoteChain = this.remoteChain
+      .then(() => task(client))
+      .then(() => undefined)
+      .catch(() => {
+        this.remoteErrors += 1;
+      });
+  }
+
+  /** Flush all queued remote `TrajectDB` writes (and optionally flush the remote server WAL). */
+  async flushRemote(flushServer = false): Promise<void> {
+    await this.remoteChain;
+    if (flushServer && this.remote !== undefined) {
+      await this.remote.flush();
+    }
+  }
+
+  private schedulePersist(linePayload: Record<string, unknown>): void {
+    if (this.persistPath === undefined) return;
+    const targetPath = this.persistPath;
+    let line: string;
+    try {
+      line = `${JSON.stringify(linePayload)}\n`;
+    } catch {
+      this.persistErrors += 1;
+      return;
+    }
+    // Fail-open, non-blocking background append — never blocks or crashes agent turns.
+    this.persistChain = this.persistChain
+      .then(() => appendFile(targetPath, line, "utf8"))
+      .catch(() => {
+        this.persistErrors += 1;
+      });
+  }
+
+  /** Flush any queued non-blocking JSONL persistence writes (useful in tests/shutdown). */
+  async flushPersistence(): Promise<void> {
+    await this.persistChain;
+  }
+
+  private pinTrajectory(trajectoryId: string): void {
+    this.pinnedTrajectoryIds.set(trajectoryId, (this.pinnedTrajectoryIds.get(trajectoryId) ?? 0) + 1);
+  }
+
+  private unpinTrajectory(trajectoryId: string): void {
+    const count = this.pinnedTrajectoryIds.get(trajectoryId);
+    if (count === undefined) return;
+    if (count <= 1) {
+      this.pinnedTrajectoryIds.delete(trajectoryId);
+    } else {
+      this.pinnedTrajectoryIds.set(trajectoryId, count - 1);
+    }
+  }
+
+  private evictIfNeeded(protectId?: string): void {
+    let idx = 0;
+    while (this.order.length > this.maxTrajectories && idx < this.order.length) {
+      const candidate = this.order[idx]!;
+      if (candidate === protectId || this.pinnedTrajectoryIds.has(candidate)) {
+        idx += 1;
+        continue;
+      }
+      this.order.splice(idx, 1);
+      this.byId.delete(candidate);
+    }
+  }
+
+  /** Begin indexing a new live agent trajectory. */
+  beginTrajectory(input: BeginTrajectoryInput): TrajectRecord {
+    const nowIso = input.createdAt ?? this.now();
+    const trajectoryId = input.trajectoryId ?? `trj_${randomUUID().slice(0, 12)}`;
+    const record: MutableTrajectory = {
+      trajectoryId,
+      runId: input.runId,
+      agentId: input.agentId,
+      orgId: input.orgId ?? "org_default",
+      tenantId: input.tenantId ?? input.orgId ?? "tenant_default",
+      surface: input.surface ?? "harness",
+      status: input.parentTrajectoryId !== undefined ? "forked" : "running",
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      promptPrefixDigest: sha256Hex(input.promptPrefix ?? ""),
+      steps: [],
+      truncatedSteps: 0,
+      totalReward: 0,
+      totalLatencyMs: 0,
+      totalCostUsd: 0,
+      causalLift: 0,
+      pcaeReceiptIds: [],
+      pcaeChainHeadHash: TRAJECTDB_PCAE_CHAIN_GENESIS,
+      ...(input.parentTrajectoryId !== undefined ? { parentTrajectoryId: input.parentTrajectoryId } : {}),
+      ...(input.forkedFromStep !== undefined ? { forkedFromStep: input.forkedFromStep } : {}),
+      ...(input.interventionLabel !== undefined ? { interventionLabel: input.interventionLabel } : {}),
+      ...(input.metadata !== undefined ? { metadata: Object.freeze({ ...input.metadata }) } : {})
+    };
+    if (!this.byId.has(trajectoryId)) {
+      this.order.push(trajectoryId);
+    }
+    this.byId.set(trajectoryId, record);
+    this.evictIfNeeded(trajectoryId);
+    const scrubbedBegin = scrubTrajectPiiDeep({
+      schemaVersion: TRAJECTDB_SCHEMA_VERSION,
+      event: "trajectory.begin",
+      trajectoryId,
+      runId: record.runId,
+      agentId: record.agentId,
+      tenantId: record.tenantId,
+      surface: record.surface,
+      createdAt: nowIso
+    }).scrubbed;
+    this.schedulePersist(scrubbedBegin);
+    return this.snapshotOf(record);
+  }
+
+  /**
+   * Append an immutable Step-t checkpoint in O(1) (`<= 0.5 ms`).
+   * Automatically computes CoW state digest, action digest, optional DOM/screen hash,
+   * VCR request digests, and cryptographic PCAE chain hash.
+   */
+  recordStep(
+    trajectoryId: string,
+    input: TrajectStepCheckpointInput
+  ): { readonly checkpoint: TrajectStepCheckpoint; readonly checkpointLatencyMs: number; readonly truncated?: boolean } {
+    const startHr = process.hrtime.bigint();
+    const trj = this.byId.get(trajectoryId);
+    if (trj === undefined) {
+      throw new Error(`TrajectDB.recordStep: unknown trajectoryId '${trajectoryId}'.`);
+    }
+
+    const expectedStepIndex = trj.steps.length + trj.truncatedSteps;
+    const stepIndex = input.stepIndex ?? expectedStepIndex;
+    if (stepIndex !== expectedStepIndex) {
+      throw new Error(
+        `TrajectDB.recordStep: expected sequential stepIndex ${expectedStepIndex}, got ${stepIndex}.`
+      );
+    }
+
+    const frozenCow: Record<string, string> = {};
+    if (input.cowStateSnapshot !== undefined) {
+      const keys = Object.keys(input.cowStateSnapshot).sort();
+      for (let i = 0; i < keys.length; i += 1) {
+        const k = keys[i]!;
+        frozenCow[k] = input.cowStateSnapshot[k]!;
+      }
+    }
+    const cowStateSnapshot = Object.freeze(frozenCow);
+    const stateDigest = computeTrajectStateDigest(cowStateSnapshot);
+    const argsDigest = computeTrajectActionDigest(input.action.name, input.action.args ?? {});
+    const argsPreview = compactArgsPreview(input.action.args);
+    const domOrScreenHash =
+      input.domOrScreenHash ??
+      (input.domOrScreenMaterial !== undefined ? computeDomOrScreenHash(input.domOrScreenMaterial) : undefined);
+
+    const pcaeReceiptId = input.pcaeCertificate?.certificateId ?? input.pcaeReceiptId;
+    const isTruncated = trj.steps.length >= this.maxStepsPerTrajectory;
+    const pcaeChainHash = isTruncated
+      ? trj.pcaeChainHeadHash
+      : computeNextPcaeChainHash(
+          trj.pcaeChainHeadHash,
+          stepIndex,
+          stateDigest,
+          pcaeReceiptId,
+          input.pcaeCertificate
+        );
+
+    const vcrCalls: TrajectVcrCall[] = (input.vcrCalls ?? []).map((call) =>
+      Object.freeze({
+        ...call,
+        requestDigest: computeTrajectActionDigest(call.toolName, call.request)
+      })
+    );
+
+    const reward = input.outcome.reward ?? (input.outcome.ok ? 1 : 0);
+    const latencyMs = Math.max(0, input.outcome.latencyMs ?? 0);
+    const costUsd = input.outcome.costUsd ?? 0;
+    const outputDigest =
+      input.outcome.output !== undefined
+        ? sha256Hex(
+            typeof input.outcome.output === "string"
+              ? input.outcome.output
+              : safeCanonicalJson(input.outcome.output)
+          )
+        : undefined;
+    const outputPreview =
+      typeof input.outcome.output === "string" && input.outcome.output.length > MAX_PREVIEW_STRING_CHARS
+        ? `${input.outcome.output.slice(0, MAX_PREVIEW_STRING_CHARS)}…`
+        : input.outcome.output;
+
+    const timestamp = input.timestamp ?? this.now();
+    const memoryIdsRead = Object.freeze([...new Set(input.memoryIdsRead ?? [])]);
+
+    const checkpoint: TrajectStepCheckpoint = Object.freeze({
+      stepIndex,
+      timestamp,
+      action: Object.freeze({
+        kind: input.action.kind,
+        name: input.action.name,
+        argsDigest,
+        ...(argsPreview !== undefined ? { argsPreview } : {}),
+        ...(input.action.modelId !== undefined ? { modelId: input.action.modelId } : {}),
+        ...(input.action.promptPatch !== undefined ? { promptPatch: input.action.promptPatch } : {})
+      }),
+      stateDigest,
+      cowStateSnapshot,
+      ...(domOrScreenHash !== undefined ? { domOrScreenHash } : {}),
+      memoryIdsRead,
+      ...(pcaeReceiptId !== undefined ? { pcaeReceiptId } : {}),
+      ...(input.pcaeCertificate !== undefined ? { pcaeCertificate: input.pcaeCertificate } : {}),
+      pcaeChainHash,
+      vcrCalls: Object.freeze(vcrCalls),
+      outcome: Object.freeze({
+        ok: input.outcome.ok,
+        reward,
+        latencyMs,
+        ...(input.outcome.costUsd !== undefined ? { costUsd } : {}),
+        ...(input.outcome.error !== undefined ? { error: input.outcome.error } : {}),
+        ...(outputDigest !== undefined ? { outputDigest } : {}),
+        ...(outputPreview !== undefined ? { outputPreview } : {})
+      })
+    });
+
+    if (isTruncated) {
+      // Do NOT mutate pcaeChainHeadHash or aggregate sums beyond stored steps so
+      // verifyTrajectoryIntegrity(), meanLatencyMs, and forkAtStep() causalLift remain consistent.
+      trj.truncatedSteps += 1;
+      trj.updatedAt = timestamp;
+      const checkpointLatencyMs = Number(process.hrtime.bigint() - startHr) / 1_000_000;
+      return Object.freeze({ checkpoint, checkpointLatencyMs, truncated: true });
+    }
+
+    trj.steps.push(checkpoint);
+    trj.pcaeChainHeadHash = pcaeChainHash;
+    if (pcaeReceiptId !== undefined && !trj.pcaeReceiptIds.includes(pcaeReceiptId)) {
+      trj.pcaeReceiptIds.push(pcaeReceiptId);
+    }
+    trj.totalReward += reward;
+    trj.totalLatencyMs += latencyMs;
+    trj.totalCostUsd += costUsd;
+    trj.updatedAt = timestamp;
+
+    if (this.persistPath !== undefined) {
+      const scrubbedPersist = scrubTrajectPiiDeep({
+        schemaVersion: TRAJECTDB_SCHEMA_VERSION,
+        event: "trajectory.step",
+        trajectoryId,
+        stepIndex,
+        actionName: checkpoint.action.name,
+        stateDigest,
+        ...(domOrScreenHash !== undefined ? { domOrScreenHash } : {}),
+        memoryIdsRead,
+        ...(pcaeReceiptId !== undefined ? { pcaeReceiptId } : {}),
+        ok: checkpoint.outcome.ok,
+        reward,
+        latencyMs,
+        ...(checkpoint.outcome.error !== undefined ? { error: checkpoint.outcome.error } : {}),
+        timestamp
+      }).scrubbed;
+      this.schedulePersist(scrubbedPersist);
+    }
+
+    if (this.remote !== undefined) {
+      const traceId = deriveTrajectTraceId(trj.trajectoryId);
+      const spanId = deriveTrajectSpanId(trj.trajectoryId, stepIndex);
+      const parentSpanId = stepIndex > 0 ? deriveTrajectSpanId(trj.trajectoryId, stepIndex - 1) : undefined;
+      const endNs = Date.now() * 1_000_000;
+      const startNs = Math.max(0, endNs - Math.round(latencyMs * 1_000_000));
+      const scrubbedActionName = scrubTrajectPiiDeep(checkpoint.action.name).scrubbed;
+      const scrubbedAgentName = scrubTrajectPiiDeep(trj.agentId).scrubbed;
+      const scrubbedDomHash = domOrScreenHash !== undefined ? scrubTrajectPiiDeep(domOrScreenHash).scrubbed : undefined;
+      const scrubbedReceiptId = pcaeReceiptId !== undefined ? scrubTrajectPiiDeep(pcaeReceiptId).scrubbed : undefined;
+      const scrubbedError =
+        checkpoint.outcome.error !== undefined ? scrubTrajectPiiDeep(checkpoint.outcome.error).scrubbed : undefined;
+      const scrubbedModelId =
+        checkpoint.action.modelId !== undefined ? scrubTrajectPiiDeep(checkpoint.action.modelId).scrubbed : undefined;
+      this.scheduleRemoteSync(async (client) => {
+        await client.ingestSpan({
+          trace_id: traceId,
+          span_id: spanId,
+          ...(parentSpanId !== undefined ? { parent_span_id: parentSpanId } : {}),
+          agent_name: scrubbedAgentName,
+          user_id: trj.tenantId,
+          session_id: trj.runId,
+          name: scrubbedActionName,
+          kind: checkpoint.action.kind.toUpperCase(),
+          tool_name: scrubbedActionName,
+          ...(scrubbedModelId !== undefined ? { model: scrubbedModelId } : {}),
+          start_ns: startNs,
+          end_ns: endNs,
+          status: checkpoint.outcome.ok ? "OK" : "ERROR",
+          cost_usd: costUsd,
+          attributes: {
+            "omega.trajectory_id": trj.trajectoryId,
+            "omega.surface": trj.surface,
+            "omega.step_index": stepIndex,
+            "omega.state_digest": stateDigest,
+            "omega.pcae_chain_hash": pcaeChainHash,
+            "omega.reward": reward,
+            ...(scrubbedDomHash !== undefined ? { "omega.dom_or_screen_hash": scrubbedDomHash } : {}),
+            ...(scrubbedReceiptId !== undefined ? { "omega.pcae_receipt_id": scrubbedReceiptId } : {}),
+            ...(memoryIdsRead.length > 0 ? { "omega.memory_ids_read": memoryIdsRead.join(",") } : {}),
+            ...(scrubbedError !== undefined ? { "omega.error": scrubbedError } : {})
+          }
+        });
+        await client.putScores({
+          trace_id: traceId,
+          span_id: spanId,
+          name: "omega.step_reward",
+          value: reward,
+          annotator: "omega-trajectdb"
+        });
+      });
+    }
+
+    const checkpointLatencyMs = Number(process.hrtime.bigint() - startHr) / 1_000_000;
+    return Object.freeze({ checkpoint, checkpointLatencyMs });
+  }
+
+  /** Mark a trajectory completed (`succeeded` | `failed` | `forked`). */
+  finishTrajectory(trajectoryId: string, status: Exclude<TrajectStatus, "running">): TrajectRecord {
+    const trj = this.byId.get(trajectoryId);
+    if (trj === undefined) {
+      throw new Error(`TrajectDB.finishTrajectory: unknown trajectoryId '${trajectoryId}'.`);
+    }
+    trj.status = status;
+    trj.updatedAt = this.now();
+    this.schedulePersist({
+      schemaVersion: TRAJECTDB_SCHEMA_VERSION,
+      event: "trajectory.finish",
+      trajectoryId,
+      status,
+      totalReward: trj.totalReward,
+      updatedAt: trj.updatedAt
+    });
+    return this.snapshotOf(trj);
+  }
+
+  /** Retrieve an immutable snapshot of a trajectory by ID. */
+  getTrajectory(trajectoryId: string): TrajectRecord | undefined {
+    const trj = this.byId.get(trajectoryId);
+    return trj !== undefined ? this.snapshotOf(trj) : undefined;
+  }
+
+  /** List indexed trajectory summaries (newest first), optionally filtered by tenant/agent/surface/status. */
+  listTrajectories(filter: TrajectListFilter = {}): readonly TrajectSummary[] {
+    const out: TrajectSummary[] = [];
+    for (let i = this.order.length - 1; i >= 0; i -= 1) {
+      const id = this.order[i]!;
+      const trj = this.byId.get(id);
+      if (trj === undefined) continue;
+      if (filter.tenantId !== undefined && trj.tenantId !== filter.tenantId) continue;
+      if (filter.orgId !== undefined && trj.orgId !== filter.orgId) continue;
+      if (filter.agentId !== undefined && trj.agentId !== filter.agentId) continue;
+      if (filter.surface !== undefined && trj.surface !== filter.surface) continue;
+      if (filter.status !== undefined && trj.status !== filter.status) continue;
+      out.push(this.summaryOf(trj));
+      if (filter.limit !== undefined && out.length >= filter.limit) break;
+    }
+    return Object.freeze(out);
+  }
+
+  /** Verify full hash-chain & CoW state digest integrity of a stored trajectory. */
+  verifyTrajectoryIntegrity(trajectoryId: string): { readonly valid: boolean; readonly reason?: string } {
+    const trj = this.byId.get(trajectoryId);
+    if (trj === undefined) {
+      return { valid: false, reason: `Unknown trajectory '${trajectoryId}'` };
+    }
+    let prevHash = TRAJECTDB_PCAE_CHAIN_GENESIS;
+    for (let i = 0; i < trj.steps.length; i += 1) {
+      const step = trj.steps[i]!;
+      if (step.stepIndex !== i) {
+        return { valid: false, reason: `Non-sequential stepIndex at ${i}` };
+      }
+      const recomputedState = computeTrajectStateDigest(step.cowStateSnapshot);
+      if (recomputedState !== step.stateDigest) {
+        return { valid: false, reason: `CoW state digest mismatch at step ${i}` };
+      }
+      const recomputedChain = computeNextPcaeChainHash(
+        prevHash,
+        step.stepIndex,
+        step.stateDigest,
+        step.pcaeReceiptId,
+        step.pcaeCertificate
+      );
+      if (recomputedChain !== step.pcaeChainHash) {
+        return { valid: false, reason: `PCAE chain hash mismatch at step ${i}` };
+      }
+      prevHash = recomputedChain;
+    }
+    if (prevHash !== trj.pcaeChainHeadHash) {
+      return { valid: false, reason: "pcaeChainHeadHash mismatch" };
+    }
+    return { valid: true };
+  }
+
+  /**
+   * Execute an ultra-lightweight (`< 1 ms`) Step-t counterfactual time-travel fork
+   * WITHOUT re-executing prefix steps `0 .. stepIndex - 1` (`replayedPrefixSteps === 0`).
+   *
+   * Hydrates the exact isolated CoW state snapshot at `stepIndex`, applies the intervention
+   * (model override, prompt patch, tool args override, state patch, memory ablation/swap,
+   * or skill patch), deterministically replays suffix steps `stepIndex .. N-1` via VCR tape,
+   * indexes the forked trajectory in `TrajectDB`, and computes exact `causalLift` + step diffs.
+   */
+  async forkAtStep(
+    trajectoryId: string,
+    stepIndex: number,
+    intervention: TrajectCounterfactualIntervention,
+    driver: TrajectStepDriver = defaultStepDriver
+  ): Promise<TrajectForkResult> {
+    const startHr = process.hrtime.bigint();
+    const base = this.getTrajectory(trajectoryId);
+    if (base === undefined) {
+      throw new Error(`TrajectDB.forkAtStep: unknown trajectoryId '${trajectoryId}'.`);
+    }
+    if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= base.steps.length) {
+      throw new Error(
+        `TrajectDB.forkAtStep: stepIndex ${String(stepIndex)} out of bounds [0, ${base.steps.length - 1}].`
+      );
+    }
+
+    const pivotStep = base.steps[stepIndex]!;
+    const suffixSteps = base.steps.slice(stepIndex);
+    const suffixVcr = suffixSteps.flatMap((s) => s.vcrCalls);
+    const vcr = new TrajectVcrTape(suffixVcr);
+
+    // Clone CoW state at exact step t (zero prefix replay!).
+    const cowState: Record<string, string> = { ...pivotStep.cowStateSnapshot };
+    if (intervention.statePatch !== undefined) {
+      for (const [k, v] of Object.entries(intervention.statePatch)) {
+        cowState[k] = v;
+      }
+    }
+
+    const ablatedSet = new Set(intervention.ablatedMemoryIds ?? []);
+    const injectedMem = intervention.injectedMemoryIds ?? [];
+
+    const forkedId = `fork_${trajectoryId.slice(0, 12)}_s${stepIndex}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const forkedMutable: MutableTrajectory = {
+      trajectoryId: forkedId,
+      runId: `${base.runId}:fork:${stepIndex}`,
+      agentId: base.agentId,
+      orgId: base.orgId,
+      tenantId: base.tenantId,
+      surface: base.surface,
+      status: "forked",
+      createdAt: this.now(),
+      updatedAt: this.now(),
+      promptPrefixDigest: base.promptPrefixDigest,
+      steps: [],
+      truncatedSteps: 0,
+      totalReward: 0,
+      totalLatencyMs: 0,
+      totalCostUsd: 0,
+      causalLift: 0,
+      pcaeReceiptIds: [],
+      pcaeChainHeadHash: TRAJECTDB_PCAE_CHAIN_GENESIS,
+      parentTrajectoryId: base.trajectoryId,
+      forkedFromStep: stepIndex,
+      interventionLabel: intervention.label,
+      metadata: Object.freeze({
+        interventionKind: intervention.kind,
+        ...(intervention.interventionId !== undefined ? { interventionId: intervention.interventionId } : {})
+      })
+    };
+
+    // Carry prefix step checkpoints directly by reference (0 prefix replays!).
+    for (let i = 0; i < stepIndex; i += 1) {
+      const prefixStep = base.steps[i]!;
+      forkedMutable.steps.push(prefixStep);
+      forkedMutable.totalReward += prefixStep.outcome.reward;
+      forkedMutable.totalLatencyMs += prefixStep.outcome.latencyMs;
+      forkedMutable.totalCostUsd += prefixStep.outcome.costUsd ?? 0;
+      forkedMutable.pcaeChainHeadHash = prefixStep.pcaeChainHash;
+      if (
+        prefixStep.pcaeReceiptId !== undefined &&
+        !forkedMutable.pcaeReceiptIds.includes(prefixStep.pcaeReceiptId)
+      ) {
+        forkedMutable.pcaeReceiptIds.push(prefixStep.pcaeReceiptId);
+      }
+    }
+
+    // Pin both parent trajectoryId and in-flight forkedId so concurrent ring evictions
+    // cannot delete either while driver() awaits or peer concurrent forks start.
+    this.pinTrajectory(trajectoryId);
+    this.pinTrajectory(forkedId);
+    if (!this.byId.has(forkedId)) {
+      this.order.push(forkedId);
+    }
+    this.byId.set(forkedId, forkedMutable);
+    this.evictIfNeeded();
+
+    const executedSuffixSteps: number[] = [];
+    const diff: TrajectStepDiff[] = [];
+    let lastCounterfactualOk = true;
+
+    try {
+      for (const origStep of suffixSteps) {
+        executedSuffixSteps.push(origStep.stepIndex);
+        const activeMemoryIds = [
+          ...origStep.memoryIdsRead.filter((id) => !ablatedSet.has(id)),
+          ...injectedMem.filter((id) => !ablatedSet.has(id))
+        ];
+        const uniqueActiveMemoryIds = [...new Set(activeMemoryIds)];
+        const preCowSnapshot = { ...cowState };
+
+        const res = await driver({
+          trajectory: base,
+          stepIndex: origStep.stepIndex,
+          originalStep: origStep,
+          intervention,
+          cowState,
+          activeMemoryIds: uniqueActiveMemoryIds,
+          vcr
+        });
+
+        const actionName = res.toolName ?? intervention.toolNameOverride ?? origStep.action.name;
+        const mergedArgs =
+          res.argsOverride ?? intervention.argsOverride
+            ? {
+                ...(origStep.action.argsPreview ?? {}),
+                ...(intervention.argsOverride ?? {}),
+                ...(res.argsOverride ?? {})
+              }
+            : origStep.action.argsPreview;
+
+        const { checkpoint } = this.recordStep(forkedId, {
+          stepIndex: origStep.stepIndex,
+          action: {
+            kind: origStep.action.kind,
+            name: actionName,
+            ...(mergedArgs !== undefined ? { args: mergedArgs } : {}),
+            ...(intervention.modelId !== undefined
+              ? { modelId: intervention.modelId }
+              : origStep.action.modelId !== undefined
+                ? { modelId: origStep.action.modelId }
+                : {}),
+            ...(intervention.promptPatch !== undefined ? { promptPatch: intervention.promptPatch } : {})
+          },
+          cowStateSnapshot: preCowSnapshot,
+          ...(res.domOrScreenHash !== undefined
+            ? { domOrScreenHash: res.domOrScreenHash }
+            : origStep.domOrScreenHash !== undefined
+              ? { domOrScreenHash: origStep.domOrScreenHash }
+              : {}),
+          memoryIdsRead: uniqueActiveMemoryIds,
+          ...(res.pcaeReceiptId !== undefined ? { pcaeReceiptId: res.pcaeReceiptId } : {}),
+          ...(res.pcaeCertificate !== undefined ? { pcaeCertificate: res.pcaeCertificate } : {}),
+          vcrCalls: origStep.vcrCalls.map(({ requestDigest: _rd, ...rest }) => rest),
+          outcome: {
+            ok: res.ok,
+            reward: res.reward ?? (res.ok ? 1 : 0),
+            latencyMs: res.latencyMs ?? origStep.outcome.latencyMs,
+            ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
+            ...(res.error !== undefined ? { error: res.error } : {}),
+            ...(res.output !== undefined ? { output: res.output } : {})
+          }
+        });
+
+        lastCounterfactualOk = checkpoint.outcome.ok;
+        const memoryIdsChanged =
+          uniqueActiveMemoryIds.length !== origStep.memoryIdsRead.length ||
+          uniqueActiveMemoryIds.some((id, idx) => origStep.memoryIdsRead[idx] !== id);
+        diff.push(
+          Object.freeze({
+            stepIndex: origStep.stepIndex,
+            baselineOk: origStep.outcome.ok,
+            counterfactualOk: checkpoint.outcome.ok,
+            baselineReward: origStep.outcome.reward,
+            counterfactualReward: checkpoint.outcome.reward,
+            rewardDelta: checkpoint.outcome.reward - origStep.outcome.reward,
+            baselineAction: origStep.action.name,
+            counterfactualAction: checkpoint.action.name,
+            stateChanged: checkpoint.stateDigest !== origStep.stateDigest || computeTrajectStateDigest(cowState) !== origStep.stateDigest,
+            memoryIdsChanged
+          })
+        );
+
+        if (!res.ok || res.stopAfterStep === true) {
+          break;
+        }
+      }
+    } finally {
+      this.unpinTrajectory(forkedId);
+      this.unpinTrajectory(trajectoryId);
+      this.evictIfNeeded();
+    }
+
+    const causalLift = Number((forkedMutable.totalReward - base.totalReward).toFixed(6));
+    forkedMutable.causalLift = causalLift;
+    forkedMutable.updatedAt = this.now();
+
+    // Update parent trajectory's highest observed causal lift if this fork improved it.
+    const parentMutable = this.byId.get(trajectoryId);
+    if (parentMutable !== undefined && causalLift > parentMutable.causalLift) {
+      parentMutable.causalLift = causalLift;
+    }
+
+    if (this.remote !== undefined) {
+      const parentTraceId = deriveTrajectTraceId(base.trajectoryId);
+      const forkedTraceId = deriveTrajectTraceId(forkedId);
+      const scrubbedLabel = scrubTrajectPiiDeep(intervention.label).scrubbed;
+      this.scheduleRemoteSync(async (client) => {
+        await client.putScores([
+          {
+            trace_id: parentTraceId,
+            name: "omega.counterfactual_causal_lift",
+            value: causalLift,
+            comment: `Fork ${forkedId} at step ${stepIndex} (${scrubbedLabel})`,
+            annotator: "omega-trajectdb-fork"
+          },
+          {
+            trace_id: forkedTraceId,
+            name: "omega.counterfactual_total_reward",
+            value: forkedMutable.totalReward,
+            annotator: "omega-trajectdb-fork"
+          }
+        ]);
+        await client.putRlSignal({
+          trace_id: forkedTraceId,
+          span_id: deriveTrajectSpanId(forkedId, stepIndex),
+          reward: forkedMutable.totalReward,
+          advantage: causalLift,
+          outcome: lastCounterfactualOk ? "pass" : "fail"
+        });
+      });
+    }
+
+    const vcrStats = vcr.stats();
+    const forkLatencyMs = Number(process.hrtime.bigint() - startHr) / 1_000_000;
+    const lastBaseStep = base.steps[base.steps.length - 1]!;
+
+    return Object.freeze({
+      schemaVersion: TRAJECTDB_SCHEMA_VERSION,
+      parentTrajectoryId: base.trajectoryId,
+      forkedTrajectoryId: forkedId,
+      forkStepIndex: stepIndex,
+      replayedPrefixSteps: 0,
+      skippedPrefixSteps: stepIndex,
+      executedSuffixSteps: Object.freeze(executedSuffixSteps),
+      forkLatencyMs,
+      baselineTotalReward: base.totalReward,
+      counterfactualTotalReward: forkedMutable.totalReward,
+      causalLift,
+      baselineOk: lastBaseStep.outcome.ok,
+      counterfactualOk: lastCounterfactualOk,
+      vcrHits: vcrStats.hits,
+      vcrMisses: vcrStats.misses,
+      diff: Object.freeze(diff),
+      forkedTrajectory: this.snapshotOf(forkedMutable)
+    });
+  }
+
+  /**
+   * Compile a PII-scrubbed, content-addressed, deterministic offline regression eval case
+   * from any indexed trajectory at its failure or pivot step `t`.
+   */
+  compileEvalCase(trajectoryId: string, options: CompileTrajectEvalOptions = {}): TrajectEvalCase {
+    const trj = this.getTrajectory(trajectoryId);
+    if (trj === undefined) {
+      throw new Error(`TrajectDB.compileEvalCase: unknown trajectoryId '${trajectoryId}'.`);
+    }
+    if (trj.steps.length === 0) {
+      throw new Error(`TrajectDB.compileEvalCase: trajectory '${trajectoryId}' has 0 steps.`);
+    }
+
+    const firstFailed = trj.steps.findIndex((s) => !s.outcome.ok);
+    const pivotIdx =
+      options.pivotStepIndex !== undefined
+        ? options.pivotStepIndex
+        : firstFailed >= 0
+          ? firstFailed
+          : trj.steps.length - 1;
+    if (!Number.isInteger(pivotIdx) || pivotIdx < 0 || pivotIdx >= trj.steps.length) {
+      throw new Error(`TrajectDB.compileEvalCase: pivotStepIndex ${String(pivotIdx)} out of bounds.`);
+    }
+
+    const pivotStep = trj.steps[pivotIdx]!;
+    const suffixVcr = trj.steps.slice(pivotIdx).flatMap((s) => s.vcrCalls);
+    const extra = options.customSensitiveStrings ?? [];
+
+    const scrubbedState = scrubTrajectPiiDeep(pivotStep.cowStateSnapshot, extra);
+    const rootCauseRaw =
+      options.rootCauseSummary ??
+      (pivotStep.outcome.error !== undefined
+        ? `Step ${pivotIdx} (${pivotStep.action.name}) failed: ${pivotStep.outcome.error}`
+        : `Step ${pivotIdx} (${pivotStep.action.name}) sub-optimal outcome (reward=${pivotStep.outcome.reward})`);
+    const expectedFixRaw =
+      options.expectedFixSummary ??
+      `Complete step ${pivotIdx} (${pivotStep.action.name}) cleanly without error and positive reward.`;
+
+    const scrubbedRoot = scrubTrajectPiiDeep(rootCauseRaw, extra);
+    const scrubbedFix = scrubTrajectPiiDeep(expectedFixRaw, extra);
+    const scrubbedVcr = scrubTrajectPiiDeep(suffixVcr, extra);
+    const scrubbedOptionForbidden = scrubTrajectPiiDeep(options.forbiddenErrorSubstrings ?? [], extra);
+    const scrubbedStepError =
+      pivotStep.outcome.error !== undefined
+        ? scrubTrajectPiiDeep(pivotStep.outcome.error, extra)
+        : undefined;
+    const scrubbedRequiredKeys = scrubTrajectPiiDeep(options.requiredStateKeys ?? [], extra);
+    const scrubbedExpectedAction =
+      options.expectedActionName !== undefined
+        ? scrubTrajectPiiDeep(options.expectedActionName, extra)
+        : undefined;
+    const scrubbedPcaeReceipts = scrubTrajectPiiDeep([...trj.pcaeReceiptIds], extra);
+    const scrubbedAgentId = scrubTrajectPiiDeep(trj.agentId, extra);
+
+    const vcrFixtureTape: TrajectVcrCall[] = scrubbedVcr.scrubbed.map((call) =>
+      Object.freeze({
+        ...call,
+        requestDigest: computeTrajectActionDigest(call.toolName, call.request)
+      })
+    );
+
+    const forbiddenErrors = [
+      ...scrubbedOptionForbidden.scrubbed,
+      ...(scrubbedStepError !== undefined ? [scrubbedStepError.scrubbed] : [])
+    ];
+
+    const piiRedactionCount =
+      scrubbedState.redactionCount +
+      scrubbedRoot.redactionCount +
+      scrubbedFix.redactionCount +
+      scrubbedVcr.redactionCount +
+      scrubbedOptionForbidden.redactionCount +
+      (scrubbedStepError?.redactionCount ?? 0) +
+      scrubbedRequiredKeys.redactionCount +
+      (scrubbedExpectedAction?.redactionCount ?? 0) +
+      scrubbedPcaeReceipts.redactionCount +
+      scrubbedAgentId.redactionCount;
+
+    const compiledAt = this.now();
+    const evalCaseId = `eval_${sha256Hex(`${trj.trajectoryId}:${trj.pcaeChainHeadHash}:${pivotIdx}`).slice(0, 16)}`;
+
+    const body = {
+      schemaVersion: TRAJECTDB_EVAL_CASE_VERSION,
+      evalCaseId,
+      sourceTrajectoryId: trj.trajectoryId,
+      sourceRunId: trj.runId,
+      agentId: scrubbedAgentId.scrubbed,
+      surface: trj.surface,
+      pivotStepIndex: pivotIdx,
+      promptPrefixDigest: trj.promptPrefixDigest,
+      rootCauseSummary: scrubbedRoot.scrubbed,
+      expectedFixSummary: scrubbedFix.scrubbed,
+      initialCowState: Object.freeze(scrubbedState.scrubbed),
+      vcrFixtureTape: Object.freeze(vcrFixtureTape),
+      piiRedactionCount,
+      assertions: Object.freeze({
+        mustSucceed: true,
+        minReward: options.minReward ?? 0.5,
+        forbiddenErrorSubstrings: Object.freeze([...new Set(forbiddenErrors)]),
+        requiredStateKeys: Object.freeze([...scrubbedRequiredKeys.scrubbed].sort()),
+        ...(scrubbedExpectedAction !== undefined ? { expectedActionName: scrubbedExpectedAction.scrubbed } : {}),
+        requirePcaeReceiptForIrreversible: options.requirePcaeReceiptForIrreversible ?? true
+      }),
+      pcaeReceiptIds: Object.freeze([...scrubbedPcaeReceipts.scrubbed]),
+      compiledAt
+    };
+
+    const fixtureDigest = sha256Hex(safeCanonicalJson(body));
+    return Object.freeze({
+      ...body,
+      fixtureDigest
+    });
+  }
+
+  private snapshotOf(trj: MutableTrajectory): TrajectRecord {
+    const stepCount = trj.steps.length;
+    return Object.freeze({
+      schemaVersion: TRAJECTDB_SCHEMA_VERSION,
+      trajectoryId: trj.trajectoryId,
+      runId: trj.runId,
+      agentId: trj.agentId,
+      orgId: trj.orgId,
+      tenantId: trj.tenantId,
+      surface: trj.surface,
+      status: trj.status,
+      createdAt: trj.createdAt,
+      updatedAt: trj.updatedAt,
+      promptPrefixDigest: trj.promptPrefixDigest,
+      steps: Object.freeze([...trj.steps]),
+      truncatedSteps: trj.truncatedSteps,
+      totalReward: Number(trj.totalReward.toFixed(6)),
+      meanLatencyMs: stepCount > 0 ? Number((trj.totalLatencyMs / stepCount).toFixed(3)) : 0,
+      totalCostUsd: Number(trj.totalCostUsd.toFixed(6)),
+      causalLift: trj.causalLift,
+      pcaeReceiptIds: Object.freeze([...trj.pcaeReceiptIds]),
+      pcaeChainHeadHash: trj.pcaeChainHeadHash,
+      ...(trj.parentTrajectoryId !== undefined ? { parentTrajectoryId: trj.parentTrajectoryId } : {}),
+      ...(trj.forkedFromStep !== undefined ? { forkedFromStep: trj.forkedFromStep } : {}),
+      ...(trj.interventionLabel !== undefined ? { interventionLabel: trj.interventionLabel } : {}),
+      ...(trj.metadata !== undefined ? { metadata: trj.metadata } : {})
+    });
+  }
+
+  private summaryOf(trj: MutableTrajectory): TrajectSummary {
+    const stepCount = trj.steps.length;
+    return Object.freeze({
+      schemaVersion: TRAJECTDB_SCHEMA_VERSION,
+      trajectoryId: trj.trajectoryId,
+      runId: trj.runId,
+      agentId: trj.agentId,
+      orgId: trj.orgId,
+      tenantId: trj.tenantId,
+      surface: trj.surface,
+      status: trj.status,
+      stepCount,
+      truncatedSteps: trj.truncatedSteps,
+      totalReward: Number(trj.totalReward.toFixed(6)),
+      meanLatencyMs: stepCount > 0 ? Number((trj.totalLatencyMs / stepCount).toFixed(3)) : 0,
+      totalCostUsd: Number(trj.totalCostUsd.toFixed(6)),
+      causalLift: trj.causalLift,
+      pcaeReceiptCount: trj.pcaeReceiptIds.length,
+      pcaeReceiptIds: Object.freeze([...trj.pcaeReceiptIds]),
+      ...(trj.parentTrajectoryId !== undefined ? { parentTrajectoryId: trj.parentTrajectoryId } : {}),
+      ...(trj.forkedFromStep !== undefined ? { forkedFromStep: trj.forkedFromStep } : {}),
+      ...(trj.interventionLabel !== undefined ? { interventionLabel: trj.interventionLabel } : {}),
+      createdAt: trj.createdAt,
+      updatedAt: trj.updatedAt
+    });
+  }
+}
+
+export function createTrajectDB(options: TrajectDBOptions = {}): TrajectDB {
+  return new TrajectDB(options);
+}
+
+/** Deterministically evaluate a candidate fix offline against a compiled `TrajectEvalCase`. */
+export async function runTrajectEvalCase(
+  evalCase: TrajectEvalCase,
+  candidateFn: (ctx: {
+    readonly cowState: Record<string, string>;
+    readonly vcr: TrajectVcrTape;
+  }) => Promise<{
+    readonly ok: boolean;
+    readonly reward?: number;
+    readonly actionName?: string;
+    readonly error?: string;
+    readonly effectClass?: string;
+    readonly pcaeReceiptId?: string;
+  }> | {
+    readonly ok: boolean;
+    readonly reward?: number;
+    readonly actionName?: string;
+    readonly error?: string;
+    readonly effectClass?: string;
+    readonly pcaeReceiptId?: string;
+  }
+): Promise<TrajectEvalRunResult> {
+  const startHr = process.hrtime.bigint();
+  const cowState: Record<string, string> = { ...evalCase.initialCowState };
+  const vcr = new TrajectVcrTape(evalCase.vcrFixtureTape);
+  const res = await candidateFn({ cowState, vcr });
+  const reward = res.reward ?? (res.ok ? 1 : 0);
+  const failures: string[] = [];
+
+  if (evalCase.assertions.mustSucceed && !res.ok) {
+    failures.push(`Candidate failed: ${res.error ?? "unknown error"}`);
+  }
+  if (reward < evalCase.assertions.minReward) {
+    failures.push(`Candidate reward ${reward} below minimum ${evalCase.assertions.minReward}`);
+  }
+  if (evalCase.assertions.expectedActionName !== undefined && res.actionName !== evalCase.assertions.expectedActionName) {
+    failures.push(
+      `Expected action '${evalCase.assertions.expectedActionName}', got '${String(res.actionName)}'`
+    );
+  }
+  if (res.error !== undefined) {
+    for (const forbidden of evalCase.assertions.forbiddenErrorSubstrings) {
+      if (forbidden.length > 0 && res.error.includes(forbidden)) {
+        failures.push(`Candidate repeated forbidden error '${forbidden}'`);
+      }
+    }
+  }
+  for (const key of evalCase.assertions.requiredStateKeys) {
+    if (!Object.prototype.hasOwnProperty.call(cowState, key)) {
+      failures.push(`Missing required post-condition state key '${key}'`);
+    }
+  }
+  if (
+    evalCase.assertions.requirePcaeReceiptForIrreversible &&
+    res.effectClass === "irreversible" &&
+    (res.pcaeReceiptId === undefined || res.pcaeReceiptId.trim().length === 0)
+  ) {
+    failures.push("Irreversible action completed without a PCAE receipt ID");
+  }
+
+  const vcrStats = vcr.stats();
+  const latencyMs = Number(process.hrtime.bigint() - startHr) / 1_000_000;
+  return Object.freeze({
+    passed: failures.length === 0,
+    evalCaseId: evalCase.evalCaseId,
+    reward,
+    failures: Object.freeze(failures),
+    vcrHits: vcrStats.hits,
+    vcrMisses: vcrStats.misses,
+    latencyMs
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 7. Live Non-Blocking TraceSink Adapter (CLI, TUI, Browser, Computer-Use, Society)
+// ---------------------------------------------------------------------------
+
+export interface TrajectDBTraceSinkOptions {
+  readonly agentId?: string;
+  readonly orgId?: string;
+  readonly tenantId?: string;
+  readonly surface?: TrajectSurface;
+}
+
+interface PendingRunCapture {
+  readonly trajectoryId: string;
+  readonly activeMemoryIds: Set<string>;
+  readonly cowState: Record<string, string>;
+  readonly toolStartMs: Map<string, number>;
+  lastPcaeReceiptId: string | undefined;
+}
+
+/**
+ * Fail-open, zero-blocking `TraceSink` that streams live `@omega/core` / `@omega/agent-harness`
+ * turn events into `TrajectDB` as immutable Step-t checkpoints.
+ */
+export class TrajectDBTraceSink implements TraceSink {
+  private readonly db: TrajectDB;
+  private readonly defaults: TrajectDBTraceSinkOptions;
+  private readonly runs = new Map<string, PendingRunCapture>();
+
+  constructor(db: TrajectDB, options: TrajectDBTraceSinkOptions = {}) {
+    this.db = db;
+    this.defaults = options;
+  }
+
+  /** Lookup the trajectory ID captured for a given runtime `runId`. */
+  trajectoryIdForRun(runId: string): string | undefined {
+    return this.runs.get(runId)?.trajectoryId;
+  }
+
+  private ensureRun(event: TraceEvent): PendingRunCapture {
+    const existing = this.runs.get(event.runId);
+    if (existing !== undefined) return existing;
+    const data = event.data as Record<string, unknown>;
+    const agentId =
+      (typeof data["agent"] === "string" && data["agent"]) ||
+      (typeof data["agentId"] === "string" && data["agentId"]) ||
+      this.defaults.agentId ||
+      "omega-agent";
+    const trajectory = this.db.beginTrajectory({
+      trajectoryId: `trj_${event.runId}`,
+      runId: event.runId,
+      agentId,
+      ...(this.defaults.orgId !== undefined ? { orgId: this.defaults.orgId } : {}),
+      ...(this.defaults.tenantId !== undefined ? { tenantId: this.defaults.tenantId } : {}),
+      surface: this.defaults.surface ?? "harness",
+      promptPrefix: typeof data["input"] === "string" ? data["input"] : ""
+    });
+    const entry: PendingRunCapture = {
+      trajectoryId: trajectory.trajectoryId,
+      activeMemoryIds: new Set<string>(),
+      cowState: { runId: event.runId, agentId },
+      toolStartMs: new Map<string, number>(),
+      lastPcaeReceiptId: undefined
+    };
+    this.runs.set(event.runId, entry);
+    return entry;
+  }
+
+  record(event: TraceEvent): void {
+    // Strictly fail-open: capture errors must never disrupt live agent execution.
+    try {
+      const cap = this.ensureRun(event);
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const kind = String(event.kind);
+
+      if (kind === "memory.recalled" || kind === "memory.read") {
+        const ids = Array.isArray(data["memoryIds"])
+          ? data["memoryIds"].filter((v): v is string => typeof v === "string")
+          : typeof data["memoryId"] === "string"
+            ? [data["memoryId"]]
+            : [];
+        for (const id of ids) cap.activeMemoryIds.add(id);
+        return;
+      }
+
+      if (kind === "pcae.verified" || kind === "pcae.issued") {
+        if (typeof data["certificateId"] === "string") {
+          cap.lastPcaeReceiptId = data["certificateId"];
+        }
+        return;
+      }
+
+      if (kind === "tool.called" || kind === "tool.started") {
+        const toolName = typeof data["tool"] === "string" ? data["tool"] : typeof data["name"] === "string" ? data["name"] : "tool";
+        cap.toolStartMs.set(toolName, Date.now());
+        return;
+      }
+
+      if (kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
+        const toolName =
+          typeof data["tool"] === "string"
+            ? data["tool"]
+            : typeof data["name"] === "string"
+              ? data["name"]
+              : "tool";
+        const started = cap.toolStartMs.get(toolName);
+        const latencyMs =
+          typeof data["durationMs"] === "number"
+            ? data["durationMs"]
+            : typeof data["latencyMs"] === "number"
+              ? data["latencyMs"]
+              : started !== undefined
+                ? Math.max(0, Date.now() - started)
+                : 0;
+        const ok = kind !== "tool.failed" && data["ok"] !== false && data["error"] === undefined;
+        const actionKind: TrajectActionKind = toolName.startsWith("browser_")
+          ? "browser"
+          : toolName.startsWith("computer_") || toolName.startsWith("desktop_")
+            ? "computer_use"
+            : toolName.startsWith("memory_")
+              ? "memory"
+              : "tool";
+
+        const domMaterial =
+          typeof data["domSnapshot"] === "string"
+            ? data["domSnapshot"]
+            : typeof data["url"] === "string"
+              ? data["url"]
+              : typeof data["screenHash"] === "string"
+                ? data["screenHash"]
+                : undefined;
+
+        const args =
+          data["args"] !== null && typeof data["args"] === "object" && !Array.isArray(data["args"])
+            ? (data["args"] as Record<string, unknown>)
+            : undefined;
+
+        cap.cowState[`last_tool`] = toolName;
+        if (typeof data["url"] === "string") {
+          cap.cowState[`last_url`] = data["url"];
+        }
+
+        const pcaeReceiptId =
+          typeof data["pcaeReceiptId"] === "string"
+            ? data["pcaeReceiptId"]
+            : cap.lastPcaeReceiptId;
+
+        this.db.recordStep(cap.trajectoryId, {
+          timestamp: event.timestamp,
+          action: {
+            kind: actionKind,
+            name: toolName,
+            ...(args !== undefined ? { args } : {})
+          },
+          cowStateSnapshot: cap.cowState,
+          ...(domMaterial !== undefined ? { domOrScreenMaterial: domMaterial } : {}),
+          memoryIdsRead: [...cap.activeMemoryIds],
+          ...(pcaeReceiptId !== undefined ? { pcaeReceiptId } : {}),
+          vcrCalls: [
+            {
+              callIndex: 0,
+              toolName,
+              request: args ?? {},
+              response: data["output"] ?? data["result"] ?? null,
+              status: ok ? "ok" : "error",
+              latencyMs
+            }
+          ],
+          outcome: {
+            ok,
+            reward: typeof data["reward"] === "number" ? data["reward"] : ok ? 1 : 0,
+            latencyMs,
+            ...(typeof data["error"] === "string" ? { error: data["error"] } : {}),
+            ...(data["output"] !== undefined ? { output: data["output"] } : {})
+          }
+        });
+        cap.lastPcaeReceiptId = undefined;
+        return;
+      }
+
+      if (kind === "run.completed" || kind === "run.failed") {
+        this.db.finishTrajectory(cap.trajectoryId, kind === "run.completed" ? "succeeded" : "failed");
+      }
+    } catch {
+      // Fail-open: never interfere with runtime execution.
+    }
+  }
+}
+
+export function createTrajectDBTraceSink(
+  db: TrajectDB,
+  options: TrajectDBTraceSinkOptions = {}
+): TrajectDBTraceSink {
+  return new TrajectDBTraceSink(db, options);
+}

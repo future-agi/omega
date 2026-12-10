@@ -1,0 +1,650 @@
+#!/usr/bin/env node
+// Produces a standalone, publishable artifact for @omega/cli that carries NO
+// `workspace:*` dependencies. The @omega/* workspace packages are compiled JS
+// under each package's dist/, so esbuild can inline them into a single ESM file.
+//
+// What stays external:
+//   - playwright: heavy + native browsers, optional (browser tools).
+// Everything required by the normal CLI and Ink TUI, including React, is bundled
+// into portable ESM chunks. The TUI remains lazy through code splitting.
+//
+// Output: packages/cli/dist-bundle/
+//   - omega-launch.cjs (bin; checks the Node version, then imports omega.mjs)
+//   - omega.mjs      (entry chunk, executable, `#!/usr/bin/env node`)
+//   - studio-worker.mjs (the process `omega dev` forks to run a project's code)
+//   - chunks/*.mjs   (code-split chunks; the TUI and browser tools live here)
+//   - package.json   (thin, publishable, bin -> omega-launch.cjs, no workspace deps)
+//   - apply-bundle-swap.sh (the swap helper `omega update --yes` runs; it keeps the replaced copy for rollback)
+//   - README.md
+//
+// Code splitting matters: the source lazily `await import(...)`s the ink/react
+// TUI and the Playwright browser tools. A single-file bundle would hoist those
+// external imports to eager top-level and force ink/react/playwright to load for
+// every command (playwright even downloads browsers). Splitting keeps them in
+// separate chunks loaded only when that feature is used.
+//
+// esbuild is resolved from @omega/cli's declared devDependency, never from an
+// ambient global install or an environment override.
+
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
+import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
+import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
+import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
+import { GUARD_IMPORT, GUARD_NAME, assertHeldNameGuard, assertPackageScope, prewarmNoopPlugin } from './bundle-held-names.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const cliDir = path.resolve(here, '..');
+// esbuild writes module paths relative to its working directory: into the module banners that
+// scripts/release/runtime-imports.mjs attributes each run-time load by, and into the metafile. Pin it
+// to the repository root, so `npm run bundle` (run from packages/cli) and `node
+// packages/cli/scripts/bundle.mjs` (run from the root) produce the same bytes and the same review.
+const repoRoot = path.resolve(cliDir, '..', '..');
+const entry = path.join(cliDir, 'dist', 'index.js');
+// `omega dev` runs project code in a worker it starts with child_process.fork, which needs a module path of its
+// own: the Studio worker is a second entry point. The worker host looks for it beside the bundle's files.
+const studioWorkerEntry = path.resolve(cliDir, '..', 'studio', 'dist', 'worker', 'worker-main.js');
+const outDir = path.join(cliDir, 'dist-bundle');
+const outFile = path.join(outDir, 'omega.mjs');
+const studioWorkerFile = path.join(outDir, 'studio-worker.mjs');
+
+/** The launcher's floor is the packages' declared engines floor, Node 22.18.0 (node:sqlite needs 22.13 or later). */
+const MIN_NODE_MAJOR = 22;
+const MIN_NODE_MINOR = 18;
+const MIN_NODE_VERSION = `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}`;
+
+/**
+ * Run the generated launcher in a child process that reports an old Node version
+ * and assert it refuses cleanly. Spoofing `process.versions.node` (rather than
+ * hunting for a real old Node on the build machine) keeps this deterministic and
+ * makes the check run on every bundle, everywhere.
+ */
+async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
+  const probe =
+    `Object.defineProperty(process.versions,'node',{value:${JSON.stringify(spoofed)},configurable:true});` +
+    `Object.defineProperty(process,'version',{value:${JSON.stringify(`v${spoofed}`)},configurable:true});` +
+    `require(${JSON.stringify(launcherPath)});`;
+
+  const result = await new Promise((resolve) => {
+    const child = spawn(process.execPath, ['-e', probe], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c) => (stdout += c.toString('utf8')));
+    child.stderr.on('data', (c) => (stderr += c.toString('utf8')));
+    child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+    child.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+
+  if (result.code !== 1 || result.stdout !== '') {
+    throw new Error(
+      `the Node engine preflight did not cleanly refuse Node ${spoofed} — a user below Node ` +
+        `${MIN_NODE_VERSION} would reach the runtime instead of an instruction`,
+    );
+  }
+  if (/ERR_UNKNOWN_BUILTIN_MODULE/.test(result.stderr)) {
+    throw new Error(
+      'the Node engine preflight resolved the real entry before checking the version — ' +
+        `it must not reach node:sqlite on Node < ${MIN_NODE_VERSION}`,
+    );
+  }
+  if (!result.stderr.includes(`requires Node.js ${MIN_NODE_VERSION} or later`)) {
+    throw new Error(
+      `the Node engine preflight refused without naming the requirement; stderr was: ${result.stderr.trim()}`,
+    );
+  }
+}
+
+async function loadEsbuild(cliPkg) {
+  if (!cliPkg.devDependencies?.esbuild) {
+    throw new Error('@omega/cli must declare esbuild in devDependencies to create a bundle');
+  }
+
+  const requireFromCli = createRequire(path.join(cliDir, 'package.json'));
+  let resolved;
+  try {
+    resolved = requireFromCli.resolve('esbuild');
+  } catch (error) {
+    throw new Error(
+      `Unable to resolve declared @omega/cli devDependency esbuild (${cliPkg.devDependencies.esbuild}): ${error.message}`,
+    );
+  }
+  return import(pathToFileURL(resolved).href);
+}
+
+async function main() {
+  const cliPkg = JSON.parse(await readFile(path.join(cliDir, 'package.json'), 'utf8'));
+  // Release version can be stamped at build time without editing the workspace
+  // package.json version field (an owner-owned release decision): set
+  // OMEGA_RELEASE_VERSION=x.y.z. Defaults to the workspace version.
+  const releaseVersion = process.env.OMEGA_RELEASE_VERSION || cliPkg.version;
+  const esbuild = await loadEsbuild(cliPkg);
+
+  await rm(outDir, { recursive: true, force: true });
+  await mkdir(outDir, { recursive: true });
+
+  // Playwright and Ink's development-only diagnostics remain opt-in. All normal
+  // CLI and TUI dependencies are inlined so a packed artifact installs without
+  // resolving npm dependencies.
+  const external = ['playwright'];
+
+  // The adapter packages ship `bin` modules (dist/cli.js) that self-execute when
+  // run directly, guarded by
+  //   if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { ...Cli(...) }
+  // Bundling collapses every inlined module's `import.meta.url` to the entry file,
+  // so that guard becomes true and the adapter's usage banner fires alongside the
+  // real CLI (e.g. `omega --help` printed the model-provider-kit banner first).
+  // Neutralize the guard (condition -> `false`) so these bins never self-run when
+  // bundled. This is distinct from the real entry's `isMainModule()` in index.js,
+  // which is left untouched. A post-build assertion (below) guarantees none slip through.
+  const BIN_SELF_EXEC_GUARDS = [
+    'process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)',
+    'process.argv[1] !== undefined && await realpath(process.argv[1]).catch(() => undefined) === fileURLToPath(import.meta.url)',
+  ];
+  let strippedBinSelfExec = [];
+  const stripBinSelfExecPlugin = {
+    name: 'strip-bin-self-exec',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]cli\.js$/ }, async (args) => {
+        const src = await readFile(args.path, 'utf8');
+        const guard = BIN_SELF_EXEC_GUARDS.find((value) => src.includes(value));
+        if (!guard) return null; // leave non-matching cli.js untouched
+        strippedBinSelfExec.push(args.path);
+        return { contents: src.split(guard).join('false'), loader: 'js' };
+      });
+    },
+  };
+
+  // Ink loads this development-only hook only when DEV is set. It is not an
+  // installed dependency of Ink 6, so resolve it to a bundled no-op instead of
+  // leaving a runtime import that a packed, offline install cannot satisfy.
+  const optionalDevtoolsPlugin = {
+    name: 'bundle-optional-react-devtools',
+    setup(build) {
+      build.onResolve({ filter: /^react-devtools-core$/ }, () => ({
+        path: 'react-devtools-core',
+        namespace: 'omega-empty-devtools',
+      }));
+      build.onLoad({ filter: /.*/, namespace: 'omega-empty-devtools' }, () => ({
+        contents: 'export default { initialize() {}, connectToDevTools() {} };',
+        loader: 'js',
+      }));
+    },
+  };
+
+  // ws (inside Ink's development-only devtools chunk) tries `require("bufferutil")` and
+  // `require("utf-8-validate")` for optional native speed-ups and falls back to JavaScript when they
+  // throw. pg (the Postgres run store's driver, inlined) requires `pg-native` only when `pg.native` is
+  // read and `pg-cloudflare` only on Cloudflare Workers. Left as they are, Node would look those names up
+  // wherever omega is installed, so a package by that name in the user's tree would run. In the bundle each
+  // is a module that loads nothing and throws one named error as a missing one does: ws always takes its
+  // JavaScript path, pg's `native` reads as absent, and nothing is looked up by name.
+  const absentNativePlugin = {
+    name: 'bundle-absent-optional-native',
+    setup(build) {
+      build.onResolve({ filter: /^(?:bufferutil|utf-8-validate|pg-native|pg-cloudflare)$/ }, (args) => ({ path: args.path, namespace: 'omega-absent-native' }));
+      build.onLoad({ filter: /.*/, namespace: 'omega-absent-native' }, (args) => ({
+        contents:
+          `const error = new Error(${JSON.stringify(`Cannot find module '${args.path}' (omega does not bundle it)`)});\n` +
+          "error.name = 'OmegaUnbundledModuleError';\nerror.code = 'MODULE_NOT_FOUND';\nthrow error;\n",
+        loader: 'js',
+      }));
+    },
+  };
+
+  // The Studio generative UI bundler (packages/studio/src/ui/bundle.ts) and the langgraph.json graph module syntax check
+  // (packages/studio/src/project/typescript-syntax.ts) import esbuild, and esbuild's own code resolves packages by name from
+  // wherever omega is installed. The load-site guard refuses that (fi-security ruling CLI-BUNDLE-LOAD-SITE-GUARD-FC56423D),
+  // so this build swaps in each one's twin that holds no esbuild, with the same exported signature:
+  // ui/bundle-unavailable.ts and project/typescript-syntax-unavailable.ts (under @omega/studio's dist/).
+  const studioUiBundleTwinPlugin = {
+    name: 'studio-ui-bundle-twin',
+    setup(build) {
+      const studioDist = path.join(repoRoot, 'packages', 'studio', 'dist');
+      const twins = new Map([
+        [path.join(studioDist, 'ui', 'bundle.js'), path.join(studioDist, 'ui', 'bundle-unavailable.js')],
+        [path.join(studioDist, 'project', 'typescript-syntax.js'), path.join(studioDist, 'project', 'typescript-syntax-unavailable.js')],
+      ]);
+      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax)\.js$/ }, (args) => {
+        const twin = twins.get(path.resolve(args.resolveDir, args.path));
+        return twin === undefined ? undefined : { path: twin };
+      });
+    },
+  };
+
+  // This compiler API use supplies an in-memory host. Omit TypeScript's Node host so the lazy ESM chunk does not
+  // depend on CommonJS filename globals or carry optional plugin/source-map loaders. The same load-site audit
+  // checks the emitted parser chunk along with every other shipped module.
+  const parserPath = await realpath(createRequire(path.join(cliDir, 'package.json')).resolve('typescript'));
+  const orchestrationParserPlugin = {
+    name: 'bundle-orchestration-parser',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]typescript\.js$/ }, async (args) => {
+        if (args.path !== parserPath) return undefined;
+        const source = (await readFile(parserPath, 'utf8')).replaceAll('\r\n', '\n');
+        const init = 'var sys = (() => {\n';
+        const end = '\n})();\nfunction setSys(s) {';
+        const from = source.indexOf(init);
+        const to = source.indexOf(end);
+        if (from < 0 || to <= from || from !== source.lastIndexOf(init) || to !== source.lastIndexOf(end) ||
+            !source.slice(from, to).includes('  function getNodeSystem() {')) {
+          throw new Error('TypeScript host initialization has changed; review the parser bundle transform');
+        }
+        const contents = `${source.slice(0, from)}var sys;\nfunction setSys(s) {${source.slice(to + end.length)}`;
+        return { contents, loader: 'js' };
+      });
+    },
+  };
+
+  const prewarm = prewarmNoopPlugin();
+
+  try {
+    await stat(studioWorkerEntry);
+  } catch {
+    throw new Error(`the Studio worker is not built (${studioWorkerEntry}); run pnpm --filter @omega/studio build first`);
+  }
+
+  const result = await esbuild.build({
+    absWorkingDir: repoRoot,
+    entryPoints: { omega: entry, 'studio-worker': studioWorkerEntry },
+    outdir: outDir,
+    outExtension: { '.js': '.mjs' },
+    entryNames: '[name]',
+    chunkNames: 'chunks/[name]-[hash]',
+    bundle: true,
+    platform: 'node',
+    format: 'esm', // required for code splitting
+    target: 'node22', // node:sqlite is a builtin from Node 22
+    external,
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
+    splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
+    logLevel: 'info',
+    metafile: true,
+    legalComments: 'eof',
+    sourcemap: false,
+    minify: false,
+  });
+
+  prewarm.assertApplied();
+
+  // What esbuild inlined, for the release SBOM (scripts/release/sbom.mjs). It stays beside the bundle
+  // and is not in the package's `files`, so it is never shipped. Paths are relative to the CLI package.
+  await writeFile(
+    path.join(outDir, 'bundle-inputs.json'),
+    JSON.stringify(
+      {
+        inputs: Object.fromEntries(
+          Object.entries(result.metafile?.inputs ?? {}).map(([input, meta]) => [
+            input.includes(':') ? input : path.relative(cliDir, path.resolve(repoRoot, input)).split(path.sep).join('/'),
+            { bytes: meta.bytes },
+          ]),
+        ),
+      },
+      null,
+      1,
+    ) + '\n',
+  );
+
+  // Collect all emitted files (entries + chunks).
+  const chunkFiles = [outFile, studioWorkerFile];
+  try {
+    const chunkDir = path.join(outDir, 'chunks');
+    for (const f of await readdir(chunkDir)) {
+      if (f.endsWith('.mjs')) chunkFiles.push(path.join(chunkDir, f));
+    }
+  } catch {
+    // no chunks dir if nothing split out
+  }
+
+  // esbuild's ESM output has no `require`, but some bundled CommonJS deps (e.g.
+  // yaml) call require("<builtin>") at runtime, which esbuild's __require shim
+  // rejects as "Dynamic require ... is not supported". Inject a real require via
+  // createRequire into every module so those calls resolve. The entry's shebang
+  // must stay on line 1, so insert the shim right after it.
+  const REQUIRE_SHIM =
+    "import { createRequire as __omegaCreateRequire } from 'node:module';\n" +
+    'const require = __omegaCreateRequire(import.meta.url);\n';
+  // The two entries (the CLI and the Studio worker, a separate process) also import the held-name
+  // guard first, so it is installed before any of their code can load a module by name.
+  for (const f of chunkFiles) {
+    let text = await readFile(f, 'utf8');
+    const prelude = (f === outFile || f === studioWorkerFile ? GUARD_IMPORT : '') + REQUIRE_SHIM;
+    if (text.startsWith('#!')) {
+      const nl = text.indexOf('\n');
+      text = text.slice(0, nl + 1) + prelude + text.slice(nl + 1);
+    } else {
+      text = prelude + text;
+    }
+    await writeFile(f, text);
+  }
+  const guardPath = path.join(outDir, GUARD_NAME);
+  await cp(path.join(here, GUARD_NAME), guardPath);
+  await assertHeldNameGuard(guardPath);
+  await assertPackageScope(guardPath);
+
+  await chmod(outFile, 0o755);
+
+  // Read every emitted chunk to verify laziness and portable runtime boundaries.
+  const chunkSources = Object.fromEntries(
+    await Promise.all(chunkFiles.map(async (f) => [f, await readFile(f, 'utf8')])),
+  );
+  // Text checks (the checkout path below) read every emitted byte, string literals included.
+  const allSrc = Object.values(chunkSources).join('\n');
+  // What the emitted code still imports at run time comes from esbuild's metafile, not from the text: an
+  // output's `imports` entry with `external: true` is an import esbuild left for Node to resolve. A text
+  // search also matched import statements inside string literals, such as the generated-entry template
+  // @omega/studio inlines (`import { createElement } from "react";`), which the bundle never runs.
+  const metafileOutputs = Object.values(result.metafile?.outputs ?? {});
+  if (metafileOutputs.length === 0) {
+    throw new Error('esbuild returned no metafile outputs; the bundle cannot check what it still imports at run time');
+  }
+  const runtimeExternalImports = new Set();
+  for (const output of metafileOutputs) {
+    for (const imported of output.imports ?? []) {
+      if (imported.external === true) runtimeExternalImports.add(imported.path);
+    }
+  }
+  // Every Node build imports builtins, which esbuild records as external. None recorded means the metafile
+  // does not carry the `external` flag, and the checks below would pass on nothing.
+  if (![...runtimeExternalImports].some((name) => name.startsWith('node:'))) {
+    throw new Error('the esbuild metafile records no external node: builtin import; the run-time import checks cannot be trusted');
+  }
+  const importedExternally = (name) => runtimeExternalImports.has(name);
+
+  // Safety net: fail the build if ANY bundled module still self-executes on
+  // `argv[1] === import.meta.url`. esbuild aliases the imports (path -> path54,
+  // fileURLToPath -> fileURLToPath3), so match tolerantly. The real entry uses
+  // isMainModule()/realpathSync, which does NOT match this pattern.
+  const survivingSelfExec = /(?:resolve\(process\.argv\[1\]\)|realpath\d*\(process\.argv\[1\]\)\.catch\([^\n]+?)\s*===\s*fileURLToPath\d*\(import\.meta\.url\)/;
+  for (const [file, src] of Object.entries(chunkSources)) {
+    if (survivingSelfExec.test(src)) {
+      throw new Error(
+        `bundle self-exec guard survived in ${path.basename(file)} — a bundled bin ` +
+          `would run alongside the real CLI. Extend stripBinSelfExecPlugin's filter.`,
+      );
+    }
+  }
+
+  // The entry chunk must NOT eagerly pull in the optional browser runtime.
+  const entrySrc = chunkSources[outFile];
+  const eagerInEntry = external.filter(
+    (name) => entrySrc.includes(`from "${name}"`) || entrySrc.includes(`from"${name}"`),
+  );
+  if (eagerInEntry.length) {
+    process.stderr.write(
+      `WARNING: entry chunk eagerly imports externals: ${eagerInEntry.join(', ')}\n` +
+        `These will be required for every command (including --help).\n`,
+    );
+  }
+
+  const browserToolsPkg = JSON.parse(
+    await readFile(path.resolve(cliDir, '..', 'browser-tools-provider', 'package.json'), 'utf8'),
+  );
+
+  const tuiChunks = chunkFiles.filter(
+    (file) => file !== outFile && file !== studioWorkerFile && chunkSources[file].includes('runChatTui'),
+  );
+  // The Studio worker loads only what running a project needs: never the TUI, never the browser tools.
+  const workerSrc = chunkSources[studioWorkerFile];
+  if (workerSrc.includes('runChatTui') || /from\s*"playwright"/.test(workerSrc)) {
+    throw new Error('the Studio worker entry pulls in the TUI or the browser tools; it must stay a project runner');
+  }
+  if (tuiChunks.length === 0) {
+    throw new Error('bundle did not emit a lazy Ink TUI chunk containing runChatTui');
+  }
+  const unresolvedTuiRuntime = ['ink', 'react', 'react/jsx-runtime', 'react-devtools-core'].filter(importedExternally);
+  if (unresolvedTuiRuntime.length) {
+    throw new Error(
+      `lazy Ink TUI chunk still expects external runtime dependencies: ${unresolvedTuiRuntime.join(', ')}`,
+    );
+  }
+  if (allSrc.includes(cliDir)) {
+    throw new Error('bundle contains the source checkout path and is not portable');
+  }
+
+  // Playwright stays external and opt-in. Declare it as an OPTIONAL PEER, not
+  // an optionalDependency: npm does not auto-install optional peers, so the
+  // normal CLI install still does not fetch Playwright or browser binaries.
+  // Its version matches the browser-tools runtime and the opt-in instructions.
+  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.60.0';
+  const playwrightReferenced = importedExternally('playwright');
+
+  // Ship a CHANGELOG in the tarball when the package maintains one.
+  let hasChangelog = false;
+  try {
+    const changelog = await readFile(path.join(cliDir, 'CHANGELOG.md'), 'utf8');
+    await writeFile(path.join(outDir, 'CHANGELOG.md'), changelog);
+    hasChangelog = true;
+  } catch {
+    // no CHANGELOG.md — fine
+  }
+
+  // Ship the atomic-swap helper so `omega update --yes` on a bundle install can self-replace without a
+  // toolchain, and keep the copy it replaces for `omega update rollback`. `bundle-update.ts` runs it from
+  // beside the install. A bundle without it could not update (and apply-bundle-swap.sh refuses to install
+  // one), so its absence fails the build.
+  const swap = await readFile(path.join(cliDir, 'scripts', 'apply-bundle-swap.sh'), 'utf8');
+  await writeFile(path.join(outDir, 'apply-bundle-swap.sh'), swap);
+  await chmod(path.join(outDir, 'apply-bundle-swap.sh'), 0o755);
+
+  // The Studio page `omega dev` serves is a browser bundle @omega/studio-ui builds into dist/app (its own
+  // React 18, separate from the TUI's React 19). Only that built directory is copied, as `studio-ui-app`
+  // beside the chunks, where @omega/studio-ui's findStudioUiApp() looks for it in a bundle install.
+  const studioUiApp = path.resolve(cliDir, '..', 'studio-ui', 'dist', 'app');
+  try {
+    await stat(path.join(studioUiApp, 'asset-manifest.json'));
+  } catch {
+    throw new Error(`the Studio page is not built (${studioUiApp}); run pnpm --filter @omega/studio-ui build first`);
+  }
+  await requireThirdPartyNotices(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'));
+  await cp(studioUiApp, path.join(outDir, 'studio-ui-app'), { recursive: true });
+  const nodeNotices = await thirdPartyNotices({ metafile: result.metafile, baseDir: repoRoot, repoRoot });
+  const browserNotices = await readFile(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'), 'utf8');
+  await writeFile(path.join(outDir, 'THIRD-PARTY-NOTICES'), `${nodeNotices}\n===== Studio browser bundle =====\n\n${browserNotices}`);
+
+  // --- Node engine preflight -------------------------------------------------
+  // `omega.mjs` statically imports `node:sqlite`, available without a flag from
+  // Node 22.13. On an older Node the failure happens while LINKING the module graph —
+  // before a single statement in omega.mjs can execute — so a guard placed inside
+  // the entry can never run. The user sees a raw
+  // `Error [ERR_UNKNOWN_BUILTIN_MODULE]: No such built-in module: node:sqlite`
+  // stack with no hint about what to do. `npm i -g` only WARNS about the engines
+  // field, so a too-old Node installs fine and fails at first run.
+  //
+  // The bin therefore points at a CommonJS launcher. CJS deliberately: this
+  // package is `"type": "module"`, and CJS lets the version check run to
+  // completion before a dynamic `import()` resolves the real entry.
+  const launcherName = 'omega-launch.cjs';
+  const launcher = `#!/usr/bin/env node
+'use strict';
+// Generated by packages/cli/scripts/bundle.mjs — do not edit by hand.
+// Checks the Node version BEFORE the real ESM entry is resolved (see bundle.mjs).
+const path = require('node:path');
+
+const REQUIRED_MAJOR = ${MIN_NODE_MAJOR};
+const REQUIRED_MINOR = ${MIN_NODE_MINOR};
+const REQUIRED_VERSION = '${MIN_NODE_VERSION}';
+const [major, minor] = String(process.versions.node).split('.').map(Number);
+if (!Number.isInteger(major) || !Number.isInteger(minor) ||
+    major < REQUIRED_MAJOR || (major === REQUIRED_MAJOR && minor < REQUIRED_MINOR)) {
+  process.stderr.write(
+    'omega requires Node.js ' + REQUIRED_VERSION + ' or later (this is ' + process.version + ').\\n' +
+      "It uses Node's built-in node:sqlite, available without a flag from Node " + REQUIRED_VERSION + '.\\n\\n' +
+      '  Homebrew   brew install node\\n' +
+      '  nvm        nvm install ' + REQUIRED_VERSION + ' && nvm use ' + REQUIRED_VERSION + '\\n' +
+      '  download   https://nodejs.org/en/download\\n\\n' +
+      'Then re-run: omega --version\\n',
+  );
+  process.exit(1);
+}
+
+// The real entry runs main() only when process.argv[1] is itself; \`omega update\`
+// install detection and the CHANGELOG / release-proof lookups also resolve
+// relative to argv[1]. Point argv[1] at the entry so every one of those keeps
+// seeing omega.mjs rather than this launcher.
+// The import names the file beside this one literally, so nothing is looked up by name
+// (scripts/release/load-sites.mjs).
+process.argv[1] = path.join(__dirname, 'omega.mjs');
+import('./omega.mjs').catch((error) => {
+  process.stderr.write((error && error.stack ? error.stack : String(error)) + '\\n');
+  process.exit(1);
+});
+`;
+  const launcherPath = path.join(outDir, launcherName);
+  await writeFile(launcherPath, launcher);
+  await chmod(launcherPath, 0o755);
+
+  // The launcher is only worth shipping if it actually gates. Prove it here, at
+  // build time, by running it in a child whose reported Node version is spoofed
+  // below both the major and minor floors: exit 1 with no stdout and a message naming
+  // the full requirement — never the raw ERR_UNKNOWN_BUILTIN_MODULE stack.
+  for (const spoofed of [`${MIN_NODE_MAJOR - 1}.0.0`, `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR - 1}.0`]) {
+    await assertLauncherRefusesOldNode(launcherPath, spoofed);
+  }
+
+  // Every place the bundle loads a module or starts JavaScript goes through the one resolver
+  // (packages/studio/src/module-scope.ts), or names a builtin, a file the bundle ships, or the optional
+  // peer (scripts/release/load-sites.mjs): nothing else may decide where code comes from. The one
+  // reviewed exception is the forged-tool realm module, pinned whole (FORGED_CONTEXT_MODULE_DIGEST).
+  // The swap helper is a shell script the bundle ships: its node commands are read too (shell-load-sites.mjs).
+  const swapPath = path.join(outDir, 'apply-bundle-swap.sh');
+  const loadFiles = Object.fromEntries(
+    [
+      ...Object.entries(chunkSources), [launcherPath, launcher], [guardPath, await readFile(guardPath, 'utf8')],
+      [swapPath, await readFile(swapPath, 'utf8')],
+    ].map(
+      ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
+    ),
+  );
+  const loads = checkLoadSites(loadFiles, { everyRowUsed: true });
+  if (loads.problems.length > 0) {
+    throw new Error(`the bundle loads code it cannot vouch for:\n  ${loads.problems.join('\n  ')}`);
+  }
+
+  const thinPkg = {
+    name: cliPkg.name,
+    version: releaseVersion,
+    type: 'module',
+    description: cliPkg.description,
+    bin: { omega: `./${launcherName}` },
+    files: [
+      launcherName,
+      GUARD_NAME,
+      'omega.mjs',
+      'studio-worker.mjs',
+      'chunks',
+      'studio-ui-app',
+      'README.md',
+      'THIRD-PARTY-NOTICES',
+      ...(hasChangelog ? ['CHANGELOG.md'] : []),
+      'apply-bundle-swap.sh',
+    ],
+    engines: { node: `>=${MIN_NODE_VERSION}.0` },
+    peerDependencies: { playwright: browserToolsPlaywright },
+    peerDependenciesMeta: { playwright: { optional: true } },
+  };
+
+  if (JSON.stringify(thinPkg).includes('workspace:')) {
+    throw new Error('generated package.json must not contain workspace: dependencies');
+  }
+
+  await writeFile(path.join(outDir, 'package.json'), JSON.stringify(thinPkg, null, 2) + '\n');
+
+  // This README ships in the release server's tarball (the npm release writes its own, stage-npm.mjs).
+  // It names no package under the third-party-held `@omega` scope apart from the one warning, and the
+  // release server is the one config value (release/distribution.json releaseServer.baseUrl).
+  const releaseServer = await readFile(path.join(repoRoot, 'release', 'distribution.json'), 'utf8')
+    .then((text) => JSON.parse(text).releaseServer?.baseUrl || '<release server>')
+    .catch(() => '<release server>');
+  const readme = `# Omega CLI (standalone bundle)
+
+Self-contained build of the Omega CLI: every Omega package it uses is inlined at
+build time, so it runs with no npm dependencies.
+
+${HELD_NAME_WARNING}
+
+Install it with the release installer, which downloads this bundle, checks its
+sha256, and records the server it came from so \`omega update --yes\` can update it:
+
+\`\`\`
+curl -fsSL ${releaseServer}/install.sh | sh
+omega --help
+omega chat            # terminal chat experience (Ink TUI)
+omega update --yes    # install a newer release from the same server
+\`\`\`
+
+Requires Node.js >= ${MIN_NODE_VERSION} (uses the built-in \`node:sqlite\`). The command checks
+this itself: on an older Node it prints the version it needs and how to get it,
+rather than crashing. The normal CLI and Ink TUI runtime are bundled, so installing
+this artifact does not fetch npm dependencies.
+
+## Connecting a model
+
+\`\`\`
+omega login openai --api-key    # your own OpenAI API key (the supported path)
+omega auth login --openai --reuse   # reuse a Codex CLI login already on this machine
+omega login claude              # Claude subscription, browser login
+omega auth status               # what is configured (secrets never printed)
+omega doctor                    # diagnose the environment
+\`\`\`
+
+Subscription reuse asks for an explicit acknowledgement first and needs a TTY; it
+reads the other CLI's credential store read-only and never writes to it.
+
+## Enabling browser tools (opt-in)
+
+Browser automation is powered by Playwright and is **not** installed by default
+(it would download hundreds of MB of browser binaries). To enable it:
+
+\`\`\`
+npm i -g playwright@${browserToolsPlaywright}
+npx playwright install chromium
+\`\`\`
+
+Until then, browser tools report "browser: unavailable" and every other feature
+works normally.
+
+## Regenerating
+
+Built by \`node packages/cli/scripts/bundle.mjs\` in the Omega source checkout,
+after the CLI and its workspace dependencies are built.
+`;
+  await writeFile(path.join(outDir, 'README.md'), readme);
+
+  const { size: entrySize } = await stat(outFile);
+  let totalSize = 0;
+  for (const f of chunkFiles) totalSize += (await stat(f)).size;
+  const outputs = result.metafile?.outputs ?? {};
+  const totalInputs = new Set();
+  for (const out of Object.values(outputs)) {
+    for (const inp of Object.keys(out.inputs ?? {})) totalInputs.add(inp);
+  }
+
+  process.stdout.write(
+    `\nBundle written to: ${outDir}\n` +
+      `  package: ${thinPkg.name}@${thinPkg.version}${process.env.OMEGA_RELEASE_VERSION ? ' (OMEGA_RELEASE_VERSION override)' : ' (workspace version)'}\n` +
+      `  bin: ${launcherName} → omega.mjs (Node >=${MIN_NODE_VERSION} preflight verified)\n` +
+      `  entry: omega.mjs (${(entrySize / 1048576).toFixed(2)} MB)\n` +
+      `  chunks: ${chunkFiles.length - 1}\n` +
+      `  total size: ${(totalSize / 1048576).toFixed(2)} MB\n` +
+      `  modules inlined: ${totalInputs.size}\n` +
+      `  runtime deps: none (normal CLI and TUI bundled)\n` +
+      `  lazy Ink TUI chunks: ${tuiChunks.map((file) => path.relative(outDir, file)).join(', ')}\n` +
+      `  browser tools (playwright): ${playwrightReferenced ? 'opt-in optional peer (see README)' : 'not referenced'}\n` +
+      `  eager externals in entry: ${eagerInEntry.length ? eagerInEntry.join(', ') : 'none'}\n` +
+      `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? ' (' + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + '/cli.js').join(', ') + ')' : ''}\n` +
+      `  thin package.json + README written to ${outDir}\n`,
+  );
+}
+
+main().catch(async (err) => {
+  process.stderr.write(`bundle failed: ${err?.stack ?? err}\n`);
+  // A run that stopped part way (the load-site check runs after omega.mjs is written, before package.json) leaves no
+  // bundle behind: that omega.mjs, with no package.json beside it, takes packages/cli as its own package and the
+  // workspace as its runtime root, so it would run as neither the workspace CLI nor the installed one.
+  await rm(outDir, { recursive: true, force: true }).catch(() => {});
+  process.stderr.write(`bundle failed: removed the part-written ${path.relative(process.cwd(), outDir) || outDir}\n`);
+  process.exit(1);
+});

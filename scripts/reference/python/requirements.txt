@@ -1,0 +1,10 @@
+# Pinned with hashes: pip install --require-hashes -r scripts/reference/python/requirements.txt
+# griffe reads Python source statically (it never imports the code it documents).
+colorama==0.4.6 \
+    --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+griffe==2.3.2 \
+    --hash=sha256:31f5217d19c7e732893260d558f92298c4c9c9d2b50f930a1e6dec3f6feb63cb
+griffecli==2.3.2 \
+    --hash=sha256:54770415ad6f4b650d1c7af606d5db85c8e75591114b4b714c081a29ff00d986
+griffelib==2.3.2 \
+    --hash=sha256:8e710afededd5607f95bf3c8ccc175ee306e7084459faf27b9f9f44ef2a7a274

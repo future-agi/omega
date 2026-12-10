@@ -1,0 +1,33 @@
+{
+  "$comment": "Hand-maintained. Which CLI surfaces need a hosted Omega server. Read by scripts/docs/generate-cli-reference.mjs, which badges them 'Needs a hosted server' in docs/public-docs/reference/cli.md and reports any entry that no longer matches the CLI's help output. Seeded from DOCS-PLAN.md section 0 (EE labels). 'families': the whole command family. 'subcommands': family -> subcommand -> reason. 'flags': family -> flag -> reason (the family is OSS without the flag). 'interactive': terminal-UI commands that are listed but whose --help is not executed and whose internals are not documented here.",
+  "families": {
+    "os": "Operates the Omega OS daemon over `--url` or `OMEGA_OS_URL`. The daemon is part of the hosted Future AGI product (`omega os serve` refuses in the public CLI).",
+    "realtime": "Every subcommand talks to a realtime session server through `--server`. That server is part of the hosted Future AGI product.",
+    "runtime-session": "Every subcommand reads runtime sessions from an Omega server through `--server`. That server is part of the hosted Future AGI product.",
+    "account": "Signs in to, and runs against, a hosted Omega server.",
+    "team": "Stops one agent's reply in an agent-team room through your `omega account` session. Team rooms are served by the Future AGI product's Omega server, which the open-source packages do not include."
+  },
+  "subcommands": {
+    "permissions": {
+      "watch": "Watches approvals on a running Omega server or personal process, which the public CLI cannot start. `permissions list|grants|approve|reject` on a local store are open source."
+    },
+    "gateway": {
+      "connect": "Writes the gateway files that the Omega server daemon (part of the hosted Future AGI product) reads. The local bot, `omega gateway --platform telegram --allow <id>`, is open source.",
+      "approve": "Links a pairing code for the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).",
+      "status": "Shows the configuration of the gateway hosted by the Omega server daemon (part of the hosted Future AGI product).",
+      "disconnect": "Removes a platform from the gateway hosted by the Omega server daemon (part of the hosted Future AGI product)."
+    }
+  },
+  "flags": {
+    "worker": {
+      "--server": "Claims and completes runs through a hosted Omega server. Draining a local `--run-store` is open source."
+    },
+    "release": {
+      "--release-server": "Records the release on a hosted release server. Without it, releases stay in the local store."
+    }
+  },
+  "interactive": {
+    "chat": "Starts the terminal chat experience.",
+    "setup": "Runs the guided first-run setup."
+  }
+}

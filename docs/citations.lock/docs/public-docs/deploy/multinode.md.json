@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/multinode.md": {
+      "examples/cookbook/73-multinode-tenant-lease/index.test.mjs:139-182": [{ "text": "test(\"pg-client keeps the password and the SQL out of psql's argv\", { skip: process.platform === \"win32\" }, () => {", "sha": "28913fa364bd" }],
+      "examples/multinode/deploy/docker-compose.yml:51": [{ "text": "image: \"omega-multinode-node:${OMEGA_MN_RUN:-manual}\"", "sha": "9bcaad3d10a4" }],
+      "examples/multinode/deploy/prove-three-replicas.mjs:101-108": [{ "text": "/** Every docker compose invocation in this file goes through here, so the project scope cannot drift. */", "sha": "f45c42d57af3" }],
+      "examples/multinode/deploy/prove-three-replicas.mjs:247": [{ "text": "compose([\"build\", \"omega-node-a\"], { timeout: 1_800_000, stdio: [\"ignore\", \"inherit\", \"inherit\"] });", "sha": "5a5b68b1db07" }],
+      "examples/multinode/node.mjs:222-228": [{ "text": "handle(req, res).catch((error) => {", "sha": "95e35a4c1a0b" }],
+      "examples/multinode/node.mjs:230-278": [{ "text": "const url = new URL(req.url ?? \"/\", \"http://localhost\");", "sha": "a1898e5c4339" }],
+      "examples/multinode/node.mjs:234-250": [{ "text": "if (req.method === \"GET\" && url.pathname === \"/healthz\") {", "sha": "97a66f255061" }],
+      "examples/multinode/node.mjs:288-337": [{ "text": "", "sha": "a05c26613f28" }],
+      "examples/multinode/node.mjs:338-377": [{ "text": "// ---- the ordinary path", "sha": "b4fd85dea082" }],
+      "examples/multinode/node.mjs:344-347": [{ "text": "} catch (error) {", "sha": "e90db4a1d3eb" }],
+      "examples/multinode/node.mjs:375": [{ "text": "return sendJson(res, 503, { error: error.code, nodeId, tenantId, detail: error.message });", "sha": "39e5f044ec37" }],
+      "examples/multinode/node.mjs:379-398": [{ "text": "function readJournal(res, tenantId, url) {", "sha": "2816106c1e86" }],
+      "examples/multinode/node.mjs:405-464": [{ "text": "function loadClaims() {", "sha": "20488769c37a" }],
+      "examples/multinode/node.mjs:472-508": [{ "text": "function shutdown(signal) {", "sha": "3ef95640f381" }],
+      "examples/multinode/node.mjs:597-619": [{ "text": "function positiveInt(raw, fallback, field) {", "sha": "3f919af3bb7d" }],
+      "examples/multinode/node.mjs:95-183": [{ "text": "", "sha": "c90376f24738" }, { "text": "", "sha": "c90376f24738" }],
+      "examples/multinode/pg-client.mjs:109-115": [{ "text": "} catch (error) {", "sha": "2464654258c6" }],
+      "examples/multinode/pg-client.mjs:71-81": [{ "text": "const { connection, password } = splitConnectionPassword(connectionString);", "sha": "1f895c5d9d3a" }],
+      "examples/multinode/router.mjs:40-79": [{ "text": "const nodesRaw = (process.env[\"OMEGA_ROUTER_NODES\"] ?? \"\").trim();", "sha": "e90a632caf9f" }],
+      "examples/multinode/router.mjs:40-84": [{ "text": "const nodesRaw = (process.env[\"OMEGA_ROUTER_NODES\"] ?? \"\").trim();", "sha": "2689d85dc105" }],
+      "packages/core/src/deployments.ts:1866-1868": [{ "text": "function deploymentHealthCheckId(target: AgentDeploymentTarget, checkedAt: string): string {", "sha": "ddd41a54a376" }],
+      "packages/core/src/deployments.ts:1877-1897": [{ "text": "function expectedStatusPasses(actual: number, expected: number | readonly number[] | undefined): boolean {", "sha": "2a44ddfa6736" }],
+      "packages/core/src/deployments.ts:341-449": [{ "text": "export async function checkAgentDeploymentTarget(", "sha": "532aef688884" }],
+      "packages/core/src/deployments.ts:51-66": [{ "text": "/** Options for `checkAgentDeploymentTarget`, which sends one GET to the target's `healthUrl` (or its `endpoint`). */", "sha": "16de845f7c9d" }],
+      "packages/core/src/harness-os/tenant-lease/admission.ts:97-126": [{ "text": "function wrap(lease: HeldTenantLease): AdmittedTenant {", "sha": "1c369795ff5b" }],
+      "packages/core/src/harness-os/tenant-lease/manager.ts:102-112": [{ "text": "const renewIntervalMs = tenantLeaseDuration(", "sha": "7b83705b8ff6" }],
+      "packages/core/src/harness-os/tenant-lease/router-upstream.ts:156-157": [{ "text": "headers[\"x-omega-routed-to\"] = routedTo;", "sha": "bf6e7fecf6b1" }],
+      "packages/core/src/harness-os/tenant-lease/router-upstream.ts:168-175": [{ "text": "export function sendRouterJson(res: ServerResponse, status: number, body: Record<string, unknown>): void {", "sha": "def9a5042862" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:102-114": [{ "text": "export function defaultInitialTenantNode(tenantId: string, nodeNames: ReadonlyArray<string>): string {", "sha": "b1adec16befd" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:134-163": [{ "text": "const chooseInitial = options.chooseInitialNode ?? defaultInitialTenantNode;", "sha": "af8a601b4f8c" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:191-259": [{ "text": "});", "sha": "ad854e9864aa" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:261-276": [{ "text": "function finish(", "sha": "da787d1a70e6" }],
+      "packages/core/src/harness-os/tenant-lease/router.ts:284-289": [{ "text": "function handler(req: IncomingMessage, res: ServerResponse): void {", "sha": "561935c392e4" }],
+      "packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-281": [{ "text": "appendFenced(input: FencedAppendInput): FencedJournalEntry {", "sha": "b6062e6ebdf0" }]
+    }
+  }
+}

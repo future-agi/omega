@@ -1,0 +1,73 @@
+{
+  "id": "support-reply",
+  "name": "Support reply: draft, then review (reworded drafter)",
+  "entryNodeIds": [
+    "input"
+  ],
+  "outputNodeId": "reply",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "label": "Customer message"
+    },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "label": "Draft a reply",
+      "config": {
+        "role": "producer",
+        "agent": {
+          "id": "reply-drafter",
+          "name": "Reply drafter",
+          "instructions": "Write a brief, warm reply that answers exactly what the customer asked. Do not promise anything.",
+          "model": "echo",
+          "tools": []
+        }
+      }
+    },
+    {
+      "id": "review",
+      "kind": "agent",
+      "label": "Review the draft",
+      "config": {
+        "role": "reviewer",
+        "inputFrom": "nodes.draft.content",
+        "agent": {
+          "id": "reply-reviewer",
+          "name": "Reply reviewer",
+          "instructions": "Check the draft for wrong promises, refunds we did not approve and missing answers. Return the corrected reply.",
+          "model": "echo",
+          "tools": []
+        }
+      }
+    },
+    {
+      "id": "reply",
+      "kind": "output",
+      "label": "Reply to send",
+      "config": {
+        "input": {
+          "reply": "{{nodes.review.content}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-draft",
+      "source": "input",
+      "target": "draft"
+    },
+    {
+      "id": "draft-review",
+      "source": "draft",
+      "target": "review"
+    },
+    {
+      "id": "review-reply",
+      "source": "review",
+      "target": "reply"
+    }
+  ]
+}

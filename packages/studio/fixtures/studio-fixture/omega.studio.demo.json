@@ -1,0 +1,280 @@
+{
+  "$schema": "../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "support-workflows",
+  "entries": [
+    {
+      "id": "router",
+      "kind": "workflow",
+      "module": "./entries/router.ts",
+      "export": "workflow",
+      "label": "Router",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
+    },
+    {
+      "id": "nested",
+      "kind": "workflow",
+      "module": "./entries/nested.ts",
+      "export": "workflow",
+      "env": {
+        "STUDIO_FIXTURE_VAR": "studio-fixture-value-for-execution-only"
+      },
+      "label": "Nested workflow"
+    },
+    {
+      "id": "team",
+      "kind": "team",
+      "module": "./entries/team.ts",
+      "export": "team",
+      "label": "Team"
+    },
+    {
+      "id": "guarded",
+      "kind": "workflow",
+      "module": "./entries/guarded.ts",
+      "export": "workflow",
+      "label": "Guarded workflow"
+    },
+    {
+      "id": "slow-steps",
+      "kind": "workflow",
+      "module": "./entries/slow-steps.ts",
+      "export": "workflow",
+      "label": "Slow steps"
+    },
+    {
+      "id": "review-gate",
+      "kind": "workflow",
+      "module": "./entries/review-gate.ts",
+      "export": "workflow",
+      "label": "Review gate"
+    },
+    {
+      "id": "approval-pair",
+      "kind": "workflow",
+      "module": "./entries/approval-pair.ts",
+      "export": "workflow",
+      "label": "Approval pair"
+    },
+    {
+      "id": "state-edit",
+      "kind": "workflow",
+      "module": "./entries/state-edit.ts",
+      "export": "workflow",
+      "label": "State edit",
+      "inputSchema": { "type": "object", "properties": { "question": { "type": "string" } }, "required": ["question"] }
+    },
+    {
+      "id": "wait-answer",
+      "kind": "workflow",
+      "module": "./entries/wait-answer.ts",
+      "export": "workflow",
+      "label": "Wait for an answer"
+    },
+    {
+      "id": "support",
+      "kind": "agent",
+      "module": "./entries/support.ts",
+      "export": "support",
+      "label": "Support",
+      "contextSchema": {
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string",
+            "enum": [
+              "free",
+              "pro"
+            ]
+          },
+          "locale": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier"
+        ],
+        "additionalProperties": false
+      },
+      "configurable": {
+        "support": {
+          "type": "object",
+          "properties": {
+            "temperature": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "title": "Temperature"
+            },
+            "signature": {
+              "type": "string",
+              "title": "Signature"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "checkout",
+      "kind": "workflow",
+      "module": "./entries/checkout.ts",
+      "export": "workflow",
+      "label": "Checkout",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "title": "Customer",
+            "properties": {
+              "name": {
+                "type": "string",
+                "title": "Name"
+              },
+              "vip": {
+                "type": "boolean",
+                "title": "VIP"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "title": "Items",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "sku": {
+                  "type": "string",
+                  "title": "SKU"
+                },
+                "qty": {
+                  "type": "integer",
+                  "title": "Quantity",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "sku",
+                "qty"
+              ]
+            }
+          },
+          "priority": {
+            "type": "string",
+            "title": "Priority",
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ]
+          },
+          "budget": {
+            "type": "number",
+            "title": "Budget"
+          },
+          "declineCard": {
+            "type": "boolean",
+            "title": "Decline the card",
+            "description": "The fixture bank declines the charge."
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "customer",
+          "items",
+          "priority"
+        ]
+      }
+    },
+    {
+      "id": "tree",
+      "kind": "tree",
+      "module": "./entries/tree.ts",
+      "export": "tree",
+      "label": "Release check",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      }
+    },
+    {
+      "id": "handoffs",
+      "kind": "team",
+      "module": "./entries/handoffs.ts",
+      "export": "handoffs",
+      "label": "Support handoffs"
+    },
+    {
+      "id": "society",
+      "kind": "society",
+      "module": "./entries/society.ts",
+      "export": "society",
+      "label": "Vendor choice",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "deadlineDays": {
+            "type": "integer",
+            "title": "Deadline (days)",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "deadlineDays"
+        ]
+      }
+    },
+    {
+      "id": "support-tools",
+      "kind": "workflow",
+      "module": "./entries/support-tools.ts",
+      "export": "workflow",
+      "label": "Support tools",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "file": {
+            "type": "string",
+            "title": "File name"
+          },
+          "failSync": {
+            "type": "boolean",
+            "title": "Fail the CRM sync"
+          }
+        },
+        "required": [
+          "note",
+          "file"
+        ]
+      }
+    }
+  ]
+}

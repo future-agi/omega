@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/66-voice-turn/README.md": {
+      "examples/cookbook/66-voice-turn/index.mjs:78": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
+      "packages/core/src/realtime-latency-governor.ts:187-233": [{ "text": "evaluate(samples: readonly VoiceStageSample[]): LatencyDecision {", "sha": "1714b14ef81b" }],
+      "packages/core/src/realtime-latency-governor.ts:34-40": [{ "text": "export const VOICE_TURN_STAGES: readonly VoiceTurnStage[] = [", "sha": "4934c03b9660" }],
+      "packages/core/src/runtime.ts:5622-5631": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "c4f9f6a34930" }],
+      "packages/core/src/speech.ts:1031-1043": [{ "text": "function* voiceModelStreamEvents(event: ModelStreamEvent): Iterable<OmegaVoiceTurnStreamEvent> {", "sha": "307439cf331f" }],
+      "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
+      "packages/core/src/speech.ts:243": [{ "text": "const response = await fetchImpl(`${baseUrl}/audio/transcriptions`, {", "sha": "fb0019646778" }],
+      "packages/core/src/speech.ts:267": [{ "text": "const response = await fetchImpl(`${baseUrl}/audio/speech`, {", "sha": "96c79725939b" }],
+      "packages/core/src/speech.ts:30-66": [{ "text": "export interface OmegaSpeechTranscribeInput {", "sha": "531d21da09a7" }],
+      "packages/core/src/speech.ts:738-739": [{ "text": "function resolveVoiceTurnIds(input: Pick<OmegaVoiceTurnInput, \"traceId\" | \"runId\">): { readonly traceId: string; readonly runId: string } {", "sha": "364a4f4a9bb2" }],
+      "packages/core/src/speech.ts:742-776": [{ "text": "function governVoiceTurnLatency(", "sha": "8d3b83fb36d2" }],
+      "packages/core/src/speech.ts:785-828": [{ "text": "export async function runOmegaVoiceTurn(input: OmegaVoiceTurnInput): Promise<OmegaVoiceTurnResult> {", "sha": "083da272a7e4" }],
+      "packages/core/src/speech.ts:793-812": [{ "text": "throwIfAborted(input.signal);", "sha": "c2d302fe271f" }],
+      "packages/core/src/speech.ts:794-812": [{ "text": "const sttStart = now?.();", "sha": "d655e1ced81b" }],
+      "packages/core/src/speech.ts:815": [{ "text": "const latencyDecision = governed ? governVoiceTurnLatency(input, ids, samples) : undefined;", "sha": "ed3cf850e92e" }],
+      "packages/core/src/speech.ts:841-1007": [{ "text": "export async function* streamOmegaVoiceTurn(input: OmegaVoiceTurnStreamInput): AsyncIterable<OmegaVoiceTurnStreamEvent> {", "sha": "b4afa054b674" }],
+      "packages/core/src/speech.ts:922-927": [{ "text": "const runResult = input.run(stt.text, {", "sha": "80fe3457ff69" }],
+      "packages/core/src/speech.ts:942-956": [{ "text": "const completed = await runResult;", "sha": "c8d2ba3f1bae" }]
+    }
+  }
+}

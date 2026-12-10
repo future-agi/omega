@@ -1,0 +1,8 @@
+/* Edit state on a saved point: in the list on a wide screen; on a phone its own full-screen sheet, with its own heading and
+   Back, that scrolls inside itself with the Fork from here / Cancel bar at its foot. */
+.history-edit-sheet-head { display: none; }
+@media (max-width: 599px) {
+  .history-edit-sheet { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); }
+  .history-edit-sheet-head { display: flex; }
+  .history-edit-sheet-body { flex: 1; overflow: auto; padding: 16px; scroll-padding: 16px 0 calc(var(--fork-bar-height) + 16px); }
+}

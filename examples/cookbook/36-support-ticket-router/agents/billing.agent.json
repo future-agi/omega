@@ -1,0 +1,7 @@
+{
+  "id": "billing",
+  "name": "Billing specialist",
+  "instructions": "You handle billing tickets. Say what you will check on the account and what the customer should expect next. Two sentences.",
+  "model": "echo",
+  "tools": []
+}

@@ -1,0 +1,174 @@
+# Evaluate retrieval-augmented answers
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.test.ts applies-to=sdk -->
+
+Score a retrieval-augmented answer with four metrics: faithfulness, answer relevancy, context precision and context recall. A judge model gives verdicts, and the score is computed from them.
+
+## When to use
+
+- **You tune retrieval** and want to see whether a change brings better contexts ([Steps](#steps)).
+- **You want to catch answers that go beyond the contexts** ([Faithfulness](#score-the-answer-against-its-contexts)).
+- **You grade rows with `runModelGradedEval`** and want a RAG metric as its scorer ([Use a metric as a scorer](#use-a-metric-as-a-scorer)).
+
+## When not to use
+
+- **The answer is a fixed string.** An exact or regex judge is cheaper ([Write an eval suite](write-an-eval-suite.md)).
+- **You grade against a reference with one rubric.** Use [Write a model-graded judge](write-a-model-graded-judge.md).
+
+## Before you start
+
+- A built checkout: `pnpm install && pnpm build` at the repository root.
+- A judge model behind a `ModelProvider`. The page's check uses a scripted provider, so it needs no key and no network.
+- The question, the answer, the retrieved contexts in rank order, and, for recall, a reference answer.
+
+## Steps
+
+<!-- steps -->
+### Score the answer against its contexts
+
+`evaluateFaithfulness` makes two judge calls: one lists the answer's claims, one says which claims the contexts support. The score is supported claims over claims (1). `details.claims` has each verdict and the index of the supporting context.
+
+<!-- include: examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.ts#L36-L43 -->
+```ts
+  const faithfulness = await evaluateFaithfulness({ // (1)
+    answer: ANSWER,
+    contexts: CONTEXTS,
+    provider: scriptedJudge([
+      '{"claims":["Refunds take 14 days","The money goes to the original payment method","Refunds are paid in cash"]}',
+      '{"verdicts":[{"claim":0,"supported":true,"context":0},{"claim":1,"supported":true,"context":2},{"claim":2,"supported":false,"context":null}]}'
+    ])
+  });
+```
+
+<!-- annotations -->
+1. Two of the three claims are supported, so the score is 2/3. "Refunds are paid in cash" is in no context.
+
+### Score the contexts
+
+`evaluateContextPrecision` makes one call that marks each context relevant or not, and averages the precision at each relevant rank (1). `evaluateContextRecall` splits the reference into statements and checks which the contexts support (2).
+
+<!-- include: examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.ts#L44-L56 -->
+```ts
+  const precision = await evaluateContextPrecision({ // (1)
+    question: QUESTION,
+    contexts: CONTEXTS,
+    provider: scriptedJudge(['{"verdicts":[{"context":0,"relevant":true},{"context":1,"relevant":false},{"context":2,"relevant":true}]}'])
+  });
+  const recall = await evaluateContextRecall({ // (2)
+    reference: REFERENCE,
+    contexts: CONTEXTS,
+    provider: scriptedJudge([
+      '{"statements":["Refunds take 14 days","The money returns to the original payment method"]}',
+      '{"verdicts":[{"statement":0,"attributed":true,"context":0},{"statement":1,"attributed":true,"context":2}]}'
+    ])
+  });
+```
+
+<!-- annotations -->
+1. Relevant at ranks 1 and 3: (1/1 + 2/3) / 2 = 0.83. A relevant context ranked first scores higher than the same one ranked last. With no relevant context the score is 0.
+2. Both reference statements are supported, so recall is 1.
+
+### Score answer relevancy
+
+With an `embedder` the model writes questions the answer would answer, and the score is the mean cosine similarity of those questions to the real one (1): the RAGAS method. Without an `embedder`, one call asks the model for a 0 to 1 judgment. `details.method` says which ran.
+
+<!-- include: examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.ts#L57-L62 -->
+```ts
+  const relevancy = await evaluateAnswerRelevancy({ // (1)
+    question: QUESTION,
+    answer: ANSWER,
+    embedder,
+    provider: scriptedJudge(['{"questions":["How long do refunds take?","How are refunds paid?"]}'])
+  });
+```
+
+<!-- annotations -->
+1. The two questions have cosines 1 and 0.71 to the real question, so the score is 0.85. The embedder takes `(texts, signal)` and returns one vector per text.
+
+### Use a metric as a scorer
+
+Each metric has a `create*Scorer` factory that returns a `ModelGradedEvaluatorScorer`. The recall scorer reads the reference from the row's `correction` (1):
+
+<!-- include: examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval-scorer.ts#L16-L26 -->
+```ts
+  const scorer = createContextRecallScorer({ // (1)
+    contexts: CONTEXTS,
+    provider: scriptedJudge([
+      '{"statements":["a","b"]}',
+      '{"verdicts":[{"statement":0,"attributed":true,"context":0},{"statement":1,"attributed":false,"context":null}]}'
+    ])
+  });
+  const result = await runModelGradedEval([row("refunds", REFERENCE)], "rag-app", {
+    outputs: { "rag-app": { refunds: "Refunds take 14 days." } }, // (2)
+    scorer
+  });
+```
+
+<!-- annotations -->
+1. `contexts` is a list, or a function `(expected, actual)` that returns the contexts for each row.
+2. The answers to grade, by model id and row id.
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+The four evaluators, the scorer factories and the reply checks are in `packages/core/src/rag-evaluators.ts`.
+
+</details>
+
+## Check that it works
+
+CI runs the examples with scripted judge replies and checks each score and call count:
+
+<!-- verified-by: examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp2/evaluate-retrieval-augmented-answers/rag-eval.ts -->
+```text
+faithfulness 0.67 (2 of 3 claims supported)
+context precision 0.83
+context recall 1.00
+answer relevancy 0.85 (embedding)
+```
+
+This checks the arithmetic and the plumbing. A live judge's verdicts vary with its model, so do not compare scores across judge models.
+
+## Options
+
+Every evaluator takes `provider` and these settings:
+
+- **`model`**: the model id in each request. Defaults to the provider's id.
+- **`maxCalls`**: most judge calls (default 8). The call that would exceed it is not sent; the evaluation throws `max_calls_exceeded`.
+- **`maxReplyChars`**: longest judge reply that is parsed (default 32768). A longer reply is rejected unread.
+- **`signal`**: cancels the evaluation, even while a provider that ignores cancellation is running. It rejects with the signal's reason.
+- **`maxClaims`, `maxStatements`**: how many claims or statements are judged (default 20). The rest are dropped and `details.truncated` is `true`.
+- **`maxContexts`**: most contexts accepted (default 100).
+- **`questionCount`**: questions generated for answer relevancy (default 3).
+
+Each evaluator returns `{ score, details, calls, usage }`. `usage` sums the token counts the provider reported.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - The score is only as good as the judge. A judge that marks every claim supported gives faithfulness 1.
+> - Answer relevancy by embedding needs an embedder; the fallback is one model opinion.
+> - `omega eval` and `app.evaluate` have no judge kind for these metrics; run them from your code or as a `runModelGradedEval` scorer.
+
+## If something goes wrong
+
+Every failure is a `RagEvaluatorError` with a `code`. Its message does not include the answer, contexts, question, reference or judge reply.
+
+- **`invalid_judge_reply`:** the judge did not return the JSON asked for, or its verdicts skip or repeat an item. Use a model that follows JSON instructions.
+- **`invalid_input`:** a blank answer, question or reference, no contexts, or a bad option.
+- **`invalid_embedding`:** the embedder returned the wrong number or shape of vectors.
+- **`max_calls_exceeded`:** raise `maxCalls`.
+- **`model_failed`:** the provider or embedder threw. See [Model provider errors](../../help/troubleshooting/model-provider-errors.md).
+
+## Related
+
+<!-- cards -->
+- [Write a model-graded judge](write-a-model-graded-judge.md): one rubric judge against a reference answer.
+- [Answer from retrieved documents](../retrieval/answer-from-retrieved-documents.md): build the retrieval these metrics score.
+- [Write an eval suite](write-an-eval-suite.md): exact checks that run on every change.
+<!-- /cards -->

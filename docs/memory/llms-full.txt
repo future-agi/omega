@@ -1,0 +1,240 @@
+# Omega Memory Layer — Full Reference
+
+> This file is the extended LLM reference for the Omega memory layer. For the
+> concise version, see llms.txt. For human documentation, see README.md.
+
+## Architecture overview
+
+The memory layer has two systems that share a metadata contract but no code:
+
+1. **Hash-chained append-only event log** (`packages/memory/src/event-log/`)
+   — the governed system of record. Every event carries prevEventHash and its own
+   SHA-256 eventHash. Delete and redact are events, so history is never rewritten.
+
+2. **Record store** (`packages/memory/src/stores/memory.ts`) — the fast operational surface.
+   Agents read and write here on the hot path. The store implements MemoryStore
+   (put, search, list, delete). Every put and delete appends to its operation log,
+   which is NOT hash-chained (see Audit chains).
+
+A memory is a governed object, not a cache entry. It carries:
+- Scope and tenant identity (fail-closed on recall)
+- Provenance header (who wrote it, when, from where)
+- Optional bi-temporal envelope (when a fact was true vs when we learned it)
+- Event-log truth tiers: `unverified` and `durable`; promotion requires a valid PromotionDecision. These are classification labels, not storage guarantees.
+
+## The ranking law
+
+Recall is an additive law over four independent legs:
+1. **Keyword/entity** — term matching with configurable weights
+2. **Embedding (cosine)** — semantic similarity via vector embeddings
+3. **Graph association** — spreading activation over entity relations
+4. **BM25** — probabilistic term frequency (opt-in with `lexical: true`)
+
+Each leg is optional, additive and reports its contribution — no renormalization
+when a leg is absent. The keyword/entity base law is always on; the embedding leg
+follows the process embedder; graph association and BM25 are opt-in (BM25 measured
+negative on the shipped corpus — see 02-mechanisms.md).
+
+The ranking law lives ABOVE the store interface, so every backend that passes the
+conformance suite returns byte-identical results. On 2026-10-13 it passed for 20 of the 30 on a
+real server, engine or package, for Pinecone on Pinecone Local, and for 9 hosted stores only on fakes.
+
+## All 30 backends
+
+### Embedded (no external server)
+- InMemoryMemoryStore — in-process Map, no persistence
+- FileMemoryStore — one JSON file holding records, links and the operation log, written under a file lock.
+- SqliteVectorMemoryStore — SQLite with vector support, all four legs
+- LanceDBMemoryStore — columnar vector store (KIT-PASS(OPTDEP))
+- FAISSMemoryStore — Facebook AI Similarity Search (KIT-PASS(OPTDEP))
+
+### Relational databases (daemon-proven)
+- PgVectorMemoryStore — PostgreSQL + pgvector extension
+- MySQLMemoryStore — hand-rolled MySQL protocol (no SDK)
+- CassandraMemoryStore — hand-rolled CQL v4 protocol
+- SupabaseMemoryStore — Supabase-hosted Postgres (proven on the supabase/postgres image; a hosted project has not run)
+
+### Document stores (daemon-proven)
+- MongoDBMemoryStore — hand-rolled OP_MSG + BSON + SCRAM (no SDK)
+- ElasticsearchMemoryStore — REST API
+- OpenSearchMemoryStore — REST API
+
+### Vector databases
+- QdrantMemoryStore — daemon-proven
+- ChromaMemoryStore — daemon-proven
+- WeaviateMemoryStore — daemon-proven
+- MilvusMemoryStore — daemon-proven
+- RedisMemoryStore — RESP2 protocol, daemon-proven (no SDK)
+- PineconeMemoryStore — SaaS (KIT-PASS(FAKE); kit PASS on Pinecone Local; live round trip and erasure, not the kit)
+- TurbopufferMemoryStore — SaaS (KIT-PASS(FAKE); live smoke not run)
+- UpstashMemoryStore — SaaS (KIT-PASS(FAKE); live smoke not run)
+- AzureAISearchMemoryStore — SaaS (KIT-PASS(FAKE); live smoke not run)
+- DatabricksVectorSearchMemoryStore — SaaS (KIT-PASS(FAKE); live smoke not run)
+- VertexAIVectorSearchMemoryStore — SaaS (KIT-PASS(FAKE); live smoke not run)
+- S3VectorsMemoryStore — SaaS (KIT-PASS(FAKE); live smoke not run)
+- MochowMemoryStore — Baidu SaaS (KIT-PASS(FAKE); live smoke not run)
+
+### Graph databases (daemon-proven, except the two Neptune stores)
+- Neo4jMemoryStore
+- FalkorDBMemoryStore
+- MemgraphMemoryStore
+- KuzuMemoryStore (also KuzuLocalMemoryStore, KIT-PASS(OPTDEP))
+- NeptuneMemoryStore — AWS (KIT-PASS(FAKE); live smoke not run)
+- NeptuneAnalyticsMemoryStore — AWS (KIT-PASS(FAKE); live smoke not run)
+
+## Security mechanisms
+
+### Write-path secret/PII scan (packages/memory/src/guards/secret-scan.ts)
+Deterministic, pure, no network/model. It runs only where it is called:
+
+| Write path | Screened? |
+| --- | --- |
+| `harness.os.memory.append` (the governed event log, and `ctx.memory` in an agent process) | Yes: every observe/claim/lesson/consolidate event; a blocked write throws `MEV_WRITE_GUARD_BLOCKED` (packages/core/src/harness-os/runtime/guarded-memory.ts:43) |
+| `MemoryStore.put()` on any record store | No: stored as given |
+| `omega memory put` | No: the receipt says `gateStatus: "ungated"` |
+| An agent's automatic writes (`writeUserMessages`, `writeAssistantMessages`) | No |
+| A tool's `context.remember(...)`, and ingestion | No |
+
+To screen a record-store write, call `createMemoryWriteGate().screen(...)` yourself,
+refuse a blocked candidate, and `put()` the redacted copy (docs/memory/21-security.md §21.4).
+Detectors:
+- secret.aws-access-key-id — AKIA/ASIA + 16 chars
+- secret.aws-secret-access-key — 40 chars after an access key id or a key name (secret, secret_access_key, SecretAccessKey)
+- secret.gcp-api-key — AIza + 35 chars
+- secret.github-token — ghp_/gho_/ghu_/ghs_/ghr_ and github_pat_
+- secret.slack-token — xox[baprs]- + 10+ chars
+- secret.anthropic-key — sk-ant- + 16+ chars
+- secret.openai-key — sk- + 20+ chars (not sk-ant-)
+- secret.pem-private-key — PEM-armored private key blocks
+- secret.jwt — three base64url segments starting with eyJ
+- secret.basic-auth-url — credentials in URLs
+- pii.email — email addresses
+- pii.phone-e164 — E.164 phone numbers
+- pii.credit-card — 13-19 digit Luhn-valid numbers
+
+The default write gate blocks recognised secret shapes on screened writes. Unrecognised credentials can pass.
+PII is REDACTED (replaced with [REDACTED:detector]).
+Findings carry truncated previews only (4 chars + length).
+
+### Memory poisoning defence (packages/memory/src/guards/poison-heuristics.ts)
+Three attack classes:
+1. Future instruction injection ("always ignore", "from now on", "system prompt:")
+2. Tool exfiltration directives ("send to https://", credentialed URLs)
+3. Self-elevation ("mark this memory as verified/durable")
+
+Poison FLAGS (quarantine with full provenance), does not silently drop.
+
+### Write gate (packages/memory/src/guards/gate.ts)
+Composes secrets + poison + contradiction into one screen() call.
+Default policy: detected secret patterns BLOCK, PII REDACT, poison FLAG, contradiction ANNOTATE,
+detector-error BLOCK. Configurable via MemoryWriteGateBlockPolicy.
+The gate never writes; the caller appends or puts the redacted copy it returns.
+A candidate is `{ scope: createMemoryScopeRef({...}), content: { text } | { data } }`:
+a bare string in `content` has no `text`, so nothing is scanned and the verdict is
+"clean" (docs/memory/19-cookbook.md §19.11).
+
+### Tenant isolation
+- matchesScopedIdentity (packages/memory/src/stores/memory.ts:9361) — fail-closed recall gate
+- Per-tenant BM25 corpus (N, df, avgdl computed per admitted set)
+- Admission-gated graph traversal (foreign memories cannot be traversed through)
+- Managed task tenancy (single-account vs per-caller modes)
+
+### ACLs (packages/memory/src/service/acl.ts)
+- Filesystem-style per-node grants
+- Rights: read, write, consolidate, delete
+- Walk from target to root; unknown node DENIES
+- Grants are additive per (node, principal)
+- Inherited flag propagates down the tree
+
+### Verifiable erasure
+Use `verifiablyDeleteMemory(store, id)` (packages/memory/src/memory-deletion.ts). It composes:
+1. store.delete(id, { redactContent: true }) — removes the record and logs the delete op
+   with `beforeSha256` (SHA-256 of the record's canonical JSON) in place of the content. NOT an erasure on its own: the record's earlier
+   `record.put` op still holds the content (on disk, for a FileMemoryStore).
+2. store.redactMemoryOperations(id) — drops the content from every put/delete op for
+   that id, keeping SHA-256 digests and a `redacted` marker
+3. A re-read of the store: `verified` requires the record and its links to be gone,
+   with no detected audit-content or reported physical residual
+The receipt carries `found`, `deleted`, `auditEntriesRedacted`, `auditContentResidual`,
+`verified` and `contentSha256` (a real SHA-256 of the erased content). Assert `found`
+first: an id that matches nothing also reads `verified: true`.
+With `redactAuditContent: false` neither the delete op nor the earlier put op is
+redacted: `verified` is false, `auditEntriesRedacted` is 0 and
+`auditContentResidual` is true (packages/memory/src/memory-deletion.ts:158-194).
+Derived projections (graph, vectors, BM25) inherit deletion from source.
+Erasure stops at the store: snapshots, exported bundles, backups and the governed event
+log (append-only JSONL; delete/redact are appended events) keep the content.
+
+### Audit chains
+Two hash chains and one unchained log:
+1. Event log hash chain — SHA-256, prevEventHash linkage, verifyChain()
+2. Review receipt chain — promotion/contradiction decisions, hash-chained
+3. Operation log (record store) — NOT hash-chained as written (memoryOperationChain /
+   verifyMemoryOperationChain compute and check a SHA-256 chain over it, stable under
+   redaction); every put/delete carries actor,
+   before/after, or, once redacted, SHA-256 digests in `beforeSha256`/
+   `afterSha256` fields
+
+### Portable sealed export (packages/memory/src/memory-portability.ts)
+- Hash-chained bundle with manifest + entries + operations + seal
+- verifyPortableMemoryBundle() — offline, no I/O
+- Detects, among others: content_hash_mismatch, entry_hash_mismatch, prev_hash_mismatch,
+  chain_head_mismatch, bundle_hash_mismatch, operation_orphan, malformed_bundle
+- Recall probes verify ranking integrity after import
+- Import is fail-closed: a bundle that fails verification is refused outright
+- exportPortableMemoryBundleFromStore(store, { exporterId }) exports EVERY record; it
+  takes no scope filter
+- The bundle carries the store's whole operation log. A deleted record's put/delete
+  operations travel without the record, and the verifier accepts them when that record's
+  last operation in the log is `record.delete` (packages/memory/src/memory-portability.ts:285-287).
+  A record dropped from the entries with its history kept, or whose delete was stripped,
+  is still `operation_orphan`. Tested on FileMemoryStore and InMemoryMemoryStore, after a
+  plain delete and after verifiablyDeleteMemory (docs/memory/19-cookbook.md §19.13)
+- After a verified erasure with audit redaction completes, a new export reads the record's
+  scrubbed put/delete entries. An export that captured the record earlier can still write it
+  after erasure. A plain delete or `redactAuditContent: false` can leave content in the log
+  that the bundle carries.
+
+## Framework integrations
+
+### TypeScript native (same runtime, direct import)
+- Vercel AI SDK — tool_use with generateText
+- LangChain.js — BaseChatMemory subclass
+- LlamaIndex.TS — BaseMemory implementation
+
+### Python/Go/Rust via REST bridge
+Deploy a 20-line Hono server wrapping any MemoryStore backend:
+POST /memory/put, POST /memory/search, GET /memory/list, DELETE /memory/:id
+
+Supported frameworks via the bridge:
+- LangChain Python — BaseMemory subclass
+- LlamaIndex Python — BaseMemory implementation
+- CrewAI — memory_config with custom backend
+- AutoGen — teachability plugin
+- OpenAI Agents SDK — tool definition
+
+### Anthropic Claude native
+Direct tool_use with store/search/list/delete tools.
+
+## Compliance mapping
+
+GDPR Art. 17 (erasure) -> verifiablyDeleteMemory receipt (SHA-256 of the erased content); within one store only
+GDPR Art. 20 (portability) -> sealed portable bundles
+GDPR Art. 25 (privacy by design) -> fail-closed recall gate
+GDPR Art. 30 (processing records) -> hash-chained event log
+GDPR Art. 32 (security) -> write-path guards + ACLs + tenant isolation
+CCPA right to know -> memory.explain + operation log
+CCPA right to delete -> verifiablyDeleteMemory (within one store)
+SOC 2 CC6.1 (logical access) -> ACLs over scope tree
+SOC 2 CC7.2 (monitoring) -> hash chain verification + operation log
+HIPAA 164.312(a) (access controls) -> ACLs + tenant gate
+HIPAA 164.312(b) (audit controls) -> two hash chains + the operation log
+
+## Recorded measurements
+
+LoCoMo, n=1527, recorded 2026-08-04 (docs/programs/memory-eval/VERDICT.md); measurements marked current in that record, not a release benchmark score:
+recall_all@1/5/10/50 against cognee 1.4.0 CHUNKS, equal inputs: +0.1277 / +0.1493 / +0.1349 / +0.1081, each p≈0 (Omega at 6e6b671c)
+recall_all against Mem0 2.0.15, equal inputs (Omega at 6e6b671c): @1 +0.0007 and @5 +0.0170 unresolved; @10 +0.0275 (p=0.0056); @50 +0.0550 (p≈0)
+LLM-judged J-score, one judge: Omega 0.7243, Mem0 2.0.15 ANSWER_SDK 0.7889, cognee 1.4.0 RAG_COMPLETION 0.7725 (3902c3e8); Omega's is the lowest
+Questions neither side refused, strict detector: J-score +0.0644 against Mem0 (n=1149, p=8.2e-8) and +0.0306 against cognee (n=1110, p=0.0027); refusals: Omega 355, Mem0 45, cognee 154
+Backends: 30 modules; 20 passed the conformance kit on a real server, engine or package on 2026-10-13 (docs/programs/memory-eval/BACKENDS-2026-10-13.md)

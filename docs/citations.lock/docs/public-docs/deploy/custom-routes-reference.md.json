@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/custom-routes-reference.md": {
+      "packages/agent-server/src/serve/front-server.ts:936-938": [{ "text": "// Project middleware wraps the built-in Studio operations, including the ones a LangGraph route is admitted as.", "sha": "34b358102d8a" }],
+      "packages/agent-server/src/serve/front-server.ts:959-963": [{ "text": "let forwarded = false;", "sha": "ed5761514f64" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:12-18": [{ "text": "type Declaration = { module: string; export: string };", "sha": "dcdf02647a2c" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:16-17": [{ "text": "type Handler = (request: Request) => Response | Promise<Response>;", "sha": "3d8c290ac765" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:189-237": [{ "text": "const http = parseStudioProjectManifest(existsSync(manifest) ? JSON.parse(await readFile(manifest, \"utf8\")) : { entries: [] }).http ?? {};", "sha": "b2125312d9d4" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:228-277": [{ "text": "for (const item of declarations) {", "sha": "5eaa2ed9b433" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:25-50": [{ "text": "const LIMIT = 1024 * 1024;", "sha": "52ab72986f7d" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:32-39": [{ "text": "function check(condition: unknown): asserts condition {", "sha": "5afae303a12f" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:323-411": [{ "text": "if (context.draining() && ![\"GET\", \"HEAD\"].includes(context.method)) { refuse(503); return; }", "sha": "9fb266a67fb0" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:325-327": [{ "text": "// One read of the server-populated request target (recorded in the proto-read baseline).", "sha": "1783e1344e12" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:326-433": [{ "text": "const url = req.url;", "sha": "bb05d19faf2e" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:328-344": [{ "text": "const body = dispatch ? Buffer.alloc(0) : await bounded(req.iterator({ destroyOnReturn: false }), REQUEST_TOO_LARGE);", "sha": "5065e157edae" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:347-411": [{ "text": "const invoke = async (position: number): Promise<Response> => {", "sha": "548dcbbd98f3" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:415-446": [{ "text": "if (dispatched) { await dispatching.catch(() => undefined); return; } // Dispatch owns the response, including SSE.", "sha": "c9e28c0e1af3" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:451": [{ "text": "...(chain.length === 0 ? {} : { wrapBuiltin: handle })", "sha": "76a8086a21d0" }],
+      "packages/agent-server/src/serve/mounts/custom.ts:453": [{ "text": "} catch { await close(); throw startupFailure ?? new Error(\"Invalid custom HTTP configuration\"); }", "sha": "b766d7cee619" }],
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:1292-1314": [{ "text": "async function delegated(context: ServeMountContext, admission: LangGraphAdmission,", "sha": "c7728465a64b" }],
+      "packages/agent-server/src/serve/mounts/langgraph/mount.ts:861": [{ "text": "if (match.route.delegate !== undefined) { await delegated(context, admission, id => assistantOf(id, false, true), isBridgeEntry); return; }", "sha": "0982c906604b" }],
+      "packages/agent-server/src/serve/mounts/langgraph/translate.ts:145-156": [{ "text": "// Crons and the store, served by the front's own mounts (see `delegate`).", "sha": "af88d65dafd2" }],
+      "packages/studio-protocol/src/manifest.ts:149-163": [{ "text": "/**", "sha": "442258d88147" }],
+      "packages/studio/src/module-scope.ts:287-312": [{ "text": "export function userModuleUrl(reference: string, cwd: string): string {", "sha": "ad482e810009" }]
+    }
+  }
+}

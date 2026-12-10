@@ -1,0 +1,37 @@
+/**
+ * harness-os/contracts/ground-truth.ts - the shared success contract. A `GroundTruthContract`
+ * declares what oracle strength a subject demands; a `GroundTruthReceipt` records what a verifier
+ * actually found. `createGroundTruthReceipt` enforces the contract at construction (allowed oracle
+ * kinds, trust tier, required evidence) and aggregates a fail-closed status; the `validate*`/`parse*`
+ * helpers re-check an untrusted receipt structurally.
+ *
+ * Since phase A of the `@omega/memory` package extraction the implementation lives in
+ * `@omega/memory` (the memory event log enforces ground-truth-backed promotion on every `promote`
+ * event); this file re-exports the module's surface unchanged.
+ */
+
+export {
+  createGroundTruthContract,
+  createGroundTruthReceipt,
+  isGroundTruthReceipt,
+  parseGroundTruthReceipt,
+  summarizeGroundTruthReceipt,
+  validateGroundTruthReceipt
+} from "@omega/memory";
+export type {
+  GroundTruthCheck,
+  GroundTruthCheckInput,
+  GroundTruthCheckStatus,
+  GroundTruthCommandEvidence,
+  GroundTruthContract,
+  GroundTruthContractInput,
+  GroundTruthInsufficientDisposition,
+  GroundTruthOracleKind,
+  GroundTruthQuorumPolicy,
+  GroundTruthReceipt,
+  GroundTruthReceiptInput,
+  GroundTruthReceiptStatus,
+  GroundTruthSubject,
+  GroundTruthTrustTier,
+  GroundTruthVerifier
+} from "@omega/memory";

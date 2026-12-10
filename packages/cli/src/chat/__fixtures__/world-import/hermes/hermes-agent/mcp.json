@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "mcp-server-filesystem",
+      "args": ["/Users/me/code"]
+    },
+    "notion": {
+      "url": "https://mcp.notion.example/sse",
+      "auth_token_env": "NOTION_TOKEN"
+    }
+  }
+}

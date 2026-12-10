@@ -1,0 +1,26 @@
+{
+  "id": "ticket-triage",
+  "name": "Ticket triage: the summary keeps what support needs",
+  "judges": [
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } },
+    { "id": "one-model-call", "kind": "trace.max_turns", "params": { "max": 1 } }
+  ],
+  "cases": [
+    {
+      "id": "keeps-the-error",
+      "input": "Ticket 4411: CSV export in Reports fails with error 500.",
+      "judges": [
+        {
+          "id": "error-kept",
+          "kind": "output.contains",
+          "params": { "all": ["CSV export", "error 500"] }
+        }
+      ]
+    },
+    {
+      "id": "keeps-the-area",
+      "input": "Ticket 4412: the Billing page shows an empty invoice list.",
+      "judges": [{ "id": "area-kept", "kind": "output.contains", "params": { "text": "Billing" } }]
+    }
+  ]
+}

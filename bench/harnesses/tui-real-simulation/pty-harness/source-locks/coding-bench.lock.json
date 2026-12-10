@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "family": "coding-bench",
+  "description": "Coding bundle: LiveCodeBench + BigCodeBench + EvalPlus (HumanEval+/MBPP+). All deterministic, test-execution graded inside a nonce-labelled python grading container. Reference tests / canonical solutions are operator-side only (embedded for evalplus/bigcodebench in the redacted codingBench section; by-reference byte-slice for livecodebench). Never in model-visible turn text.",
+  "grading": {
+    "image": "python:3.11-slim@sha256:e031123e3d85762b141ad1cbc56452ba69c6e722ebf2f042cc0dc86c47c0d8b3",
+    "imageTag": "python:3.11-slim",
+    "pipPins": {
+      "numpy": "1.26.4",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.3.1",
+      "matplotlib": "3.7.0"
+    },
+    "note": "The official LiveCodeBench checker and the EvalPlus HumanEval+/MBPP+ augmented tests import numpy; BigCodeBench additionally needs each row's declared third-party libs (mapped import->distribution name in coding-bench-environment.mjs BIGCODEBENCH_PIP_NAME_MAP), pinned to the official BigCodeBench grading versions where behavior is version-sensitive (BIGCODEBENCH_VERSION_PINS). Unpinned installs drift: e.g. pandas 3.x changed datetime .astype('int64') semantics and false-fails tasks the official env (pandas 2.2.3 / numpy 1.26.4) grades as pass. numpy 1.21.2 / scipy 1.7.2 from the official requirements predate python 3.11 wheels, so the closest working majors are pinned."
+  },
+  "subbenches": {
+    "evalplus-humanevalplus": {
+      "family": "evalplus",
+      "variant": "humanevalplus",
+      "dataset": "evalplus/humanevalplus",
+      "revision": "d32357cf319e50e9c8d8dab5ea876c72b0fd321b",
+      "config": "default",
+      "split": "test",
+      "rowsApi": "https://datasets-server.huggingface.co/rows",
+      "pageSize": 100,
+      "records": 164,
+      "parquetPath": "data/test-00000-of-00001-5973903632b82d40.parquet",
+      "parquetSha256": "4436f5c03d77c17e0cbc57543b90665b5c1266f55a43992a5ed7922cd34a7558",
+      "parquetBytes": 2902210,
+      "testsKind": "evalplus-tests/v1",
+      "grading": "official augmented `test` (defines check(candidate)); driver appends check(entry_point). pass iff nothing raised.",
+      "entryPointSource": "row.entry_point",
+      "canonicalSolution": "row.prompt + row.canonical_solution (complete function)"
+    },
+    "evalplus-mbppplus": {
+      "family": "evalplus",
+      "variant": "mbppplus",
+      "dataset": "evalplus/mbppplus",
+      "revision": "b2d74c91837c3f2a20c1299ae98133cbe7cfa077",
+      "config": "default",
+      "split": "test",
+      "rowsApi": "https://datasets-server.huggingface.co/rows",
+      "pageSize": 100,
+      "records": 378,
+      "parquetPath": "data/test-00000-of-00001-d5781c9c51e02795.parquet",
+      "parquetSha256": "dc20030b3788fccf617444edcb34138ef13d7e4fafd17bfcb8c1279dbb12399b",
+      "parquetBytes": 1129135,
+      "testsKind": "evalplus-tests/v1",
+      "grading": "official augmented `test` is a self-executing module-level assertion block referencing the function by name; driver does NOT append check(). pass iff nothing raised.",
+      "entryPointSource": "null (test self-executes); function name parsed from row.code and stated in the turn contract",
+      "canonicalSolution": "row.code (complete function)"
+    },
+    "bigcodebench": {
+      "family": "bigcodebench",
+      "variant": "v0.1.4",
+      "dataset": "bigcode/bigcodebench",
+      "revision": "b74c0d0bf70d2c0bc459be537895cca163007f1a",
+      "config": "default",
+      "split": "v0.1.4",
+      "rowsApi": "https://datasets-server.huggingface.co/rows",
+      "pageSize": 100,
+      "records": 1140,
+      "parquetPath": "data/v0.1.4-00000-of-00001.parquet",
+      "parquetSha256": "d9a4965821c9507ebdfb551c288656b2d5fe553234f5183044333ca8a4018267",
+      "parquetBytes": 2362110,
+      "testsKind": "bigcodebench-tests/v1",
+      "grading": "official `test` defines `class TestCases(unittest.TestCase)`; driver loads+runs it via unittest. pass iff wasSuccessful() and testsRun>0.",
+      "entryPointSource": "row.entry_point",
+      "canonicalSolution": "row.complete_prompt + row.canonical_solution (complete function)"
+    },
+    "livecodebench": {
+      "family": "livecodebench",
+      "variant": "code_generation_lite",
+      "dataset": "livecodebench/code_generation_lite",
+      "revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505",
+      "file": "test.jsonl",
+      "fileBytes": 1252609773,
+      "records": null,
+      "testsKind": "livecodebench-tests/v1",
+      "grading": "vendored byte-identical official lcb_runner/evaluation/testing_util.py run_test (public_test_cases + zlib/base64 private_test_cases). pass iff every test True.",
+      "testMaterial": "by-reference: each record pins {cacheFile, byteOffset, byteLength, rowSha256, testsSha256} into the cached jsonl; the row test material never enters the record.",
+      "canonicalSolution": "none (code_generation_lite ships no reference solutions; gold self-check is impossible for this sub-bench)",
+      "materialization": {
+        "status": "not-materialized-on-host",
+        "unmetRequirement": "livecodebench/code_generation_lite test.jsonl is a 1.25 GB LFS split; it is not cached on this disk-constrained host (99% full). The datasets-server /rows JSON API truncates the multi-MB private_test_cases cells, so the LFS jsonl must be downloaded to materialize rows. Records become runnable once the pinned jsonl is present under the cache dir and matches this revision.",
+        "materializer": "node coding-bench-corpus.mjs --materialize-livecodebench <cacheDir>  (downloads + scans the pinned jsonl, emits testsRef byte slices)"
+      }
+    }
+  }
+}

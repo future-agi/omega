@@ -1,0 +1,535 @@
+{
+  "x-omega-fragment": "run-record",
+  "paths": {},
+  "schemas": {
+    "RefusalEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "code",
+        "cause",
+        "next"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+        },
+        "cause": {
+          "type": "string",
+          "minLength": 1
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        },
+        "docs": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "description": "A refusal: what said no (kind), its code, what happened (cause) and what to do next."
+    },
+    "RunRecordV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "runId",
+        "kind",
+        "source",
+        "title",
+        "status",
+        "times",
+        "steps"
+      ],
+      "properties": {
+        "schema": {
+          "const": "omega.run-record/v1"
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "enum": [
+            "cli",
+            "studio",
+            "console",
+            "api",
+            "channel",
+            "schedule"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "name"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turnIndex": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lineage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "parentRunId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "retryOf": {
+              "type": "string",
+              "minLength": 1
+            },
+            "forkOf": {
+              "type": "string",
+              "minLength": 1
+            },
+            "resumedFromCheckpoint": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "waiting_approval",
+            "paused",
+            "interrupted",
+            "done",
+            "failed",
+            "stopped",
+            "refused"
+          ]
+        },
+        "statusReason": {
+          "anyOf": [
+            {
+              "enum": [
+                "cancelled_by_user",
+                "stopped_by_operator",
+                "deployment_emergency_stop",
+                "computer_stopped",
+                "worker_exited",
+                "timed_out",
+                "model_unavailable",
+                "step_limit",
+                "superseded",
+                "multitask_interrupted",
+                "studio_restarted"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+            }
+          ],
+          "description": "A closed word, or the refusal's code when the record carries a refusal."
+        },
+        "times": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "createdAt"
+          ],
+          "properties": {
+            "createdAt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "startedAt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "endedAt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "durationMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "requested": {
+              "type": "string",
+              "minLength": 1
+            },
+            "effective": {
+              "type": "string",
+              "minLength": 1
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "steps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "finished",
+            "failed",
+            "running",
+            "waitingApproval",
+            "timedOut"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "finished": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "running": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "waitingApproval": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timedOut": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "tokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input",
+            "output",
+            "total"
+          ],
+          "properties": {
+            "input": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "output": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cacheRead": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cacheWrite": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "usageUnknownCalls": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "basis",
+            "amount",
+            "currency"
+          ],
+          "properties": {
+            "scope": {
+              "const": "run"
+            },
+            "basis": {
+              "enum": [
+                "live_meter",
+                "billed"
+              ]
+            },
+            "amount": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d{1,12})?$",
+              "description": "Exact decimal USD."
+            },
+            "currency": {
+              "const": "USD"
+            },
+            "pricedAt": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "memory": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "writes",
+            "erases"
+          ],
+          "properties": {
+            "writes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "erases": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "verified",
+                "unverified",
+                "abstained",
+                "not_checked"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "refusal": {
+          "$ref": "#/components/schemas/RefusalEnvelope"
+        },
+        "control": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "actor",
+            "at"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "stop",
+                "pause",
+                "resume",
+                "cancel"
+              ]
+            },
+            "actor": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "display"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "user",
+                    "operator",
+                    "system",
+                    "schedule"
+                  ]
+                },
+                "display": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[^@/\\\\~][^@/\\\\]*$",
+                  "description": "A short display name: not an email, a token or a path."
+                }
+              }
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "at": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "approvals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "waiting"
+          ],
+          "properties": {
+            "waiting": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lastDecision": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "decision",
+                "actor",
+                "at"
+              ],
+              "properties": {
+                "decision": {
+                  "enum": [
+                    "approved",
+                    "denied"
+                  ]
+                },
+                "actor": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "display"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "user",
+                        "operator",
+                        "system",
+                        "schedule"
+                      ]
+                    },
+                    "display": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[^@/\\\\~][^@/\\\\]*$",
+                      "description": "A short display name: not an email, a token or a path."
+                    }
+                  }
+                },
+                "at": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "One run as every surface shows it (omega.run-record/v1): steps are agent actions (tool and sub-agent calls); a cost that is absent is unknown."
+    },
+    "ThreadTotalsV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "threadId",
+        "runs"
+      ],
+      "properties": {
+        "schema": {
+          "const": "omega.thread-totals/v1"
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "cost": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "basis",
+            "amount",
+            "currency"
+          ],
+          "properties": {
+            "scope": {
+              "const": "thread"
+            },
+            "basis": {
+              "enum": [
+                "live_meter",
+                "billed"
+              ]
+            },
+            "amount": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d{1,12})?$",
+              "description": "Exact decimal USD."
+            },
+            "currency": {
+              "const": "USD"
+            }
+          }
+        }
+      },
+      "description": "A chat's numbers (omega.thread-totals/v1): its run records added up; a figure is present only when every run has it."
+    }
+  }
+}

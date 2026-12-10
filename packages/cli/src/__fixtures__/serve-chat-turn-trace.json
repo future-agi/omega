@@ -1,0 +1,88 @@
+[
+  {
+    "id": "evt_f2c79b8a-901c-45cf-bd69-cbb6654e0021",
+    "traceId": "trace_cdf8e00a-9be5-4ff9-8667-93c6b93ebc80",
+    "runId": "workflow_run_5294f472-b44c-4af0-903a-02358b54b0d8",
+    "kind": "workflow.started",
+    "timestamp": "2026-11-27T13:19:38.963Z",
+    "data": {
+      "workflowId": "trip-planner",
+      "entryNodeIds": [
+        "input"
+      ]
+    }
+  },
+  {
+    "id": "evt_b7104aaf-2882-46f9-9f6f-e6cc36a502ca",
+    "traceId": "trace_cdf8e00a-9be5-4ff9-8667-93c6b93ebc80",
+    "runId": "workflow_run_5294f472-b44c-4af0-903a-02358b54b0d8",
+    "kind": "workflow.step.finished",
+    "timestamp": "2026-11-27T13:19:39.071Z",
+    "data": {
+      "workflowId": "trip-planner",
+      "nodeId": "input",
+      "kind": "input",
+      "superstep": 0,
+      "attempt": 1
+    }
+  },
+  {
+    "id": "evt_cd60b36a-f907-45d0-8fc4-a81affc96f68",
+    "traceId": "trace_cdf8e00a-9be5-4ff9-8667-93c6b93ebc80",
+    "runId": "workflow_run_5294f472-b44c-4af0-903a-02358b54b0d8",
+    "kind": "agent.task.delegated",
+    "timestamp": "2026-11-27T13:19:39.097Z",
+    "data": {
+      "task": {
+        "to": {
+          "id": "agent:trip-planner",
+          "kind": "agent",
+          "agentId": "trip-planner",
+          "name": "Trip Planner"
+        }
+      }
+    }
+  },
+  {
+    "id": "evt_fc213a22-327e-4e5d-96c5-aa529387a4f5",
+    "traceId": "trace_2f741676-4a8d-4247-8664-2007b5fa88c5",
+    "runId": "run_bdc7a3c4-e509-4f17-b438-cfcf327c91a3",
+    "kind": "run.started",
+    "timestamp": "2026-11-27T13:19:39.171Z",
+    "data": {
+      "agentId": "trip-planner",
+      "agentName": "Trip Planner"
+    }
+  },
+  {
+    "id": "evt_b9277243-48ec-4342-8b59-f8165f8c5240",
+    "traceId": "trace_cdf8e00a-9be5-4ff9-8667-93c6b93ebc80",
+    "runId": "workflow_run_5294f472-b44c-4af0-903a-02358b54b0d8",
+    "kind": "workflow.step.finished",
+    "timestamp": "2026-11-27T13:19:49.286Z",
+    "data": {
+      "workflowId": "trip-planner",
+      "nodeId": "trip-planner",
+      "kind": "agent",
+      "superstep": 1,
+      "attempt": 1,
+      "agentId": "trip-planner",
+      "runtimeRunId": "run_bdc7a3c4-e509-4f17-b438-cfcf327c91a3",
+      "runtimeTraceId": "trace_2f741676-4a8d-4247-8664-2007b5fa88c5"
+    }
+  },
+  {
+    "id": "evt_2aa7df05-0575-45a0-96f3-3e7ac3287817",
+    "traceId": "trace_cdf8e00a-9be5-4ff9-8667-93c6b93ebc80",
+    "runId": "workflow_run_5294f472-b44c-4af0-903a-02358b54b0d8",
+    "kind": "workflow.step.finished",
+    "timestamp": "2026-11-27T13:19:49.337Z",
+    "data": {
+      "workflowId": "trip-planner",
+      "nodeId": "final",
+      "kind": "output",
+      "superstep": 2,
+      "attempt": 1
+    }
+  }
+]

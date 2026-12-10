@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/hand-the-desktop-to-a-person.md": {
+      "packages/computer-use-provider/src/agent.ts:132-133": [{ "text": "takeOver: (reason) => controller.startTakeover(reason),", "sha": "32acc45e702a" }],
+      "packages/computer-use-provider/src/agent.ts:134": [{ "text": "close: () => controller.stop()", "sha": "34f64cd08698" }],
+      "packages/computer-use-provider/src/controller.ts:125-128": [{ "text": "/** Whether a person has control of the desktop. */", "sha": "b5759f4e316c" }],
+      "packages/computer-use-provider/src/controller.ts:254-276": [{ "text": "* action returns the screenshot taken after it, unless `screenshotAfterAction` is off.", "sha": "ca699b9da022" }],
+      "packages/computer-use-provider/src/controller.ts:346-354": [{ "text": "const activeWindow = interrupted() ? undefined : title;", "sha": "5310be5eb709" }],
+      "packages/computer-use-provider/src/controller.ts:369-419": [{ "text": "", "sha": "35afb50ec98f" }],
+      "packages/computer-use-provider/src/controller.ts:396": [{ "text": "* Drains the agent's input, starts the desktop and opens the viewer for a take-over already in force.", "sha": "414684a83c79" }],
+      "packages/computer-use-provider/src/controller.ts:422-433": [{ "text": "this.record.append({ kind: \"takeover.started\", detail: `${reason} (set-up failed: ${detail})` });", "sha": "8ecc85a11ac7" }],
+      "packages/computer-use-provider/src/controller.ts:435-451": [{ "text": "// Read before the close: a take-over started while the viewer closes keeps its own flag.", "sha": "6847370c30e5" }],
+      "packages/computer-use-provider/src/desktop.ts:11-20": [{ "text": "export interface ComputerViewerEndpoint {", "sha": "c9aaccd56d35" }],
+      "packages/computer-use-provider/src/desktop.ts:118-119": [{ "text": "* raise above the capture's. A consumer gets the newest frame: one that reads slowly skips the frames", "sha": "d7b77e56a0c9" }],
+      "packages/computer-use-provider/src/governance.ts:29-36": [{ "text": "export function createComputerUseApprovalHandler(controller: ComputerUseController): ToolApprovalHandler {", "sha": "5a504e31c417" }],
+      "packages/computer-use-provider/src/governance.ts:62-73": [{ "text": "export function createComputerUseAuthorizer(controller: ComputerUseController): OmegaPreActionAuthorizer {", "sha": "cf613ab09a3c" }],
+      "packages/computer-use-provider/src/policy.ts:112-114": [{ "text": "if (input.takeoverActive) {", "sha": "e36b1d73d670" }],
+      "packages/computer-use-provider/src/vnc-tunnel.ts:164": [{ "text": "host: \"127.0.0.1\",", "sha": "d870a9b08e63" }]
+    }
+  }
+}

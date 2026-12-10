@@ -1,0 +1,49 @@
+/**
+ * Error model for the memory event log: stable, machine-checkable codes and a typed error.
+ */
+
+import type { JsonObject } from "../types.js";
+
+/** Stable, machine-checkable error codes for every rejection this module raises. */
+export type MemoryEventLogErrorCode =
+  | "MEV_UNKNOWN_KIND"
+  | "MEV_INVALID_SCOPE"
+  | "MEV_INVALID_PRODUCER"
+  | "MEV_MISSING_CONTENT"
+  | "MEV_MISSING_TARGET"
+  | "MEV_TARGET_NOT_FOUND"
+  | "MEV_TARGET_NOT_CONTENT"
+  | "MEV_TARGET_DELETED"
+  | "MEV_TARGET_ERASED"
+  | "MEV_MISSING_REASON"
+  | "MEV_MISSING_DECISION"
+  | "MEV_PROMOTION_SUBJECT_MISMATCH"
+  | "MEV_DECISION_NOT_PROMOTING"
+  | "MEV_DECISION_NOT_EFFECTIVE"
+  | "MEV_DUPLICATE_ID"
+  | "MEV_WRITE_GUARD_BLOCKED"
+  | "MEV_INVALID_TRANSLATOR_CONFIG"
+  | "MEV_INVALID_SCOPE_LIST"
+  | "MEV_INVALID_PERSISTENCE"
+  | "MEV_CORRUPT_PERSISTENCE"
+  | "MEV_ERASE_UNPARSEABLE_LINE"
+  | "MEV_CHAIN_UNVERIFIED";
+
+/** Typed error carrying a {@link MemoryEventLogErrorCode} and optional structured details. */
+export class MemoryEventLogError extends Error {
+  readonly code: MemoryEventLogErrorCode;
+  readonly details?: JsonObject;
+
+  constructor(code: MemoryEventLogErrorCode, message: string, details?: JsonObject) {
+    super(message);
+    this.name = "MemoryEventLogError";
+    this.code = code;
+    if (details !== undefined) {
+      this.details = details;
+    }
+  }
+}
+
+export function fail(code: MemoryEventLogErrorCode, message: string, details?: JsonObject): never {
+  throw new MemoryEventLogError(code, message, details);
+}

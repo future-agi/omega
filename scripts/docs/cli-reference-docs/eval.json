@@ -1,0 +1,65 @@
+{
+  "include": [
+    "_model-provider"
+  ],
+  "subcommands": {
+    "runs": "Inspect, compare or export recorded eval runs.",
+    "runs compare": "Match cases by ID across two runs and report changes in pass status, score or case membership.",
+    "runs export": "Export the matching runs newest first as one JSON run record per line; standard output is credential-masked, so known secrets appear as `[redacted]`, while `--out` files receive no masking.",
+    "runs get": "Show a recorded run and the pass or fail result for each case.",
+    "runs list": "List recorded run summaries newest first, breaking timestamp ties by ascending run ID.",
+    "suites": "Browse saved eval suite versions.",
+    "suites get": "Show one saved version of an eval suite.",
+    "suites list": "List all saved eval suite versions with their record IDs."
+  },
+  "arguments": {
+    "runA": "The ID of the baseline eval run.",
+    "runB": "The ID of the eval run to compare against the baseline.",
+    "runId": "The ID of the recorded eval run to display.",
+    "recordId|suiteId": "Use a record ID for a specific version or a suite ID for its latest saved version."
+  },
+  "subcommandFlags": {
+    "runs export": {
+      "--format": {
+        "summary": "Set the export format to `jsonl`, the only supported format.",
+        "default": "jsonl"
+      },
+      "--out": {
+        "summary": "Write the unmasked run records to a new file instead of standard output, without overwriting an existing file.",
+        "default": "standard output"
+      }
+    },
+    "runs list": {
+      "--limit": {
+        "summary": "Return at most this many runs after the offset, from 1 to 1000 inclusive.",
+        "default": "all remaining runs"
+      },
+      "--offset": {
+        "summary": "Skip this many matching runs before listing results.",
+        "default": "0"
+      }
+    }
+  },
+  "flags": {
+    "--eval-store": {
+      "summary": "Read eval history from this JSON or SQLite registry file.",
+      "default": ".omega/evals.json"
+    },
+    "--spec": {
+      "summary": "The agent spec to evaluate.",
+      "default": "omega.agent.json"
+    },
+    "--suite": "The eval suite to run.",
+    "--regression-out": "Write the failed cases to this file as a regression eval suite.",
+    "--repeats": {
+      "summary": "Run each case this many times. A case passes only when every run passes, and its score is the mean.",
+      "default": "1"
+    },
+    "--concurrency": {
+      "summary": "How many runs may overlap.",
+      "default": "1"
+    },
+    "--fail-on-regression": "Use separate exit codes for a failed gate, a usage or configuration error, and an errored run.",
+    "--junit": "Write a JUnit XML report to this path."
+  }
+}

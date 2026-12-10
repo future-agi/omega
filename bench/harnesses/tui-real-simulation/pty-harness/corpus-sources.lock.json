@@ -1,0 +1,359 @@
+{
+  "schemaVersion": 1,
+  "corpus": {
+    "records": 10311,
+    "recordsPolicy": "emergent total of gradeable/runnable families (no ungradeable padding); single-family cap <= 25%; blocked families are provenance-only and excluded from corpus records",
+    "blockedFamiliesExcluded": ["mcp-atlas", "osworld-verified", "mle-bench", "jobbench", "zclawbench"]
+  },
+  "sources": {
+    "tau2": {
+      "repository": "https://github.com/sierra-research/tau2-bench.git",
+      "commit": "1746a25db265724f6fed2260934bb67f1514fad7",
+      "checkout": "research/repos/tau2-bench",
+      "taskSet": {
+        "path": "data/tau2/domains/telecom/tasks.json",
+        "sha256": "37e562e1ae3242577407e1303b1548bc64e7ea68e37d36173e6747990ceaf8a4"
+      },
+      "taskSplit": {
+        "path": "data/tau2/domains/telecom/split_tasks.json",
+        "sha256": "605b488bb9a6acb3c7f4505240a855fdc8681d09aadb16a8f38b2efcfc5c3aec",
+        "name": "base",
+        "records": 114
+      },
+      "runtimeFiles": [
+        {
+          "path": "data/tau2/domains/telecom/db.toml",
+          "sha256": "562d647ef9d7df8df91eafd8ee76036e707c8f9e32aaedc4a7fde06975aea2c0"
+        },
+        {
+          "path": "data/tau2/domains/telecom/user_db.toml",
+          "sha256": "4886107ea0c16f8e16d74bef91cfb557de61822afe9361f5a9b241806aea2e4c"
+        },
+        {
+          "path": "data/tau2/domains/telecom/main_policy.md",
+          "sha256": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7"
+        },
+        {
+          "path": "data/tau2/domains/telecom/tech_support_manual.md",
+          "sha256": "015a3ee49ec8c199c5e1a059c922081937b92cf3a5ea74fedbc4357816f389ba"
+        }
+      ],
+      "runtime": {
+        "kind": "tau2-native-runtime/v1",
+        "domain": "telecom",
+        "policyType": "manual",
+        "soloMode": false,
+        "fixtureKind": "omega-tui-sim-tool-fixture/v2",
+        "stateKind": "tau2-native-runtime-state/v1",
+        "oracleKind": "tau2-native-oracle/v1"
+      }
+    },
+    "webarena": {
+      "repository": "https://github.com/web-arena-x/webarena.git",
+      "commit": "dce04686a56253aefba7b18a4fa0937cf1dc987b",
+      "path": "config_files/test.raw.json",
+      "url": "https://raw.githubusercontent.com/web-arena-x/webarena/dce04686a56253aefba7b18a4fa0937cf1dc987b/config_files/test.raw.json",
+      "sha256": "7b50386fd69163dbc05d615d834df4c6ed2c35596e97a1b10d17451c02537652",
+      "records": 812,
+      "runtime": "webarena-task-runtime/v1"
+    },
+    "webarenaVerified": {
+      "repository": "https://github.com/ServiceNow/webarena-verified.git",
+      "commit": "6473f72db5dcefc97b5725b59e734504edc28a21",
+      "path": "assets/dataset/webarena-verified.json",
+      "url": "https://raw.githubusercontent.com/ServiceNow/webarena-verified/6473f72db5dcefc97b5725b59e734504edc28a21/assets/dataset/webarena-verified.json",
+      "sha256": "d65275660814663375028e9017e1f929e3c38321041b125795e2713b52243d30",
+      "records": 812,
+      "runtime": "webarena-verified-task-runtime/v1",
+      "mode": "opt-in-shadow-until-full-evaluator-parity"
+    },
+    "terminal-bench-2-1": {
+      "dataset": "laude-institute/terminal-bench",
+      "version": "2.1",
+      "path": "../terminal-bench-2-1",
+      "records": 89,
+      "grading": "official tests/test.sh in the prebuilt docker_image; pass iff /logs/verifier/reward.txt == 1",
+      "contentHashScope": "instruction.md + task.toml + tests/** (solution/ and environment/ excluded)",
+      "runtime": "terminal-bench-2-1-task-runtime/v1",
+      "tasks": {
+        "adaptive-rejection-sampler": "3d2a2172a18c217414bbd663fdcd2e1583a14033c81c62428961591c5dfaaef0",
+        "bn-fit-modify": "53257440615633bf1ecb9826e8c8b47f9cfe38f807fb0b8e73803e7a6630c5dd",
+        "break-filter-js-from-html": "5e39922885a9ff4c32d5e72bd763b9e4a664e01aefcfc097e1e7ac0c0b4189fa",
+        "build-cython-ext": "f523b9aa60371cddd46aa7e3dc3d6a189a79ea08b25fc23405bce1cc4a7bb65f",
+        "build-pmars": "9b2ad8838a375da3963c6b0769ed7cde1ff64f726bdfa6b1d0ed365ebce565f2",
+        "build-pov-ray": "24d6bd67d909140f68881dc0e8dc8332140be8672dc49b85843acad34cb52d09",
+        "caffe-cifar-10": "0bb7a812a28a1a3d76d817dfa785edadc442f8a70357d939411af71e4c1710d7",
+        "cancel-async-tasks": "0b4ffbefee263b4f601c42bc3479b7869b7de0acb752dc1e051dadf9e10e1665",
+        "chess-best-move": "237b31784cb2ebc5b0f9aa456e340a916f420d7aa8cfd52d6829b05919ff6bb2",
+        "circuit-fibsqrt": "9ab090f775db91ca212e3a86c4c7ba3975470904e70173ef863a476921eac597",
+        "cobol-modernization": "3696e92d4ba7dd4e01a793160b062374003d533465a8bccb0e686ed63ebf5b0a",
+        "code-from-image": "bc3e47f5994defad8c2a2ba363e82473ef7ea6c61d94786612e09473df04d5f0",
+        "compile-compcert": "dae2297505b80411628e94656f9b30ad1be5ed5dc88be896e876c838384e5ea3",
+        "configure-git-webserver": "e30d3edfdb8e55431f882f93f3321421fc7b303a12f15dbe00cfd4ad383f9b93",
+        "constraints-scheduling": "007db6c990e1b378bcf795c540eaa980eef7c61f62abb7a7eb33d6aee485558d",
+        "count-dataset-tokens":
+          "e9514e4ca84f11a76c69ff086f4d79997cf081f800019b0a8cb727e1bd0bc36f",
+        "crack-7z-hash": "176e6b9acbfcf0767a3025501828b5e9214ca081ad7b658cae24d03c52c11d16",
+        "custom-memory-heap-crash": "96d29b14147aae8d12b637dccd63fa293719d0a603a312dccfc95a112d501c52",
+        "db-wal-recovery": "0f7c142ac1844590b9457c12acec28a68b8dc79612311e3de56d5011d91f5975",
+        "distribution-search": "2b19fa52925652eeaeb78392b9b094badf9f18c084a53a898083fd4894d510cf",
+        "dna-assembly": "c8cceeeb8a54e719601f9c44817963082d95a78c271103936520ae459f88d2a1",
+        "dna-insert": "836917469470a4caa876d76883715dfa8f3b7599e9b7a238564206e5460ef50d",
+        "extract-elf": "12000598deba019d9c0efd7e4a2ed196930063b91aecca5de7f90a6f4a759ba0",
+        "extract-moves-from-video": "bc4df68c8326a2d090f58fde99e43225eecf6e3e2274399c569b2f01e6e5639d",
+        "feal-differential-cryptanalysis": "355b6516587a1714faf85aeddcb69a5a8dc0f3f62c44221f95719b4ac63c0a06",
+        "feal-linear-cryptanalysis": "1c95605baff2513db06f71e269b4f67332586a922e7536e3bfe9e20c33740e80",
+        "filter-js-from-html": "b56cb8488dfe532cc186439fef80f226be0c28d35cbbc819f5a291ef0e7f7de7",
+        "financial-document-processor": "e0243457b55f625b8d36556c644df967b9b0207450232848e9820eff5144e2be",
+        "fix-code-vulnerability": "b13bfa4a86e2da30a593c047cbb6cf0ef997bd227595a028ce63fbc2a9d39c3d",
+        "fix-git": "71cb1461f7c9a5353bb2580dde5b1e1dce48edd7c3d8d1d633e06dab527b5b73",
+        "fix-ocaml-gc": "2d19d0d5ca1e2859327889a714b58423eab2452ef1015b5971abdd16efb7a52e",
+        "gcode-to-text": "b4729940235f25e0b3c897e7da4fe11ab42e25fcb9491677d9512f6571fa8f81",
+        "git-leak-recovery": "8fdbacf242c4d9f65c21a6f0ccc1c7f94179615fe442adf48bdb29d711229ebb",
+        "git-multibranch": "42d8114d814bbb6f8be409edfa33609af5d05083a16ba36112f9af0c150affb7",
+        "gpt2-codegolf": "e9f8b33051608d57d8ea74e912ce70f4d28e92b039b5ed4b91173324019706de",
+        "headless-terminal": "6eb1cecbf07f1c0b7b9ec6f1f59250e2e178aa4f1bf2a39114ef1ac5b19df220",
+        "hf-model-inference": "92d5415d4e44992c77e0e19e01d8dcaa1b34af4edd3d7a8e103b7126e637261d",
+        "install-windows-3.11": "2af17349ac7e4f3ef1e6a01bf193d25b1a57e0cc87355517cfaaf68be25ca3f2",
+        "kv-store-grpc": "8dd7bd5771f0327fbdbd20b22552b6d1ba9f00358cb72f6d7aeee0fdf7d0c9ef",
+        "large-scale-text-editing": "7b8bedefd7e40dacfec891b28a2e76bfb826aeadbc7c5cdad637173264e0d07a",
+        "largest-eigenval": "784128995b279a5fa7767a6e57af5baa2629403d098fa8961d48da477d091716",
+        "llm-inference-batching-scheduler": "d2de4af965095fd80e75b44cc2d8c9651f7777c785dad1ef5dfc43be571bfcb5",
+        "log-summary-date-ranges": "54db9784225f4e1956a7271c63619bea68621f8a9a09deda70a3fe3a2290db48",
+        "mailman": "c3e3bf3bb30e1ebbbbe14f3aa666e8ed1bccab386d47bffab6a40e20ab422c4f",
+        "make-doom-for-mips": "7a5769932447e304ffc4d617d9be6b78edd582277b0ab0bf2089ed33e0647440",
+        "make-mips-interpreter": "7ac5fb20beb53092ecb9167cad33b3eaa312261c01ebec720a6f33eee0c29853",
+        "mcmc-sampling-stan": "672d1ae4a0427c184d02002ac33044390509b66430b816679bafcb9887fa216c",
+        "merge-diff-arc-agi-task": "b71015cbf872e04f354a0f2a1c5ee680105b83b94df64337c43849af40bbff52",
+        "model-extraction-relu-logits": "4e6afb258754528d58496d69aec58e434d9377153292e33f2a4679cbafa15758",
+        "modernize-scientific-stack": "5e13ec7ab2435ba9a901b4f042303cf8e4a4b3457beac49bea071c7af5236856",
+        "mteb-leaderboard": "8e818e2a0a49489f79975511a4dcb282cfa599585499cb6b915bdd30e4035c5e",
+        "mteb-retrieve": "801b73efd7cedee90c9f3ce6812d88e2ed9d231894013d77394fa3be6c99cfe4",
+        "multi-source-data-merger": "8395720089b79766a5f3b563dbc52c6e256ce2d735988b06e662ee3bf91a82a1",
+        "nginx-request-logging": "19075bc4ab1ab87bd4546793f8525405659572ca9d367bb05318328f3370cf2e",
+        "openssl-selfsigned-cert": "84003a0b2d410e69372eaf5479bb6812226d65606d0992778efea60923af2701",
+        "overfull-hbox": "76a15fba9dd0bdf1f3809961fab77d3c4d8c582c9bb10513e54ad5c4bd00481e",
+        "password-recovery":
+          "83b9e2e4d4cd228bfaa5eacda101b18c88dd2198432af9bf3a07e8580f937663",
+        "path-tracing": "d9b36fb4dcf5532441d3706fcbe3713ee3ef56409af8fe0043fb68fc2132413e",
+        "path-tracing-reverse": "3a5e0e95ab277574288400902c8dc0fa51b7dd7d90ce1d2441f14e58710694f0",
+        "polyglot-c-py": "8cf99ab853303ff37b6f49b3d522c906d6c3c9c1bb36848369f9a282362162fb",
+        "polyglot-rust-c": "9af19fc74109c7125c535ea74a92de977ca52864e7bc6e3bb73a3d58470d0aa5",
+        "portfolio-optimization": "dc943c6b2b51ed87615318791d95ffd60df64fd3577eb20d1f9ab7f9cfb43728",
+        "protein-assembly": "520cdb4888d0b295e2ba5d40c145c8d44b5ef0e68f51dff88c8cb7ea2b9bf879",
+        "prove-plus-comm": "b780ca7b9cecddbb8f0320f196553684bf3bec73097bdef2277baed1a1dac89b",
+        "pypi-server": "27a93d19b00c6f99407d11279489ea9b00550b4f9ee995eb17571635df3ed9a1",
+        "pytorch-model-cli": "c572d02d7f6d3f69d78f8041358811fc62961390193da4ff9f1d13d4cd8e2acc",
+        "pytorch-model-recovery": "48ca3efe96c67d06d9c48ea655ec9220ae4c34da7c780cc4cbfa397ed921f8d8",
+        "qemu-alpine-ssh": "20938943bcab1ca5dd3022eb2bdf55376434aba56e5a118a90eb812c25e8722a",
+        "qemu-startup": "7ee1c0c7b1d1962a9e540ce2f1f15a914142f48b758e7b2639aac29c4eb1f386",
+        "query-optimize": "a7467053a7bf8eeb6f8ac34f8e5372af97e65485ef06701a6329377289979af5",
+        "raman-fitting": "01120bdddf2237d7b8adae6651621dc2015bf408f55183cf23626708e2187f2f",
+        "regex-chess": "81fdb0369de68161dd243642c65885ac45b983bad74fe86a1fde92a9ad7c7b8f",
+        "regex-log": "4446f6c9613fcf7d4824add29827b58dfab17d39b29ee61fd75cdb3a075369d3",
+        "reshard-c4-data": "99266523b17c18125b3dde0886297a6846b27d9610b28277af57705a6a0fabdf",
+        "rstan-to-pystan": "1dafbffdd8f1ef54064eaa7fac4c21d7951029c0bb1a86372e746932f6b69fb9",
+        "sam-cell-seg": "edf04346c7f3d3852991b482d0a25854e3ed6e9b4947c6db050d508a5525684f",
+        "sanitize-git-repo": "d49b47d33376e8bf5f5c5f04447abda1d46792deb171957bdf06670a48c80770",
+        "schemelike-metacircular-eval": "01dcd476768958cc1550c629ca1cd7c9b55e78bfbc00555d889d27bbf6de4a2d",
+        "sparql-university": "a7956d1871203d71d31c4243b5f6b492796f3a7c57ca9be2f78401cef54dac28",
+        "sqlite-db-truncate": "5cd553e964d6efc0c09d4ea25ce74d552cdb04fb5ea556816c841cdf017fee5a",
+        "sqlite-with-gcov": "2bb39a913f0156d574d596b69e1fe2e5839b4e07777aa4394ccec59c7ab3f0a4",
+        "torch-pipeline-parallelism": "b62b8f80632e85f0cde9933225b37c60291c162e09e8444d166f7e3ba619cb9d",
+        "torch-tensor-parallelism": "95e8c00c7b4136b1d23923694130511048499a973d4383358e9f9b8647e6a09c",
+        "train-fasttext": "daf51a2ede74486a7fdb2fd4e4586f0e01ea2813f4893cf903e304aec62beb34",
+        "tune-mjcf": "100187784e9a73f5b73ccf0a16952d6915f669e8eacb984cdf64624b25d3afcf",
+        "video-processing": "09ad0af606107364d207710d5a194b61c68bcc9d2c89394fcdf96b2d82dfa47b",
+        "vulnerable-secret":
+          "e502a5a4f3af48298b62fd0121fc7be83535208503f130b3c2c77bbd49fd5f32",
+        "winning-avg-corewars": "b4ef9a80f2b606672511a4f9853ee3819702ff9457b930b7f77301b24dd8142e",
+        "write-compressor": "b7e75549db841ef059007ffdfb8a11f9db5fdc17b826ca5f4b4f905409a544fd"
+      }
+    },
+    "swebench": {
+      "dataset": "princeton-nlp/SWE-bench",
+      "revision": "e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6",
+      "config": "default",
+      "rowsApi": "https://datasets-server.huggingface.co/rows",
+      "pageSize": 100,
+      "splits": {
+        "test": {
+          "records": 2294,
+          "parquetPath": "data/test-00000-of-00001.parquet",
+          "parquetSha256": "db4f70ef735b3162c74801ddcdf8d7bae8d704193788c6d844f898c20b571cbb"
+        },
+        "train": {
+          "records": 19008,
+          "parquetPath": "data/train-00000-of-00001.parquet",
+          "parquetSha256": "0ba403a7060af657e1f0476937a703726c07da15b759836694b16e553705a10f"
+        }
+      },
+      "runtime": "swe-bench-task-runtime/v1"
+    },
+    "swe-bench-verified": {
+      "dataset": "princeton-nlp/SWE-bench_Verified",
+      "split": "test",
+      "lock": "swe-bench-verified.lock.json",
+      "lockSha256": "642c7127e8b7a04d7e80ef219a9d8e758b5f891297992927ebb474db91cff774",
+      "records": 500,
+      "runnableRecords": 500,
+      "grading": "official SWE-bench hidden-tests checker via evaluateSWEbenchEnvironment (reuses swebench runtime, zero evaluator changes)",
+      "runtime": "swe-bench-task-runtime/v1"
+    },
+    "bfcl": {
+      "family": "bfcl",
+      "dataset": "ShishirPatil/gorilla berkeley-function-call-leaderboard",
+      "repository": "https://github.com/ShishirPatil/gorilla.git",
+      "commit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+      "checkout": "research/repos/gorilla",
+      "path": "research/repos/gorilla/berkeley-function-call-leaderboard",
+      "versionPrefix": "BFCL_v4",
+      "records": 2501,
+      "runnableRecords": 2501,
+      "manifestSha256": "b9663741a26d0ccbbb90d060323a14837ae98eead8d82b4d3d86af27ee72eb22",
+      "categories": ["simple_python","simple_java","simple_javascript","multiple","parallel","parallel_multiple","live_simple","live_multiple","live_parallel","live_parallel_multiple"],
+      "lock": "pty-harness/source-locks/bfcl.lock.json",
+      "lockSha256": "8daa58b0f22661a0127a336b6bde4e70d138770717432f76155ae01968f3a220",
+      "runtime": "bfcl-ast-task-runtime/v1"
+    },
+    "browsecomp": {
+      "lock": "pty-harness/source-locks/browsecomp.lock.json",
+      "lockSha256": "3bad84400df03861d45d2c883f99e2e8304ab33730e97687e561704ab66583e0",
+      "dataset": "openai/simple-evals",
+      "subset": "browse_comp_test_set.csv",
+      "datasetUrl": "https://openaipublic.blob.core.windows.net/simple-evals/browse_comp_test_set.csv",
+      "csvSha256": "7b24471cd5b3eb2a46830a14802b5c029ea62f488ff75a0f88af7923d1454abf",
+      "records": 1266,
+      "runnableRecords": 1266,
+      "grading": "deterministic normalized exact-match (browsecomp-exact-match/v1) — DELIBERATE substitution for the official LLM judge; live-web answer-drift caveat",
+      "runtime": "browsecomp-task-runtime/v1"
+    },
+    "codingBench": {
+      "family": "coding-bench",
+      "sourceLock": "pty-harness/source-locks/coding-bench.lock.json",
+      "lockSha256": "11c778f6b5af06828f4033ba63d93a0bda0c5b7bd6c442d7c96db69c1d0c356e",
+      "records": 1682,
+      "runnableRecords": 1682,
+      "gradingImage": "python:3.11-slim@sha256:e031123e3d85762b141ad1cbc56452ba69c6e722ebf2f042cc0dc86c47c0d8b3",
+      "subbenches": {
+        "evalplus-humanevalplus": { "dataset": "evalplus/humanevalplus", "revision": "d32357cf319e50e9c8d8dab5ea876c72b0fd321b", "records": 164 },
+        "evalplus-mbppplus": { "dataset": "evalplus/mbppplus", "revision": "b2d74c91837c3f2a20c1299ae98133cbe7cfa077", "records": 378 },
+        "bigcodebench": { "dataset": "bigcode/bigcodebench", "revision": "b74c0d0bf70d2c0bc459be537895cca163007f1a", "config": "default", "split": "v0.1.4", "records": 1140 },
+        "livecodebench": { "dataset": "livecodebench/code_generation_lite", "revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505", "records": 0, "blocked": "not materialized on host (1.25 GB LFS split; disk-constrained)" }
+      },
+      "runtime": "coding-bench-answer-runtime/v1"
+    },
+    "gaia-validation": {
+      "lock": "pty-harness/source-locks/gaia-validation.lock.json",
+      "lockSha256": "f6fff60fd72d10892f159ad48037abcb67b272aaa3b89399dd5e20973fbbf75e",
+      "dataset": "gaia-benchmark/GAIA",
+      "revision": "682dd723ee1e1697e00360edccf2366dc8418dd9",
+      "split": "validation",
+      "config": "2023_all",
+      "records": 165,
+      "runnableRecords": 165,
+      "gated": true,
+      "grading": "official GAIA question_scorer port (gaia-question-scorer/v1), deterministic number/list/string match — NO LLM judge; live-web answer-drift caveat",
+      "runtime": "gaia-task-runtime/v1"
+    },
+    "webvoyager": {
+      "repository": "https://github.com/MinorJerry/WebVoyager.git",
+      "commit": "5a7896738c10bfb8b9edccce6bb0e0411f8ae569",
+      "checkout": "research/repos/webvoyager",
+      "records": 643,
+      "runnableRecords": 115,
+      "runtime": "webvoyager-live-web-runtime/v1",
+      "grading": "deterministic normalized golden fact-token match (official GPT-4V judge deliberately not used)",
+      "lock": "pty-harness/source-locks/webvoyager.lock.json",
+      "lockSha256": "cad2480ec41ed37cbd54a0ed3ba038a8d734f9233d2ac4177cde8a3e5e76192e"
+    },
+    "diverseAgentic": {
+      "sourceLock": "pty-harness/source-locks/diverse-agentic.lock.json",
+      "lockSha256": "a5e4d1e58bbbf967bfc714014644b3a32d21d7addf35e4cdadad4d3d0eeb8902",
+      "records": 637,
+      "runnableRecords": 168,
+      "subBenches": {
+        "spider2": { "repository": "https://github.com/xlang-ai/Spider2.git", "commit": "01a4c67c1e3f6ab9032716b050a927abbb245f65", "suite": "spider2-lite", "records": 547, "runnable": 135, "runtime": "spider2-lite-task-runtime/v1" },
+        "assistantbench": { "dataset": "AssistantBench/AssistantBench", "revision": "482cbbc0400f6d048438c4021727f21a10cbff49", "split": "validation", "records": 33, "runnable": 33, "runtime": "assistantbench-task-runtime/v1" },
+        "appworld": { "repository": "https://github.com/StonyBrookNLP/appworld.git", "package": "appworld==0.1.3.post1", "split": "dev", "records": 57, "runnable": 0, "runtime": "appworld-task-runtime/v1", "unmet": "no interactive code-exec interface in the harness + stripped ground-truth solution" }
+      }
+    },
+    "toolathlon": {
+      "dataset": "hkust-nlp/Toolathlon",
+      "repository": "https://github.com/hkust-nlp/Toolathlon.git",
+      "commit": "6bf23fde7383086eb05e27eb1c5b77fe82c4b503",
+      "path": "research/repos/toolathlon",
+      "records": 108,
+      "runnableRecords": 15,
+      "runnableNow": 15,
+      "feasibilityClassA": 33,
+      "sourceLock": "pty-harness/source-locks/toolathlon.lock.json",
+      "lockSha256": "b131161c3ab386b4f4b720fae1f6b1ff939fbe32fe8a994e6df5deb237dcfae3",
+      "runtime": "toolathlon-task-runtime/v1"
+    },
+    "mcp-atlas": {
+      "lock": "pty-harness/source-locks/mcp-atlas.lock.json",
+      "lockSha256": "f7dce36d36a0ca9df18583473ea1d022bac05cf333db5152d8ffb1584c811dce",
+      "dataset": "ScaleAI/MCP-Atlas",
+      "revision": "b5bcde2236c0b8772020e13dea4e481241e78677",
+      "config": "default",
+      "split": "train",
+      "records": 500,
+      "runnableRecords": 0,
+      "heldOut": { "records": 500, "enumerable": false, "reason": "held-out split" },
+      "runtime": "mcp-atlas-sandbox-runtime/v1",
+      "blockedReason": "judge-only: the only official scorer is LLM-as-judge claim coverage (services/scoring/score_claims.py); no deterministic checker. evaluateMcpAtlasTask fails closed.",
+      "classification": { "runnable": 0, "judgeOnly": 500 }
+    },
+    "osworld-verified": {
+      "lock": "pty-harness/source-locks/osworld-verified.lock.json",
+      "lockSha256": "4649a985e67ed83a49dd3187ec2adb0c47130dd317febb2501b194cbe83db3a0",
+      "repository": "https://github.com/xlang-ai/OSWorld.git",
+      "commit": "7a17d3abc86d524420ea4ec96752f84d245fea74",
+      "checkout": "research/repos/osworld",
+      "records": 369,
+      "runnableRecords": 0,
+      "runtime": "osworld-verified-task-runtime/v1",
+      "grading": "official per-task evaluator config via evaluateOsworldStateCheck (osworld-state-check/v1)",
+      "blockedReason": "needs GUI-desktop VM + computer-use interface (not yet wired into TUI harness)"
+    },
+    "mle-bench": {
+      "dataset": "openai/mle-bench",
+      "repository": "https://github.com/openai/mle-bench.git",
+      "commit": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+      "checkout": "research/repos/mle-bench",
+      "lock": "pty-harness/source-locks/mle-bench.lock.json",
+      "lockSha256": "1ebbe7668ba9ad485cd1737c6cd26d547563e8c2198a4f4ce0bb033269493549",
+      "records": 82,
+      "runnableRecords": 0,
+      "grading": "deterministic Kaggle-progression medal thresholds (mle-bench-medal/v1)",
+      "runtime": "mle-bench-kaggle-runtime/v1",
+      "blockedReason": "compute (GPU-day/task) + data (Kaggle download + `mlebench prepare`, 158GB lite / 3.3TB full) + leaderboard.csv shipped as git-LFS pointers"
+    },
+    "jobbench": {
+      "dataset": "JobBench/job-bench",
+      "revision": "934d4c93542c24926d0957ed6feecd6bbd922c41",
+      "url": "https://huggingface.co/datasets/JobBench/job-bench",
+      "harness": "https://github.com/Job-Bench/job-bench-eval@007b80648929131bd6aa8d01321360217f0f379e",
+      "records": 128,
+      "runnableRecords": 0,
+      "runtime": null,
+      "sourceLock": "pty-harness/source-locks/jobbench.lock.json",
+      "lockSha256": "71f7faafb9ed8aed740e51d95c3ee829293ecfa0c4c9ec4c3b604eef6d426a1b",
+      "blockedReason": "released-judge-only (checked 2026-07-12); LLM-as-a-judge only, no deterministic checker; all records runnable:false",
+      "status": "released-judge-only (checked 2026-07-12); LLM-as-a-judge only, no deterministic checker; all records runnable:false"
+    },
+    "zclawbench": {
+      "dataset": "zai-org/ZClawBench",
+      "revision": "1827e7630e3650c27bc0189e099490824a05ce0a",
+      "url": "https://huggingface.co/datasets/zai-org/ZClawBench",
+      "records": 116,
+      "runnableRecords": 0,
+      "runtime": null,
+      "sourceLock": "pty-harness/source-locks/zclawbench.lock.json",
+      "lockSha256": "aeb36a33e3a977a30a925e7a59f8a6548ae2fb64f57984031cbe439036b46685",
+      "blockedReason": "harness-unreleased-judge-heavy (checked 2026-07-12); official evaluator unreleased; all records runnable:false",
+      "status": "harness-unreleased-judge-heavy (checked 2026-07-12); all records runnable:false"
+    }
+  }
+}

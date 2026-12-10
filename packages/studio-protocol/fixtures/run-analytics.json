@@ -1,0 +1,294 @@
+{
+  "protocol": "studio-run-analytics/1",
+  "window": {
+    "since": "2026-05-01T00:00:00.000Z",
+    "until": "2026-05-03T00:00:00.000Z",
+    "bucket": "day",
+    "by": "entry"
+  },
+  "maxRuns": 5000,
+  "read": 2,
+  "truncated": false,
+  "unreadable": 0,
+  "total": {
+    "runs": 2,
+    "statuses": {
+      "succeeded": 1,
+      "failed": 1,
+      "refused": 0,
+      "waiting": 0,
+      "running": 0,
+      "paused": 0,
+      "interrupted": 0,
+      "cancelled": 0,
+      "queued": 0
+    },
+    "finished": 2,
+    "errors": 1,
+    "errorRate": 0.5,
+    "latency": {
+      "timed": 2,
+      "p50Ms": 420,
+      "p95Ms": 1200,
+      "p99Ms": 1200,
+      "maxMs": 1200
+    },
+    "tokens": {
+      "input": 220,
+      "output": 43,
+      "reasoning": 4,
+      "total": 267
+    },
+    "cost": {
+      "usd": 0.0006,
+      "pricedCalls": 1,
+      "unpricedCalls": 1,
+      "unpriced": [
+        {
+          "model": "local-example",
+          "calls": 1,
+          "reason": "no-price"
+        }
+      ]
+    },
+    "feedback": [
+      {
+        "key": "helpfulness",
+        "count": 2,
+        "mean": 0.5
+      },
+      {
+        "key": "sentiment",
+        "count": 2,
+        "mean": -0.5
+      }
+    ],
+    "feedbackKeysCut": false
+  },
+  "buckets": [
+    {
+      "start": "2026-05-01T00:00:00.000Z",
+      "end": "2026-05-02T00:00:00.000Z",
+      "total": {
+        "runs": 1,
+        "statuses": {
+          "succeeded": 1,
+          "failed": 0,
+          "refused": 0,
+          "waiting": 0,
+          "running": 0,
+          "paused": 0,
+          "interrupted": 0,
+          "cancelled": 0,
+          "queued": 0
+        },
+        "finished": 1,
+        "errors": 0,
+        "errorRate": 0.0,
+        "latency": {
+          "timed": 1,
+          "p50Ms": 1200,
+          "p95Ms": 1200,
+          "p99Ms": 1200,
+          "maxMs": 1200
+        },
+        "tokens": {
+          "input": 140,
+          "output": 28,
+          "reasoning": 4,
+          "total": 172
+        },
+        "cost": {
+          "usd": 0.0006,
+          "pricedCalls": 1,
+          "unpricedCalls": 0,
+          "unpriced": []
+        },
+        "feedback": [
+          {
+            "key": "helpfulness",
+            "count": 1,
+            "mean": 1
+          },
+          {
+            "key": "sentiment",
+            "count": 1,
+            "mean": -1
+          }
+        ],
+        "feedbackKeysCut": false
+      },
+      "groups": [
+        {
+          "key": "triage",
+          "runs": 1,
+          "statuses": {
+            "succeeded": 1,
+            "failed": 0,
+            "refused": 0,
+            "waiting": 0,
+            "running": 0,
+            "paused": 0,
+            "interrupted": 0,
+            "cancelled": 0,
+            "queued": 0
+          },
+          "finished": 1,
+          "errors": 0,
+          "errorRate": 0.0,
+          "latency": {
+            "timed": 1,
+            "p50Ms": 1200,
+            "p95Ms": 1200,
+            "p99Ms": 1200,
+            "maxMs": 1200
+          },
+          "tokens": {
+            "input": 140,
+            "output": 28,
+            "reasoning": 4,
+            "total": 172
+          },
+          "cost": {
+            "usd": 0.0006,
+            "pricedCalls": 1,
+            "unpricedCalls": 0,
+            "unpriced": []
+          },
+          "feedback": [
+            {
+              "key": "helpfulness",
+              "count": 1,
+              "mean": 1
+            },
+            {
+              "key": "sentiment",
+              "count": 1,
+              "mean": -1
+            }
+          ],
+          "feedbackKeysCut": false
+        }
+      ],
+      "groupsCut": false
+    },
+    {
+      "start": "2026-05-02T00:00:00.000Z",
+      "end": "2026-05-03T00:00:00.000Z",
+      "total": {
+        "runs": 1,
+        "statuses": {
+          "succeeded": 0,
+          "failed": 1,
+          "refused": 0,
+          "waiting": 0,
+          "running": 0,
+          "paused": 0,
+          "interrupted": 0,
+          "cancelled": 0,
+          "queued": 0
+        },
+        "finished": 1,
+        "errors": 1,
+        "errorRate": 1.0,
+        "latency": {
+          "timed": 1,
+          "p50Ms": 420,
+          "p95Ms": 420,
+          "p99Ms": 420,
+          "maxMs": 420
+        },
+        "tokens": {
+          "input": 80,
+          "output": 15,
+          "reasoning": 0,
+          "total": 95
+        },
+        "cost": {
+          "usd": null,
+          "pricedCalls": 0,
+          "unpricedCalls": 1,
+          "unpriced": [
+            {
+              "model": "local-example",
+              "calls": 1,
+              "reason": "no-price"
+            }
+          ]
+        },
+        "feedback": [
+          {
+            "key": "helpfulness",
+            "count": 1,
+            "mean": 0
+          },
+          {
+            "key": "sentiment",
+            "count": 1,
+            "mean": 0
+          }
+        ],
+        "feedbackKeysCut": false
+      },
+      "groups": [
+        {
+          "key": "review",
+          "runs": 1,
+          "statuses": {
+            "succeeded": 0,
+            "failed": 1,
+            "refused": 0,
+            "waiting": 0,
+            "running": 0,
+            "paused": 0,
+            "interrupted": 0,
+            "cancelled": 0,
+            "queued": 0
+          },
+          "finished": 1,
+          "errors": 1,
+          "errorRate": 1.0,
+          "latency": {
+            "timed": 1,
+            "p50Ms": 420,
+            "p95Ms": 420,
+            "p99Ms": 420,
+            "maxMs": 420
+          },
+          "tokens": {
+            "input": 80,
+            "output": 15,
+            "reasoning": 0,
+            "total": 95
+          },
+          "cost": {
+            "usd": null,
+            "pricedCalls": 0,
+            "unpricedCalls": 1,
+            "unpriced": [
+              {
+                "model": "local-example",
+                "calls": 1,
+                "reason": "no-price"
+              }
+            ]
+          },
+          "feedback": [
+            {
+              "key": "helpfulness",
+              "count": 1,
+              "mean": 0
+            },
+            {
+              "key": "sentiment",
+              "count": 1,
+              "mean": 0
+            }
+          ],
+          "feedbackKeysCut": false
+        }
+      ],
+      "groupsCut": false
+    }
+  ]
+}

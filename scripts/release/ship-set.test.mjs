@@ -1,0 +1,109 @@
+// RC2 decision regression tests. These assertions intentionally fail against RC1's release files.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { REPO_ROOT, loadDistribution, npmNameMap, publishedNpmName, validateDistribution } from './coordinates.mjs';
+import { checkExportStability } from '../version-policy/check-export-stability.mjs';
+import { checkSupportMatrix } from '../version-policy/check-support-matrix.mjs';
+
+const json = (file) => JSON.parse(readFileSync(path.join(REPO_ROOT, file), 'utf8'));
+const distribution = loadDistribution();
+const libraries = distribution.ship.libraries;
+const shipped = new Set([distribution.ship.cli, ...libraries]);
+const sorted = (items) => [...items].sort();
+// Held: new workspace packages that stay unpublished until their walk passes (owner rulings 1650(3)
+// and 1273; RL 1832(B)). Docs say they are coming soon; nothing ships, versions or tiers them.
+const HELD = new Map([['@omega/computer-use-provider', 'new, never published and not yet walked']]);
+
+test('ruling 711 projects names only at the release boundary', () => {
+  assert.equal(publishedNpmName(distribution, '@omega/core'), '@future-agi/omega-core');
+  assert.equal(publishedNpmName(distribution, '@omega/cli'), '@future-agi/omega');
+  assert.equal(Object.hasOwn(distribution.names, 'pypi'), false);
+  for (const [workspace, published] of npmNameMap(distribution)) {
+    assert.match(workspace, /^@omega\//);
+    assert.match(published, /^@future-agi\/omega(?:-[a-z0-9-]+)?$/);
+    assert.ok(!published.startsWith('@futureagi/'), published);
+  }
+  assert.doesNotThrow(() => validateDistribution(json('release/distribution.json')));
+});
+
+test('authored public-doc release coordinates agree with names.npm', () => {
+  // The docs renderer preserves these literals. Checkout-backed @omega imports stay untouched.
+  const published = new Set(npmNameMap(distribution).values());
+  let mentions = 0;
+  function checkDirectory(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) checkDirectory(file);
+      else if (/\.(?:md|mdx)$/.test(entry.name)) {
+        const text = readFileSync(file, 'utf8');
+        for (const match of text.matchAll(/@future-?agi\/omega[a-z0-9._-]*(?:\/[a-z0-9._/-]+)?/g)) {
+          const name = match[0].split('/').slice(0, 2).join('/');
+          const line = text.slice(0, match.index).split('\n').length;
+          assert.ok(published.has(name), `${path.relative(REPO_ROOT, file)}:${line}: ${match[0]} is not shipped under ${distribution.names.npm}`);
+          mentions += 1;
+        }
+      }
+    }
+  }
+  checkDirectory(path.join(REPO_ROOT, 'docs/public-docs'));
+  assert.ok(mentions > 0, 'expected authored release coordinates in the starting-path documentation');
+});
+
+test('Omega Agents, its benchmark dependency and its Studio bridge ship together', () => {
+  for (const name of ['@omega/agent-harness', '@omega/bench', '@omega/studio-adapter-omega-agents']) {
+    assert.ok(libraries.includes(name), `${name} must be installable`);
+  }
+  for (const name of ['@omega/agent-server', '@omega/studio', '@omega/hub', '@omega/managed-client']) {
+    assert.ok(!libraries.includes(name), `${name} stays inside the CLI bundle`);
+  }
+  assert.equal(shipped.size, libraries.length + 1, 'no duplicate ship entries');
+});
+
+test('every library closes its workspace runtime dependencies', () => {
+  // The CLI is a self-contained bin-only bundle. Closing its SOURCE dependencies would incorrectly
+  // publish the internal server, Studio and managed client that the bundle already inlines.
+  for (const name of libraries) {
+    const manifest = json(`packages/${name.slice('@omega/'.length)}/package.json`);
+    assert.equal(manifest.name, name);
+    for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies']) {
+      for (const [dependency, range] of Object.entries(manifest[field] ?? {})) {
+        if (!dependency.startsWith('@omega/')) continue;
+        assert.ok(shipped.has(dependency), `${name} ${field} needs unshipped ${dependency}`);
+        assert.match(range, /^workspace:/, `${name} ${field}.${dependency}`);
+      }
+    }
+  }
+});
+
+test('every package imported by the frozen launch sweep ships', () => {
+  const sweep = json('scripts/release/fixtures/import-sweep.json');
+  assert.equal(sweep.sourceBase, 'f036096425cdb3841c6089c93a50ca7572ba0203');
+  assert.ok(sweep.imports.length > 0);
+  for (const entry of sweep.imports) {
+    if (HELD.has(entry.package)) {
+      for (const location of entry.locations) assert.match(location, /^(?:docs|examples)\//, `${entry.package} is held (${HELD.get(entry.package)}), but ${location} imports it outside the checkout docs and examples`);
+    } else assert.ok(shipped.has(entry.package), `${entry.package}${entry.subpath.slice(1)}: ${entry.locations[0]}`);
+    assert.ok(entry.locations.length > 0);
+  }
+});
+
+test('held packages are neither shipped, versioned nor tiered', () => {
+  const stability = json('release/export-stability.json');
+  const versionGroup = json('release/version-policy.json').versionGroup.packages;
+  assert.ok(HELD.size > 0);
+  for (const name of HELD.keys()) {
+    assert.ok(!shipped.has(name), `${name} is held, but release/distribution.json ships it`);
+    assert.ok(!versionGroup.includes(name), `${name} is held, but release/version-policy.json versions it`);
+    assert.ok(!Object.hasOwn(stability.packages, name), `${name} is held, but release/export-stability.json tiers it`);
+  }
+});
+
+test('version-policy artifacts cover exactly the release decision', () => {
+  const stability = json('release/export-stability.json');
+  assert.deepEqual(sorted(Object.keys(stability.packages).filter((name) => name !== distribution.ship.cli)), sorted(libraries));
+  assert.deepEqual(sorted(json('release/version-policy.json').versionGroup.packages), sorted(shipped));
+  assert.deepEqual(checkExportStability(REPO_ROOT).problems, []);
+  assert.deepEqual(checkSupportMatrix(REPO_ROOT).problems, []);
+});

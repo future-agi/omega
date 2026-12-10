@@ -1,0 +1,45 @@
+{
+  "subcommandFlags": {
+    "export": {
+      "--out": "Write the training rows to this file instead of standard output."
+    },
+    "loop": {
+      "--candidate-model": "The candidate model to evaluate, as `<provider>:<model>`, trained on the train rows. This command trains nothing.",
+      "--train-file": "The file the candidate was trained on, such as the `--out` file of `learn export --holdout-out`. A held-out row in it exits 2."
+    }
+  },
+  "flags": {
+    "--dataset": "The weak-task dataset file to read.",
+    "--min-rows-per-capability": "The fewest rows each capability needs before the cohort is ready for training.",
+    "--min-total-rows": "The fewest rows the whole cohort needs before it is ready for training.",
+    "--format": {
+      "summary": "The training file format.",
+      "default": "openai-chat"
+    },
+    "--holdout-out": "Also write a holdout split to this file, kept out of the training rows.",
+    "--holdout-ratio": {
+      "summary": "The share of rows to hold out for evaluation.",
+      "default": "0.2"
+    },
+    "--baseline": "The baseline model's holdout results, as `{\"taskId\": {\"passed\": true}}`.",
+    "--candidate": "The candidate model's holdout results, in the same shape as `--baseline`.",
+    "--max-regressions": "The most holdout tasks the candidate may newly fail and still be promoted.",
+    "--min-net-improvement": "How many more holdout tasks the candidate must pass than the baseline, net.",
+    "--score-tolerance": {
+      "summary": "How far a task's mean score may fall, on the 0 to 1 score scale, before the task counts as regressed. Applies to tasks scored on both sides. A value that is empty, not a number or below 0 exits 2.",
+      "default": "0.05"
+    },
+    "--max-score-variance": {
+      "summary": "The largest variance the candidate's scores on a task may have across two or more repeated runs before the task counts as regressed. The default skips runs scored only 0 or 1; a value you set applies to them too. A value that is empty, not a number or below 0 exits 2.",
+      "default": "0.05"
+    },
+    "--allow-one-sided-scores": "Compare a task scored in one results file only by pass or fail, instead of counting it as regressed. Also takes =true or =false; any other value exits 2. It never takes the next word as its value.",
+    "--base-model": {
+      "summary": "The id of the base model the loop starts from.",
+      "default": "omega-base/v0"
+    },
+    "--peer-trace": "A successful trace from another agent to learn from.",
+    "--task": "The task the peer trace solved.",
+    "--receipts": "The loop receipts to score, in order."
+  }
+}

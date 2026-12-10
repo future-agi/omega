@@ -1,0 +1,30 @@
+{
+  "package": "claude-agent-sdk",
+  "version": "0.2.182",
+  "requires_python": ">=3.10",
+  "metadata_url": "https://pypi.org/pypi/claude-agent-sdk/0.2.182/json",
+  "artifacts": [
+    {
+      "filename": "claude_agent_sdk-0.2.182-py3-none-manylinux_2_17_x86_64.whl",
+      "sha256": "f15e140913c67f45a5eb09e5793f785a2d05613fc911c14bc3f8d818bedf9d09"
+    },
+    {
+      "filename": "claude_agent_sdk-0.2.182.tar.gz",
+      "sha256": "bcecafd906f2dcb6bb8aac0799ff2534a2b2ec0895d67e3bd5a909d5f5e3df98"
+    }
+  ],
+  "dependencies_from_reference": [
+    "anyio>=4.0.0",
+    "jsonschema>=4.20.0",
+    "mcp>=1.23.0,<3.0.0",
+    "sniffio>=1.0.0",
+    "typing-extensions>=4.0.0 when Python<3.11"
+  ],
+  "provenance": {
+    "reference": "P4-CLAUDE-SDK-REFERENCE-r1.json",
+    "reference_sha256": "df95d698224b4a40007572a602b1b9436269df65f6436de110161926f5ac9e9b",
+    "verification": "Artifact facts copied from the frozen reference; no download or installation performed in this task."
+  },
+  "transitive_lock": null,
+  "remaining_verification": "Cloud runner must verify installed artifact hashes, bind resolved dependencies and bundled CLI, and supply isolated empty HOME/config and closed-network model wiring. This metadata is not runtime proof."
+}

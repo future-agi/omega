@@ -1,0 +1,12 @@
+{
+  "flags": {
+    "--provider": "Set up this one vendor: reported ready when its key is stored or set, and otherwise, in a terminal, setup asks for its key straight away (`ollama` and `lmstudio` need none). With no terminal, a ready vendor, `ollama` and `lmstudio` exit 0; any other vendor exits 2 naming `omega login <vendor> --api-key --key <key>`, and so does every vendor that needs a key with `--add` or `--force`; with either, `ollama` and `lmstudio` exit 2 naming how to start their server. Checked first, `--json` or a headless flag such as `--answers` exits 2, naming the answers' `backend`.",
+    "--add": "Connect another model backend even when one is already ready.",
+    "--force": "Run the guided setup even when a backend is already ready.",
+    "--answers": "The setup answers, as a JSON object or the path to a JSON file in the chat config shape. Runs setup without prompts.",
+    "--check": "Also run the readiness and safety checks.",
+    "--apply": "Write `.omega/chat.config.json` once the required checks pass and the write is confirmed.",
+    "--smoke": "Also check credentials and MCP servers, without model calls.",
+    "--live": "Also make one real call to the provider."
+  }
+}

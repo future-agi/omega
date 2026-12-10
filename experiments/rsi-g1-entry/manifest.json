@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "rsi-g1-entry",
+  "title": "RSI G1 entry",
+  "summary": "A headless per-generation self-improvement loop on a learned text block, served over a line channel; designed, not run, and it supports no claim.",
+  "kind": "adapter-lab",
+  "status": "planned",
+  "owners": [
+    "rsi"
+  ],
+  "entrypoints": [
+    "experiments/rsi-g1-entry/README.md",
+    "rsi/runtime/g1-entry.mjs",
+    "rsi/runtime/g1-handle-channel.mjs",
+    "rsi/components/g1-generation-loop.mjs",
+    "rsi/components/g1-learned-block.mjs",
+    "experiments/rsi-g1-entry/dev-stub-handle.mjs",
+    "experiments/rsi-g1-entry/serve-handover-fake.py",
+    "experiments/rsi-g1-entry/development-record.json"
+  ],
+  "evidence": [],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/rsi-g1-entry"
+  }
+}

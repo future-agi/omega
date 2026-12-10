@@ -1,0 +1,53 @@
+{
+  "subcommands": {
+    "manifest": "Generate a Slack or Teams app manifest for one deployed agent entry without installing the app.",
+    "manifest slack": "Print a Slack app manifest with the event subscriptions and bot permissions for this entry as JSON on stdout.",
+    "manifest teams": "Print the Teams app manifest as JSON on stdout and the messaging endpoint to configure separately in Azure Bot on stderr.",
+    "manifest whatsapp": "Print what the Meta app dashboard needs for one WhatsApp number: the callback URL, the name of the verify token variable, the webhook fields to subscribe and the `omega serve --channels-config` fields to set. It reads no environment variable and makes no network call.",
+    "manifest gmail": "Print the Google Cloud commands that deliver one Gmail mailbox to a deployed agent (the watch topic, Gmail's Publisher grant on it and the authenticated push subscription) and a `--channels-config` entry with placeholders to fill in. It makes no network call.",
+    "setup": "Register the Telegram webhook with `setWebhook`, read it back with `getWebhookInfo`, and print its host and path, pending updates and the time of the last delivery error (not the error text). Exits 1 when Telegram refuses the webhook, does not answer, or reports a different URL.",
+    "check": "Read the file `omega serve --channels-config` reads and make read-only checks for each entry (Slack `auth.test`; Telegram `getMe` and `getWebhookInfo`, which also checks the webhook path and allowed updates; WhatsApp reads the phone number; Teams requests a client-credentials token with the app password), writing nothing to a platform. Gmail entries are skipped. Exits 1 when any entry fails."
+  },
+  "flags": {
+    "--entry": "Use this deployed entry ID as the last segment of the channel endpoint path."
+  },
+  "subcommandFlags": {
+    "manifest slack": {
+      "--base-url": "Append `/channels/slack/<entry>` to this HTTPS deployment URL, keeping any path prefix and dropping one trailing slash, to form the Slack event URL; a URL with a query, fragment, credentials, whitespace or backslash is refused.",
+      "--description": "Include an optional Slack app description, truncated to 140 Unicode code points.",
+      "--name": "Set the Slack app and bot display names to this text after stripping control characters and truncating to 35 Unicode code points; a name with no visible characters is refused.",
+      "--no-approvals": "Disable the approval-button callback that the manifest enables by default.",
+      "--no-dms": "Omit the `message.im` event subscription and `im:history` bot permission that the manifest includes by default."
+    },
+    "manifest teams": {
+      "--app-id": "Use this GUID as both the Teams app ID and the bot ID.",
+      "--base-url": "Use this HTTPS deployment URL, with any path prefix kept and one trailing slash dropped, for the Azure Bot messaging endpoint and its host for `validDomains`; a URL longer than 2,048 UTF-16 code units or with a query, fragment, credentials, whitespace or control characters is refused.",
+      "--description": { "summary": "Set the short and full Teams app descriptions after stripping control characters, truncated to 80 and 4,000 Unicode code points respectively.", "default": "value of --name" },
+      "--developer-name": "Set the developer name shown in the Teams manifest after stripping control characters, truncated to 32 Unicode code points.",
+      "--developer-url": "Set the HTTPS website URL for the developer listed in the manifest.",
+      "--name": "Set the short and full Teams app names after stripping control characters, truncated to 30 and 100 Unicode code points respectively.",
+      "--privacy-url": "Set the HTTPS URL of the app's privacy policy.",
+      "--scope": { "summary": "Select where the bot can be used by passing this flag once per scope.", "default": "personal, team, groupChat" },
+      "--terms-url": "Set the HTTPS URL of the app's terms of use.",
+      "--version": { "summary": "Set the app version as three dot-separated numbers without leading zeros, such as `2.0.1`, of at most 256 characters.", "default": "1.0.0" }
+    },
+    "manifest whatsapp": {
+      "--url": "The absolute HTTPS callback URL for the Meta webhook, without query, fragment or credentials.",
+      "--verify-token-env": "The name of the environment variable that holds the webhook verify token. Only the name is printed, as `verifyTokenRef`."
+    },
+    "manifest gmail": {
+      "--url": "The absolute HTTPS push URL, without query, fragment or credentials, whose path ends in `/channels/gmail/<entryId>`; the entry ID names the push subscription.",
+      "--topic": "The full Pub/Sub topic name Gmail publishes to, as `projects/<project-id>/topics/<topic-id>`.",
+      "--push-service-account": "The email address of the service account the push subscription authenticates as.",
+      "--audience": { "summary": "The OIDC audience of the push requests, non-empty text without control characters.", "default": "value of --url" }
+    },
+    "setup": {
+      "--url": "The absolute HTTPS webhook URL Telegram sends updates to, without query, fragment or credentials.",
+      "--token-env": "The name of the environment variable that holds the Telegram bot token.",
+      "--secret-env": "The name of the environment variable that holds the webhook's secret token, sent to Telegram as `secret_token`."
+    },
+    "check": {
+      "--channels-config": "The channels config file to check, in the format `omega serve --channels-config` reads."
+    }
+  }
+}

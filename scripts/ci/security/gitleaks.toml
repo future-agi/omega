@@ -1,0 +1,22 @@
+# gitleaks configuration for the repository's scans (scripts/ci/security/scan.mjs). Every run passes
+# it with --config, so a .gitleaks.toml inside a scanned tree can never choose its own rules. It is
+# gitleaks' default rule set and allows nothing by path or pattern: a reviewed finding is listed in
+# scripts/ci/security/baseline.json by rule, file and the sha256 of the matched secret (never the
+# secret itself), so the same string anywhere else, or a new one in the same file, still fails.
+title = "omega-oss"
+
+[extend]
+useDefault = true
+
+# The kit's own bookkeeping holds sha256 digests beside words such as "key" and "secret" (a baseline
+# fingerprint is a sha256 digest; expected.json records each seed file's sha256), which
+# gitleaks' generic rule reads as an API key. Only a match that is exactly 64 lowercase hex characters,
+# in exactly these two files, and only for that generic rule, is let through; any other value there is
+# still reported (selftest.mjs proves it on every run with freshly generated values).
+[[allowlists]]
+description = "sha256 digests in the scanner kit's baseline and self-test record"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)scripts/ci/security/baseline\.json$''', '''(^|/)scripts/ci/security/selftest/expected\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']

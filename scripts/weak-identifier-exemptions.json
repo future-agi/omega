@@ -1,0 +1,188 @@
+{
+  "protocol": "omega-weak-identifier-exemptions/v1",
+  "description": "Sites that build a string from the wall clock or Math.random but are not identifiers that must be unique across processes, each with the reason; and directories outside scripts/check-weak-identifiers.mjs, whose sites the check lists but does not fail on. A site is named by its file and its normalised source text, so an exemption survives a line move and goes stale (failing the check) when the site changes or is removed.",
+  "outOfScope": [
+    {
+      "path": "rsi/",
+      "reason": "The RSI research runtime is a separate track owned outside this repository's product lanes and edited live by its own sessions; its sites are listed by `node scripts/check-weak-identifiers.mjs --json` for that track to fix."
+    },
+    {
+      "path": "bench/harnesses/",
+      "reason": "Benchmark research harnesses (PTY surface pilots, SWE-bench and WebArena drivers) that run one experiment per process; they are not shipped in any package, and their sites are listed for the benchmark track."
+    },
+    {
+      "path": "docs/programs/",
+      "reason": "Research-program probes (memory-eval integration kits) that are not shipped in any package; their per-process key prefixes are listed for the memory-eval track."
+    }
+  ],
+  "sites": [
+    {
+      "file": "packages/cli/src/chat/auto-compaction.ts",
+      "site": "`${filePath}.${process.pid}.${Date.now()}.tmp`",
+      "category": "temp-file",
+      "reason": "Written with writeFileSync and renamed with renameSync in one synchronous step, so two writes in one process cannot interleave, and the process id separates processes."
+    },
+    {
+      "file": "packages/cli/src/chat/config-forensics.ts",
+      "site": "`${file}.tmp-${process.pid}-${Date.now()}`",
+      "category": "temp-file",
+      "reason": "Written with writeFileSync and renamed with renameSync in one synchronous step, so two writes in one process cannot interleave, and the process id separates processes."
+    },
+    {
+      "file": "packages/cli/src/chat/config.ts",
+      "site": "`${file}.tmp-${process.pid}-${Date.now()}`",
+      "category": "temp-file",
+      "reason": "Written with writeFileSync and renamed with renameSync in one synchronous step, so two writes in one process cannot interleave, and the process id separates processes."
+    },
+    {
+      "file": "packages/cli/src/chat/config.ts",
+      "site": "`${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, \"-\")}`",
+      "category": "quarantine-path",
+      "reason": "A forensic copy of an unreadable config file, named after the file itself; a second copy in the same millisecond copies the same bytes, and the timestamp is what an operator reads to find it."
+    },
+    {
+      "file": "packages/cli/src/chat/notify-sinks.ts",
+      "site": "`${filePath}.corrupt-${Date.now()}`",
+      "category": "quarantine-path",
+      "reason": "renameSync moves the corrupt file away, so a second quarantine in the same millisecond finds no source and fails instead of overwriting the first; it is best-effort by design."
+    },
+    {
+      "file": "packages/cli/src/chat/notify-sinks.ts",
+      "site": "`${filePath}.tmp-${process.pid}-${Date.now()}`",
+      "category": "temp-file",
+      "reason": "Written with writeFileSync and renamed synchronously, so two saves in one process cannot interleave, and the process id separates processes."
+    },
+    {
+      "file": "packages/cli/src/chat/session-store-v2.ts",
+      "site": "`${filePath}.corrupt-${Date.now()}`",
+      "category": "quarantine-path",
+      "reason": "rename moves the corrupt index away, so a second quarantine of the same file in the same millisecond finds no source and returns undefined instead of overwriting the first."
+    },
+    {
+      "file": "packages/cli/src/code-worker-embodiment.ts",
+      "site": "`${prefix}_${nowMs.toString(36)}_${counter.toString(36)}`",
+      "category": "deterministic-contract",
+      "reason": "The embodiment profile documents deterministic ids from the injected clock and its own write counter (unique within one profile); the profile is one JSON document persisted whole, so ids never meet another process's ids."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`+ ${time} ${run.id} ${run.entry} ${run.status}${suffix(shown)}`",
+      "category": "log-line",
+      "reason": "Human-readable announcement of a newly seen terminal run. The time is a display field; the run ID comes from the server."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`! ${time} ${run.id} ${run.entry} failed${message === undefined ? \"\" : `: ${cutForDisplay(redact(message), 200, \"…\")}`}`",
+      "category": "log-line",
+      "reason": "Human-readable failure line. The time labels the observation; the server supplies the run ID used for the error lookup."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`~ ${time} ${run.id} ${run.entry} ${before} → ${run.status}${suffix(totals)}`",
+      "category": "log-line",
+      "reason": "Human-readable final status change with totals. The displayed time is not used to track the run or fetch its totals."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`+ ${time} ${row.id} ${row.entry} ${row.status}`",
+      "category": "log-line",
+      "reason": "Human-readable announcement of a run added to the view. The view is keyed by the server row ID rather than the displayed time."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`~ ${time} ${row.id} ${prev.entry} ${before} → ${row.status}`",
+      "category": "log-line",
+      "reason": "Human-readable nonterminal status change. The time labels the observation; the server row ID identifies the run."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`? ${time} ${row.id} ${prev.entry} stalled: running for ${Math.floor((now() - prev.progressAt) / 1000)} s with no progress`",
+      "category": "log-line",
+      "reason": "Human-readable stall warning. The time and elapsed seconds describe the stall, and the server row ID identifies the run."
+    },
+    {
+      "file": "packages/cli/src/runs-watch.ts",
+      "site": "`! ${clock()} ${run.id} gone from the server (rolled back or deleted)`",
+      "category": "log-line",
+      "reason": "Human-readable disappearance notice. The clock labels the notice, and the server run ID was used for the lookup that returned 404."
+    },
+    {
+      "file": "packages/cli/src/update/bundle-rollback.ts",
+      "site": "`.omega-rollback-aside.${process.pid}.${Date.now()}`",
+      "category": "temp-file",
+      "reason": "The name the live install is renamed to, beside it, for the moment of one synchronous rollback before it is renamed again; the process id separates processes, and renameSync cannot move a directory onto a non-empty one, so a name a stranded copy already holds fails the rename and the rollback refuses with nothing moved."
+    },
+    {
+      "file": "packages/core/src/agent-orchestration-scheduler.ts",
+      "site": "`sched-decision-${input.plan.planId}-${decidedAt.replace(/[^0-9T]/g, \"\")}`",
+      "category": "deterministic-contract",
+      "reason": "A decision record is named by its plan id and the injected clock's instant, so a replay with the same plan and clock reproduces the same record; the module documents that it is deterministic."
+    },
+    {
+      "file": "packages/core/src/audit-chain-anchor-witness.ts",
+      "site": "`${witnessPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`",
+      "category": "temp-file",
+      "reason": "A temp file named by process id plus random characters, the case IDS-HARDENING exempts; it is renamed over the witness file at once."
+    },
+    {
+      "file": "packages/core/src/audit-chain-anchor.ts",
+      "site": "`${anchorPath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`",
+      "category": "temp-file",
+      "reason": "A temp file named by process id plus random characters, the case IDS-HARDENING exempts; it is renamed over the anchor file at once."
+    },
+    {
+      "file": "packages/core/src/harness-os/artifact/store.ts",
+      "site": "`.tmp-${hash.slice(0, 8)}-${process.pid}-${Math.random().toString(36).slice(2)}`",
+      "category": "temp-file",
+      "reason": "A temp file named by content hash, process id and random characters, the case IDS-HARDENING exempts; the artifact itself is addressed by its content hash."
+    },
+    {
+      "file": "packages/core/src/society-durable-queue-file.ts",
+      "site": "`run-${String(Date.now()).padStart(15, \"0\")}-`",
+      "category": "deterministic-contract",
+      "reason": "The timestamp is a sort prefix for resume. A directory scan advances the same-millisecond suffix past existing queues and locks, and exclusive file creation retries on collision. The name is not an authorization token."
+    },
+    {
+      "file": "packages/core/src/unified-mind.ts",
+      "site": "`${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`",
+      "category": "temp-file",
+      "reason": "A temp file named by process id plus random characters, the case IDS-HARDENING exempts; it is renamed over the target at once."
+    },
+    {
+      "file": "packages/memory/src/backends/memory-faiss.ts",
+      "site": "`${this.sidecarPath}.corrupt-${Date.now()}`",
+      "category": "quarantine-path",
+      "reason": "rename moves the corrupt sidecar away, so a second quarantine in the same millisecond finds no source and fails instead of overwriting the first."
+    },
+    {
+      "file": "packages/studio/src/stream/sse-writer.ts",
+      "site": "`hb ${new Date().toISOString()}`",
+      "category": "log-line",
+      "reason": "The text of an SSE heartbeat comment line, which a client ignores; it names nothing."
+    },
+    {
+      "file": "scripts/lib/no-sign-in-guard.mjs",
+      "site": "`omega-sign-in-guard-${process.pid}-${Math.random().toString(16).slice(2, 10)}.log`",
+      "category": "temp-file",
+      "reason": "A temp log named by process id plus random characters, the case IDS-HARDENING exempts."
+    },
+    {
+      "file": "examples/docs/how-to/deploy/hd/run-a-telegram-bot-check.ts",
+      "site": "`telegram-${Date.now()}.jsonl`",
+      "category": "test-isolation",
+      "reason": "The fake Telegram server's request log inside a fresh mkdtemp directory; the example's runs in that directory are awaited one after another, each lasting far longer than a millisecond."
+    },
+    {
+      "file": "examples/docs/integrations/memory/live-output.ts",
+      "site": "`docs_${store}_${process.pid}_${Date.now()}`",
+      "category": "test-isolation",
+      "reason": "A per-run key prefix for a live docs test against a local store; each test file takes one prefix per store, the process id separates parallel test processes, and its format is pinned by live-output.test.ts."
+    },
+    {
+      "file": "examples/docs/integrations/memory/m06/live-output.ts",
+      "site": "`${stem}_${process.pid}_${Date.now().toString(36)}`",
+      "category": "test-isolation",
+      "reason": "A per-run table or keyspace prefix for a live docs test; it must stay a SQL- and CQL-safe identifier (no hyphens), each test takes one per stem, and the process id separates parallel test processes."
+    }
+  ]
+}

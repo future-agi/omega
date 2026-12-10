@@ -1,0 +1,154 @@
+# Sentry
+<!-- page: type=integration status=ready evidence=ci-replay vendor=sentry package=@omega/core import=@omega/core applies-to=sdk -->
+
+Give an agent tools that read a Sentry organization's projects, issues and latest events and, after approval, resolve, ignore, reassign or delete an issue. `createSentryTools` returns six tools that call the Sentry REST API with your auth token.
+
+## When to use
+
+- **A triage agent that lists new issues and resolves one a person names:** the [minimal example](#minimal-example) lists the unresolved issues, then asks to resolve one.
+- **Answers about errors with no way to change anything in Sentry:** set `readOnly` ([Options](#options)).
+- **Reading the stack of the latest event:** `sentry_get_latest_event` returns the exception, the last in-app frames and a fixed set of tags, without the rest of the event ([Limits](#limits)).
+
+## When not to use
+
+- **Sending errors to Sentry from your app.** Use a [Sentry SDK](https://docs.sentry.io/platforms/) in the app; these tools read and triage issues that already exist.
+- **Reacting to a new issue as it happens.** Receive Sentry's webhooks with [signed webhooks](../channels/signed-webhooks.md) and start a run from the handler.
+- **Sentry endpoints these tools do not cover, such as releases or alert rules.** Import Sentry's OpenAPI document with the [OpenAPI tools](openapi.md).
+
+## At a glance
+
+<!-- table: matrix -->
+| Capability | Supported | Notes |
+| --- | --- | --- |
+| List projects and issues | yes | Follows Sentry's own next-page link, up to `maxPages` and `maxResults` |
+| Read one issue | yes | By id or short id, such as `WEB-1A` |
+| Read the latest event of an issue | yes | Exceptions, last in-app frames and allowlisted tags only |
+| Resolve, unresolve, ignore or reassign an issue | yes | Needs approval |
+| Delete an issue | yes | Needs approval; `allowDelete: false` removes the tool |
+| The raw event, with request data, user data, the `user` and `url` tags or local variables | no | The projection leaves them out |
+
+- **Import:** `createSentryTools` from `@omega/core`.
+- **Token:** an auth token passed as `token` or returned by `getToken`. It is sent only in the `Authorization` header.
+- **Errors:** `SentryToolError`, with a `code`, the HTTP `status` and Sentry's machine error code as `sentryCode`.
+
+| Tools | Annotations |
+| --- | --- |
+| `sentry_list_projects`, `sentry_list_issues`, `sentry_get_issue`, `sentry_get_latest_event` | read-only, risk `low` |
+| `sentry_update_issue` | destructive, risk `high` |
+| `sentry_delete_issue` | destructive, risk `critical` |
+
+Every tool declares the `error_telemetry` data class and a bearer-token `auth` requirement, so a contract policy can deny it.
+
+## Set up
+
+<!-- steps -->
+### Create an auth token
+
+In Sentry, open **Settings**, then **Custom Integrations**, and create an internal integration. Give it read access to Project, Issue and Event, and Write access to Issue only if the agent changes issues. Deleting an issue needs Admin access to Issue & Event (`event:admin`); read and write access is enough when you pass `allowDelete: false`. Copy its token.
+
+### Pass the token and the organization slug to the tools
+
+Read the token from your secret store or an environment variable such as `SENTRY_AUTH_TOKEN`, and pass it as `token` with the organization's slug as `organization`. For a token that rotates, pass `getToken` instead; it is called on every request. This module does not fetch or refresh the token.
+<!-- /steps -->
+
+> [!CAUTION]
+> An approved delete removes the issue and its events. It cannot be undone from the agent.
+
+## Minimal example
+
+<!-- include: examples/docs/integrations/tools/sentry.ts#L3-L32 -->
+```ts
+import { createSentryTools, runAgent } from "@omega/core";
+
+export async function main(env: Record<string, string | undefined> = process.env) {
+  const token = env.SENTRY_AUTH_TOKEN;
+  const organization = env.SENTRY_ORG;
+  if (!token || !organization) throw new Error("Set SENTRY_ORG (the organization slug) and SENTRY_AUTH_TOKEN (an auth token with project:read and event:write).");
+  const sentry = createSentryTools({ organization, token, allowDelete: false }); // (1)
+
+  const result = await runAgent(
+    {
+      name: "Triage",
+      instructions: "List the newest unresolved issues. Resolve only an issue the user names.",
+      model: "openai:gpt-4o-mini",
+      tools: sentry
+    },
+    "List the unresolved issues, then resolve WEB-1A: it was fixed in the last release.",
+    {
+      approveTool: (request) => {
+        const approved = request.toolName === "sentry_update_issue" && request.arguments.status === "resolved"; // (2)
+        console.log(`approval: ${request.toolName} (${request.risk}) ${approved ? "yes" : "no"}`);
+        return { approved, reason: approved ? "resolving is reversible" : "needs a person" };
+      }
+    }
+  );
+  for (const call of result.toolResults) console.log(`${call.name}: ${call.ok ? "ok" : "refused"}`);
+  console.log(`answer: ${result.content}`);
+  return result;
+}
+
+if (process.argv[1] === import.meta.filename) await main();
+```
+
+1. `allowDelete: false` leaves the delete tool out, so the model is offered five tools. The delete tool is on by default.
+2. The policy approves only a change to `resolved`. An update that ignores or reassigns an issue, and any other tool, goes to a person.
+
+The model lists the issues with no approval, because read tools are read-only and low risk. The update is risk `high`, so the runtime asks `approveTool` first. Without an `approveTool` handler, the runtime refuses every write, and nothing reaches Sentry.
+
+> [!NOTE]
+> Tested in CI against fixture responses; CI does not call Sentry.
+
+## Options
+
+<!-- fields -->
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `organization` | `string` | required | The organization slug: 1 to 50 lowercase letters, digits, hyphens and underscores. |
+| `token` | `string` | — | A Sentry auth token. Pass this or `getToken`. |
+| `getToken` | `() => string \| Promise<string>` | — | Returns the token for each request. Pass this or `token`. |
+| `baseUrl` | `string` | `"https://sentry.io"` | An https origin, such as `https://de.sentry.io` or a self-hosted origin. No path, query or credentials. |
+| `readOnly` | `boolean` | `false` | Return only the four read tools. |
+| `allowDelete` | `boolean` | `true` | Include the delete tool unless `readOnly` is set. |
+| `maxResults` | `number` | `25` | The most records one list call returns, from 1 to 100. |
+| `maxPages` | `number` | `10` | The most pages one list call follows, from 1 to 100. |
+| `timeoutMs` | `number` | `30000` | Milliseconds before a request is aborted: an integer from 1 to 2147483647. |
+| `fetch` | `SentryFetch` | `globalThis.fetch` | The `fetch` each request goes through. |
+
+`token` and `getToken` are the two ways to give the token; pass exactly one, or `createSentryTools` throws a `TypeError`. When `getToken` throws, the call fails with code `credential_unavailable`, and its message is not kept, so a secret it names stays out of traces.
+
+Every boolean option accepts only `true` or `false`. A string such as `"false"`, a number or `null` is a `TypeError`, so a misread setting cannot switch a safety option off by accident.
+
+`readOnly` drops the update and delete tools, so the agent cannot change anything even with an approving handler. `allowDelete: false` drops only the delete tool.
+
+`baseUrl` takes an origin only. A path, a query, credentials or `http` is a `TypeError`. The token goes only to this origin: a next-page link on another origin is not followed.
+
+`timeoutMs` bounds each request, including `getToken` and reading the answer, and the run's abort signal also stops it. A timed-out call fails with code `timeout`, a cancelled one with `aborted`.
+
+`fetch` is for tests. A test passes a `fetch` that records each request and answers with Sentry's response format; it also receives `redirect: "manual"`.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - A list call returns at most `maxResults` records, up to 100, within 65,536 bytes of JSON. Whole records are dropped past the byte cap, and the result says `truncated: true` when records or pages were left out.
+> - A list call follows Sentry's own next-page link only, on the same origin, up to `maxPages` pages.
+> - An issue query is at most 1,024 characters. Text fields in a result are cut to 500 characters, an exception value to 500 and a tag value to 200.
+> - The latest event keeps at most 5 exceptions, the last 10 in-app frames of each, and 20 tags whose key is `environment`, `release`, `level`, `logger`, `handled`, `mechanism`, `browser`, `browser.name`, `os`, `os.name`, `runtime`, `runtime.name`, `device` or `transaction`. Other tags, such as `user`, `url`, `ip` and `server_name`, request data, user data, breadcrumbs and local variables are not returned.
+> - A redirect is not followed, and no call is retried.
+> - A resolve, reassignment or delete is a write: it needs approval, and a delete cannot be undone.
+
+## Errors
+
+A failed call raises `SentryToolError`. Its `code` is one of `invalid_input`, `credential_unavailable`, `unauthorized` (401), `forbidden` (403), `not_found` (404), `rate_limited` (429), `timeout`, `aborted`, `http_error` and `invalid_response`. The message names the tool, the HTTP status and Sentry's machine error code when it sends one, such as `superuser-required`. It does not hold Sentry's message, the query, the request body or the token, so the model sees `HTTP 403` but not Sentry's explanation.
+
+## Approval
+
+Read tools run with no approval. `sentry_update_issue` is risk `high` and `sentry_delete_issue` is risk `critical`, and neither declares `approval.mode` `"never"`. The runtime asks the `approveTool` handler before each call and refuses the call when there is none, so nothing reaches Sentry.
+
+## Related
+
+<!-- cards -->
+- [Tools](../../components/tools.md): how tools, annotations and risk work.
+- [Approvals and human review](../../components/approvals-and-hitl.md): the `approveTool` handler and its decisions.
+- [OpenAPI tools](openapi.md): tools for any other Sentry endpoint.
+<!-- /cards -->

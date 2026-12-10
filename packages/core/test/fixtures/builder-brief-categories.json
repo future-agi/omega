@@ -1,0 +1,886 @@
+{
+ "protocol": "omega-builder-brief-categories/v1",
+ "authored": "Written by hand for this test in 2026-10; each brief is labelled with the template a person would pick for it. Not an external benchmark.",
+ "briefs": [
+  {
+   "brief": "Build a support agent that answers customer tickets about shipping delays.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Create an agent that drafts replies to refund requests and asks a human before issuing money back.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Handle billing questions from customers and escalate disputed charges.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build an RFP response agent that reads PDFs, analyzes pricing tables, drafts proposal answers, and requires approval before sending.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Review vendor contracts and flag clauses that need legal review.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Process incoming invoices, match them to purchase orders and route exceptions to finance.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Triage incident reports from the operations team and open tickets in our tracker.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "An agent that onboards new enterprise accounts and checks that compliance forms are complete.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Answer questions about our product catalog.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Deliver a weekly sales report from our CRM.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Help our HR team answer employee questions about the leave policy.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Draft responses to customer complaints and keep the tone polite.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build a helpdesk agent for internal IT requests such as password resets and laptop orders.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Summarize support tickets by theme every Friday for the product team.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Check expense claims against company policy and send violations for approval.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Create a procurement assistant that compares supplier quotes and prepares a purchase recommendation.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Prepare board deck slides from the quarterly finance spreadsheet.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Answer customer questions about account limits and upgrade plans.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build an agent that redacts personal data from documents before they are shared with partners.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Route customer emails to the right department based on their content.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Help the legal team find precedent clauses in our document archive.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "A governed agent that reviews access requests and needs a manager's approval for each grant.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Update the team wiki page every week.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Track overdue invoices and draft polite payment reminders for the accounts receivable team.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build an insurance claims intake agent that collects documents and checks policy coverage.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Answer partner questions about our API pricing tiers.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Monitor regulated trading communications and flag possible compliance breaches for audit.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Create an agent that resolves order status questions for an online store.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Draft statements of work from approved proposal templates.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Assist the security team by reviewing vendor security questionnaires.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build a customer success agent that spots accounts at risk of churn and opens a ticket for the account manager.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Help employees file travel expense reports correctly.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Answer questions from franchise owners about the operations manual.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Create a returns desk agent for a retail chain that approves simple returns and escalates the rest.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Generate first drafts of purchase contracts from a term sheet and send them for legal approval.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "An agent for the finance team that reconciles bank statements with the ledger.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Help the sales team qualify inbound leads and log them in the CRM.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build a privacy request agent that handles data deletion requests under GDPR.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Answer tenant maintenance requests for a property management company and create work orders.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Prepare compliance evidence packets for our annual SOC 2 audit.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build an agent that answers questions about our employee benefits documents.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Respond to warranty claims and request photos of the damaged product.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Create a knowledge base agent that answers staff questions from our internal policies.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Screen supplier onboarding forms for missing tax documents.",
+   "category": "enterprise"
+  },
+  {
+   "brief": "Build a coding agent that fixes failing unit tests in our TypeScript repo.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Create an agent that reviews pull requests and leaves comments on risky changes.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Debug flaky integration tests in the payments service.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Write a terminal agent that runs shell commands to set up a development environment.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Upgrade the project's dependencies and make sure the test suite still passes.",
+   "category": "engineering"
+  },
+  {
+   "brief": "An agent that triages GitHub issues and labels them by component.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Refactor the legacy Python code into smaller modules without changing behavior.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Run the benchmark suite nightly and report performance regressions.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Build a software engineer agent that implements small features from issue descriptions.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Write unit tests for the parsing module until coverage passes 90 percent.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Investigate a memory leak in our Node server and propose a code fix.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Create an agent that migrates our database schema and verifies the migration with tests.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Review the repo for hardcoded secrets and open a pull request removing them.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Generate API client code from our OpenAPI spec and test it against the staging server.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Fix lint errors across the codebase and commit the changes on a branch.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Build an agent that reads stack traces from CI logs and points to the failing code.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Automate release notes from merged pull requests.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Create a shell agent that cleans up old Docker images on build machines.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Port the shell scripts in our repo to Python and keep the same behavior.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Help me debug why the frontend build fails on CI.",
+   "category": "engineering"
+  },
+  {
+   "brief": "An agent that writes code for small bug fixes and runs the tests before proposing them.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Profile the slow endpoints and suggest code changes to speed them up.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Keep our GitHub Actions workflows up to date and fix broken jobs.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Translate our Java service to Kotlin file by file with tests at each step.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Build a code review assistant that checks for missing error handling.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Set up a terminal assistant that explains unfamiliar commands before running them.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Write integration tests for the checkout flow.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Find and fix type errors after upgrading TypeScript.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Create an agent that bisects git history to find the commit that broke the build.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Reproduce bug reports from users by writing a failing test first.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Maintain our Terraform code and run plan checks on every change.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Build an agent that implements small UI changes in the React repo and tests them.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Benchmark three JSON parsers and recommend the fastest for our workload.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Clean up dead code and unused exports in the monorepo.",
+   "category": "engineering"
+  },
+  {
+   "brief": "An agent that answers questions about how our codebase works by reading the repo.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Write database seed scripts and verify them in a test environment.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Debug the failing cron job that syncs inventory every hour.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Convert our callback-based code to async functions and run the tests after each file.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Create a pull request bot that updates the changelog.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Investigate failing end to end tests and quarantine the flaky ones.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Build a terminal agent that tails logs and greps for errors during deploys.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Write a code generator for our protobuf definitions and test the output.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Add type annotations to the untyped Python modules in the repo.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Fix the broken build on the main branch and open a pull request.",
+   "category": "engineering"
+  },
+  {
+   "brief": "Build a voice agent that answers phone calls for our clinic.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a phone receptionist that books appointments during live calls.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Handle inbound calls for a pizza shop and take orders by voice.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A realtime voice assistant that answers questions while the user drives.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a call center agent that greets callers and routes them to the right team.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Answer the support hotline with a voice agent and hand off to a human when the caller is upset.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a live conversation coach that listens to sales calls and suggests replies.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build an audio agent that transcribes and responds to voice notes in real time.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A voice ordering kiosk for a coffee shop.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Make outbound calls to confirm tomorrow's appointments and reschedule if needed.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a realtime translator for live phone conversations between a nurse and a patient.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a voice agent for a hotel front desk that answers calls about room availability.",
+   "category": "realtime"
+  },
+  {
+   "brief": "An agent that joins live video calls and answers questions out loud.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a voice concierge for a car dealership that answers calls after hours.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Run a phone survey with customers and record their answers.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a voice-first tutor that holds a spoken conversation to practice French.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Answer emergency non-medical calls for a city services hotline and log each call.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a talking assistant for a smart speaker that controls the lights.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A live customer service voice bot for an airline that rebooks flights during the call.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create an interactive voice response replacement that understands natural speech.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build an agent that screens incoming phone calls and takes messages.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Hold live voice conversations with elderly users to check in on them every day.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A voice agent that takes restaurant reservations over the phone.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a realtime meeting assistant that answers spoken questions during the meeting.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a phone agent for a dental office that confirms insurance details with callers.",
+   "category": "realtime"
+  },
+  {
+   "brief": "An audio guide agent that talks with museum visitors in real time.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a voice agent that helps callers reset their passwords over the phone.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a live sports commentary agent that speaks while watching the game feed.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A conversational phone agent for collecting overdue rent payments politely.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a voice assistant for warehouse workers that answers questions hands-free.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create an agent that conducts phone screening interviews with job candidates.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Answer calls for a plumbing company, ask about the problem and book a visit.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a low latency voice agent for a drive-through.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A voice agent for a pharmacy that tells callers whether their prescription is ready.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a realtime voice companion for language learners.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build an agent that listens to live radio calls and summarizes each caller's request.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Take calls for a taxi company and dispatch the nearest driver.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a voice receptionist for a law firm that schedules consultations during the call.",
+   "category": "realtime"
+  },
+  {
+   "brief": "An agent that holds a spoken conversation with patients before their appointment to collect symptoms.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a phone agent that helps customers track their package by voice.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Create a voice bot that answers calls in Spanish and English.",
+   "category": "realtime"
+  },
+  {
+   "brief": "A realtime agent for live chat and voice on our website that hands off to humans.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a voice agent for a bank that verifies the caller before answering balance questions.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Make a hands-free voice assistant for cooks in a restaurant kitchen.",
+   "category": "realtime"
+  },
+  {
+   "brief": "Build a research agent that runs locally and cites papers.",
+   "category": "research"
+  },
+  {
+   "brief": "Recall facts from past research notes.",
+   "category": "research"
+  },
+  {
+   "brief": "Create a research analyst agent that reads public company filings and cites every source it uses.",
+   "category": "research"
+  },
+  {
+   "brief": "Summarize recent papers on protein folding with citations.",
+   "category": "research"
+  },
+  {
+   "brief": "Do market research on electric scooter rental companies in Europe.",
+   "category": "research"
+  },
+  {
+   "brief": "Run due diligence on a startup before our investment committee meets.",
+   "category": "research"
+  },
+  {
+   "brief": "Compare the evidence for three treatments for migraine and cite the studies.",
+   "category": "research"
+  },
+  {
+   "brief": "Write a literature review on retrieval augmented generation.",
+   "category": "research"
+  },
+  {
+   "brief": "Find primary sources for claims in our blog post and flag the unsupported ones.",
+   "category": "research"
+  },
+  {
+   "brief": "Research competitor pricing and summarize the evidence with links.",
+   "category": "research"
+  },
+  {
+   "brief": "Build an agent that reads PDFs of academic papers and extracts their main findings.",
+   "category": "research"
+  },
+  {
+   "brief": "Investigate the history of a company's lawsuits using public sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Research the regulatory landscape for drones in Canada and cite the regulations.",
+   "category": "research"
+  },
+  {
+   "brief": "Track new papers on large language model evaluation every week.",
+   "category": "research"
+  },
+  {
+   "brief": "Create a fact-checking agent that verifies quotes against original sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Research which cities have the best public transit data and cite the datasets.",
+   "category": "research"
+  },
+  {
+   "brief": "Gather evidence on remote work productivity from peer reviewed studies.",
+   "category": "research"
+  },
+  {
+   "brief": "Build an analyst that researches a stock and summarizes the bull and bear cases with sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Research grant opportunities for climate startups and list deadlines with sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Summarize the research on sleep and memory for a general audience with citations.",
+   "category": "research"
+  },
+  {
+   "brief": "Prepare a market sizing report for vertical farming with cited sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Find and summarize every paper our lab has published on graph neural networks.",
+   "category": "research"
+  },
+  {
+   "brief": "Research the origins of a historical quote and cite where it first appeared.",
+   "category": "research"
+  },
+  {
+   "brief": "Build a patent research agent that finds prior art for an invention.",
+   "category": "research"
+  },
+  {
+   "brief": "Analyze public research on battery recycling and list the open questions.",
+   "category": "research"
+  },
+  {
+   "brief": "Create an agent that answers questions about a set of research papers and cites page numbers.",
+   "category": "research"
+  },
+  {
+   "brief": "Research the best open source vector databases and cite benchmarks from their papers.",
+   "category": "research"
+  },
+  {
+   "brief": "Do background research on a new market before we expand to Brazil.",
+   "category": "research"
+  },
+  {
+   "brief": "Compile evidence about the effects of a four day work week from published studies.",
+   "category": "research"
+  },
+  {
+   "brief": "Research customer reviews of competing products and summarize common complaints with sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Build a scientific assistant that reads papers and proposes follow up experiments with citations.",
+   "category": "research"
+  },
+  {
+   "brief": "Investigate claims in a news article and cite independent sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Research the supply chain risks for rare earth metals and cite the reports.",
+   "category": "research"
+  },
+  {
+   "brief": "Create a due diligence agent that checks a vendor's financial health from public sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Write a research brief on the state of quantum computing with citations.",
+   "category": "research"
+  },
+  {
+   "brief": "Research historical weather patterns for a region and cite the data sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Find the original research behind a popular nutrition claim.",
+   "category": "research"
+  },
+  {
+   "brief": "Build an agent that monitors preprint servers for papers on robotics.",
+   "category": "research"
+  },
+  {
+   "brief": "Research local regulations for opening a cafe and cite the city documents.",
+   "category": "research"
+  },
+  {
+   "brief": "Summarize the evidence on microplastics in drinking water from recent papers.",
+   "category": "research"
+  },
+  {
+   "brief": "Research a candidate's published work before an academic hiring committee.",
+   "category": "research"
+  },
+  {
+   "brief": "Build an agent that researches open source licenses and cites the license texts.",
+   "category": "research"
+  },
+  {
+   "brief": "Map the research groups working on fusion energy with sources.",
+   "category": "research"
+  },
+  {
+   "brief": "Research how other universities handle plagiarism policies and cite their documents.",
+   "category": "research"
+  },
+  {
+   "brief": "Manage my calendar and remind me of meetings fifteen minutes ahead.",
+   "category": "personal"
+  },
+  {
+   "brief": "Sort my email inbox and draft replies to the important messages.",
+   "category": "personal"
+  },
+  {
+   "brief": "Remind me to take my medication every morning.",
+   "category": "personal"
+  },
+  {
+   "brief": "Plan my weekly schedule around the gym and my kids' activities.",
+   "category": "personal"
+  },
+  {
+   "brief": "Build a personal assistant that summarizes my unread emails each evening.",
+   "category": "personal"
+  },
+  {
+   "brief": "Keep track of birthdays and remind me to send cards.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me plan meals for the week and build a shopping list.",
+   "category": "personal"
+  },
+  {
+   "brief": "Create a personal finance agent that tracks my monthly spending.",
+   "category": "personal"
+  },
+  {
+   "brief": "Schedule my dentist and doctor appointments when I have free time on my calendar.",
+   "category": "personal"
+  },
+  {
+   "brief": "Write a short poem about olives.",
+   "category": "personal"
+  },
+  {
+   "brief": "Find a free resource for learning Spanish.",
+   "category": "personal"
+  },
+  {
+   "brief": "Organize my personal photo folders by trip.",
+   "category": "personal"
+  },
+  {
+   "brief": "Plan a weekend trip to Lisbon within my budget.",
+   "category": "personal"
+  },
+  {
+   "brief": "Build a reading list for me and remind me to read every night.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me prepare for job interviews by asking practice questions.",
+   "category": "personal"
+  },
+  {
+   "brief": "Draft thank you notes after a party using my guest list.",
+   "category": "personal"
+  },
+  {
+   "brief": "Track my running workouts and suggest my next training session.",
+   "category": "personal"
+  },
+  {
+   "brief": "Create a personal agent that files my receipts into folders.",
+   "category": "personal"
+  },
+  {
+   "brief": "Reply to party invitations in my inbox and add the events to my calendar.",
+   "category": "personal"
+  },
+  {
+   "brief": "Remind me to water the plants every three days.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me write a cover letter for a marketing job.",
+   "category": "personal"
+  },
+  {
+   "brief": "Plan my daughter's birthday party, including invitations and a schedule.",
+   "category": "personal"
+  },
+  {
+   "brief": "Build a habit tracker that checks in with me every evening.",
+   "category": "personal"
+  },
+  {
+   "brief": "Find recipes I can cook with what is in my fridge.",
+   "category": "personal"
+  },
+  {
+   "brief": "Clean up my email newsletters and unsubscribe from the ones I never open.",
+   "category": "personal"
+  },
+  {
+   "brief": "Create a personal agent that reminds me of bills due this month.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me learn guitar with a practice schedule.",
+   "category": "personal"
+  },
+  {
+   "brief": "Book my flights and hotel for a family vacation and put them on my calendar.",
+   "category": "personal"
+  },
+  {
+   "brief": "Summarize my calendar for tomorrow every night at nine.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me declutter my apartment room by room.",
+   "category": "personal"
+  },
+  {
+   "brief": "Draft my weekly email to my parents with family news.",
+   "category": "personal"
+  },
+  {
+   "brief": "Make a packing list for a camping trip.",
+   "category": "personal"
+  },
+  {
+   "brief": "Plan a study schedule for my exams next month.",
+   "category": "personal"
+  },
+  {
+   "brief": "Keep notes from my therapy sessions private and remind me of my goals.",
+   "category": "personal"
+  },
+  {
+   "brief": "Suggest gift ideas for my partner based on our past conversations.",
+   "category": "personal"
+  },
+  {
+   "brief": "Create a personal operator that triages my inbox and schedules follow ups.",
+   "category": "personal"
+  },
+  {
+   "brief": "Track my reading habits and recommend the next book.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me budget for a new car.",
+   "category": "personal"
+  },
+  {
+   "brief": "Remind me to call my grandmother every Sunday.",
+   "category": "personal"
+  },
+  {
+   "brief": "Organize my recipes into a personal cookbook.",
+   "category": "personal"
+  },
+  {
+   "brief": "Plan my morning routine and nudge me when I fall behind.",
+   "category": "personal"
+  },
+  {
+   "brief": "Help me write a speech for my best friend's wedding.",
+   "category": "personal"
+  },
+  {
+   "brief": "Manage the shared family calendar and resolve scheduling conflicts.",
+   "category": "personal"
+  },
+  {
+   "brief": "Keep a journal with me and remind me to write every evening.",
+   "category": "personal"
+  }
+ ]
+}

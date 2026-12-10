@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/custom-backend.md": {
+      "packages/memory/src/ingest/pipeline.ts:303-310": [{ "text": "if (read.some((key) => !Object.hasOwn(value, key) && key in value)) return false;", "sha": "abebdc8e7cbb" }],
+      "packages/memory/src/ingest/pipeline.ts:352": [{ "text": "if (fact?.version === CONVERSATION_FACT_VERSION && typeof fact.canonicalKey === \"string\" && keys.has(fact.canonicalKey)) result.push(record);", "sha": "c843fc005422" }],
+      "packages/memory/src/ingest/pipeline.ts:391-400": [{ "text": "const timeout = conversationFactTimeout(options.factTimeoutMs);", "sha": "3e2ec546566d" }],
+      "packages/memory/src/ingest/pipeline.ts:65-69": [{ "text": "type MemoryConversation,", "sha": "f2be459bff81" }],
+      "packages/memory/src/memory-backend.ts:1-37": [{ "text": "import { createId, nowIso } from \"./internal/id.js\";", "sha": "645bf0b1561f" }],
+      "packages/memory/src/memory-backend.ts:119-146": [{ "text": "export interface OmegaMemoryBackend {", "sha": "6c96d3c860ef" }],
+      "packages/memory/src/memory-deletion.ts:169-177": [{ "text": "* @default 5", "sha": "261b40fe0248" }],
+      "packages/memory/src/memory-deletion.ts:185": [{ "text": "/** Did the store actually remove it? */", "sha": "7f0e3e20e747" }],
+      "packages/memory/src/memory-graph-recall.ts:211-216": [{ "text": "// The authority gate. Built from the ADMITTED ids, so scope, expiry and deletion all reach the", "sha": "29ae931c3425" }],
+      "packages/memory/src/memory-store-conformance-identity.ts:37-113": [{ "text": "export async function memoryStoreIdentityArms(", "sha": "9109fecfe0e3" }],
+      "packages/memory/src/memory-store-conformance.ts:142-156": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "de5215798201" }],
+      "packages/memory/src/memory-store-conformance.ts:163-208": [{ "text": "function corpusInputs(): Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">[] {", "sha": "47933bd6508c" }],
+      "packages/memory/src/memory-store-conformance.ts:324-353": [{ "text": "function tenantInputs(tenant: Tenant, bind: Tenant): Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">[] {", "sha": "92c59d148f11" }],
+      "packages/memory/src/memory-store-conformance.ts:386-397": [{ "text": "export async function runMemoryStoreConformance(", "sha": "43377be9b101" }],
+      "packages/memory/src/memory-store-conformance.ts:386-633": [{ "text": "export async function runMemoryStoreConformance(", "sha": "ca7910db68c0" }],
+      "packages/memory/src/memory-store-conformance.ts:58-80": [{ "text": "export interface MemoryStoreConformanceSubject {", "sha": "341fa3f13eaf" }],
+      "packages/memory/src/memory-store-conformance.ts:605-645": [{ "text": "const real = worlds.find((world) => world.world === \"REAL\");", "sha": "3246e4b08e5b" }],
+      "packages/memory/src/memory-vector-capability.ts:120-126": [{ "text": "export interface MemoryVectorSource {", "sha": "c39074ea346f" }],
+      "packages/memory/src/memory-vector-capability.ts:224-287": [{ "text": "export async function resolveMemoryVectorSearchOptions(", "sha": "34d82f0f9ebe" }],
+      "packages/memory/src/remote-memory-backend.ts:85-131": [{ "text": "private async call<T>(route: string, payload: unknown, fallback: T): Promise<T> {", "sha": "e96bd0b8d025" }],
+      "packages/memory/src/stores/memory-tenant-gate.ts:43-395": [{ "text": "*/", "sha": "58678e83a95a" }],
+      "packages/memory/src/stores/memory-tenant-refusals.ts:18-168": [{ "text": "/**", "sha": "107c0deb70c2" }],
+      "packages/memory/src/stores/memory.ts:10033-10075": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
+      "packages/memory/src/stores/memory.ts:10220-10223": [{ "text": "};", "sha": "ce460118aedc" }],
+      "packages/memory/src/stores/memory.ts:14955-15055": [{ "text": "}", "sha": "15358f4b5907" }],
+      "packages/memory/src/stores/memory.ts:254-277": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
+      "packages/memory/src/stores/memory.ts:2575-2613": [{ "text": "/** The receipt whose consolidation is being rolled back. Must be apply-ready. */", "sha": "4ce09bd25e24" }],
+      "packages/memory/src/stores/memory.ts:2632-2653": [{ "text": "*/", "sha": "87ea1428f352" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:2935-2979": [{ "text": "* with this one (`verifyMemoryOperationChain` with `prefix: true`).", "sha": "1167e421de3b" }],
+      "packages/memory/src/stores/memory.ts:423": [{ "text": "* life of the process: caching one would pin a transient 401/429 into every later cosine.", "sha": "4887fd2c4a0e" }],
+      "packages/memory/src/stores/memory.ts:9944-9955": [{ "text": ": driftChangeCount === 0 || input.allowCurrentStateDrift", "sha": "e889c131bf50" }]
+    }
+  }
+}

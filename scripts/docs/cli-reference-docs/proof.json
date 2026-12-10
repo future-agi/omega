@@ -1,0 +1,26 @@
+{
+  "subcommands": {
+    "validate": "Check that a proof receipt is well formed.",
+    "save": "Save a proof receipt in the proof store.",
+    "list": "List saved proof receipts.",
+    "get": "Show one saved proof receipt. Exits 1 when no receipt has that id.",
+    "summary": "Summarize a proof receipt and say whether it passed."
+  },
+  "flags": {
+    "--store": {
+      "summary": "The proof store, a JSON or SQLite file.",
+      "default": ".omega/proof-receipts.json"
+    },
+    "--source": "Where the receipt came from, recorded with it.",
+    "--tag": "A tag for the saved receipt.",
+    "--surface": "List only receipts for this surface.",
+    "--passed": "List only receipts that passed (`true`) or failed (`false`).",
+    "--require-passed": "Exit 1 unless the receipt passed.",
+    "--check": "Exit 1 unless the receipt passed. Same as `--require-passed`.",
+    "--require-integrity": "Exit 1 unless the receipt records a sha256 digest that matches its content."
+  },
+  "arguments": {
+    "receipt.json": "The proof receipt file.",
+    "recordId": "The saved receipt's id. `omega proof list` shows them."
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "langgraph-js-zero-wrap-fixture",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": { "node": ">=22.18.0" },
+  "dependencies": {
+    "@langchain/langgraph": "1.7.4",
+    "@langchain/core": "1.4.1",
+    "@langchain/anthropic": "1.6.5",
+    "zod": "4.6.7",
+    "esbuild": "0.28.2"
+  }
+}

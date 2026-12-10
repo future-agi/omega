@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/frameworks/google-adk.md": {
+      "packages/studio-adapter-bridge/src/bridge-run.test.ts:267-281": [{ "text": "describe(\"deleted threads\", () => {", "sha": "4edae1972d37" }],
+      "packages/studio-adapter-bridge/src/kind.ts:172-180": [{ "text": "// Reconcile only each marker's owning entry; only a completed forgotten acknowledgement retires cleanup work.", "sha": "2cb786d8a589" }],
+      "packages/studio-adapter-bridge/src/thread-state.ts:161-168": [{ "text": "const dir = threadDirOf(this.dataRoot, this.entryId);", "sha": "b127018a5442" }],
+      "packages/studio/src/routes/threads.ts:358-359": [{ "text": "// Keep the permanent publication fence and idempotent restart cleanup obligation.", "sha": "1be244ce1307" }],
+      "sdks/python/omega_bridge/adapters/google_adk.py:101-108": [{ "text": "async def run(agent, input, thread_state):", "sha": "072bb7cb24ce" }],
+      "sdks/python/omega_bridge/bootstrap.py:1439-1460": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "add291916013" }],
+      "sdks/python/omega_bridge/bootstrap.py:405-408": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
+      "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
+      "sdks/python/omega_bridge/registry.py:958-971": [{ "text": "def state_parts(body):", "sha": "ce9fe1e63ad0" }]
+    }
+  }
+}

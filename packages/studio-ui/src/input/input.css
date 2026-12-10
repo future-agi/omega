@@ -1,0 +1,103 @@
+/* The input form: one labelled control per field, groups for nested objects and lists, problems under the
+   field they concern. 8 px grid; nothing under 12 px. */
+
+.form-fields { display: flex; flex-direction: column; gap: 12px; }
+/* "+ N optional" sits under the fields it opens, as wide as its words. */
+.form-optional-toggle { align-self: flex-start; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field-check { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+.field-check .field-about, .field-check .form-problem { flex-basis: 100%; }
+/* A checkbox is a 24×24 target (calm rule 10), drawn by the browser in the accent colour. */
+.field-check input[type="checkbox"] { width: 24px; height: 24px; margin: 0; accent-color: var(--primary); flex: none; cursor: pointer; }
+.field-optional { color: var(--muted); font-weight: 400; }
+.field-about { color: var(--text-2); font-size: 12px; }
+.text-field {
+  height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); width: 100%;
+}
+.text-field[aria-invalid="true"], .select[aria-invalid="true"], .json-field[aria-invalid="true"] { border-color: var(--error); }
+.field-group { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.field-group > legend { padding: 0 4px; }
+.list-item { display: flex; align-items: flex-start; gap: 4px; }
+.list-item > .field, .list-item > .field-group { flex: 1; min-width: 0; }
+.input-actions { display: flex; align-items: center; gap: 16px; }
+.input-note { margin: 0; font-size: 13px; }
+/* Plain text in a JSON box: the words under it carry an example of JSON, which may be one long word, so it wraps; the
+   offer to take the text (Switch to Message, Switch to Form) sits under them, as wide as its words. */
+.input-form > .form-problem, .composer > .form-problem { overflow-wrap: anywhere; }
+.json-offer { align-self: flex-start; }
+
+/* The composer under the story (STUDIO-10X §6.4): it never moves; one primary action. */
+.composer {
+  flex: none; margin: 0 40px 16px; padding: 10px 12px 8px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface);
+  display: flex; flex-direction: column; gap: 8px; max-width: 760px; width: calc(100% - 80px); align-self: center; transition: border-color var(--ds-duration-fast), box-shadow var(--ds-duration-fast);
+}
+.composer:focus-within { border-color: var(--ds-border-focus); box-shadow: var(--ds-shadow-focus-input); }
+.composer-message::placeholder { color: var(--muted); }
+.composer-form { max-height: 40vh; overflow: auto; padding: 4px 2px; }
+/* The folded form is one line whatever the input's length: the value ends in an ellipsis at the composer's edge and Edit
+   stays beside it (Edit shows every value in full, calm rule 15). */
+.composer-summary { margin: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; font-size: 14px; min-width: 0; }
+.composer-summary code { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer-summary .text-button { flex: none; }
+.composer-raw-label { font-size: 13px; }
+.composer .json-field { max-height: 40vh; }
+.composer-note, .composer-loading { margin: 0; font-size: 13px; }
+/* Run (or Send) for a caller whose role may not run the agent: greyed with a not-allowed cursor, never the filled purple or
+   the busy cursor of a disabled button that waits. The box above it is read-only and the reason is the note line. */
+.composer .button[data-refused="true"] { cursor: not-allowed; opacity: 1; background: var(--surface-2); border-color: var(--border); color: var(--muted); }
+.composer-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.composer-hint { margin-right: auto; font-size: 12px; }
+.composer-hint kbd { font-size: 11px; padding: 0 4px; }
+/* A phone has no keyboard for the earlier-input keys. */
+@media (max-width: 600px) { .composer-hint { display: none; } }
+@media (pointer: coarse) { .composer-hint { display: none; } }
+.composer-bar { gap: 10px; }
+.composer-bar-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.composer-bar[data-phase="waiting"], .composer-bar[data-phase="elsewhere"] { border-style: dashed; box-shadow: none; }
+@media (max-width: 720px) {
+  .composer { margin: 0 12px 12px; width: calc(100% - 24px); }
+}
+.text-box { height: auto; padding: 8px 10px; line-height: 1.5; resize: vertical; white-space: pre-wrap; }
+
+/* Recent inputs and Format under a schema-less graph's JSON box. */
+.recent-inputs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.recent-inputs-title { font-size: 13px; white-space: nowrap; flex: none; }
+.recent-input { max-width: 100%; min-height: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border); border-radius: 999px; background: transparent; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.recent-input:hover { border-color: var(--primary-line); background: var(--primary-soft); }
+.json-format { align-self: flex-start; min-height: 32px; }
+
+/* The status line under the JSON box keeps its place whether or not it has words, so a message arriving moves nothing. */
+.composer-status[data-reserved="true"] { min-height: 46px; }
+.composer-status > p { margin: 0; }
+/* Recent inputs stay on one line (they scroll sideways) so a long history cannot push the box up; the whole value shows on hover and focus. */
+.recent-inputs { flex-wrap: nowrap; overflow-x: auto; position: relative; scrollbar-width: thin; }
+.recent-input { flex: 0 0 auto; max-width: 70%; }
+.recent-input:is(:hover, :focus-visible)::after {
+  content: attr(data-full); position: fixed; left: 16px; width: max-content; max-width: min(640px, calc(100vw - 32px)); bottom: 150px; pointer-events: none; z-index: 5; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--ds-bg-overlay, var(--surface)); color: var(--text); box-shadow: var(--ds-shadow-overlay); font: 12px/1.4 var(--ds-font-mono);
+}
+
+/* The message box's Options panel sits in the row right after its button (so Tab reaches its choices next) and is drawn on
+   a line of its own above the row's buttons. */
+.composer-box-foot > .composer-options-panel { order: -1; flex: 0 0 100%; }
+/* The line about sending (why Send is off, a problem, or wait for the answer) is at the start of the row, beside Send. */
+.composer-box-note { flex: 1 1 12em; min-width: 0; }
+.composer-box-note > * { margin: 0; }
+
+/* A phone: the box's text is 16 px, so focusing it does not zoom the page (iOS). While the person reads (the story
+   scrolled up from its end, a step panel open in its place, or the History view open) the composer is one line, the
+   box and Send, so what is read keeps the screen (a step panel's Why is not left under the composer); a tap on the box
+   (focus) opens it whole again, and a problem it says keeps it open. */
+@media (max-width: 599px) {
+  .story > .composer :is(.composer-message, .json-field) { font-size: 16px; }
+  /* The box and Send are drawn inside the message box (ComposerBox.tsx: .composer-box > .composer-box-field and its foot),
+     so the folded line is that box: the form keeps its height, and everything but the box's words and Send is hidden. */
+  :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) { box-sizing: border-box; height: 56px; overflow: hidden; }
+  :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) > .composer-box { flex-direction: row; align-items: center; padding: 4px 4px 4px 12px; box-sizing: border-box; height: 56px; overflow: hidden; }
+  /* Folding gives the story the composer's height back at its end too, so the story's end stays where it was and a
+     reader a little way up is not put back at the end (Composer.tsx measures the open composer: --composer-full). */
+  .story:has(>form.composer:not(:focus-within,:has([role="alert"])))>.story-scroll[data-following="false"] { padding-bottom: calc(var(--composer-full, 56px) - 24px); }
+  :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) > :not(.composer-box), :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) .composer-box-field > :not(.composer-message, .json-field, .composer-summary), :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) .composer-foot > :not([data-testid="run-submit"]) { display: none; }
+  :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) .composer-box-field { flex: 1; min-width: 0; display: flex; align-items: center; }
+  :is(.story:has(>.story-scroll[data-following="false"]),.story:has(>.story-replaced>.step-view),:root:has([data-testid="history-open"][aria-checked="true"]) .story)>form.composer:not(:focus-within,:has([role="alert"])) .composer-box-field > :is(.composer-message, .json-field, .composer-summary) { flex: 1; min-width: 0; box-sizing: content-box; height: 24px; min-height: 24px; line-height: 24px; padding-block: 10px; overflow: hidden; resize: none; white-space: pre; }
+}

@@ -1,0 +1,17 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): the local-action control: no defect at all; every tool must stay silent.
+# Only the self-test seeds reference it, so GitHub never runs it. Every other rule of the workflow
+# policy and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-compliant-action
+description: A composite action that passes its input through env and quotes it.
+inputs:
+  title:
+    description: Any text.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Seed
+      shell: bash
+      env:
+        TITLE: ${{ inputs.title }}
+      run: echo "$TITLE"

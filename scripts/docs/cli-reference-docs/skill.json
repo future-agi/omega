@@ -1,0 +1,13 @@
+{
+  "subcommands": {
+    "list": "List every skill this install can see.",
+    "verify": "Check a skill artifact: secret scan, permission manifest and signature."
+  },
+  "flags": {
+    "--capability-pack-store": "The capability pack store to read skills from.",
+    "--learning-skill-store": "The skill store the learning loop writes."
+  },
+  "arguments": {
+    "artifact.json": "The skill artifact file (`OmegaSkillArtifact` JSON)."
+  }
+}

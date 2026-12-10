@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/53-delegated-worker-admission/README.md": {
+      "packages/cli/src/code-worker-patch-capture-persistence.ts:374-380": [{ "text": "const inside = await runGitCapture(cwd, [\"rev-parse\", \"--is-inside-work-tree\"]);", "sha": "f7537aee8733" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:113-125": [{ "text": "// The redaction values the kit's no_forbidden_substrings gate checks at the end. A manifest that carries one", "sha": "7cbe1491c5bb" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:208-234": [{ "text": "const beforeRecords = await withDelegatedWorkArtifactStore(delegatedWorkStorePathValue, (store) => store.list());", "sha": "c924db66395b" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:296": [{ "text": "const minimumScore = optionalFloat(args, \"--minimum-score\") ?? optionalFloat(args, \"--min-score\") ?? 0.9;", "sha": "c8d6ac6801b2" }],
+      "packages/cli/src/delegated-work-code-worker-admit-command.ts:370": [{ "text": "return kitResult.ready || hasFlag(args, \"--allow-failed\") ? 0 : 1;", "sha": "ceccd35ac1e6" }],
+      "packages/cli/src/delegated-work-mailbox-run-command.ts:334": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "4726c6f48e9b" }],
+      "packages/cli/src/delegated-work-receipt-command.ts:331": [{ "text": "return hasFlag(args, \"--check\") && receipt.status !== \"approved\" ? 1 : 0;", "sha": "d075c054cea5" }],
+      "packages/cli/src/delegated-work-receipt-command.ts:459": [{ "text": "return hasFlag(args, \"--check\") && (receipt.status === \"blocked\" || receipt.status === \"rejected\") ? 1 : 0;", "sha": "261522248ef3" }],
+      "packages/cli/src/delegated-work-receipt-command.ts:728-832": [{ "text": "for (const reviewRecordId of reviewRecordIds) {", "sha": "f8697e56dadb" }],
+      "packages/cli/src/delegated-work-receipt-command.ts:944-976": [{ "text": "", "sha": "9392340d2213" }],
+      "packages/cli/src/delegated-work-run-command.ts:417": [{ "text": "name: valueAfter(args, \"--profile-name\") ?? `${runtime} delegated worker`,", "sha": "2984c23a15cc" }],
+      "packages/cli/src/delegated-work-run-command.ts:430-441": [{ "text": "});", "sha": "3f7b087df854" }],
+      "packages/cli/src/delegated-work-run-command.ts:444": [{ "text": "try {", "sha": "03d9aba63511" }],
+      "packages/cli/src/delegated-work-run-command.ts:543": [{ "text": "return session.status === \"succeeded\" ? 0 : 1;", "sha": "19089c8a7059" }],
+      "packages/cli/src/serve-command.ts:1-2": [{ "text": "// `omega serve`: the production agent server for a Studio project (packages/agent-server). The flag table", "sha": "bf07d8f53bca" }],
+      "packages/cli/src/subagent-env-policy.ts:23-38": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "c093cfc67729" }],
+      "packages/code-worker-adapter/src/index.ts:261-286": [{ "text": "export function createOmegaCodeWorkerAdapterManifest(", "sha": "3616138d6117" }],
+      "packages/code-worker-adapter/src/index.ts:331-339": [{ "text": "const releaseGates = uniqueStrings(input.releaseGates ?? [", "sha": "da8192af642d" }],
+      "packages/code-worker-adapter/src/index.ts:38-42": [{ "text": "export const OMEGA_CODE_WORKER_ADAPTER_REQUIRED_EVIDENCE = [", "sha": "56b08df685dc" }],
+      "packages/code-worker-adapter/src/index.ts:525-581": [{ "text": "export function createOmegaCodeWorkerAdapterKitResult(", "sha": "d5cf909bc77c" }],
+      "packages/code-worker-adapter/src/index.ts:613-637": [{ "text": "export function isOmegaCodeWorkerAdapterKitResult(value: unknown): value is OmegaCodeWorkerAdapterKitResult {", "sha": "f577ec74d5ab" }],
+      "packages/code-worker-adapter/src/index.ts:684-699": [{ "text": "function manifestGate(manifest: OmegaDelegatedWorkerAdapterManifest): OmegaCodeWorkerAdapterKitGate {", "sha": "385e954c60e2" }],
+      "packages/code-worker-adapter/src/index.ts:701-712": [{ "text": "function lanePolicyGate(policy: OmegaCodeWorkerLanePolicy): OmegaCodeWorkerAdapterKitGate {", "sha": "bce533a2f76c" }],
+      "packages/code-worker-adapter/src/index.ts:714-724": [{ "text": "function redactionGate(policy: OmegaCodeWorkerLanePolicy): OmegaCodeWorkerAdapterKitGate {", "sha": "56d6a6cfc49b" }],
+      "packages/code-worker-adapter/src/index.ts:726-739": [{ "text": "function executionGate(", "sha": "3fa4c56dda1c" }],
+      "packages/code-worker-adapter/src/index.ts:741-759": [{ "text": "function workerPoolReceiptGate(", "sha": "fa2e3c5d3a82" }],
+      "packages/code-worker-adapter/src/index.ts:761-779": [{ "text": "function workerPoolEvalGate(", "sha": "c9cfffc75de3" }],
+      "packages/code-worker-adapter/src/index.ts:781-793": [{ "text": "function redactionSecretGate(base: unknown, forbiddenSubstrings: readonly string[]): OmegaCodeWorkerAdapterKitGate {", "sha": "6ebc71e98479" }],
+      "packages/code-worker-adapter/src/index.ts:811-815": [{ "text": "function kitStatus(gates: readonly OmegaCodeWorkerAdapterKitGate[]): OmegaCodeWorkerAdapterKitStatus {", "sha": "beb5f48495c0" }],
+      "packages/core/src/delegated-work.ts:2194-2219": [{ "text": "*", "sha": "e60d1ab48d16" }],
+      "packages/core/src/delegated-work.ts:6369-6378": [{ "text": "function reviewStatusFromEvidence(", "sha": "a5a61211316a" }],
+      "packages/core/src/delegated-work.ts:6393-6413": [{ "text": "function mergeStatusFromEvidence(input: {", "sha": "23fdcacb529c" }],
+      "packages/core/src/delegated-work.ts:6415-6431": [{ "text": "function restStatusFromEvidence(input: {", "sha": "69621ef051ea" }],
+      "packages/core/src/delegated-worker-adapters.ts:187-200": [{ "text": "", "sha": "769b431ac11b" }],
+      "packages/core/src/sandbox.ts:589": [{ "text": "mode: ownField(this.policy, \"confineShell\") ?? \"off\",", "sha": "a9d957891eb1" }]
+    }
+  }
+}

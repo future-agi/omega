@@ -1,0 +1,4 @@
+.review-summary { margin: 8px 16px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow-wrap: anywhere; }
+.review-summary h3, .review-summary p { margin: 0 0 6px; }
+.review-summary ul { list-style: none; margin: 0; padding: 0; }
+@media (max-width: 720px) { .review-summary .button { min-height: 44px; width: 100%; } }

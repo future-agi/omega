@@ -1,0 +1,7 @@
+{
+  "id": "support-api",
+  "kind": "kubernetes",
+  "environment": "production",
+  "healthUrl": "https://agents.example.com/support/health",
+  "adapter": "kubernetes"
+}

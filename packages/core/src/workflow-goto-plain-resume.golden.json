@@ -1,0 +1,1125 @@
+{
+ "join: next ask": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "d",
+     "input",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "d",
+     "input",
+     "pre"
+    ],
+    "matched": [
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     3,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "b",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "c",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "post",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 5,
+    "next": [],
+    "completed": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "matched": [
+     "ask-b",
+     "ask-c",
+     "b-post",
+     "c-post",
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  }
+ ],
+ "join: next ask+pre": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask"
+    ],
+    [
+     2,
+     "pre",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "d",
+     "input",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "d",
+     "input",
+     "pre"
+    ],
+    "matched": [
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     3,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "b",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "c",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "post",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 5,
+    "next": [],
+    "completed": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "matched": [
+     "ask-b",
+     "ask-c",
+     "b-post",
+     "c-post",
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  }
+ ],
+ "join: next ask+b": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask"
+    ],
+    [
+     2,
+     "b",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "b",
+     "d",
+     "input",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "b",
+     "d",
+     "input",
+     "pre"
+    ],
+    "matched": [
+     "b-post",
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     3,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "c",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "post",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 5,
+    "next": [],
+    "completed": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "matched": [
+     "ask-b",
+     "ask-c",
+     "b-post",
+     "c-post",
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  }
+ ],
+ "join: next ask+b+c": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask"
+    ],
+    [
+     2,
+     "b",
+     "succeeded",
+     null
+    ],
+    [
+     2,
+     "c",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "b",
+     "c",
+     "d",
+     "input",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "pre"
+    ],
+    "matched": [
+     "b-post",
+     "c-post",
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     3,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "post",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 4,
+    "next": [],
+    "completed": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "scheduled": [
+     "ask",
+     "b",
+     "c",
+     "d",
+     "input",
+     "post",
+     "pre"
+    ],
+    "matched": [
+     "ask-b",
+     "ask-c",
+     "b-post",
+     "c-post",
+     "d-post",
+     "input-d",
+     "input-pre",
+     "pre-ask"
+    ]
+   }
+  }
+ ],
+ "loop: next ask": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask#pass1"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     3,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     6,
+     "ask",
+     "waiting",
+     "ask#pass2"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 6,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     7,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     8,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     9,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     10,
+     "ask",
+     "waiting",
+     "ask#pass3"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 10,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     11,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     12,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     13,
+     "out",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 13,
+    "next": [],
+    "completed": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "matched": [
+     "ask-gate",
+     "body-ask",
+     "gate-out",
+     "input-body"
+    ]
+   }
+  }
+ ],
+ "loop: next ask+body": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask#pass1"
+    ],
+    [
+     2,
+     "body",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     3,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     4,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     6,
+     "ask",
+     "waiting",
+     "ask#pass2"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 6,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     7,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     8,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     9,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     10,
+     "ask",
+     "waiting",
+     "ask#pass3"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 10,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     11,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     12,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     13,
+     "out",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 13,
+    "next": [],
+    "completed": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "matched": [
+     "ask-gate",
+     "body-ask",
+     "gate-out",
+     "input-body"
+    ]
+   }
+  }
+ ],
+ "loop: next ask+gate": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask#pass1"
+    ],
+    [
+     2,
+     "gate",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "input"
+    ],
+    "scheduled": [
+     "input"
+    ],
+    "matched": [
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     3,
+     "ask",
+     "waiting",
+     "ask#pass2"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 3,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "input"
+    ],
+    "matched": [
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     4,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     6,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     7,
+     "ask",
+     "waiting",
+     "ask#pass3"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 7,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     8,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     9,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     10,
+     "out",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 10,
+    "next": [],
+    "completed": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "matched": [
+     "ask-gate",
+     "body-ask",
+     "gate-out",
+     "input-body"
+    ]
+   }
+  }
+ ],
+ "loop: next ask+body+gate": [
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     2,
+     "ask",
+     "waiting",
+     "ask#pass1"
+    ],
+    [
+     2,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     2,
+     "gate",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 2,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "input"
+    ],
+    "scheduled": [
+     "input"
+    ],
+    "matched": [
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     3,
+     "ask",
+     "waiting",
+     "ask#pass2"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 3,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "input"
+    ],
+    "matched": [
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "waiting",
+   "steps": [
+    [
+     4,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     5,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     6,
+     "body",
+     "succeeded",
+     null
+    ],
+    [
+     7,
+     "ask",
+     "waiting",
+     "ask#pass3"
+    ]
+   ],
+   "last": {
+    "phase": "waiting",
+    "superstep": 7,
+    "next": [
+     "ask"
+    ],
+    "completed": [
+     "body",
+     "input"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "input"
+    ],
+    "matched": [
+     "body-ask",
+     "gate-body",
+     "input-body"
+    ]
+   }
+  },
+  {
+   "status": "succeeded",
+   "steps": [
+    [
+     8,
+     "ask",
+     "succeeded",
+     null
+    ],
+    [
+     9,
+     "gate",
+     "succeeded",
+     null
+    ],
+    [
+     10,
+     "out",
+     "succeeded",
+     null
+    ]
+   ],
+   "last": {
+    "phase": "finished",
+    "superstep": 10,
+    "next": [],
+    "completed": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "scheduled": [
+     "ask",
+     "body",
+     "gate",
+     "input",
+     "out"
+    ],
+    "matched": [
+     "ask-gate",
+     "body-ask",
+     "gate-out",
+     "input-body"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+▌ you
+  Continue the task.
+
+▌ omega
+  Message failed: provider recovery failed after completed tool results.
+  details: fetch failed

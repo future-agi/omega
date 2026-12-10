@@ -1,0 +1,50 @@
+{
+  "$comment": "Readiness inputs that omega prototype readiness and omega code-worker proof read the same way.",
+  "flags": {
+    "--sandbox-root": {
+      "summary": "The project directory.",
+      "default": "."
+    },
+    "--code-worker-proof": "The coding worker proof to include.",
+    "--proof-release-evidence": "The release evidence written with the coding worker proof.",
+    "--bench-dashboard": "A Terminal-Bench dashboard to include.",
+    "--benchmark-env-file": "A `.env` file whose credentials the generated benchmark commands load. Its values are never read or stored.",
+    "--benchmark-omega-cli": "The Omega CLI the generated benchmark commands run, for a source checkout.",
+    "--benchmark-top5-priority-plan": "A Terminal-Bench priority plan to include.",
+    "--benchmark-top5-priority-run-next-receipt": "The receipt showing the priority plan's next command was run.",
+    "--benchmark-score-ladder-run-chain-receipt": "A Terminal-Bench score-ladder run-chain receipt to include.",
+    "--benchmark-score-ladder-cycle-run-receipt": "A Terminal-Bench score-ladder cycle receipt to include.",
+    "--benchmark-score-loop-run-next-receipt": "A Terminal-Bench score-loop next-action receipt to include.",
+    "--benchmark-score-loop-run-chain-receipt": "A Terminal-Bench score-loop action-chain receipt to include.",
+    "--benchmark-score-loop-repair-chain-receipt": "A Terminal-Bench score-loop repair receipt to include.",
+    "--benchmark-score-loop-repair-cycle-run-receipt": "A Terminal-Bench post-repair rerun receipt to include.",
+    "--benchmark-score-loop-repair-cycle-compare-receipt": "A Terminal-Bench before-and-after repair comparison to include.",
+    "--benchmark-score-loop-cycle-run-receipt": "A Terminal-Bench score-loop cycle receipt to include.",
+    "--agent-orchestration-receipt": "An agent orchestration receipt to include.",
+    "--dispatch-run-eval": "A delegated-work dispatch eval to include.",
+    "--worker-pool-eval": "A worker pool eval to include.",
+    "--worker-recovery-execution": "A worker recovery execution receipt to include.",
+    "--release-server": "Save the release evidence on this release server.",
+    "--release-server-api-key-env": "The environment variable that holds the release server's API key.",
+    "--code-worker-server-api-key-env": "The environment variable that holds the coding worker server's API key.",
+    "--speech-provider": "The speech provider whose setup to include.",
+    "--speech-base-url": "The speech provider's base URL.",
+    "--speech-api-key-env": {
+      "summary": "The environment variable that holds the speech provider's API key.",
+      "default": "OMEGA_SPEECH_API_KEY"
+    },
+    "--speech-provider-conformance": "A speech provider conformance result to include.",
+    "--require-no-ui-prototype-ready": "Require every readiness check: saved session, reviewed patch, benchmark, speech, orchestration, team evals and recovery.",
+    "--require-code-worker-repl-session-ready": "Require a saved coding worker session.",
+    "--require-code-worker-patch-integration-ready": "Require a captured, reviewed and merged patch.",
+    "--require-code-worker-patch-lifecycle-ready": "Also require the patch's consolidation and release-gate evidence.",
+    "--require-benchmark-ready": "Make the benchmark inputs blocking checks.",
+    "--require-benchmark-leaderboard-ready": "Require the benchmark inputs to target a leaderboard run, not a local or public-subset run.",
+    "--require-realtime-speech": "Require a release-ready realtime speech setup.",
+    "--require-speech-provider-conformance-ready": "Make the speech provider conformance result a blocking check.",
+    "--require-agent-orchestration-ready": "Make the orchestration receipt a blocking check.",
+    "--require-dispatch-run-eval-ready": "Make the dispatch eval a blocking check.",
+    "--require-worker-pool-eval-ready": "Make the worker pool eval a blocking check.",
+    "--require-worker-recovery-execution-ready": "Make the recovery receipt a blocking check."
+  }
+}

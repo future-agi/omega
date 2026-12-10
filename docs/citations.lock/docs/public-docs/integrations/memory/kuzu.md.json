@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/kuzu.md": {
+      "docs/memory/16-backends.md:620-622": [{ "text": "**Caveat:** Kuzu upstream was archived 2025-10-10 (acquired by Apple). The", "sha": "8417a9c9bd4c" }],
+      "docs/memory/16-backends.md:64": [{ "text": "| 19 | **Kuzu** | `kuzu` | Graph (remote) | DAEMON-PROVEN | `kuzudb/api-server:0.11.2` in Docker, [2026-10-13](../programs/memory-eval/BACKENDS-2026-10-13.md) | `packages/memory/src/backends/memory-kuzu.ts` | Yes: per-search selector, live re-read |", "sha": "533643600db7" }],
+      "packages/memory/src/backends/memory-kuzu.docker.test.ts:167": [{ "text": "it.skip(`skipped honestly: nothing kuzu-shaped answered ${KUZU_URL} — start one with: docker run -d -p 58100:8000 kuzudb/api-server:0.11.2`, () => {", "sha": "c03cb441e3a8" }],
+      "packages/memory/src/backends/memory-kuzu.docker.test.ts:21": [{ "text": "*   docker run -d --name omega-mk-kuzu -p 58100:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2", "sha": "da8ad90b89c4" }],
+      "packages/memory/src/backends/memory-kuzu.docker.test.ts:28-58": [{ "text": "const KUZU_URL = process.env.OMEGA_TEST_KUZU_URL ?? \"http://127.0.0.1:58100\";", "sha": "a1227ec1610f" }],
+      "packages/memory/src/backends/memory-kuzu.ts:107-149": [{ "text": "export interface KuzuFetchClientOptions {", "sha": "b58a9c523569" }],
+      "packages/memory/src/backends/memory-kuzu.ts:152-168": [{ "text": "export interface KuzuStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "2677554bbdec" }],
+      "packages/memory/src/backends/memory-kuzu.ts:180-185": [{ "text": "export function assertKuzuIdentifier(name: string): string {", "sha": "4b3a39c328f4" }],
+      "packages/memory/src/backends/memory-kuzu.ts:216-241": [{ "text": "private constructor(client: KuzuHttpClient, private readonly options: KuzuStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "4eb884a5db45" }],
+      "packages/memory/src/backends/memory-kuzu.ts:219-221": [{ "text": "const prefix = assertKuzuIdentifier(ownField(options, \"tablePrefix\") ?? \"omega_memory\");", "sha": "991103d98840" }],
+      "packages/memory/src/backends/memory-kuzu.ts:244-250": [{ "text": "static async open(options: KuzuStoreOptions = {}): Promise<KuzuMemoryStore> {", "sha": "350b6f60a2dd" }],
+      "packages/memory/src/backends/memory-kuzu.ts:252-259": [{ "text": "private async setupTables(): Promise<void> {", "sha": "b5d177e2d220" }],
+      "packages/memory/src/backends/memory-kuzu.ts:278-288": [{ "text": "private async readPaged(table: string, projection: string): Promise<Record<string, unknown>[]> {", "sha": "7318fca4f4d2" }, { "text": "private async readPaged(table: string, projection: string): Promise<Record<string, unknown>[]> {", "sha": "7318fca4f4d2" }],
+      "packages/memory/src/backends/memory-kuzu.ts:308-310": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-kuzu.ts:314-323": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "26b2fd111354" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "26b2fd111354" }],
+      "packages/memory/src/backends/memory-kuzu.ts:330-339": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "a6873e00bba2" }],
+      "packages/memory/src/backends/memory-kuzu.ts:343-361": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-kuzu.ts:407-421": [{ "text": "for (let i = 0; i < missing.length; i += 1) {", "sha": "cea2364ca63d" }],
+      "packages/memory/src/backends/memory-kuzu.ts:422-430": [{ "text": "for (let start = 0; start < rows.length; start += WRITE_CHUNK) {", "sha": "4b71687ada92" }],
+      "packages/memory/src/backends/memory-kuzu.ts:455-470": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "bfa442783eb1" }],
+      "packages/memory/src/backends/memory-kuzu.ts:495-498": [{ "text": "async dropTables(): Promise<void> {", "sha": "cabaa14e3e6b" }],
+      "packages/memory/src/backends/memory-kuzu.ts:50-53": [{ "text": "* `store strings, not structures` applies unchanged: the record and the exact float64 vector each", "sha": "cfc10b997967" }],
+      "packages/memory/src/backends/memory-kuzu.ts:500-502": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-kuzu.ts:55-61": [{ "text": "* ## Three properties of THIS server, each measured against it before being asserted", "sha": "bc9bcbd94bf6" }],
+      "packages/memory/src/backends/memory-kuzu.ts:57-65": [{ "text": "*  - **An empty LIST parameter WEDGES the server, permanently.** `{\"ids\": []}` bound to a", "sha": "753af22dd3ec" }],
+      "packages/memory/src/stores/memory.ts:274-283": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
+      "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }]
+    }
+  }
+}

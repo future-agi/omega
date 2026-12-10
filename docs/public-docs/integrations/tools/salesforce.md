@@ -1,0 +1,147 @@
+# Salesforce
+<!-- page: type=integration status=ready evidence=ci-replay vendor=salesforce package=@omega/core import=@omega/core applies-to=sdk -->
+
+Give an agent tools that query your Salesforce org and, after approval, create, update or delete records. `createSalesforceTools` returns five read tools and two write tools, plus a delete tool that is on by default (`allowDelete: false` leaves it out), and calls the Salesforce REST API with your access token.
+
+## When to use
+
+- **A sales agent that finds an account and corrects a field after a check:** the [minimal example](#minimal-example) queries Accounts, then asks to rename one.
+- **Answers about accounts, contacts and opportunities with no way to change them:** set `readOnly` ([Options](#options)).
+- **Updates an agent may make on its own for some objects only:** the `approveTool` policy in the [minimal example](#minimal-example) approves Account updates and refuses the rest.
+
+## When not to use
+
+- **Salesforce objects or APIs these tools do not cover**, such as Apex REST, Bulk API or Metadata API. Import your org's OpenAPI document with the [OpenAPI tools](openapi.md).
+- **Reacting to a change in Salesforce.** Receive an outbound message or platform event through [signed webhooks](../channels/signed-webhooks.md) and start a run from the handler.
+
+## At a glance
+
+<!-- table: matrix -->
+| Capability | Supported | Notes |
+| --- | --- | --- |
+| SOQL queries | yes | Follows result pages up to `maxPages` and `maxRecords` |
+| SOSL searches | yes | One call |
+| List and describe sObjects | yes | Fields, types, picklist values |
+| Get one record | yes | Optionally only the listed fields |
+| Create or update a record | yes | Each call needs approval |
+| Delete a record | on by default; `allowDelete: false` leaves it out | Needs approval, risk `critical` |
+| Getting the OAuth token | no | Use a connected app; pass `token` or `getToken` |
+| Retrying a failed call | no | Nothing is retried |
+
+- **Import:** `createSalesforceTools` from `@omega/core`.
+- **Token:** an OAuth access token for a connected app, passed as `token` or returned by `getToken`. This module does no OAuth.
+- **Errors:** `SalesforceToolError`, with a `code`, the HTTP `status` and Salesforce's `errorCode` as `salesforceCode`.
+
+| Tools | Annotations |
+| --- | --- |
+| `salesforce_query`, `salesforce_search`, `salesforce_list_objects`, `salesforce_describe_object`, `salesforce_get_record` | read-only, risk `low` |
+| `salesforce_create_record`, `salesforce_update_record` | destructive, risk `high` |
+| `salesforce_delete_record` | destructive, risk `critical` |
+
+Every tool declares the `crm` data class and a bearer-token `auth` requirement, so a contract policy can deny it.
+
+## Set up
+
+<!-- steps -->
+### Create a connected app
+
+In Salesforce Setup, create a connected app with OAuth enabled and the least scopes your agent needs. Use the client credentials flow, or the JWT bearer flow for a server, and run the app as a user whose profile can read only the objects the agent reads. Start in a sandbox org.
+
+### Get a token and pass it to the tools
+
+Request an access token from your org's token endpoint outside this module. Pass it as `token`, with `instanceUrl` set to the org's origin, such as `https://example.my.salesforce.com`. Tokens expire, so for a long run pass `getToken` instead; it is called on every request.
+<!-- /steps -->
+
+> [!CAUTION]
+> A production token can change real customer records. An approved update or delete cannot be undone from the agent, apart from Salesforce's recycle bin.
+
+## Minimal example
+
+<!-- include: examples/docs/integrations/tools/salesforce.ts#L4-L34 -->
+```ts
+import { runAgent } from "@omega/core";
+import { createSalesforceTools } from "@omega/core";
+
+export async function main(env: Record<string, string | undefined> = process.env) {
+  const token = env.SALESFORCE_ACCESS_TOKEN;
+  const instanceUrl = env.SALESFORCE_INSTANCE_URL;
+  if (!token || !instanceUrl) throw new Error("Set SALESFORCE_INSTANCE_URL and SALESFORCE_ACCESS_TOKEN (an OAuth token from a connected app).");
+  const salesforce = createSalesforceTools({ instanceUrl, token }); // (1)
+
+  const result = await runAgent(
+    {
+      name: "CRM",
+      instructions: "Look the record up before you change it. Change only what the user asks for.",
+      model: "openai:gpt-4o-mini",
+      tools: salesforce
+    },
+    "Rename the account called Acme Corp to Acme Holdings.",
+    {
+      approveTool: (request) => {
+        const approved = request.toolName === "salesforce_update_record" && request.arguments.sobject === "Account"; // (2)
+        console.log(`approval: ${request.toolName} (${request.risk}) ${approved ? "yes" : "no"}`);
+        return { approved, reason: approved ? "an Account update" : "needs a person" };
+      }
+    }
+  );
+  for (const call of result.toolResults) console.log(`${call.name}: ${call.ok ? "ok" : "refused"}`);
+  console.log(`answer: ${result.content}`);
+  return result;
+}
+
+if (process.argv[1] === import.meta.filename) await main();
+```
+
+1. The token goes only into the `Authorization` header. It does not appear in a tool result, an error or a trace.
+2. The policy approves updates to Account records and refuses every other write.
+
+The model queries Accounts with no approval, because read tools are read-only and low risk. The update is risk `high`, so the runtime asks `approveTool` first. Without an `approveTool` handler, the runtime refuses every write, and nothing reaches Salesforce.
+
+> [!NOTE]
+> Tested in CI against fixture responses; CI does not call Salesforce.
+
+## Options
+
+<!-- fields -->
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `instanceUrl` | `string` | — | The org's https origin, with no path, query or credentials. Required. |
+| `token` | `string` | — | An OAuth access token. Pass this or `getToken`. |
+| `getToken` | `() => string \| Promise<string>` | — | Returns the token for each request. Pass this or `token`. |
+| `apiVersion` | `string` | `"v62.0"` | The REST API version, `v` and digits, a dot, digits. |
+| `readOnly` | `boolean` | `false` | Return only the five read tools. |
+| `allowDelete` | `boolean` | `true` | `false` leaves out `salesforce_delete_record`. |
+| `maxRecords` | `number` | `200` | The most records one query or search returns, from 1 to 2000. |
+| `maxPages` | `number` | `10` | The most result pages one query follows. |
+| `timeoutMs` | `number` | `30000` | Milliseconds before a request is aborted. |
+| `fetch` | `SalesforceFetch` | `globalThis.fetch` | The `fetch` each request goes through. |
+
+`token` and `getToken` are the two ways to give the token; pass exactly one, or `createSalesforceTools` throws a `TypeError`. When `getToken` throws, the call fails with code `credential_unavailable`, and its message is not kept, so a secret it names stays out of traces.
+
+`instanceUrl` must be an https origin. A path, a query, credentials or `http:` throws a `TypeError`, so the token can only go to the org you named.
+
+`readOnly` drops the write tools, so the agent cannot change anything even with an approving handler. `allowDelete: false` leaves out the delete tool; it is ignored with `readOnly`.
+
+`timeoutMs` bounds each call, including `getToken` and reading the answer, and the run's abort signal also stops it. A timed-out call fails with code `timeout`, a cancelled one with `aborted`.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - SOQL and SOSL text is at most 20,000 characters, and SOQL cannot change data.
+> - A query follows the next-page link only when it is a path under `/services/data/` on the same origin; any other link fails with `invalid_response`.
+> - `maxRecords` is at most 2000, and one result holds at most 200,000 bytes of JSON. Whole records are dropped from the end and the result says `truncated`.
+> - `salesforce_list_objects` returns at most 1000 sObjects, and `salesforce_describe_object` at most 500 fields with 50 picklist values each.
+> - A record's `attributes` are reduced to its `type`, and records nest at most six levels.
+> - An sObject name is a letter and then letters, digits or underscores, at most 80 characters. A record id is 15 or 18 letters and digits. A write holds at most 200 fields, each a string, number, boolean, null or a list of those.
+> - Errors carry the HTTP status and Salesforce's `errorCode` only, not its message, so the model sees `MALFORMED_QUERY` but not what is wrong.
+> - Codes: `invalid_input`, `credential_unavailable`, `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `timeout`, `aborted`, `http_error` and `invalid_response`.
+> - Nothing is retried, so a write that times out may have been applied; check the record before you retry.
+
+## Related
+
+<!-- cards -->
+- [Tools](../../components/tools.md): how tools, annotations and risk work.
+- [Approvals and human review](../../components/approvals-and-hitl.md): the `approveTool` handler and its decisions.
+- [OpenAPI tools](openapi.md): tools for any other Salesforce API.
+<!-- /cards -->

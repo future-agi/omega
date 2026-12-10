@@ -1,0 +1,72 @@
+{
+  "include": ["_server"],
+  "subcommands": {
+    "communication-review": "Review how the agents in a trace communicated, and flag problems.",
+    "communication-summary": "Summarize the messages agents exchanged in a trace.",
+    "export": "Export events from the trace file in file order, across all traces unless a trace ID is selected.",
+    "get": "Show up to 500 events for one trace, with child events indented under their parents in text output or sorted by timestamp in JSON output, comparing times to the millisecond and breaking ties by ascending event ID.",
+    "list": "List one summary per trace, newest first by first event time compared to the millisecond with ties in ascending trace ID order, with event count, duration in milliseconds, event kinds and error status."
+  },
+  "flags": {
+    "--trace-file": "The trace file: a JSON array of trace events, or an object with an `events` array.",
+    "--trace-id": "Review only the events of this trace.",
+    "--require-context-leases": "Report a problem when a shared context has no lease.",
+    "--learning-artifact-plan-out": "Write a plan of what to learn from the review to this file.",
+    "--check": "Exit 1 when the review finds a problem."
+  },
+  "arguments": {
+    "traceId": "The exact trace ID, not a run ID or event ID; text output from `omega trace list` clips long IDs, so take the full ID from `omega trace list --json`. IDs that start with `--` or contain whitespace, ASCII control characters or DEL are rejected, even when quoted."
+  },
+  "subcommandFlags": {
+    "export": {
+      "--format": {
+        "summary": "Use `jsonl` for one JSON event per line or `otlp` for an OpenTelemetry JSON document with one span per event. `otlp` needs every exported timestamp to be an RFC 3339 date-time with seconds and a zone (at most nine fractional digits) within the unsigned 64-bit nanoseconds-since-epoch range; otherwise it exits 1 and writes nothing, even where `jsonl` succeeds.",
+        "default": "jsonl"
+      },
+      "--out": "Write the export unmasked to a new file instead of standard output, without overwriting an existing file; only standard output gets the CLI credential masking.",
+      "--run": "Export the trace of this Studio run, by run ID, in place of --trace-id.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_TRACES_SERVER and OMEGA_TRACES_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+    },
+    "list": {
+      "--limit": "Show at most this many traces after the offset, or all remaining traces if omitted.",
+      "--offset": {
+        "summary": "Skip this many traces, not individual events, before listing the rest.",
+        "default": 0
+      },
+      "--status": "Show only runs with this status: queued, running, paused, waiting, interrupted, succeeded, failed or cancelled; `waiting_for_input` is read as `waiting`.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_TRACES_SERVER and OMEGA_TRACES_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+    },
+    "get": {
+      "--run": "Show the trace of this Studio run, by run ID, in place of a trace ID.",
+      "--tree": "Show the run's trace tree instead of its spans: one line per step, model call, tool call or wait, with status, duration, and tokens and cost where they apply.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_TRACES_SERVER and OMEGA_TRACES_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+    },
+    "ship": {
+      "--otlp-endpoint": "The OTLP/HTTP collector URL to send spans to: `https://`, or `http://` to a loopback host (127.0.0.0/8, ::1 or localhost), without credentials, query or fragment; a URL with no path sends to `/v1/traces`.",
+      "--header-file": "A file of `Name: value` lines sent as headers with each collector request, such as an API key header; at most 16384 bytes and readable by its owner only (chmod 600).",
+      "--since": {
+        "summary": "Ship runs created at or after this time: a duration back from the current time such as 30m, 24h or 7d, or an ISO date (`YYYY-MM-DD`, read as UTC midnight) or a date-time with seconds, up to three fractional digits and a `Z` or `±HH:MM` offset.",
+        "default": "1h"
+      },
+      "--until": "Ship runs created before this time, in the same forms as --since; without it, the current time.",
+      "--status": "Ship only runs with this status, repeatable: queued, running, paused, waiting, interrupted, succeeded, failed, cancelled or waiting_for_input; without it, only finished runs (succeeded, failed, cancelled) are shipped.",
+      "--max-runs": {
+        "summary": "The most runs to ship, newest first, from 1 to 20000; when the window holds more, the older runs are not shipped and the command exits 1 (not with --dry-run).",
+        "default": 1000
+      },
+      "--batch": {
+        "summary": "How many runs go in one request to the collector, from 1 to 50, each request under 4 MiB.",
+        "default": 10
+      },
+      "--concurrency": {
+        "summary": "How many runs are read and batches sent at once, from 1 to 4.",
+        "default": 2
+      },
+      "--timeout": {
+        "summary": "Seconds to wait on each request, a whole number from 1 to 3600.",
+        "default": 30
+      },
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+    }
+  }
+}

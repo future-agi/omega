@@ -1,0 +1,28 @@
+{
+  "manifest": "omega-plugin/v1",
+  "id": "docs.tracker",
+  "name": "Tracker",
+  "version": "1.0.0",
+  "description": "Reads and comments on the issues in a JSON issue tracker.",
+  "publisher": "Omega docs",
+  "engines": { "omega": ">=0.0.1" },
+  "config": [
+    {
+      "name": "TRACKER_FILE",
+      "description": "The JSON file the issues are kept in.",
+      "required": true,
+      "secret": false
+    }
+  ],
+  "contributes": {
+    "mcpServers": [
+      {
+        "name": "tracker",
+        "command": "node",
+        "args": ["${pluginRoot}/tracker-server.ts"],
+        "env": { "TRACKER_FILE": "${config:TRACKER_FILE}" },
+        "tools": ["list_issues", "get_issue", "comment_on_issue"]
+      }
+    ]
+  }
+}

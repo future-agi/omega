@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "bfcl",
+    "dataset": "ShishirPatil/gorilla berkeley-function-call-leaderboard",
+    "repository": "https://github.com/ShishirPatil/gorilla.git",
+    "commit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+    "commitDate": "2026-03-23",
+    "checkout": "research/repos/gorilla",
+    "path": "research/repos/gorilla/berkeley-function-call-leaderboard",
+    "dataPath": "research/repos/gorilla/berkeley-function-call-leaderboard/bfcl_eval/data",
+    "versionPrefix": "BFCL_v4",
+    "records": 2501,
+    "manifestSha256": "b9663741a26d0ccbbb90d060323a14837ae98eead8d82b4d3d86af27ee72eb22",
+    "contentHashScope": "sha256 over canonical(question_entry) + NUL + canonical(possible_answer_entry) per task; possible_answer is read only by the checker shim, never by Node",
+    "runtime": "bfcl-ast-task-runtime/v1",
+    "categories": [
+      "simple_python",
+      "simple_java",
+      "simple_javascript",
+      "multiple",
+      "parallel",
+      "parallel_multiple",
+      "live_simple",
+      "live_multiple",
+      "live_parallel",
+      "live_parallel_multiple"
+    ],
+    "tasks": {
+      "simple_python": { "records": 400, "language": "python", "possibleAnswer": true },
+      "simple_java": { "records": 100, "language": "java", "possibleAnswer": true },
+      "simple_javascript": { "records": 50, "language": "javascript", "possibleAnswer": true },
+      "multiple": { "records": 200, "language": "python", "possibleAnswer": true },
+      "parallel": { "records": 200, "language": "python", "possibleAnswer": true },
+      "parallel_multiple": { "records": 200, "language": "python", "possibleAnswer": true },
+      "live_simple": { "records": 258, "language": "python", "possibleAnswer": true },
+      "live_multiple": { "records": 1053, "language": "python", "possibleAnswer": true },
+      "live_parallel": { "records": 16, "language": "python", "possibleAnswer": true },
+      "live_parallel_multiple": { "records": 24, "language": "python", "possibleAnswer": true }
+    },
+    "grader": {
+      "kind": "bfcl-ast/v1",
+      "official": "bfcl_eval.eval_checker.ast_eval.ast_checker.ast_checker + bfcl_eval.model_handler.utils.default_decode_ast_prompting / is_function_calling_format_output (invoked verbatim, not reimplemented)",
+      "shim": "pty-harness/bfcl-ast-shim.py",
+      "modelName": "omega-prompting",
+      "modelConfigStub": "bfcl_eval.constants.model_config.MODEL_CONFIG_MAPPING is stubbed to {omega-prompting: underscore_to_dot=False} so the shim need not import the provider model-handler universe (anthropic/openai/google/... clients); this is the exact official behaviour for a prompting model that emits function names verbatim, which is the interface this adapter presents. No grading logic is stubbed.",
+      "venv": "~/.cache/omega/tui-real-simulation/bfcl-venv",
+      "venvPython": "3.12",
+      "venvDeps": [
+        "tree_sitter==0.21.3",
+        "tree-sitter-java==0.21.0",
+        "tree-sitter-javascript==0.21.4",
+        "tenacity>=8.5.0",
+        "filelock"
+      ]
+    },
+    "grading": "deterministic local AST match via the official BFCL ast_checker; the model emits the call(s) as its textual final answer, the shim decodes with the official prompting decoder and grades against the possible_answer ground truth. Possible-answer files are operator-side only and never enter corpus records or public artifacts.",
+    "scope": {
+      "included": "single-turn AST categories only (v1-v3 non-live + live), all with possible_answer files and the official ast_checker path",
+      "excluded": {
+        "irrelevance / live_irrelevance / live_relevance": "deterministic-local but graded by relevance_file_runner (no possible_answer; correct output is to emit no call), which is a different checker and conflicts with the 'emit the call(s)' interface",
+        "multi_turn_base / multi_turn_miss_func / multi_turn_miss_param / multi_turn_long_context": "deterministic-local but scored by the state-based multi_turn_checker that requires a multi-step tool-executing rollout against stateful backend classes, not a single-answer AST check; out of scope for this single-final-answer adapter",
+        "memory_kv / memory_vector / memory_rec_sum": "v4 agentic; require a memory backend and multi-step rollout (vector needs embeddings); not gradeable by a single-answer AST check",
+        "web_search_base / web_search_no_snippet": "v4 agentic; require live web-search access (external service)",
+        "format_sensitivity": "non-scoring prompt-variation harness (parse_prompt_variation_params); not a leaderboard scoring category",
+        "exec_* / rest / sql / chatable": "executable categories requiring real external API/REST/SQL execution (commented out in the dataset)"
+      }
+    },
+    "license": "Apache-2.0",
+    "paper": "https://arxiv.org/abs/2402.08838"
+  }
+}

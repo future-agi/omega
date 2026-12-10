@@ -1,0 +1,18 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "translation-team",
+  "title": "A translation team",
+  "tagline": "Translates app strings per language in parallel; a check refuses any translation that drops a placeholder.",
+  "kind": "team",
+  "cover": { "emoji": "🌍", "from": "blue", "to": "green" },
+  "author": { "github": "your-account", "name": "Your Name", "kind": "community" },
+  "tags": ["translation", "fan-out", "verification"],
+  "difficulty": "intermediate",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": { "keyless": "scripted", "live": [] },
+  "run": { "keyless": ["node", "--import", "tsx", "02-no-key.ts"] },
+  "test": "team.test.ts",
+  "demo": { "cast": "demo.cast" }
+}

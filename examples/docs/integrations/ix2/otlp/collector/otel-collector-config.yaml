@@ -1,0 +1,31 @@
+# An OpenTelemetry Collector between Omega and backends that need OTLP/HTTP with a protobuf body.
+# Omega posts OTLP/HTTP JSON to the otlp receiver; each otlp_http exporter sends the same spans on,
+# encoded as protobuf. Keys come from the Collector's own environment, never from this file.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318 # (1)
+
+processors:
+  batch:
+
+exporters:
+  otlp_http/langsmith:
+    endpoint: https://api.smith.langchain.com/otel
+    encoding: proto # (2)
+    headers:
+      x-api-key: ${env:LANGSMITH_API_KEY} # (3)
+      Langsmith-Project: order-desk
+  otlp_http/phoenix:
+    endpoint: http://phoenix:6006 # (4)
+    encoding: proto
+    headers:
+      x-project-name: order-desk # (5)
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/langsmith, otlp_http/phoenix]

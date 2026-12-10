@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/azure-ai-search.md": {
+      "packages/memory/src/backends/memory-azure-ai-search.live.test.ts:31-60": [{ "text": "const ENDPOINT = process.env.OMEGA_TEST_AZURE_SEARCH_ENDPOINT;", "sha": "2b00d6d6d4c8" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:121-144": [{ "text": "export function createAzureSearchFetchClient(options: AzureSearchFetchClientOptions): AzureSearchHttpClient {", "sha": "6a371886a8ae" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:147-160": [{ "text": "export interface AzureAISearchStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "e6867179ba5c" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:171-179": [{ "text": "export function azureSearchIndexPrefix(prefix: string): string {", "sha": "5e355918f576" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:187-189": [{ "text": "export function azureSearchKeyToken(raw: string): string {", "sha": "899ba3b4c447" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:235-259": [{ "text": "private constructor(client: AzureSearchHttpClient, private readonly options: AzureAISearchStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "466acb3d92fe" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:261-267": [{ "text": "static async open(options: AzureAISearchStoreOptions = {}): Promise<AzureAISearchMemoryStore> {", "sha": "dd4e63de446d" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:261-282": [{ "text": "static async open(options: AzureAISearchStoreOptions = {}): Promise<AzureAISearchMemoryStore> {", "sha": "e65a3173d55d" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:286-288": [{ "text": "private async ensureIndex(name: string, fields: readonly Record<string, unknown>[]): Promise<void> {", "sha": "4a255231cc55" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:292-327": [{ "text": "private async page(index: string, select: readonly string[], filter: string | undefined, top: number): Promise<SearchResponse> {", "sha": "c36dc45dd976" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:332-343": [{ "text": "private async batch(index: string, actions: readonly Record<string, unknown>[]): Promise<void> {", "sha": "45b54e69d553" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:374-376": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:375": [{ "text": "memoryOperationActor(_opts == null ? undefined : ownField(_opts, \"actor\"), \"put\"); return this.putExact(createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options)); // S4c round 3: the options' own actor (P-POLL B2), its ids through the one boundary; multi-tenant: a record naming no orgId is refused first", "sha": "9c530daa14c6" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:380-387": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "af8cd3b4d4a6" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "af8cd3b4d4a6" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:398-416": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "369a42e10b3a" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:420-438": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:495-500": [{ "text": "const record = missing[i];", "sha": "fb6cda37aeba" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:67-78": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "20d956f4381f" }],
+      "packages/memory/src/backends/memory-azure-ai-search.ts:98-115": [{ "text": "export interface AzureSearchFetchClientOptions {", "sha": "b2c0e7336a2e" }],
+      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

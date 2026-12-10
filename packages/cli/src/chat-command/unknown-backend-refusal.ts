@@ -1,0 +1,52 @@
+/**
+ * An interactive or piped `omega chat` whose backend is a name the chat does not know.
+ *
+ * The backend comes from `--backend` or, without it, from the saved chat config (`.omega/chat.config.json` or
+ * `$OMEGA_HOME/config.json`). Such a start used to open the session in setup mode (the full-screen TUI, or the line
+ * chat's setup card) and exit 1 once input ended. It is now a usage error before any session starts: exit code 2,
+ * the closest backends and every one the chat knows, and nothing is run. A one-shot chat (a prompt given as an
+ * argument) keeps its own card, which already exits 2 (`chatStartupFailureExitCode`, chat/startup-runtime.ts).
+ */
+import path from "node:path";
+import { isChatBackendName, unknownBackendMessage, UNKNOWN_PROVIDER_EXIT_CODE } from "../backend-name-refusal.js";
+import { augmentArgsWithConfig, loadChatConfig, type ChatConfig } from "../chat/config.js";
+import { chatProviderBackendId } from "../chat/provider-catalog.js";
+import type { ChatCommandIo } from "../chat/types.js";
+import { valueAfter, writeOut } from "../chat/utils.js";
+
+const LEAD = "omega chat did not start: it has no backend";
+const SAVED_SOURCE = "(the backend saved in the chat config)";
+const SAVED_NOT_SHOWN = "the backend name saved in the chat config (not shown)";
+const HINT = "Declare any other name in OMEGA_PROVIDERS_FILE.";
+
+/**
+ * The refusal text when the backend this start would use is a name the chat does not know, else `undefined`.
+ * `undefined` too for a one-shot start, `--demo`, an injected provider, a missing `--backend` value (refused by its
+ * own check), and a canonical `--model <backend>/<model>`, which the model registry resolves.
+ */
+export function chatUnknownBackendText(args: readonly string[], io: ChatCommandIo): string | undefined {
+  if (io.oneShot === true || io.provider !== undefined || args.includes("--demo")) return undefined;
+  const env = io.env ?? process.env;
+  const workspaceRoot = path.resolve(io.workspace ?? valueAfter(args, "--workspace") ?? process.cwd());
+  let config: ChatConfig = {};
+  try {
+    config = loadChatConfig(workspaceRoot, env);
+  } catch {
+    // An unreadable config names no backend; the chat's own start reports it.
+  }
+  const cfgArgs = augmentArgsWithConfig(args, config);
+  const backend = valueAfter(cfgArgs, "--backend");
+  if (backend === undefined || backend.trim() === "" || backend.startsWith("-") || isChatBackendName(backend, env)) return undefined;
+  const model = valueAfter(cfgArgs, "--model");
+  if (model !== undefined && model.toLowerCase().startsWith(`${chatProviderBackendId(backend)}/`)) return undefined;
+  const saved = valueAfter(args, "--backend") === undefined;
+  return `${unknownBackendMessage({ lead: LEAD, typed: backend, env, ...(saved ? { source: SAVED_SOURCE, notShown: SAVED_NOT_SHOWN } : {}), hint: HINT })}\n`;
+}
+
+/** Writes {@link chatUnknownBackendText} and returns exit code 2 when it applies, else `undefined` (the start goes on). */
+export function refuseUnknownChatBackend(args: readonly string[], io: ChatCommandIo): number | undefined {
+  const text = chatUnknownBackendText(args, io);
+  if (text === undefined) return undefined;
+  writeOut(io, text);
+  return UNKNOWN_PROVIDER_EXIT_CODE;
+}

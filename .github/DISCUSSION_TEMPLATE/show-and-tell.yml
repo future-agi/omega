@@ -1,0 +1,101 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Show what you built with Omega: an agent, a team of agents, a skill, a plugin or a tool.
+        A GIF of a run, or its printed output, helps readers most.
+
+        Remove keys, tokens and private data from everything you paste.
+
+  - type: input
+    id: what
+    attributes:
+      label: What it is, in one sentence
+      placeholder: "Three agents triage a checkout outage, and my check reads the logs itself."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Agent
+        - Team of agents
+        - Skill
+        - Plugin
+        - Tool
+        - Template
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: parts
+    attributes:
+      label: Omega parts it uses
+      options:
+        - label: runAgent, agent() or tool()
+        - label: Handoffs or defineTeam
+        - label: runSociety
+        - label: delegate_to_society (a lead that hands a goal to a team)
+        - label: runSocietyTree or runElasticSociety
+        - label: runVerifiedTaskTree (a check on every node)
+        - label: The tool forge or tool memory
+        - label: Organs
+        - label: A memory store (say which one below)
+        - label: The terminal agent (omega chat)
+        - label: Skills or plugins
+
+  - type: input
+    id: code
+    attributes:
+      label: Link to the code
+      placeholder: https://github.com/you/your-project
+    validations:
+      required: true
+
+  - type: textarea
+    id: demo
+    attributes:
+      label: Demo
+      description: Drag a GIF or a video here, or paste the output of a run in a code block.
+
+  - type: input
+    id: model
+    attributes:
+      label: Model providers you ran it on
+      placeholder: "openai, anthropic, a local model, or scripted models with no key"
+
+  - type: dropdown
+    id: keyless
+    attributes:
+      label: Does it run with no API key (scripted models)?
+      options:
+        - Yes, and a test runs it
+        - Not yet
+
+  - type: textarea
+    id: learned
+    attributes:
+      label: What worked, and what did not
+      description: A wrong "done" your check caught, a limit you hit, a page that was missing.
+
+  - type: checkboxes
+    id: hub
+    attributes:
+      label: Omega Hub
+      options:
+        - label: >-
+            I would like it on the Omega Hub. I will open a pull request that adds hub/<id>/ with
+            omega hub new and omega hub check --record ("Share what you built" in CONTRIBUTING.md).
+        - label: >-
+            Add it to the Hub for me. A maintainer may write the entry from this post and open the
+            pull request, labelled hub-on-behalf; I will answer questions in this thread.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before posting
+      options:
+        - label: I removed credentials and private data from everything I pasted.
+          required: true

@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test-support.ts",
+    "src/testing/forge-embedder.ts",
+    "src/backends/memory-azure-ai-search-fake.ts",
+    "src/backends/memory-databricks-vector-search-fake.ts",
+    "src/backends/memory-mochow-fake.ts",
+    "src/backends/memory-neptune-analytics-fake.ts",
+    "src/backends/memory-neptune-fake.ts",
+    "src/backends/memory-pinecone-fake.ts",
+    "src/backends/memory-s3-vectors-fake.ts",
+    "src/backends/memory-turbopuffer-fake.ts",
+    "src/backends/memory-upstash-vector-fake.ts"
+  ]
+}

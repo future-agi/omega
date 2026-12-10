@@ -1,0 +1,5 @@
+{
+  "name": "omega-hub-ci-release-gate",
+  "private": true,
+  "type": "module"
+}

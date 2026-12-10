@@ -1,0 +1,1595 @@
+{
+  "dataset": "hkust-nlp/Toolathlon",
+  "title": "The Tool Decathlon (ICLR 2026)",
+  "repo": "https://github.com/hkust-nlp/Toolathlon.git",
+  "commit": "6bf23fde7383086eb05e27eb1c5b77fe82c4b503",
+  "branch": "main",
+  "path": "research/repos/toolathlon",
+  "taskRoot": "tasks/finalpool",
+  "records": 108,
+  "generatedAt": "2026-07-13T02:36:53.433Z",
+  "gradingContract": {
+    "invocation": "uv run --frozen python tasks/finalpool/<task>/evaluation/main.py --res_log_file <log> --agent_workspace <ws> --groundtruth_workspace <gt> --launch_time <t>",
+    "passRule": "exit code 0 (mirrors utils/evaluation/evaluator.py TaskEvaluator)",
+    "llmJudge": false,
+    "harnessFileSha256": {
+      "utils/evaluation/evaluator.py": "7fd166e18d9ea114ddf9dadfc93acf2d55cb4b4f09c64e7ed01702d6a0e66ee7",
+      "utils/data_structures/task_config.py": "da9f87c487dedddfb049a4d2b7d4b048f143511f2306beedf535dfebcfac7a2e",
+      "pyproject.toml": "58347b7fc8aec2a3c3ca1e00846380d6c0e1722ad518df4219edab7ce7489ca8",
+      "uv.lock": "9896d725eada7cfcab8b4426c47994b46bffb20718bba029aa0bdd34a938f068"
+    }
+  },
+  "classification": {
+    "axis": "task_config.json needed_mcp_servers -> local-pure | local-docker | external-saas | live-web",
+    "counts": {
+      "local-pure": 15,
+      "local-docker": 18,
+      "external-saas": 52,
+      "live-web": 23
+    },
+    "feasibilityClassA": 33,
+    "runnableNow": 15
+  },
+  "tasks": {
+    "ab-testing": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google-cloud",
+        "filesystem"
+      ],
+      "contentSha256": "51b7226cf4b8d1955473b479aa7101157c999bfe1e5516f840726d70e4e9dc0e",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "academic-pdf-report": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "playwright_with_chunk",
+        "excel",
+        "terminal",
+        "arxiv_local",
+        "pdf-tools",
+        "fetch"
+      ],
+      "contentSha256": "ee176a04f1fb16a9a1cb38ce9f9890ad21b2491065e8ed1551a66b92ac9b3650",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk, arxiv_local, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "academic-warning": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google-cloud",
+        "excel",
+        "filesystem"
+      ],
+      "contentSha256": "02d9801a479ceb6058644dfe459046ef67e503fa0d738110259a3eee5b910243",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "add-bibtex": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "scholarly",
+        "playwright_with_chunk",
+        "filesystem",
+        "terminal",
+        "fetch"
+      ],
+      "contentSha256": "58c117d974753178779dacc6112a28925ffa5f993bd572052b93de915777c36c",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (scholarly, playwright_with_chunk, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "apply-phd-email": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "memory",
+        "emails",
+        "terminal",
+        "pdf-tools"
+      ],
+      "contentSha256": "ee7758a547d0b6614a3a98f69685169c3dac3e320f879de61f2a84351c353985",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "arrange-workspace": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "pdf-tools",
+        "excel"
+      ],
+      "contentSha256": "3cbcdc30901bd32e9086d40879baf68d291698d6ea67f154b3fd8aa7de2300b3",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": null
+    },
+    "canvas-arrange-exam": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "canvas",
+        "emails",
+        "memory",
+        "terminal"
+      ],
+      "contentSha256": "ad45774c848fabe2f152821153a8922d754a93cad13546150eb6c4f11713c013",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-art-manager": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "canvas",
+        "terminal",
+        "emails"
+      ],
+      "contentSha256": "11fd49e6bb269b0e59d9190ea2831b9f610cb60ce62e8cef8b94c46cf3ef2e1a",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-art-quiz": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "canvas",
+        "terminal"
+      ],
+      "contentSha256": "481197e4b943c3a786c59ee08e1589b1944e6dfcfc646cc775b9f30ee272df28",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-do-quiz": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "memory",
+        "canvas"
+      ],
+      "contentSha256": "1cf282aad9192f71f0d93384b62f822243f8885043a9f55c74f83ad079893376",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-homework-grader-python": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "canvas",
+        "filesystem",
+        "terminal",
+        "emails"
+      ],
+      "contentSha256": "f6185d35520b3ccd8705fb8345c4ee77fb2c0711cf5e2dec6c3bbac196c1d4e9",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-list-test": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "canvas",
+        "memory"
+      ],
+      "contentSha256": "36ec08cf85a292fd3734f1f27a2e30707f8375157fd29ed9f33881cd4933c9d2",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-new-students-notification": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "canvas"
+      ],
+      "contentSha256": "0a8004174b421b743d55afb8ad6935f3dfc504217497c581f9d1eac63e4c0d7d",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "canvas-submit-late-work": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "canvas",
+        "memory",
+        "filesystem",
+        "emails"
+      ],
+      "contentSha256": "22823f91a42e120937c119b593f11499ccdac4d9cbc46b8e8585b63c8a6c1d48",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (canvas, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "cooking-guidance": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "howtocook"
+      ],
+      "contentSha256": "7183fcc3154f3555261d6e0f1af7508e1ec492b59beb32e8ba69d95c6db4500a",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "course-assistant": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "excel",
+        "emails",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "87647e33657374aeab809a46a796bd743d2592fd0bdd5a57efa33e162e109207",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "course-schedule": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "memory",
+        "excel",
+        "pdf-tools",
+        "fetch"
+      ],
+      "contentSha256": "2cce0c6d3a3376aa75edd5f561b9bc4ca4f0c9f21c0265d290200e74e6c58870",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "courses-ta-hws": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "terminal",
+        "excel",
+        "filesystem"
+      ],
+      "contentSha256": "c13a738e1ee1d07bb152ceff7a969b9a11bc1411ceed0c19ed24a02bf4e78052",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": null
+    },
+    "cvpr-research": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "fetch",
+        "playwright_with_chunk"
+      ],
+      "contentSha256": "885fbb34c800856feb4fbfd3f4709d1e957b9ddaf9fac5490a8978f8411ba26f",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (fetch, playwright_with_chunk); non-hermetic data sources make grading non-deterministic here"
+    },
+    "dataset-license-issue": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "huggingface",
+        "github",
+        "terminal",
+        "fetch"
+      ],
+      "contentSha256": "cbe7be03ac6a5dc755d6b129a802cab43f3ff20cb0351ed625013d0a8cca4711",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: huggingface, github"
+    },
+    "detect-revised-terms": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "pdf-tools"
+      ],
+      "contentSha256": "5b22a8c3038d7f93fecdd9b8619d9e827ab87d61afd0bd11e99db1275f1121dc",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "dietary-health": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "howtocook",
+        "excel",
+        "terminal"
+      ],
+      "contentSha256": "e7d0a73c4bdf790d3e1772061ab6cd21ebbdb2ae422694cc976f63155ee94712",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "email-paper-homepage": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "github"
+      ],
+      "contentSha256": "cad18067cdcd99437466337d57599e69e77e16e865954d0944a85670ff9887c0",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: github"
+    },
+    "excel-data-transformation": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "excel",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "2c6df6a0d6a45694c07acfe09af442b70d721a8e615b85739811d74035039847",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "excel-market-research": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "excel",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "59d87738f0490f2216dc4ec69c4fb2add3608fa1ed66ec5a988f6e73c62b6f0c",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "experiments-recordings": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "notion",
+        "wandb",
+        "terminal",
+        "filesystem"
+      ],
+      "contentSha256": "1cd37470fd193ae30c394b77fb1976414efcbfb923294fa03e1334cde9ccbfe7",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: notion, wandb"
+    },
+    "fillout-online-forms": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "playwright_with_chunk",
+        "memory",
+        "filesystem"
+      ],
+      "contentSha256": "95f72bf3cd929ca72655406a0751fc177cd36b3f61af8ca5254de2a54e4b9266",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk); non-hermetic data sources make grading non-deterministic here"
+    },
+    "filter-low-selling-products": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "filesystem",
+        "emails"
+      ],
+      "contentSha256": "d2caaf7793ab4839642b2cb9fd169f07665f69e4d9111ea1b36cbc8dcdfa0155",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (woocommerce, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "find-alita-paper": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "arxiv_local",
+        "filesystem",
+        "scholarly"
+      ],
+      "contentSha256": "47b4e1e1bfb5421b9c12d17ff4971d4399b6c67fb94a903107eb964ce68a7987",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (arxiv_local, scholarly); non-hermetic data sources make grading non-deterministic here"
+    },
+    "flagged-transactions": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google-cloud",
+        "excel",
+        "terminal",
+        "filesystem"
+      ],
+      "contentSha256": "29de9b997e23cf5db27751a5ddeaff0195bf2216cfeaa59d7e3435d1dd5d46b7",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "game-statistics": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google-cloud",
+        "terminal"
+      ],
+      "contentSha256": "0e56d54f777ffe7bf0b5e80017ae31d891f06ccbff22c851ac9958f2b23636ef",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "gdp-cr5-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google_sheet",
+        "playwright_with_chunk",
+        "fetch"
+      ],
+      "contentSha256": "225cfeac6d72cfff3f7fa37a30e499481512ceaf979da1727ca494a9aaf47187",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "git-bug-hunt": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "git",
+        "terminal",
+        "filesystem",
+        "emails"
+      ],
+      "contentSha256": "ba499ca8139a9b01296f33cb78616266f37cd671e0d49257d2525ecd1f777f22",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "git-milestone": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "fetch"
+      ],
+      "contentSha256": "cfa6233ef36a5a5cb48f47ca2d032d1cf9214492e312ff49af66884f1ad14782",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "git-repo": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "github",
+        "filesystem",
+        "pdf-tools"
+      ],
+      "contentSha256": "fb156e22d6d873fabb04cc4e8cd731fb42ddef6e5a03ccd700543579dad93eb7",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: github"
+    },
+    "hk-top-conf": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "playwright_with_chunk",
+        "fetch"
+      ],
+      "contentSha256": "d0a6ace97df4f3fbc0eccb82eb094bcfdff1c0f1b60d99727849842f46c03656",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "huggingface-upload": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "huggingface"
+      ],
+      "contentSha256": "eb4778d08db58217b0aca09ee973a330bab7d79420e570bd6a92c2417a3ba6b9",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: huggingface"
+    },
+    "identify-all-songs": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "youtube-transcript",
+        "playwright_with_chunk",
+        "fetch"
+      ],
+      "contentSha256": "80dc673e828d3292b822813caafd41608a8707f496f800b5d26fd2b3aa1456f7",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (youtube-transcript, playwright_with_chunk, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "imagenet": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "pdf-tools"
+      ],
+      "contentSha256": "b3770cfabd09618c4b13ce9bc2d70bcb989842c92a2927e115b64618e681acf7",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "inter-final-performance-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "playwright_with_chunk",
+        "google_sheet",
+        "terminal",
+        "fetch"
+      ],
+      "contentSha256": "81b18493b514a6762e68352c6287bc2923c691022c64c491528c82eb44b5c124",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "interview-report": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "word"
+      ],
+      "contentSha256": "97f739e7361a5b87d243d2e0bac188351306bd753b211449dcd236e528bc9244",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": null
+    },
+    "inventory-sync": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "filesystem"
+      ],
+      "contentSha256": "461270d69f1cb459e831a08ea65626cb9469d8cae15fdd171de56178920c0ed7",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (woocommerce) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "investment-decision-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "yahoo-finance",
+        "google_sheet",
+        "excel",
+        "filesystem"
+      ],
+      "contentSha256": "1faf6ce08b1a8c700b6e32f6b1e50f69e37718fb951bace67474856b5e38e176",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "invoice-org": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "pdf-tools",
+        "filesystem",
+        "yahoo-finance",
+        "excel"
+      ],
+      "contentSha256": "4b15eab0babd4de612832202f4c2c67305434be1e74fd09bd9aa1560ccec49f0",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (yahoo-finance); non-hermetic data sources make grading non-deterministic here"
+    },
+    "ipad-edu-price": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "yahoo-finance",
+        "playwright_with_chunk",
+        "fetch"
+      ],
+      "contentSha256": "d2c7335d696e1bea09a5351570a76dd73950dcf20e69d83a88de1c8926cdcd89",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (yahoo-finance, playwright_with_chunk, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "k8s-deployment-cleanup": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "k8s",
+        "emails",
+        "pdf-tools",
+        "filesystem"
+      ],
+      "contentSha256": "a904abe2846a500befcd207bae8269130850d2b61756ffeb45a30dfa89839f58",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (k8s, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "k8s-mysql": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "k8s",
+        "filesystem"
+      ],
+      "contentSha256": "9d417fe9bd6773fa2f84a242d60354f5826cfe1be8999ba12ea62154b6e636e8",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (k8s) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "k8s-pr-preview-testing": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "terminal",
+        "filesystem",
+        "playwright_with_chunk",
+        "k8s"
+      ],
+      "contentSha256": "464f72775bde81750c160074ba0cd672a20058634c4f0be9f2d2818d89ac1ce0",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk); non-hermetic data sources make grading non-deterministic here"
+    },
+    "k8s-redis-helm-upgrade": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "k8s",
+        "terminal",
+        "filesystem"
+      ],
+      "contentSha256": "23a833991098619f69184a55774505ec31b48a528fdf624d4ad3411748f494ec",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (k8s) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "k8s-safety-audit": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "k8s",
+        "google_sheet",
+        "filesystem"
+      ],
+      "contentSha256": "f6c98fe3996bbfd709bba94b9ee2486d547386e986bee00e009882751a2ea6d6",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "landing-task-reminder": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "snowflake",
+        "pdf-tools",
+        "filesystem"
+      ],
+      "contentSha256": "9243b9c5eddadb2915cfdb75a1dda360649468ecc349cf29bc730b7eeba00758",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: snowflake"
+    },
+    "language-school": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "playwright_with_chunk",
+        "excel",
+        "fetch",
+        "terminal"
+      ],
+      "contentSha256": "27742d461fe014bb645e05d01e97f10a3e1f252603c30f544fdb30671ba03937",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "latex-prompt-box": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "arxiv-latex",
+        "terminal"
+      ],
+      "contentSha256": "d545acb5c8b65cce5b9dbfdbf8ba3a2c75a8c1d26375717873abb981d2da903a",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (arxiv-latex); non-hermetic data sources make grading non-deterministic here"
+    },
+    "live-transactions": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google-cloud",
+        "filesystem"
+      ],
+      "contentSha256": "467539cb3f9b892128cee4d4f671d4726a050623cb41a6450425cacc8f42b019",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "llm-training-dataset": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "playwright_with_chunk",
+        "google_sheet",
+        "scholarly",
+        "fetch"
+      ],
+      "contentSha256": "5146f06cd1cc0659a43e794c647959d3b3bceecb57277345451e25c5ebd63313",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "logical-datasets-collection": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "scholarly",
+        "arxiv_local",
+        "pdf-tools",
+        "fetch"
+      ],
+      "contentSha256": "8808411df65c489bfe9e214d10b5f2af557287e8e1cdeaf38506a0ce14b802c6",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (scholarly, arxiv_local, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "machine-operating": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google-cloud",
+        "filesystem",
+        "excel"
+      ],
+      "contentSha256": "3f103d98dc47fd97abaab0782529d9915ab692e9bc4520cf40c1cd295a69ebcc",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "meeting-assign": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "fetch",
+        "emails",
+        "playwright_with_chunk",
+        "filesystem"
+      ],
+      "contentSha256": "5fdfc7da91240c842c4d4b15b01c6f880b2fde03e708cb5c12c25833e7a807f3",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (fetch, playwright_with_chunk); non-hermetic data sources make grading non-deterministic here"
+    },
+    "merge-hf-datasets": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "huggingface",
+        "terminal",
+        "filesystem"
+      ],
+      "contentSha256": "3ea5af396607a30ca426f233f9b96cf8c572c4a08ebd5ffb5cde2d976041f8e9",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: huggingface"
+    },
+    "mrbeast-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "youtube",
+        "filesystem",
+        "excel",
+        "youtube-transcript"
+      ],
+      "contentSha256": "b92df52db1123344cbb2dd60a296187c95171e2f2aaec21ce9b0a5618a8d9674",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: youtube"
+    },
+    "music-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "excel",
+        "google_sheet",
+        "terminal"
+      ],
+      "contentSha256": "bbfb326db63a047e99cc3cb6ab879f5b98cf6ed95c824ca06fab05dabc9cd08c",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "nhl-b2b-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google_sheet",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "b48000bda2784487c698567edf4248cfaa39ebea6b3e350bd29c91e30b387b87",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "notion-find-job": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google_map",
+        "notion",
+        "emails",
+        "playwright_with_chunk"
+      ],
+      "contentSha256": "aac481285324bbc51c332d6c8f8b0d4f1728875631026abdce4fdc6cba28130c",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_map, notion"
+    },
+    "notion-hr": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "emails",
+        "notion",
+        "pdf-tools"
+      ],
+      "contentSha256": "1e8a89312ac0a0169cfe5446f7c31793df44633359631f653613869bf7380a7d",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: notion"
+    },
+    "notion-movies": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "playwright_with_chunk",
+        "notion",
+        "fetch"
+      ],
+      "contentSha256": "224b71ce95829b957a0c987fd90a9d8ad6a36afeaf12c8ff12d27ab0fad63da0",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: notion"
+    },
+    "notion-personal-website": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "word",
+        "notion"
+      ],
+      "contentSha256": "aa9e9aca19fb883cc60adff30869615d5c18032c143e01c72542afec77146489",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: notion"
+    },
+    "nvidia-market": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "yahoo-finance",
+        "filesystem",
+        "terminal",
+        "playwright_with_chunk",
+        "excel",
+        "fetch"
+      ],
+      "contentSha256": "7564134fc959a24343084a16828ed3bed1e0c7e1b65d6919f034749ddc9eedcd",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (yahoo-finance, playwright_with_chunk, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "nvidia-stock-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "yahoo-finance",
+        "filesystem",
+        "terminal",
+        "excel",
+        "web_search",
+        "playwright_with_chunk"
+      ],
+      "contentSha256": "74b3824ad092293cb16e79ad418605b8dc87df632626e8a0980f24cce639f664",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: web_search"
+    },
+    "oil-price": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "yahoo-finance",
+        "notion",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "8abf3ab6e5d450b400a3c7d56e0af1bc9ede3a1fb364df8822d9806e1c6c559b",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: notion"
+    },
+    "paper-checker": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "4fddc53efe0a3d26dc2df2638f02a51b6ea8f283facc097022951b13dad5f0f4",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": null
+    },
+    "payable-invoice-checker": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "pdf-tools",
+        "filesystem",
+        "snowflake"
+      ],
+      "contentSha256": "754ce55e4d1e3195c940bf0146590a12aca84e7f8e9052b0012435911b21e6cc",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: snowflake"
+    },
+    "personal-website-construct": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "memory",
+        "github"
+      ],
+      "contentSha256": "ccd73f0233462e2a573c0a51e4f0625f3d4ff4814d4de8ee1e3032500385f2e1",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: github"
+    },
+    "ppt-analysis": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "pptx",
+        "filesystem",
+        "pdf-tools"
+      ],
+      "contentSha256": "5343039b429a17c014661c020ab1d01723ad0a63b8056b7723a7a01ae78f6d0e",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "price-comparison": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "pdf-tools",
+        "google-cloud"
+      ],
+      "contentSha256": "8d51cab86b6cf93b3a77d4cc1f0d00cfe0c35d75d1131dc636cccf93da46d2a4",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "privacy-desensitization": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "f97b86076032bca9fa11903395a1880ded2235167fbf989c54d3ccdf407ed27e",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": null
+    },
+    "profile-update-online": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "playwright_with_chunk",
+        "scholarly",
+        "arxiv_local",
+        "pdf-tools"
+      ],
+      "contentSha256": "c03f48ed31020b93802feb05ed6f95d2e0f70eed90db8379a0078e304778ced9",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk, scholarly, arxiv_local); non-hermetic data sources make grading non-deterministic here"
+    },
+    "quantitative-financial-analysis": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "yahoo-finance",
+        "google_sheet",
+        "notion",
+        "terminal"
+      ],
+      "contentSha256": "63d605ad3ccdc9083a0f88e9410c4aaa7d3d2c31a970ec3a0d0efa3ba9f3d762",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet, notion"
+    },
+    "reimbursement-form-filler": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "excel",
+        "pdf-tools",
+        "terminal"
+      ],
+      "contentSha256": "2c50210bd5ed424f8482325fc364c0d8e716154ada15e3c6b542365a1f960c95",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": null
+    },
+    "sales-accounting": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "memory",
+        "excel",
+        "filesystem"
+      ],
+      "contentSha256": "9d3adfa4193b317a0d5969cc44b30d959a5485b0f6b9e13d49ccb12908b8c520",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "search-ca-school": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "google_map",
+        "playwright_with_chunk",
+        "fetch"
+      ],
+      "contentSha256": "644fb8bec0b0e2477c942981af90f2b51c902d73835d007170dc6d69fac8d2e5",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_map"
+    },
+    "set-conf-cr-ddl": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "google_calendar"
+      ],
+      "contentSha256": "e0443a71ca61ae2370509dd8d12edac1cbd1f89349a0455ac12f5aee5b59ea25",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_calendar"
+    },
+    "shopping-helper": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "playwright_with_chunk"
+      ],
+      "contentSha256": "f4c19ff83d614b65f24bf18d38e60354c3e39c9f6d2485d71a10828b5980a2ac",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (playwright_with_chunk); non-hermetic data sources make grading non-deterministic here"
+    },
+    "sla-timeout-monitor": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "snowflake",
+        "filesystem",
+        "pdf-tools",
+        "terminal"
+      ],
+      "contentSha256": "2a59d5e226d35c87641c5f674a12095569844e4d431f8efd29dd35de92d3cfdb",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: snowflake"
+    },
+    "stock-build-position": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "excel",
+        "yahoo-finance",
+        "terminal"
+      ],
+      "contentSha256": "4b77710564654232d1231d240428f57f9b33a97f923cae5038f04180d445b446",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (yahoo-finance); non-hermetic data sources make grading non-deterministic here"
+    },
+    "student-interview": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "google_calendar"
+      ],
+      "contentSha256": "99d0985a39fce776782626358807a400a5eb68e5f1db18a21868e3eb3a7dcf72",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_calendar"
+    },
+    "subway-planning": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google_map",
+        "filesystem",
+        "playwright_with_chunk",
+        "fetch"
+      ],
+      "contentSha256": "d15007994eed59a0ca9e303cc7a150914e9a7bdbd730c3f802ec0ff1aae849a8",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_map"
+    },
+    "sync-todo-to-readme": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "git",
+        "github"
+      ],
+      "contentSha256": "8168f277707ef5a4964456690705b52b384f6f194b0a3f586012d120844daa8b",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: github"
+    },
+    "task-tracker": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "github",
+        "notion"
+      ],
+      "contentSha256": "592a27b7a8d9386ab845389d4a05f048d035904e180db0a70612cb8b8b4543fd",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: github, notion"
+    },
+    "train-ticket-plan": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "rail_12306",
+        "terminal",
+        "fetch"
+      ],
+      "contentSha256": "a5ed991d38f84246d5718450ab627167711ed61bdc77cd715d99f5c1071ece66",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (rail_12306, fetch); non-hermetic data sources make grading non-deterministic here"
+    },
+    "travel-exchange": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "terminal",
+        "filesystem",
+        "yahoo-finance"
+      ],
+      "contentSha256": "b469c9f58c8ffd3d00b851bd5a6318fa523c318ac25a6898ce94a9e1993e0e27",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (yahoo-finance); non-hermetic data sources make grading non-deterministic here"
+    },
+    "travel-expense-reimbursement": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "emails",
+        "snowflake",
+        "pdf-tools",
+        "filesystem"
+      ],
+      "contentSha256": "197f664cc1c7b1aec33261affefbaf39b74c631d7d8f2874671be42cae359284",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: snowflake"
+    },
+    "trip-adviser": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google_map",
+        "fetch",
+        "filesystem",
+        "playwright_with_chunk"
+      ],
+      "contentSha256": "ebe7c0891fc469e2be3a4bc7a9623f92b812398bb1bd1d86c26637bbff5e876a",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_map"
+    },
+    "trip-itinerary-generator": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "google_map",
+        "playwright_with_chunk"
+      ],
+      "contentSha256": "b080b33706b46a2fb886f833bec7dd4bd3f94eba7799da17906347fc9dfc9865",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_map"
+    },
+    "university-course-selection": {
+      "classification": "local-pure",
+      "feasibilityClass": "a",
+      "runnable": true,
+      "neededMcpServers": [
+        "filesystem",
+        "pdf-tools",
+        "terminal",
+        "excel"
+      ],
+      "contentSha256": "df38a9af638885ac38e132e90cfcfa3b0077b9f9a9f98c2aa57d9efaf188dd98",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": null
+    },
+    "update-material-inventory": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "google_sheet",
+        "woocommerce"
+      ],
+      "contentSha256": "ab8e9df93bc454aa16ba24eae7c753eb1f87cf6ca1b10326b3d067644cbe133a",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "upenn-campus-route": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "filesystem",
+        "terminal",
+        "google_map",
+        "fetch"
+      ],
+      "contentSha256": "a97a4ab83fd3dbaeeaf22fc046dad4c172d9703b0fe079334807330dcd1d8323",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_map"
+    },
+    "verl-dataset": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "huggingface",
+        "filesystem",
+        "fetch"
+      ],
+      "contentSha256": "cc3a8dc051e5631e088fec49940ae58f1cd579ad587eba75358e0def34da9af9",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: huggingface"
+    },
+    "vlm-history-completer": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "playwright_with_chunk",
+        "google_sheet",
+        "arxiv_local",
+        "huggingface",
+        "fetch"
+      ],
+      "contentSha256": "94befea4186a5acacd83ce72c79a34a0a31b84ed32f8804fa24d9591a343b71f",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet, huggingface"
+    },
+    "wandb-best-score": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "wandb",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "c7127b579986935fab8205da637108ce2d6cfdb2bf78fbc24ad316743f47b8ed",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: wandb"
+    },
+    "wandb-shortest-length": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "wandb",
+        "filesystem",
+        "terminal",
+        "excel"
+      ],
+      "contentSha256": "9e30f4d9831b6589cdaec0dda6770289b99f86c9286e9d3cdb020e78897f34fd",
+      "hasGroundtruth": true,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: wandb"
+    },
+    "woocommerce-customer-survey": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "emails",
+        "google_forms",
+        "filesystem"
+      ],
+      "contentSha256": "0168bad381b24bd9e782b180397ba8e7d559ce83feb8444c8b26b1fb3eeefb00",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_forms"
+    },
+    "woocommerce-new-product": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "filesystem",
+        "emails"
+      ],
+      "contentSha256": "ae3af0560bb7c1360e2302452f2caae12ccdabdcec0fdab948f96ac3b51ecaa5",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (woocommerce, emails) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "woocommerce-new-welcome": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "filesystem",
+        "terminal",
+        "google-cloud",
+        "emails"
+      ],
+      "contentSha256": "6f5375b817b6bc324438b81b38971b58b755d62141766407dc1b9ac172606811",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google-cloud"
+    },
+    "woocommerce-product-recall": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "emails",
+        "google_forms",
+        "filesystem"
+      ],
+      "contentSha256": "fdf06125ab730da70dfbd8bc84e694e746f1402903aaa42154c100d0bb93e70c",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_forms"
+    },
+    "woocommerce-stock-alert": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce",
+        "google_sheet",
+        "emails",
+        "filesystem"
+      ],
+      "contentSha256": "55209ae80eb9256104a8471dc92c2e29161cb9ac78d5ae53892dbc5d48871a48",
+      "hasGroundtruth": false,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: google_sheet"
+    },
+    "woocommerce-update-cover": {
+      "classification": "local-docker",
+      "feasibilityClass": "a",
+      "runnable": false,
+      "neededMcpServers": [
+        "woocommerce"
+      ],
+      "contentSha256": "a4ea99678773071db9f3a69c0437ec07272e5a898385acff7e6ceab420ce6c2f",
+      "hasGroundtruth": true,
+      "hasPreprocess": true,
+      "unmetRequirement": "requires the Toolathlon local docker service stack (woocommerce) deployed via global_preparation/deploy_containers.sh + configs/token_key_session.py; this harness does not provision that stack"
+    },
+    "yahoo-analysis": {
+      "classification": "live-web",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "yahoo-finance",
+        "filesystem",
+        "terminal"
+      ],
+      "contentSha256": "222919053fbb8ad53c89a768b55f179386e651d4578f0f1e171c13e570963719",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires live public-internet MCP servers (yahoo-finance); non-hermetic data sources make grading non-deterministic here"
+    },
+    "youtube-repo": {
+      "classification": "external-saas",
+      "feasibilityClass": "b",
+      "runnable": false,
+      "neededMcpServers": [
+        "youtube",
+        "youtube-transcript",
+        "filesystem",
+        "fetch",
+        "github"
+      ],
+      "contentSha256": "754bbb3f0217c8fd392c96cfba94aa4a54981f26fb7994937ccc488b9cd12d4a",
+      "hasGroundtruth": false,
+      "hasPreprocess": false,
+      "unmetRequirement": "requires registered external SaaS accounts/API keys for MCP servers: youtube, github"
+    }
+  }
+}

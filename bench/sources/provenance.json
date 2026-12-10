@@ -1,0 +1,25 @@
+{
+  "source": "omega-benchmark-downloads local pinned acquisition scaffold",
+  "copiedFiles": [
+    {
+      "path": "download.py",
+      "sha256": "de0ee6dd505c28ab3f24b9aa39e220dff653ee5a2aaaad99aaf58283df485a13"
+    },
+    {
+      "path": "catalog.json",
+      "sha256": "d762a771a03919c2ba2c154ee111c81f985e2597d30f1f0d4c08dc4afe97decc"
+    },
+    {
+      "path": "requirements-optional.txt",
+      "sha256": "2a0b786a19eb27cb24f1c73c61eebf667287b4a7e2081862a5873899b9415a6a"
+    },
+    {
+      "path": "tests/test_download.py",
+      "sha256": "82d9346167f035f162f6555a5038de52182942dfcca0a9c9c81017e2f825efe5",
+      "originalSha256": "82bf4962fc2f6e1799eb48b096bf7de140a3ee82f5fc5665413fd7f822ab0928",
+      "adaptation": "Add the sources directory to the test import path so unittest discovery works from repository root."
+    }
+  ],
+  "license": "Apache-2.0; repository LICENSE applies",
+  "catalogModified": false
+}

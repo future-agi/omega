@@ -1,0 +1,39 @@
+{
+  "subcommands": {
+    "list": "List the realtime sessions.",
+    "get": "Show one session.",
+    "events": "List a session's events.",
+    "start": "Start a realtime session.",
+    "input": "Send text input to a session.",
+    "turn": "End the current turn and ask the agent to respond.",
+    "signal": "Send a signal, such as an audio level, to a session.",
+    "media-frame-speech-input": "Send audio frames to a session as speech input.",
+    "stats": "Report transport statistics, such as latency and packet loss, for a session.",
+    "replay": "Replay a session's events.",
+    "interrupt": "Interrupt the agent while it is speaking.",
+    "close": "Close a session."
+  },
+  "flags": {
+    "--server": "The URL of the Omega server that runs the sessions.",
+    "--agent-id": "The id of an agent the server knows, to run in the session.",
+    "--agent": "An agent spec file to run in the session.",
+    "--session-id": "The id to give the new session.",
+    "--transport": "How audio travels: through a realtime room or browser WebRTC.",
+    "--text": "The text to send.",
+    "--source": "Where the input came from, recorded with it.",
+    "--metadata-json": "Metadata for the turn, as JSON.",
+    "--kind": "The kind of signal, such as `audio_level`.",
+    "--audio-level": "The audio level, from 0 to 1.",
+    "--frames-file": "A JSON file with the audio frames.",
+    "--append-frames": "Add the frames to the frames already sent instead of replacing them.",
+    "--base64": "The frames are base64-encoded.",
+    "--stream": "Send the frames as a stream.",
+    "--latency-ms": "The measured latency, in milliseconds.",
+    "--packet-loss": "The measured packet loss, from 0 to 1.",
+    "--provider": "The transport provider the statistics come from.",
+    "--reason": "Why, recorded with the change."
+  },
+  "arguments": {
+    "sessionId": "The session's id. `omega realtime list` shows them."
+  }
+}

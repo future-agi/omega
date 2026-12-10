@@ -1,0 +1,137 @@
+# Self-hosted Langfuse for the live test, cut down from Langfuse's own docker-compose.yml: the web
+# app, the worker, and the Postgres, ClickHouse, Redis and MinIO they need. Every password here is a
+# throwaway for a local test. Only the web app's port is published, on 127.0.0.1.
+#
+# LANGFUSE_INIT_* creates an organization, a project and its API key pair on first start, so the
+# test has keys without anyone opening the UI. The pair is the one the test sends:
+# pk-lf-omega-live and sk-lf-omega-live.
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres
+  SALT: omega-live-salt
+  ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+  # Must name the PUBLISHED port, or UI sign-in redirects to a port nothing listens on.
+  NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT:-62300}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: clickhouse
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: omega-live-redis
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+
+x-depends: &depends
+  postgres:
+    condition: service_healthy
+  clickhouse:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+
+services:
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:4.53.0
+    depends_on: *depends
+    # The web app runs its database migrations at start; with a smaller heap they run out of memory.
+    mem_limit: 2g
+    ports:
+      - 127.0.0.1:${LANGFUSE_PORT:-62300}:3000
+    # The migrations take two minutes or more before the app serves anything. This check makes
+    # `docker compose up --wait` return only once the public API answers.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://$${HOSTNAME}:3000/api/public/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      start_period: 300s
+      retries: 6
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: omega-live-nextauth
+      NODE_OPTIONS: --max-old-space-size=1536
+      LANGFUSE_INIT_ORG_ID: omega-live-org
+      LANGFUSE_INIT_ORG_NAME: Omega live test
+      LANGFUSE_INIT_PROJECT_ID: omega-live-project
+      LANGFUSE_INIT_PROJECT_NAME: order-desk
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-omega-live
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-omega-live
+      LANGFUSE_INIT_USER_EMAIL: omega-live@example.com
+      LANGFUSE_INIT_USER_NAME: Omega live test
+      LANGFUSE_INIT_USER_PASSWORD: omega-live-password
+
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.53.0
+    depends_on: *depends
+    mem_limit: 768m
+    environment: *langfuse-env
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://$${HOSTNAME}:3030/api/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      start_period: 300s
+      retries: 6
+
+  postgres:
+    image: postgres:16-alpine
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.12-alpine
+    user: "101:101"
+    mem_limit: 1g
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    mem_limit: 128m
+    command: --requirepass omega-live-redis --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "omega-live-redis", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    mem_limit: 256m
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 3s
+      timeout: 5s
+      retries: 20

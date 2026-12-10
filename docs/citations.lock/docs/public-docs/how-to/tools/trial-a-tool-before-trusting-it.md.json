@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/trial-a-tool-before-trusting-it.md": {
+      "packages/core/src/harness-os/promotion/tool-admission.ts:157-166": [{ "text": "function checkForProbe(", "sha": "4d2c59115ea8" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:157-206": [{ "text": "function checkForProbe(", "sha": "144b39c26555" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:139": [{ "text": "* directory let one workspace's commands read and replace another's temp files.", "sha": "47bc88108d4a" }],
+      "packages/core/src/harness-os/sandbox/local-provider.ts:4-8": [{ "text": "* {@link LocalSandboxProvider}: the real local {@link SandboxProvider} backed by", "sha": "8a399e1690ac" }],
+      "packages/core/src/harness-os/sandbox/local-workspace-ownership.ts:62-64": [{ "text": "if (!info.isDirectory() || info.isSymbolicLink()) {", "sha": "9d0e7a2a7dd2" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:132-138": [{ "text": "async admit(): Promise<ToolAdmissionVerifiedResult> {", "sha": "65e67431c6ea" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:180-186": [{ "text": "async call(input: I): Promise<O> {", "sha": "263088c72303" }, { "text": "async call(input: I): Promise<O> {", "sha": "263088c72303" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:196-205": [{ "text": "toGrant(): string {", "sha": "3be7022c18db" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:286-296": [{ "text": "const bodyFile = toolBodyFileName(def.name);", "sha": "570cc0577282" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:94-95": [{ "text": "const probes = def.probes ?? [];", "sha": "658f9ae5e7dd" }],
+      "packages/core/src/harness-os/sdk/types.ts:498-499": [{ "text": "/** Reliability trials per probe (default 1) and required success fraction (default 1.0). */", "sha": "d2fbb7c688e7" }]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "arguments": {
+    "taskDir": "A benchmark task directory, with its `task.yaml`.",
+    "runId": "The id of a repair attempt. `omega bench repair-list` shows the ids."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "gmail": [
+    {
+      "deploymentId": "mail-deployment",
+      "entryId": "greet",
+      "address": "agent@example.test",
+      "pushAudience": "https://agents.example.test/channels/gmail/greet",
+      "pushServiceAccount": "gmail-push@mail-agent-123.iam.gserviceaccount.com",
+      "watchTopic": "projects/mail-agent-123/topics/gmail-inbox",
+      "allowedSenders": ["ada@example.test", "@trusted.example"],
+      "clientIdRef": { "env": "GMAIL_CLIENT_ID" },
+      "clientSecretRef": { "env": "GMAIL_CLIENT_SECRET" },
+      "refreshTokenRef": { "env": "GMAIL_REFRESH_TOKEN" }
+    }
+  ]
+}

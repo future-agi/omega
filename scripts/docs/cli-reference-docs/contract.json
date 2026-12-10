@@ -1,0 +1,14 @@
+{
+  "flags": {
+    "--spec": {
+      "summary": "The agent spec to check.",
+      "default": "omega.agent.json"
+    },
+    "--policy": "The policy to check the contract against.",
+    "--policy-file": "A custom policy, as a JSON file.",
+    "--version-out": "Write the computed contract to this file, to compare against later.",
+    "--diff-from": "A contract file written earlier. The output lists what changed since then.",
+    "--backend": "Check the contract against this model vendor, such as `openai`, `anthropic`, `vertex` or `ollama`, resolved the way `omega run` resolves it, in place of the spec's model. Without a key, Connect vendors such as openai and anthropic, and cohere given `--model`, read out the provider defaults with a warning; ollama, bedrock given `--model` and gateway given `OMEGA_MODEL_BASE_URL` resolve with no key and no warning; vertex, vertex-anthropic, sap-ai-core and watsonx exit 1 with no defaults.",
+    "--model": "The model to request from the `--backend` vendor. Without it, the vendor's model variable (`OMEGA_<VENDOR>_MODEL` for Connect vendors, `OMEGA_AGENT_LOOP_MODEL` for vertex), then the vendor's default model. Native vendors such as cohere and watsonx need `--model`."
+  }
+}

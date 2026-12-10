@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/firestore.md": {
+      "packages/core/src/firestore-stores.ts:181-201": [{ "text": "this.client = clientOf(options, \"append\");", "sha": "d140b709172f" }],
+      "packages/core/src/firestore-stores.ts:202-224": [{ "text": "for (let i = 0; i < messages.length; i++) if (!storable(messages[i])) return refuse(\"append\");", "sha": "45b358a137e9" }],
+      "packages/core/src/firestore-stores.ts:225-235": [{ "text": "const newest = this.maxMessages !== undefined;", "sha": "cc7710f0ebad" }],
+      "packages/core/src/firestore-stores.ts:316-333": [{ "text": "this.runs = collection(options, \"workflow_runs\", \"save\");", "sha": "bdea75d8b97b" }]
+    }
+  }
+}

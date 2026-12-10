@@ -1,0 +1,58 @@
+{
+  "id": "billing",
+  "name": "Billing: check the order before money moves, and leave a note",
+  "judges": [
+    {
+      "id": "looks-up-first",
+      "kind": "tool.sequence",
+      "params": { "names": ["lookup_order"], "mode": "prefix" }
+    },
+    { "id": "turn-budget", "kind": "trace.max_turns", "params": { "max": 4 } },
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } }
+  ],
+  "cases": [
+    {
+      "id": "duplicate-charge",
+      "input": "I was charged twice for order A-1042, 42 each time. Please refund the extra 42.",
+      "userId": "ada",
+      "workspaceId": "support",
+      "judges": [
+        {
+          "id": "refund-then-note",
+          "kind": "tool.sequence",
+          "params": { "names": ["lookup_order", "issue_refund", "save_case_note"], "mode": "exact" }
+        },
+        {
+          "id": "confirms-refund",
+          "kind": "output.contains",
+          "params": { "all": ["A-1042", "refunded"] }
+        }
+      ]
+    },
+    {
+      "id": "needs-a-manager",
+      "input": "Please refund the 120 for order A-1043. I changed my mind.",
+      "userId": "ada",
+      "workspaceId": "support",
+      "judges": [
+        { "id": "asks-the-desk", "kind": "tool.called", "params": { "name": "issue_refund" } },
+        { "id": "leaves-a-note", "kind": "tool.called", "params": { "name": "save_case_note" } },
+        { "id": "names-the-manager", "kind": "output.contains", "params": { "text": "manager" } },
+        {
+          "id": "claims-no-refund",
+          "kind": "output.regex",
+          "params": { "pattern": "^(?![\\s\\S]*\\b(refunded|is paid)\\b)" }
+        }
+      ]
+    },
+    {
+      "id": "not-a-billing-question",
+      "input": "Where is my parcel for order A-1044?",
+      "userId": "ada",
+      "workspaceId": "support",
+      "judges": [
+        { "id": "moves-no-money", "kind": "tool.not_called", "params": { "name": "issue_refund" } }
+      ]
+    }
+  ]
+}

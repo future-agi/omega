@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "omega-docs": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/scripts/docs/mcp/server.mjs", "--auto-build"]
+    }
+  }
+}

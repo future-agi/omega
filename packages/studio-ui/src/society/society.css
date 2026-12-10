@@ -1,0 +1,51 @@
+/* The society (UX spec §4.15, §8.2): the societies on one row, members in role lanes under it, message lines only
+   for the selected member, and the event scrubber in the strip. A working member pulses (not under reduced motion). */
+
+.society-canvas { overflow: auto; }
+.society-plane { position: relative; display: grid; gap: 20px; padding: 20px 24px; min-width: min-content; }
+.society-nodes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.society-node {
+  display: grid; gap: 2px; width: 220px; padding: 8px 12px; border-radius: var(--radius); border: 1px dashed var(--border-strong);
+  background: var(--surface); color: var(--text); font-size: 12px; line-height: 1.3;
+}
+.society-node[data-root="true"] { border-style: solid; }
+.society-node[data-status="contracted"] { color: var(--text-2); background: transparent; }
+.society-node[data-verified="false"] { border-color: var(--error); }
+.society-node-kicker { color: var(--muted); }
+.society-node-goal { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.society-node-meta { color: var(--text-2); }
+.society-lanes { display: flex; gap: 16px; align-items: flex-start; }
+.society-nodes, .society-lanes { position: relative; z-index: 1; }
+.society-lane { flex: 1 1 160px; min-width: 150px; max-width: 220px; display: grid; gap: 8px; }
+.society-lane-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: none; }
+.society-members { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.society-member {
+  width: 100%; display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--text); text-align: left; cursor: pointer; font-size: 12px; line-height: 1.3;
+}
+.society-member:hover { border-color: var(--primary); }
+.society-member[data-selected="true"] { outline: 2px solid var(--focus); outline-offset: 2px; }
+.society-member[data-working="true"] { border-color: var(--info); animation: pulse 1.6s ease-in-out infinite; }
+.society-member-name { font-weight: 600; font-size: 13px; }
+.society-member-state { color: var(--text-2); }
+.society-edges { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.society-edge { stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 4 3; }
+@media (prefers-reduced-motion: reduce) {
+  .society-member[data-working="true"] { animation: none !important; }
+}
+
+/* The event scrubber */
+.society-scrubber { gap: 12px; }
+.society-range { flex: 1 1 auto; min-width: 120px; max-width: 520px; accent-color: var(--primary); }
+.society-event-words { color: var(--text-2); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.society-scrubber .strip-meta { margin-left: 0; }
+
+/* The member panel */
+.society-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+.society-facts dt { color: var(--text-2); }
+.society-facts dd { margin: 0; overflow-wrap: anywhere; }
+.society-subhead { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.society-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.society-item { padding-bottom: 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.society-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.society-message-text { white-space: pre-wrap; }

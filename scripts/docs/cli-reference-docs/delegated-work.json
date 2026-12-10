@@ -1,0 +1,229 @@
+{
+  "subcommands": {
+    "save": "Save a delegated-work artifact in the ledger.",
+    "lease-transition": "Change a worktree lease's status.",
+    "lease-release": "Release a worktree lease.",
+    "lease-expire": "Mark a worktree lease expired.",
+    "lease-conflict": "Mark a worktree lease as in conflict.",
+    "run": "Run a terminal worker under supervision and save a session receipt.",
+    "patch-capture": "Capture a git working-tree diff as patch evidence.",
+    "patch-compare": "Compare two captured patches.",
+    "patch-policy-eval": "Check a captured patch against size, risk and protected-path limits.",
+    "patch-release-gate": "Check that a patch was reviewed, merged and consolidated.",
+    "adapter-save": "Save a worker adapter manifest.",
+    "adapter-list": "List saved worker adapters.",
+    "adapter-get": "Show one worker adapter.",
+    "adapter-run": "Run a worker through an adapter manifest under supervision.",
+    "code-worker-admit": "Admit a coding worker adapter: run an admission task, score it and write readiness evidence.",
+    "interactive-session-send": "Send a typed turn, such as a question or result, in a worker conversation.",
+    "interactive-session-save": "Save a worker conversation as session evidence.",
+    "interactive-session-eval": "Score a saved worker conversation.",
+    "interactive-session-optimize": "Recommend how supervisors should answer workers, from conversation scores.",
+    "responder-policy-optimization-memory": "Save a learned answering policy as memory.",
+    "runtime-mesh-plan": "Plan a team of worker lanes and save the plan.",
+    "runtime-mesh-open": "Open a mailbox session for a saved lane plan, with one task per lane.",
+    "dispatch-plan": "Save a dispatch plan and queue its work items in a mailbox.",
+    "dispatch-run": "Dispatch a plan and run its work items through workers, in one command.",
+    "dispatch-run-eval": "Score a dispatch run.",
+    "worker-pool-eval": "Score a worker pool run.",
+    "worker-pool-eval-compare": "Compare two worker pool scores and report regressions.",
+    "dispatch-run-optimize": "Recommend team settings from dispatch run scores.",
+    "worker-pool-optimize": "Recommend team settings from worker pool scores.",
+    "team-optimize": "Recommend team settings from dispatch run and worker pool scores together.",
+    "team-optimization-memory": "Save learned team settings as memory.",
+    "mailbox-run": "Claim tasks from a mailbox, run a worker on each and acknowledge them.",
+    "worker-pool": "Supervise several worker lanes against one mailbox session.",
+    "review": "Record a review of a worker's session, apart from the work itself.",
+    "merge": "Record how a reviewed session was merged.",
+    "rest": "Close a finished loop and record what it produced and learned.",
+    "from-subagent": "Turn a recorded subagent session into a delegated-work session receipt.",
+    "list": "List delegated-work records.",
+    "get": "Show one delegated-work record."
+  },
+  "subcommandFlags": {
+    "lease-transition": {
+      "--status": "The lease's new status."
+    },
+    "review": {
+      "--status": "The review decision."
+    },
+    "interactive-session-send": {
+      "--kind": "The kind of turn."
+    },
+    "interactive-session-optimize": {
+      "--session-id": "Read only this session's scores.",
+      "--limit": "The most scores to read."
+    },
+    "dispatch-plan": {
+      "--session-id": "The mailbox session to use or create.",
+      "--record-id": "The id to save the plan under."
+    },
+    "interactive-session-save": {
+      "--record-id": "The id to save the session under."
+    },
+    "code-worker-admit": {
+      "--out": "Write the readiness evidence to this file."
+    },
+    "dispatch-run-eval": {
+      "--out": "Write the score to this file.",
+      "--minimum-score": "The lowest score that passes."
+    },
+    "worker-pool-eval": {
+      "--out": "Write the score to this file.",
+      "--minimum-score": "The lowest score that passes."
+    },
+    "worker-pool-eval-compare": {
+      "--out": "Write the comparison to this file."
+    },
+    "patch-capture": {
+      "--max-files": "The most files to capture."
+    },
+    "patch-policy-eval": {
+      "--max-files": "The most files the patch may change."
+    },
+    "mailbox-run": {
+      "--to": "The mailbox participant the worker claims tasks as."
+    }
+  },
+  "flags": {
+    "--store": {
+      "summary": "The delegated-work ledger.",
+      "default": ".omega/delegated-work.json"
+    },
+    "--server": "Use this Omega server's ledger and mailboxes instead of local stores.",
+    "--source": "Where the artifact came from, recorded with it.",
+    "--tag": "A tag for the record.",
+    "--reason": "Why, recorded with the change.",
+    "--command": "The worker's command line.",
+    "--arg": "An argument for the worker command, passed without a shell. Repeat it for more.",
+    "--task": "The task for the worker.",
+    "--task-file": "Read the task from this file, or from standard input with `-`.",
+    "--task-delivery": "How the task reaches the worker: on standard input, as arguments, or not at all. Without it, the adapter manifest decides.",
+    "--inherit-env": "Pass the whole host environment to the worker.",
+    "--pass-env": "Copy one host environment variable to the worker. Repeat it for more.",
+    "--subagent-session-store": {
+      "summary": "The subagent session store.",
+      "default": ".omega/subagent-sessions.json"
+    },
+    "--plan-id": "The plan the record belongs to.",
+    "--work-item-id": "The work item the record belongs to.",
+    "--proof-ref": "A reference to proof of the work. Repeat it for more.",
+    "--workspace": "The git working tree to capture.",
+    "--patch-base": "The ref to diff against.",
+    "--no-diff": "Record file statistics only, without the diff.",
+    "--max-diff-bytes": "The largest diff to keep, in bytes.",
+    "--patch-out": "Write the patch evidence to this file.",
+    "--no-store": "Do not save the patch in the ledger.",
+    "--check": "Exit 1 when the result does not pass.",
+    "--max-insertions": "The most lines the patch may add.",
+    "--protected-path": "A path pattern the patch must not touch. Repeat it for more.",
+    "--review-record-id": "The review record.",
+    "--merge-record-id": "The merge record.",
+    "--rest-record-id": "The rest record.",
+    "--adapter-store": {
+      "summary": "The worker adapter store.",
+      "default": ".omega/delegated-worker-adapters.json"
+    },
+    "--allow-literal": "Allow a literal value in this place of the manifest, where a reference is expected.",
+    "--role": "List only adapters for this role.",
+    "--capability": "List only adapters with this capability.",
+    "--adapter-id": "Use this saved adapter.",
+    "--mailbox-store": {
+      "summary": "The agent mailbox store.",
+      "default": ".omega/agent-mailboxes.json"
+    },
+    "--from": "The sender's participant id.",
+    "--to": "The recipient's participant id.",
+    "--content": "The turn's text.",
+    "--eval-record-id": "Use this score record.",
+    "--profile-id": "The id to give the recommended profile.",
+    "--profile-record-id": "The id to save the recommended profile under.",
+    "--memory-store": "The memory store to write to.",
+    "--scope": "The memory scope to write to, such as `agent`.",
+    "--agent-id": "The agent the memory belongs to.",
+    "--promotion-compare": "A worker pool comparison that backs the promotion.",
+    "--objective": "What the team works on.",
+    "--lane": "A lane, as `participant=role`. Repeat it for more.",
+    "--worker-runtime-admission-auto": "Pick admitted worker runtimes for the lanes automatically.",
+    "--worker-runtime-admission-store": {
+      "summary": "The worker runtime admission store.",
+      "default": ".omega/worker-runtime-admissions.json"
+    },
+    "--worker-runtime-admission": "Route a participant to an admitted worker runtime, as `participant=admissionRecordId`. Repeat it for more.",
+    "--worker-adapter": "Route a participant to a saved adapter, as `participant=adapterRecordId`. Repeat it for more.",
+    "--team-optimization-profile": "Apply this learned team optimization profile.",
+    "--team-optimization-memory": "Apply the team optimization saved in memory, such as `latest`.",
+    "--include-quarantined": "Also use quarantined memory.",
+    "--allow-worktree-scope-conflicts": "Allow work items whose worktree scopes overlap.",
+    "--native-code-worker": "Run the work items with Omega's built-in coding worker.",
+    "--parallel": "Run workers in parallel.",
+    "--concurrency": "How many workers may run at once.",
+    "--require-improvement": "Fail unless the candidate improves on the baseline.",
+    "--baseline": "The score record to compare against.",
+    "--candidate": "The score record to compare.",
+    "--emit-interactive-turns": "Also record the worker's progress and results as conversation turns.",
+    "--parse-worker-events": "Read structured events from the worker's output.",
+    "--worker-event-prefix": "The line prefix that marks a worker event.",
+    "--max-deliveries": "The most tasks to run.",
+    "--watch": "Keep polling for new tasks.",
+    "--poll-ms": "How often to poll the mailbox, in milliseconds.",
+    "--max-idle-polls": "Stop after this many polls in a row find nothing.",
+    "--idle-timeout-ms": "Stop when nothing arrives for this many milliseconds.",
+    "--worker-control-answer": "The answer to give when the worker asks a question.",
+    "--worker-control-answer-command": "A command that answers the worker's questions. It reads the question as JSON on standard input.",
+    "--worker-control-answer-arg": "An argument for the answer command. Repeat it for more.",
+    "--worker-control-responder": "A responder profile that answers the worker's questions.",
+    "--worker-control-file": "The control file the worker reads answers from.",
+    "--worker-control-poll-ms": "How often to check for the worker's questions, in milliseconds.",
+    "--worker-control-poll-timeout-ms": "How long to wait for an answer, in milliseconds.",
+    "--worker-control-poll-server": "Read answers from the server.",
+    "--worker-control-stream-server": "Stream questions and answers through the server.",
+    "--worker": "A worker lane, as a participant id. Repeat it for more.",
+    "--config": "A worker pool configuration file.",
+    "--max-deliveries-per-worker": "The most tasks each worker may take.",
+    "--retry-failed": "Retry tasks that failed.",
+    "--max-retries": "The most times to retry a failed task.",
+    "--reviewer-id": "Who reviewed the work.",
+    "--finding": "A review finding, such as `blocking: issue`. Repeat it for more.",
+    "--required-change": "A change the reviewer requires. Repeat it for more.",
+    "--review-command": "A command the reviewer ran, such as `pnpm test`.",
+    "--review-command-status": "How the review command ended.",
+    "--worktree-scope-handoff-eval-record-id": "The worktree scope check of the worker's changes.",
+    "--require-worktree-scope-handoff-eval": "Fail unless the worktree scope check passed.",
+    "--integrator-id": "Who merged the work.",
+    "--accepted-artifact-ref": "An artifact that was merged. Repeat it for more.",
+    "--rejected-artifact-ref": "An artifact that was not merged. Repeat it for more.",
+    "--merge-command": "A command run to check the merge, such as `pnpm test`.",
+    "--merge-command-status": "How the merge command ended.",
+    "--rollback-ref": "A reference to roll back to.",
+    "--follow-up-work-item-id": "A follow-up work item. Repeat it for more.",
+    "--session-record-id": "The session record.",
+    "--archived-transcript-ref": "Where the session transcript was archived.",
+    "--discovery-ref": "A discovery the loop made. Repeat it for more.",
+    "--learning-artifact-ref": "A learning artifact the loop produced. Repeat it for more.",
+    "--memory-ref": "A memory record the loop produced. Repeat it for more.",
+    "--context-pack-ref": "A context pack the loop used. Repeat it for more.",
+    "--retired-tactic-ref": "A tactic the loop retired. Repeat it for more.",
+    "--next-work-item-id": "The next work item. Repeat it for more."
+  },
+  "arguments": {
+    "artifact.json": "The artifact file to save.",
+    "leaseRecordId|leaseId": "The lease's record id or lease id.",
+    "basePatchRecordId": "The patch to compare against.",
+    "candidatePatchRecordId": "The patch to compare.",
+    "patchRecordId": "The captured patch's record id.",
+    "adapter-manifest.json": "A worker adapter manifest file.",
+    "adapterRecordId": "The saved adapter's id.",
+    "mailboxSessionId": "The mailbox session's id.",
+    "interactiveSessionRecordId": "The saved conversation's record id.",
+    "profileRecordId": "The saved profile's record id.",
+    "meshRecordId": "The saved lane plan's record id.",
+    "mission.dispatch.json": "The dispatch plan file.",
+    "dispatchRunRecordId": "The dispatch run's record id.",
+    "workerPoolRecordId": "The worker pool run's record id.",
+    "sessionId": "The session's id.",
+    "sessionRecordId": "The session record's id.",
+    "mergeRecordId": "The merge record's id.",
+    "recordId": "The record's id. `omega delegated-work list` shows them."
+  }
+}

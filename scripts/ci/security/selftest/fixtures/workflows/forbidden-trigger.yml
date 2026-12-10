@@ -1,0 +1,16 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): exactly one defect, the pull_request_target trigger.
+# It lives outside .github/workflows, so GitHub never runs it. Every other rule of the workflow
+# policy, actionlint and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-forbidden-trigger
+on:
+  pull_request_target:
+permissions: {}
+jobs:
+  seed:
+    name: seed
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Seed
+        run: echo seed

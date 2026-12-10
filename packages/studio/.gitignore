@@ -1,0 +1,2 @@
+# Scratch projects the export-rules test makes beside the package (a killed run can leave one behind).
+.g1-export-rules-*/

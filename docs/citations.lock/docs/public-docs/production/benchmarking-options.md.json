@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/benchmarking-options.md": {
+      "packages/agent-harness/src/agent/contract.ts:25-29": [{ "text": "export interface AgentSeedFile {", "sha": "d832ec3b4139" }],
+      "packages/agent-harness/src/agent/contract.ts:341-344": [{ "text": "/** Opt-in advisory timing for a single-agent attempt; no cancellation or command limit. */", "sha": "526bdd0ced4a" }],
+      "packages/agent-harness/src/agent/contract.ts:345-346": [{ "text": "/** Share of wallClockBudgetMs used before the notice; default 0.85, inclusive range 0.5..0.99. Invalid timing options throw before task setup. */", "sha": "3d94971ce123" }],
+      "packages/agent-harness/src/agent/contract.ts:61-88": [{ "text": "export interface AgentTaskInput {", "sha": "416e5c24683c" }],
+      "packages/agent-harness/src/agent/contract.ts:81": [{ "text": "readonly requiredOutputs?: readonly string[];", "sha": "820a6bc01d91" }],
+      "packages/agent-harness/src/agent/contract.ts:91-101": [{ "text": "/**", "sha": "41fb0d02a68b" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:218-236": [{ "text": "const modelId = provider.id;", "sha": "2f87196d511f" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:238-316": [{ "text": "return { provider };", "sha": "e9d01faf92ce" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:250-251": [{ "text": "const applyCap = sharedLedger === undefined", "sha": "6332a3a4f2e6" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:591-600": [{ "text": "mode: sandbox.mode,", "sha": "5613864ea2dc" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:617": [{ "text": "harnessAgent.spec,", "sha": "258ec48c7438" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:685-687": [{ "text": "// clearing the handle keeps the finally block from disposing it again.", "sha": "ba864e938fb3" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:898-936": [{ "text": "seen.add(sandbox);", "sha": "4b07bf8ffed4" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:986-1006": [{ "text": "function usageOf(out: RunOutput | undefined, ledger?: OmegaSpendBudgetLedger, spent?: RunOutput[\"usage\"], runMeter?: { readonly usage: () => RunOutput[\"usage\"] }): AgentUsage | undefined {", "sha": "0cb8bb38aeea" }],
+      "packages/agent-harness/src/agent/deadline-wrapup.ts:10-44": [{ "text": "/**", "sha": "74347087f6ea" }],
+      "packages/agent-harness/src/agent/deadline-wrapup.ts:22-44": [{ "text": "const fraction = task.wrapUpAtFraction === undefined ? 0.85 : task.wrapUpAtFraction;", "sha": "32ae15fbf294" }],
+      "packages/agent-harness/src/agent/deadline-wrapup.ts:63-75": [{ "text": "onModelResponse(): void {", "sha": "0c20b30d3764" }],
+      "packages/agent-harness/src/agent/organs.ts:102-283": [{ "text": "function organAgentSpec(id: string, instructions: string, provider: ModelProvider): AgentSpec {", "sha": "35199b49035c" }],
+      "packages/agent-harness/src/agent/organs.ts:292-302": [{ "text": "export function assertDeclaredIsolationPolicy(", "sha": "03d571124d91" }],
+      "packages/agent-harness/src/agent/organs.ts:62-93": [{ "text": "export interface BuildOrgansOptions {", "sha": "5ce36476ae87" }],
+      "packages/agent-harness/src/agent/society.ts:138-197": [{ "text": "const width = societyWidthOf(options, maxConcurrentSubtasks);", "sha": "cc83f4bc9bfe" }],
+      "packages/agent-harness/src/agent/society.ts:238-244": [{ "text": "// Members at the same time with a task workdir: each part in core's copy, made beside the workdir and merged after", "sha": "946e520593bd" }],
+      "packages/agent-harness/src/agent/society.ts:267-288": [{ "text": "workerExecutor: async ({ subtaskId, objective, assignee, meshInbox, context, signal, attempt }) => {", "sha": "633c97173f57" }],
+      "packages/agent-harness/src/agent/society.ts:541-548": [{ "text": "/**", "sha": "79658b570f0b" }],
+      "packages/agent-harness/src/agent/toolkit.ts:85-94": [{ "text": "export function narrowTools(tools: readonly ToolDefinition[], allowed: readonly string[]): readonly ToolDefinition[] {", "sha": "2309f365d0ab" }],
+      "packages/agent-harness/src/bench/adapters/coding/adapter.ts:111": [{ "text": "let tasks = loadCodingTasks(options?.datasetPath);", "sha": "5037bbbeb810" }],
+      "packages/agent-harness/src/bench/adapters/smoke/adapter.ts:110-118": [{ "text": "async listTasks(options?: ListTasksOptions): Promise<readonly BenchTaskDescriptor[]> {", "sha": "906c1e484ade" }],
+      "packages/agent-harness/src/bench/adapters/tb2/adapter.ts:67": [{ "text": "return options?.datasetPath ?? process.env[\"OMEGA_TB2_DIR\"] ?? DEFAULT_TB2_DIR;", "sha": "284a39d67735" }],
+      "packages/agent-harness/src/bench/adapters/toolcall/adapter.ts:52-61": [{ "text": "async listTasks(options?: ListTasksOptions): Promise<readonly BenchTaskDescriptor[]> {", "sha": "4a8b8d90574b" }],
+      "packages/agent-harness/src/bench/adapters/toolcall/dataset.ts:209-230": [{ "text": "export function loadToolcallTasks(datasetPath?: string): readonly ToolcallTask[] {", "sha": "bab51706ad05" }],
+      "packages/agent-harness/src/bench/runner.ts:143-148": [{ "text": "try {", "sha": "8ff0b1d6d4f4" }],
+      "packages/agent-harness/src/bench/runner.ts:65-68": [{ "text": "const listOptions = {", "sha": "c6e18be57c30" }],
+      "packages/agent-harness/src/bench/types.ts:82-90": [{ "text": "/** Options for listing tasks (subset selection happens here so adapters can lazy-load datasets). */", "sha": "3ddfa5e6b321" }],
+      "packages/core/src/web-search-providers.ts:722-780": [{ "text": "export function resolveSearchProvider(options: {", "sha": "08125b219e0f" }]
+    }
+  }
+}

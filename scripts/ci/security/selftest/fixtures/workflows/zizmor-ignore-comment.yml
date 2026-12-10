@@ -1,0 +1,17 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): two defects, an untrusted event field in a run script and a zizmor ignore comment on that line.
+# It lives outside .github/workflows, so GitHub never runs it. zizmor runs with --no-ignores, so it must report the
+# injection despite the comment; the policy refuses both the injection and the comment.
+name: seed-zizmor-ignore-comment
+on:
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  seed:
+    name: seed
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Seed
+        run: echo "${{ github.event.issue.title }}" # zizmor: ignore[template-injection]

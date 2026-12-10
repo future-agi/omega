@@ -1,0 +1,26 @@
+▌ you
+  Look up the continuity and absent keys.
+
+▌ omega
+  ✓ Recall omega-key-a1b2 · done
+
+  ╭────────────────────────────────────────────────────╮
+  │ ✓ Recall · omega-key-a1b2 (0.0s)                   │
+  │ { "ok": true, "found": 1 }                       │
+  ╰────────────────────────────────────────────────────╯
+
+  ╭────────────────────────────────────────────────────╮
+  │ ✓ Tooling Status (0.0s)                            │
+  │ { "ok": true }                                    │
+  ╰────────────────────────────────────────────────────╯
+
+▌ omega
+  ✓ Recall omega-absent-c3d4 · done
+
+  ╭────────────────────────────────────────────────────╮
+  │ ✓ Recall · omega-absent-c3d4 (0.0s)                │
+  │ { "ok": true, "found": 0 }                       │
+  ╰────────────────────────────────────────────────────╯
+
+▌ omega
+  LIVE_REOPEN_RECALL_COMPLETE

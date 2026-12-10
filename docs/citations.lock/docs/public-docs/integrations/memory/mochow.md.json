@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/mochow.md": {
+      "packages/memory/src/backends/memory-mochow.live.test.ts:22-26": [{ "text": "* Both tables must ALREADY EXIST — this driver never creates one, because a Mochow create carries a", "sha": "5b7dadd3402d" }],
+      "packages/memory/src/backends/memory-mochow.ts:103-115": [{ "text": "export interface MochowFetchClientOptions {", "sha": "c9326f61a6f7" }],
+      "packages/memory/src/backends/memory-mochow.ts:118-150": [{ "text": "export function createMochowFetchClient(options: MochowFetchClientOptions): MochowTransport {", "sha": "1dffb3ce4122" }],
+      "packages/memory/src/backends/memory-mochow.ts:153-189": [{ "text": "export interface MochowStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "4fc4fce208d2" }],
+      "packages/memory/src/backends/memory-mochow.ts:196-198": [{ "text": "/** The documented `FLOAT_VECTOR` dimension range. */", "sha": "ca9c34e7682b" }],
+      "packages/memory/src/backends/memory-mochow.ts:202-209": [{ "text": "export function mochowSpaceDigest(embedderId: string): string {", "sha": "931e82a4fef8" }],
+      "packages/memory/src/backends/memory-mochow.ts:242-271": [{ "text": "private constructor(client: MochowTransport, private readonly options: MochowStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "6106818a9a40" }],
+      "packages/memory/src/backends/memory-mochow.ts:276-283": [{ "text": "static async open(options: MochowStoreOptions): Promise<MochowMemoryStore> {", "sha": "5bf2ed4d1d5f" }],
+      "packages/memory/src/backends/memory-mochow.ts:276-313": [{ "text": "static async open(options: MochowStoreOptions): Promise<MochowMemoryStore> {", "sha": "8b04c32e4de7" }],
+      "packages/memory/src/backends/memory-mochow.ts:296-313": [{ "text": "private async describeTable(table: string): Promise<MochowTableSchema> {", "sha": "457c0991baba" }],
+      "packages/memory/src/backends/memory-mochow.ts:335-352": [{ "text": "private async selectAll(table: string): Promise<MochowRow[]> {", "sha": "e25f68319ddf" }],
+      "packages/memory/src/backends/memory-mochow.ts:355-368": [{ "text": "private async batchQuery(table: string, ids: readonly string[]): Promise<MochowRow[]> {", "sha": "4d6a76ab3186" }],
+      "packages/memory/src/backends/memory-mochow.ts:388-390": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-mochow.ts:394-399": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "f220e6332c1f" }],
+      "packages/memory/src/backends/memory-mochow.ts:394-410": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "7be304b4983c" }],
+      "packages/memory/src/backends/memory-mochow.ts:402-407": [{ "text": "// Rows are FLAT objects; a float vector is a bare JSON array. The placeholder exists only when", "sha": "6705b01d66e8" }],
+      "packages/memory/src/backends/memory-mochow.ts:417-432": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "7c498f12f53b" }],
+      "packages/memory/src/backends/memory-mochow.ts:435-476": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ebad3168e607" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ebad3168e607" }],
+      "packages/memory/src/backends/memory-mochow.ts:479-533": [{ "text": "async indexVectors(): Promise<number> {", "sha": "fb4ed77c66b1" }],
+      "packages/memory/src/backends/memory-mochow.ts:508-511": [{ "text": "const exact = JSON.stringify(result.vector);", "sha": "e4cb30ae0053" }],
+      "packages/memory/src/backends/memory-mochow.ts:549-570": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.vectorsSchema.vectorDimension) {", "sha": "5ea0bfba9335" }],
+      "packages/memory/src/backends/memory-mochow.ts:549-586": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.vectorsSchema.vectorDimension) {", "sha": "48c135071ec8" }],
+      "packages/memory/src/backends/memory-mochow.ts:571-586": [{ "text": "const admitted = new Set(request.recordIds);", "sha": "5b901e06a2c3" }],
+      "packages/memory/src/backends/memory-mochow.ts:80-83": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "35daa26cd5fe" }],
+      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }]
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema": "architecture-backend-contract/v1",
+  "inspected_sha": "fea6293519e557c47b61f842cb34398b3ad3f116",
+  "final_sha_rule": "Execution owner must reconfirm these exact defaults against RC2-c2 before outcomes and attach the reviewed configuration to ADMISSION. Never patch the candidate or override a changed default to fit this protocol.",
+  "composed_runtime": {
+    "persisted": {
+      "options": "{rootDir: unique trial root}; no persistence, clock or root-lock overrides",
+      "root_lock": "enabled; default stale owner classification and takeover only after actual process death"
+    },
+    "volatile": {
+      "options": "{}; same composed workQueue, memory and promotion APIs in memory"
+    },
+    "work_queue_visibility_ms": 30000,
+    "work_queue_visibility_source": "packages/core/src/harness-os/process-queue/queue.ts DEFAULT_LEASE_VISIBILITY_MS; create-harness-os.ts does not forward a visibility option",
+    "work_queue_file_fsync": false,
+    "work_queue_file_fsync_source": "queue.ts durableAppends = options.durable === true; composed runtime supplies no durable option",
+    "promotion_ledger_file_fsync": false,
+    "promotion_ledger_file_fsync_source": "promotion-ledger.ts calls appendJsonlSync(filePath, entry) without durable=true; persistence.ts fsyncs only for options.durable===true",
+    "process_snapshot": "synchronous temp write plus atomic rename; no explicit fsync",
+    "process_snapshot_source": "durable-process-kernel.ts createFileProcessKernelSnapshotStore calls writeJsonAtomicSync(snapshotPath,snapshot) without durable=true",
+    "memory_event_file_fsync": true,
+    "memory_strict_load": false,
+    "memory_source": "packages/memory/src/event-log/event-log.ts options.fsync ?? true and options.strictLoad ?? false; normal load may truncate a torn trailing fragment, which is why untouched bytes are captured first"
+  },
+  "adapter_storage": {
+    "effect": "Exclusive-create idempotency-keyed JSON record outside control-plane state in both arms. No fsync is added; process-kill experiment retains host/page cache.",
+    "artifact": "Real candidate createArtifactFs with an identical external filesystem root in both arms; default options, no alternate backend.",
+    "release_sink": "Identical synchronous JSONL append outside the per-call latency spans in both overhead arms; no added fsync. Included in phase CPU/wall/root-byte metrics."
+  },
+  "scope": "This protocol measures process termination on one live host/filesystem. It does not equate synchronous append/atomic rename with power-loss durability.",
+  "runtime_source_binding": "store-source.mjs is authoritative for measured identities/backends at CANDIDATE_SHA; inspected_sha and descriptive defaults below are preparation notes only. It refuses unsupported changed composition rather than overriding the candidate.",
+  "durability_claims_rule": "RULE-394-DURABILITY-CLAIMS.txt sha256 aae5928932fc12be0256ed962eb6c7fae1c71f8db5d06522fc7f8626333fc0fa; paper-summary-template.json limitation is mandatory."
+}

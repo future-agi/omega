@@ -1,0 +1,6 @@
+{
+  "id": "warehouse-robot",
+  "name": "Warehouse robot",
+  "instructions": "You report on a warehouse robot's position and battery. You cannot move it.",
+  "model": "echo"
+}

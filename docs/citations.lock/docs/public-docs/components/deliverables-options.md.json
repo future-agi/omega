@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/components/deliverables-options.md": {
+      "packages/core/src/harness-os/artifact/errors.ts:8-15": [{ "text": "/** Typed error codes surfaced by {@link ArtifactFS}. */", "sha": "124e2e4d3368" }],
+      "packages/core/src/harness-os/deliverables/app/generator.ts:138-144": [{ "text": "function readInput(options: Record<string, unknown> | undefined): Omit<AppGenerationInput, \"prompt\"> {", "sha": "04cd87953e24" }],
+      "packages/core/src/harness-os/deliverables/deck/generator.ts:72-83": [{ "text": "export function deckInputFromOptions(prompt: string, options: Record<string, unknown> | undefined): DeckGenerationInput {", "sha": "664c317679e8" }],
+      "packages/core/src/harness-os/deliverables/doc/generator.ts:22-35": [{ "text": "export function docInputFromOptions(prompt: string, options?: Record<string, unknown>): DocGenerationInput {", "sha": "d52f843237fb" }],
+      "packages/core/src/harness-os/deliverables/gemini.ts:19-44": [{ "text": "export interface DeliverableGeminiConfig {", "sha": "924273adf295" }],
+      "packages/core/src/harness-os/deliverables/image/generator.ts:93-94": [{ "text": "const requestedAspectRatio = cleanAspectRatio(options?.aspectRatio);", "sha": "17ce1d578dcc" }],
+      "packages/core/src/harness-os/deliverables/index-store.ts:25-96": [{ "text": "const DEFAULT_OWNER_ACCOUNT_ID = \"omega-workspace\";", "sha": "895f8beeda8b" }],
+      "packages/core/src/harness-os/deliverables/registry.ts:24-80": [{ "text": "/** Options for {@link DeliverableRegistry.register}. */", "sha": "0c51cce407e9" }],
+      "packages/core/src/harness-os/deliverables/research/generator.ts:22-35": [{ "text": "export function researchInputFromOptions(prompt: string, options?: Record<string, unknown>): ResearchGenerationInput {", "sha": "d1218d2df67e" }],
+      "packages/core/src/harness-os/deliverables/share.ts:76-109": [{ "text": "/** Inputs to {@link buildArtifactShareAttestation}. */", "sha": "6d55b6fa1874" }],
+      "packages/core/src/harness-os/deliverables/sheet/generator.ts:23-33": [{ "text": "function readOptions(options: Record<string, unknown> | undefined): { sheetType?: string; rows?: number } {", "sha": "67b46a21aa42" }],
+      "packages/core/src/harness-os/deliverables/site/generator.ts:129-137": [{ "text": "function readInput(options: Record<string, unknown> | undefined): Omit<SiteGenerationInput, \"prompt\"> {", "sha": "afef41007070" }],
+      "packages/core/src/harness-os/deliverables/store.ts:114-125": [{ "text": "export interface DeliverableVersionListOptions {", "sha": "d76bea131494" }],
+      "packages/core/src/harness-os/deliverables/store.ts:68-93": [{ "text": "export interface DeliverableStoreOptions {", "sha": "f93df0ea5ed0" }],
+      "packages/core/src/harness-os/deliverables/store.ts:95-112": [{ "text": "export interface DeliverableCreateRequest {", "sha": "9bd07e53f53d" }],
+      "packages/core/src/harness-os/deliverables/viz/generator.ts:24-34": [{ "text": "function readOptions(prompt: string, options?: Record<string, unknown>): VizGenerationInput {", "sha": "28872f78150a" }],
+      "packages/memory/src/event-log/hash-chain.ts:73-75": [{ "text": "export function hashCanonical(value: unknown): string {", "sha": "f7ee9ddf128f" }]
+    }
+  }
+}

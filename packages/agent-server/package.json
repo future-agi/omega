@@ -1,0 +1,36 @@
+{
+  "name": "@omega/agent-server",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Production Omega agent server (omega serve) for a Studio project, and the project bundle, local Docker and control-plane deploy behind omega deploy.",
+  "files": ["dist", "README.md"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./deploy-client": {
+      "types": "./dist/deploy/client.d.ts",
+      "import": "./dist/deploy/client.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/gateway": "workspace:*",
+    "@omega/studio": "workspace:*",
+    "@omega/studio-adapter-bridge": "workspace:*",
+    "@omega/studio-protocol": "workspace:*",
+    "tldts": "6.1.86"
+  },
+  "devDependencies": {}
+}

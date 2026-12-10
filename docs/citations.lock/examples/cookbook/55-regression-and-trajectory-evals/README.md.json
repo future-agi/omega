@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/55-regression-and-trajectory-evals/README.md": {
+      "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132": [{ "text": "// 4. Failures become a regression suite: one case per failed case, with every judge it had, tagged", "sha": "75b6f8b6a9c4" }],
+      "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74": [{ "text": "import { readFileSync, writeFileSync } from \"node:fs\";", "sha": "cfe291ef9106" }],
+      "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:153-183": [{ "text": "if (isMain(import.meta.url)) {", "sha": "389cbd767827" }],
+      "examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175": [{ "text": "const file = join(tempDir(\"omega-cookbook-55-\"), \"regressions.json\");", "sha": "aabff29c6620" }],
+      "examples/cookbook/_shared/fixtures.mjs:30-44": [{ "text": "const tempDirs = new Set();", "sha": "6267effafcdb" }],
+      "examples/cookbook/run-all.mjs:113-128": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "9982d9b98801" }],
+      "examples/cookbook/run-all.mjs:65-89": [{ "text": "const entryFile = live ? \"index.mjs\" : \"index.test.mjs\";", "sha": "e53b40f1fb28" }],
+      "packages/core/src/default-trace-sink.ts:160-163": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "2946c9e284e4" }],
+      "packages/core/src/eval-judge-checks.ts:31-68": [{ "text": "/** Agent judge kinds scored from the run's trace events rather than from its output. */", "sha": "287dd248a4ac" }],
+      "packages/core/src/eval-judge-checks.ts:74-83": [{ "text": "export async function listTraceEvents(trace: unknown, traceIds: string | readonly string[]): Promise<TraceEvent[] | undefined> {", "sha": "4d54c7e1e746" }],
+      "packages/core/src/eval-judge-validation.ts:43-51": [{ "text": "export function toolSequenceMode(value: JsonValue | undefined, path: string): ToolSequenceMode {", "sha": "ee3212a1c7a7" }, { "text": "export function toolSequenceMode(value: JsonValue | undefined, path: string): ToolSequenceMode {", "sha": "ee3212a1c7a7" }],
+      "packages/core/src/evals.ts:1223": [{ "text": "traceId: output.traceId,", "sha": "39f8e9b67c65" }],
+      "packages/core/src/evals.ts:396-415": [{ "text": "}", "sha": "248590a5c900" }],
+      "packages/core/src/evals.ts:445-453": [{ "text": "}", "sha": "89db32ec796c" }],
+      "packages/core/src/evals.ts:785-883": [{ "text": "id: judge.id, kind: judge.kind, passed: judge.passed, score: judge.score, required: judge.required, reason: judge.reason", "sha": "0da83ea488d1" }],
+      "packages/core/src/framework.ts:2437-2445": [{ "text": "return own;", "sha": "18b42c898468" }],
+      "packages/core/src/framework.ts:5513-5529": [{ "text": "registry.register(skill);", "sha": "167d363af063" }],
+      "packages/core/src/futureagi-tracing.ts:60-71": [{ "text": "/**", "sha": "7a4b351ebb6e" }],
+      "packages/core/src/regression.ts:164-213": [{ "text": "export function createRegressionSuiteFromEvalResult(", "sha": "941011397aa3" }],
+      "packages/core/src/regression.ts:173-175": [{ "text": "if (selected.length === 0) {", "sha": "eaf85855f011" }],
+      "packages/core/src/regression.ts:233-315": [{ "text": "export function createRegressionSuiteFromTraceEvents(", "sha": "45e5389e66c2" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/core/src/simulation.ts:287-293": [{ "text": "const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);", "sha": "270f3ad27658" }],
+      "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
+      "packages/core/src/testing/live-model.ts:42-57": [{ "text": "/**", "sha": "7ddc2b8808e3" }],
+      "packages/core/src/workflow-evals.ts:357-364": [{ "text": "const { traceIds, listedTraceEvents } = await listWorkflowTraceEvents(this.options.runtime.trace, output);", "sha": "3026b35d1eb8" }]
+    }
+  }
+}

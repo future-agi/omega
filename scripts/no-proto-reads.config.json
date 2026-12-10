@@ -1,0 +1,676 @@
+{
+  "protocol": "omega-no-proto-reads-config/v1",
+  "description": "What scripts/check-no-proto-reads.mjs scans (every source file under each package's src/, and every JavaScript or TypeScript file a package ships outside src/ and dist/, one source project per package plus a JavaScript-enabled supplemental project for files outside the package tsconfigs, with the workspace's @omega/* packages mapped to their sources; a file outside the scan must match an `exclusions` entry, each with a one-line reason; P-POLL B2.5, lead ruling 123) and which names it treats as tenancy, option, connection, credential, partition or gate fields. A read of one of these fields that the declared type lets be absent is answered by Object.prototype under prototype pollution; see scripts/lib/proto-reads.mjs for the categories and the safe forms. untrustedRequiredFields are reported even when the declared type requires them, when read off a function's parameter (the code checks them at run time; a JavaScript or JSON caller can leave them out). A project's own `fields` replaces the top-level list for that project's files. hasOwnHelpers are own-property reads and guards: ownField (one copy per package: packages/memory/src/internal/own-fields.ts, packages/core/src/own-fields.ts, packages/cli/src/own-fields.ts, and, for its shell checks, packages/sandbox-hosted-provider/src/own-fields.ts). ownCopyHelpers are functions whose result has no prototype, each read before it was listed: ownCopy (the same three files), the tenant gate's frozenIdentity and frozenActor, the lessons' operationalLessonTenancy, S7's institutionalTenancy and institutionalRecordTenancy, S10b's readMemoryHandlerOptions, S10a's readHandlerOptions and callerAs, S9's canonicalizeForHash (an object becomes a null-prototype object; an array stays an array of canonicalized items), and S8b's assertMemorySnapshotRestoreAllowed (the restore entry a store records). securityGateFiles name the files that hold a security gate (approval, tool arguments, run identity, tenancy, egress): every baseline entry in one carries a one-line reason. permissions, grants, surface, duration, exec, network, argumentScope, approvedArguments and arguments are the approval-gate fields (PPOLL-GRANTS-b, lead ruling 216 (3)): a tool's permission declaration and a skill listing's surfaces, a grant's duration, and a reviewer decision's or a grant's argument scope and arguments, where an inherited value widens what an approval covers or what a covered call runs with. callers is a stored permission request's list of folded-in calls, each of which its approval grants (PPOLL-GRANTS-c re-check HIGH-4). defaultDecision is an access policy's and a worker command policy's decision when no grant or allow rule matches (PPOLL-AUTHZ-DEFAULT, lead ruling 358): an inherited one would decide every such request. regExpHelpers are the regular-expression methods each own-fields.ts copy captures when it loads (R57-1): a regexp-decision site calls one of them instead of a method RegExp.prototype can be made to answer. allowedBots is the Slack channel's list of bot ids whose posts thread context quotes: an inherited one would let an app's text, which someone outside allowedUsers may have chosen, into a run.",
+  "fields": [
+    "orgId",
+    "workspaceId",
+    "ownerId",
+    "agentId",
+    "sessionId",
+    "tenantId",
+    "tenant",
+    "userId",
+    "societyId",
+    "lineageId",
+    "processId",
+    "principal",
+    "scope",
+    "tenancy",
+    "tenancyMode",
+    "allTenants",
+    "allowOrgRehome",
+    "actor",
+    "token",
+    "tenantTokens",
+    "authorize",
+    "dangerouslyAllowUnauthenticated",
+    "maxEvents",
+    "maxEventsPerKind",
+    "maxAgeMs",
+    "tierFloor",
+    "includePromoted",
+    "dryRun",
+    "annotations",
+    "readOnly",
+    "destructive",
+    "idempotent",
+    "openWorld",
+    "risk",
+    "readOnlyRootfs",
+    "capDropAll",
+    "noNewPrivileges",
+    "rules",
+    "visibility",
+    "binding",
+    "provenance",
+    "url",
+    "endpoint",
+    "host",
+    "port",
+    "region",
+    "apiKey",
+    "password",
+    "username",
+    "authToken",
+    "authSource",
+    "database",
+    "keyPrefix",
+    "namespace",
+    "status",
+    "trustTier",
+    "independent",
+    "inherited",
+    "allowedOrigins",
+    "requireSignature",
+    "includeQuarantined",
+    "asOf",
+    "permissions",
+    "grants",
+    "surface",
+    "duration",
+    "exec",
+    "network",
+    "argumentScope",
+    "approvedArguments",
+    "arguments",
+    "callers",
+    "defaultDecision",
+    "allowedBots"
+  ],
+  "untrustedRequiredFields": [
+    "binding",
+    "provenance",
+    "trustTier",
+    "independent"
+  ],
+  "indexMaps": [
+    "rules",
+    "tenantTokens",
+    "tenants",
+    "byTenant",
+    "byOrg",
+    "byScope",
+    "policies"
+  ],
+  "hasOwnHelpers": [
+    "hasOwn",
+    "ownField",
+    "hasOwnField",
+    "holdsField",
+    "declaredField"
+  ],
+  "ownCopyHelpers": [
+    "ownCopy",
+    "nullPrototypeCopy",
+    "ownOptions",
+    "ownFields",
+    "frozenIdentity",
+    "frozenActor",
+    "operationalLessonTenancy",
+    "institutionalTenancy",
+    "institutionalRecordTenancy",
+    "readMemoryHandlerOptions",
+    "readHandlerOptions",
+    "callerAs",
+    "canonicalizeForHash",
+    "assertMemorySnapshotRestoreAllowed",
+    "ownJsonCopy",
+    "canonicalizeForEventHash",
+    "ownSupabaseTarget",
+    "ownRunCommand",
+    "ownExecInput",
+    "ownOptionCopy",
+    "ownIsolationFields",
+    "ownContainerPolicy",
+    "ownEnvironmentMap",
+    "childEnvironment"
+  ],
+  "nullPrototypeConstants": [
+    "NO_TENANT",
+    "NO_PRINCIPAL",
+    "NO_TENANCY"
+  ],
+  "keyingFunctionPattern": "(?:canonical|Canonical|hash|Hash|digest|Digest|fingerprint|Fingerprint|stable|Stable|[kK]ey$|[kK]eyFor|[kK]eyOf|^key|SlotKey|AuthorityKey)",
+  "projects": [
+    {
+      "name": "@omega/agent-harness",
+      "tsconfig": "packages/agent-harness/tsconfig.json",
+      "include": "^packages/agent-harness/src/"
+    },
+    {
+      "name": "@omega/agent-server",
+      "tsconfig": "packages/agent-server/tsconfig.json",
+      "include": "^packages/agent-server/src/"
+    },
+    {
+      "name": "@omega/bench",
+      "tsconfig": "packages/bench/tsconfig.json",
+      "include": "^packages/bench/src/"
+    },
+    {
+      "name": "@omega/browser-tools-provider",
+      "tsconfig": "packages/browser-tools-provider/tsconfig.json",
+      "include": "^packages/browser-tools-provider/src/"
+    },
+    {
+      "name": "@omega/cli",
+      "tsconfig": "packages/cli/tsconfig.json",
+      "include": "^packages/cli/src/"
+    },
+    {
+      "name": "@omega/code-worker-adapter",
+      "tsconfig": "packages/code-worker-adapter/tsconfig.json",
+      "include": "^packages/code-worker-adapter/src/"
+    },
+    {
+      "name": "@omega/computer-use-provider",
+      "tsconfig": "packages/computer-use-provider/tsconfig.json",
+      "include": "^packages/computer-use-provider/src/"
+    },
+    {
+      "name": "@omega/core",
+      "tsconfig": "packages/core/tsconfig.json",
+      "include": "^packages/core/src/"
+    },
+    {
+      "name": "@omega/gateway",
+      "tsconfig": "packages/gateway/tsconfig.json",
+      "include": "^packages/gateway/src/"
+    },
+    {
+      "name": "@omega/hub",
+      "tsconfig": "packages/hub/tsconfig.json",
+      "include": "^packages/hub/src/"
+    },
+    {
+      "name": "@omega/langchain-adapter",
+      "tsconfig": "packages/langchain-adapter/tsconfig.json",
+      "include": "^packages/langchain-adapter/src/"
+    },
+    {
+      "name": "@omega/managed-client",
+      "tsconfig": "packages/managed-client/tsconfig.json",
+      "include": "^packages/managed-client/src/"
+    },
+    {
+      "name": "@omega/memory",
+      "tsconfig": "packages/memory/tsconfig.json",
+      "include": "^packages/memory/src/"
+    },
+    {
+      "name": "@omega/model-chat-provider",
+      "tsconfig": "packages/model-chat-provider/tsconfig.json",
+      "include": "^packages/model-chat-provider/src/"
+    },
+    {
+      "name": "@omega/model-provider-adapter",
+      "tsconfig": "packages/model-provider-adapter/tsconfig.json",
+      "include": "^packages/model-provider-adapter/src/"
+    },
+    {
+      "name": "@omega/model-response-provider",
+      "tsconfig": "packages/model-response-provider/tsconfig.json",
+      "include": "^packages/model-response-provider/src/"
+    },
+    {
+      "name": "@omega/realtime-adapter",
+      "tsconfig": "packages/realtime-adapter/tsconfig.json",
+      "include": "^packages/realtime-adapter/src/"
+    },
+    {
+      "name": "@omega/realtime-room-provider",
+      "tsconfig": "packages/realtime-room-provider/tsconfig.json",
+      "include": "^packages/realtime-room-provider/src/"
+    },
+    {
+      "name": "@omega/realtime-telephony-provider",
+      "tsconfig": "packages/realtime-telephony-provider/tsconfig.json",
+      "include": "^packages/realtime-telephony-provider/src/"
+    },
+    {
+      "name": "@omega/realtime-web-provider",
+      "tsconfig": "packages/realtime-web-provider/tsconfig.json",
+      "include": "^packages/realtime-web-provider/src/"
+    },
+    {
+      "name": "@omega/robotics-adapter",
+      "tsconfig": "packages/robotics-adapter/tsconfig.json",
+      "include": "^packages/robotics-adapter/src/"
+    },
+    {
+      "name": "@omega/robotics-ros2-provider",
+      "tsconfig": "packages/robotics-ros2-provider/tsconfig.json",
+      "include": "^packages/robotics-ros2-provider/src/"
+    },
+    {
+      "name": "@omega/sandbox-hosted-provider",
+      "tsconfig": "packages/sandbox-hosted-provider/tsconfig.json",
+      "include": "^packages/sandbox-hosted-provider/src/"
+    },
+    {
+      "name": "@omega/sdk",
+      "tsconfig": "packages/sdk/tsconfig.json",
+      "include": "^packages/sdk/src/"
+    },
+    {
+      "name": "@omega/studio",
+      "tsconfig": "packages/studio/tsconfig.json",
+      "include": "^packages/studio/src/"
+    },
+    {
+      "name": "@omega/studio-adapter-omega-agents",
+      "tsconfig": "packages/studio-adapter-omega-agents/tsconfig.json",
+      "include": "^packages/studio-adapter-omega-agents/src/"
+    },
+    {
+      "name": "@omega/studio-adapter-bridge",
+      "tsconfig": "packages/studio-adapter-bridge/tsconfig.json",
+      "include": "^packages/studio-adapter-bridge/src/"
+    },
+    {
+      "name": "@omega/studio-protocol",
+      "tsconfig": "packages/studio-protocol/tsconfig.json",
+      "include": "^packages/studio-protocol/src/"
+    },
+    {
+      "name": "@omega/studio-ui",
+      "tsconfig": "packages/studio-ui/tsconfig.json",
+      "include": "^packages/studio-ui/src/"
+    },
+    {
+      "name": "@omega/workflow-graph-provider",
+      "tsconfig": "packages/workflow-graph-provider/tsconfig.json",
+      "include": "^packages/workflow-graph-provider/src/"
+    },
+    {
+      "name": "@omega/workflow-local-provider",
+      "tsconfig": "packages/workflow-local-provider/tsconfig.json",
+      "include": "^packages/workflow-local-provider/src/"
+    },
+    {
+      "name": "@omega/workflow-runtime-adapter",
+      "tsconfig": "packages/workflow-runtime-adapter/tsconfig.json",
+      "include": "^packages/workflow-runtime-adapter/src/"
+    },
+    {
+      "name": "outside-package-tsconfigs",
+      "tsconfig": "scripts/no-proto-reads-extra.tsconfig.json",
+      "include": "^packages/"
+    }
+  ],
+  "workspaceSources": true,
+  "exclusions": [
+    {
+      "pattern": "\\.test\\.(?:ts|tsx|mts|cts|js|mjs|cjs|jsx)$",
+      "reason": "a test file: it runs only under the test runner, never in an Omega process"
+    },
+    {
+      "pattern": "\\.d\\.ts$",
+      "reason": "a declaration file: types only, no code runs"
+    },
+    {
+      "pattern": "^(?!packages/sandbox-hosted-provider/src/fake-(?:daytona|e2b|jail)\\.fixture\\.ts$)(?!packages/cli/src/chat/tui/governed-command-retention\\.test-support\\.ts$).*\\.(?:fixture|child|test-support|fixture-helper)\\.(?:ts|mjs)$",
+      "reason": "a test fixture, test child process or test support module (.ts, or .mjs such as Studio's project and worker fixtures and their .fixture-helper.mjs fork plan) that only the tests that start it load and its package's tsconfig does not include (scripts/check-no-proto-reads.test.mjs checks both); sandbox-hosted-provider's three fakes are in its tsconfig and its public ./testing subpath, so they are scanned; the CLI's governed-command-retention.test-support.ts is also in its tsconfig, so it is scanned"
+    },
+    {
+      "pattern": "^packages/agent-harness/src/agents/fixtures/",
+      "reason": "MCP servers the agent-harness tests start as fixtures; no Omega process loads them"
+    },
+    {
+      "pattern": "^packages/studio-ui/src/(?!index\\.ts$|node/)",
+      "reason": "the Studio browser bundle (built by vite, outside the package's tsconfig): it runs in the viewer's page, and the Studio server (packages/studio, scanned) decides every approval, run and tenancy"
+    },
+    {
+      "pattern": "^packages/core/provisioners/docker-machine\\.mjs$",
+      "reason": "the reference machine provisioner core ships: the machine plane runs it as its own process, which reads one JSON request on stdin, writes one JSON response and imports only node:child_process and node:fs; no Omega object reaches it"
+    },
+    {
+      "pattern": "^packages/hub/template/",
+      "reason": "the scaffold templates hub ships: `omega hub new` writes their files into a new package for its author to edit (packages/hub/src/template.mjs); no Omega process loads them"
+    },
+    {
+      "pattern": "^packages/agent-server/src/serve/langgraph-sdk-conformance/",
+      "reason": "LangGraph SDK conformance test drivers and loopback egress-guard preload started only by the integration tests; no Omega process loads them"
+    },
+    {
+      "pattern": "^packages/agent-server/src/serve/langgraph-sdk-v3/driver\\.mjs$",
+      "reason": "the standalone LangGraph SDK v3 contract driver: the agent-server integration test (src/serve/langgraph-sdk-v3.integration.test.ts) copies it into a temp folder and runs it as its own process against omega serve; no Omega source imports it and it is outside the package's tsconfig"
+    }
+  ],
+  "securityGateFiles": [
+    {
+      "pattern": "^packages/memory/src/",
+      "gate": "tenancy",
+      "why": "the memory package: every store, gate, view, backend and record builder decides or carries a tenancy (ruling 123: memory included)"
+    },
+    {
+      "pattern": "^packages/core/src/(?:memory-layers|embodied-layered-memory|memory-tools|workflow-dispatch-policy-receipts|sqlite|shared-memory-plane|delegated-work-store|runtime-memory-write-screen|verified-tree-memory|memory-vertex-vector-search)\\.ts$",
+      "gate": "tenancy",
+      "why": "core's memory paths (the P-POLL inventory's scope)"
+    },
+    {
+      "pattern": "^packages/core/src/(?:framework|runtime|contexts|workflow|workflow-nested|runs|workflow-runs)\\.ts$",
+      "gate": "run-identity",
+      "why": "the run input, run context, run records and workflow hops: who a run acts for"
+    },
+    {
+      "pattern": "^packages/core/src/(?:delegated-work|durable-task|durable-task-epoch-tenancy|durable-task-journal-store|agent-mailbox|agent-mailbox-guards|delegate-society-tool|delegate-society-derive)\\.ts$",
+      "gate": "run-identity",
+      "why": "delegated work, durable tasks and the agent mailbox: step keys, replays, leases and who a message or worker acts for"
+    },
+    {
+      "pattern": "^packages/core/src/harness-os/(?:managed-sandbox|tenant-lease|sandbox-secrets|sandbox|sandbox-docker|agent-browser|managed|runtime)/",
+      "gate": "tenancy",
+      "why": "harness OS tenancy, sandbox ownership, leases, secrets and the browser session guards"
+    },
+    {
+      "pattern": "^packages/core/src/(?:permissions|secrets|sandbox|proof-gate|rsi-pr-gate|runtime-adapter-dispatch-guard|code-worker-patch-release-gate|transport-readiness-gate|model-route-policies|workflow-communication-policies|policy-promotion|skill-signing|skill-artifact)\\.ts$",
+      "gate": "approval",
+      "why": "permission, approval, policy and signing gates"
+    },
+    {
+      "pattern": "^packages/core/src/harness-os/reality/",
+      "gate": "approval",
+      "why": "verification gates (oracles, quorum, gate adapters) that decide a promotion"
+    },
+    {
+      "pattern": "^packages/core/src/(?:a2a-client|mcp|aws-credentials|vertex-auth|sap-ai-core-auth)\\.ts$",
+      "gate": "egress",
+      "why": "outbound clients and their credentials: where a request goes and what it carries"
+    },
+    {
+      "pattern": "^packages/cli/src/chat/(?:approval-[a-z-]+|directory-trust[a-z-]*|mcp-oauth|memory-[a-z-]+|skills-signing|workflow-run-input|durable-turn)\\.ts$",
+      "gate": "approval",
+      "why": "the chat's approval gate and rules, directory trust, MCP OAuth, memory tools and run input"
+    },
+    {
+      "pattern": "^packages/cli/src/chat/memory-status/",
+      "gate": "tenancy",
+      "why": "the chat's memory receipts"
+    },
+    {
+      "pattern": "^packages/cli/src/chat/tui/browser-completion-guard\\.ts$",
+      "gate": "egress",
+      "why": "the TUI's browser completion guard"
+    },
+    {
+      "pattern": "^packages/cli/src/(?:memory-[a-z-]+|permission[a-z-]*|delegated-work-[a-z-]+|auth-command)\\.ts$",
+      "gate": "tenancy",
+      "why": "the CLI's memory, permission, delegated-work and auth commands"
+    },
+    {
+      "pattern": "^packages/cli/src/(?:account/run-client|connect/oauth-flow|hub/registry/verify)\\.ts$",
+      "gate": "egress",
+      "why": "the CLI's account run client, OAuth flow and hub registry verification"
+    },
+    {
+      "pattern": "^packages/managed-client/src/(?:approval-callback|identity|client)\\.ts$",
+      "gate": "egress",
+      "why": "the internal managed client (where requests go, which bearer and tenant headers they carry) and its approval callback"
+    },
+    {
+      "pattern": "^packages/studio/src/(?:auth/|runs/|handoffs/|threads/run-start\\.ts$|run-execution\\.ts$)",
+      "gate": "approval",
+      "why": "the Studio server's request gate, runs and handoffs"
+    },
+    {
+      "pattern": "^packages/studio-protocol/src/run\\.ts$",
+      "gate": "run-identity",
+      "why": "the Studio run protocol"
+    },
+    {
+      "pattern": "^packages/agent-server/src/serve/",
+      "gate": "egress",
+      "why": "the agent server's origin policy and serving"
+    },
+    {
+      "pattern": "^packages/(?:sandbox-hosted-provider|browser-tools-provider|gateway)/src/",
+      "gate": "egress",
+      "why": "hosted sandbox, browser tools and the gateway: outbound requests, credentials and sessions"
+    },
+    {
+      "pattern": "^packages/core/src/harness-os/process-queue/",
+      "gate": "tenancy",
+      "why": "the harness OS work queue: dedupe, list, lease and fairness per tenant (B2 verify H3: an inherited tenantId deduped into another tenant's item)"
+    },
+    {
+      "pattern": "^packages/core/src/harness-os/(?:process|promotion)/",
+      "gate": "approval",
+      "why": "the process tree's ownership and signals, and the promotion engine's rules, receipts and tool admission: what a process may do and what gets promoted"
+    },
+    {
+      "pattern": "^packages/core/src/(?:mcp-server|mcp-server-transports)\\.ts$",
+      "gate": "egress",
+      "why": "the MCP tool server and its stdio and HTTP transports: which host, origin and token it answers, and which approval a tools/call needs (B2 verify H3: an inherited allowedOrigins admitted a foreign browser origin)"
+    },
+    {
+      "pattern": "^packages/core/src/society-capability-plane\\.ts$",
+      "gate": "tenancy",
+      "why": "the society capability plane: which society and agent may adopt or retrieve a shared capability (the PP-55 fence pattern)"
+    },
+    {
+      "pattern": "^packages/cli/src/chat/pair-login\\.ts$",
+      "gate": "approval",
+      "why": "chat pairing: which actor and scope a paired device acts as"
+    },
+    {
+      "pattern": "^packages/core/src/(?:sandbox-request|sandbox-shell-confinement|sandbox-kernel-rules|worker-command-approval|sandbox-remote|harness-os/machine/machine-exec-(?:provider|command))\\.ts$",
+      "gate": "approval",
+      "why": "the sandbox's own reads of a command request, its options and host variables, its kernel confinement plan, the command-approval grading, the remote sandbox's provider and the machine provider's exec: what a sandboxed command runs with, where and whether it runs (PPOLL-SANDBOX)"
+    }
+  ],
+  "gateFileFields": [
+    {
+      "pattern": "^packages/core/src/(?:sandbox|sandbox-request|sandbox-remote|sandbox-shell-confinement|sandbox-kernel-rules|worker-command-approval)\\.ts$|^packages/core/src/harness-os/(?:sandbox/(?:exec|local-provider|types)|sandbox-docker/(?:provider|container-exec|run-args|service-args|types)|managed/agent-loop/(?:sandbox-adapter|workspace-artifacts/harvest)|machine/machine-exec-(?:provider|command))\\.ts$",
+      "fields": [
+        "args",
+        "cwd",
+        "env",
+        "envPassthrough",
+        "maxOutputBytes",
+        "onStderrChunk",
+        "onStdoutChunk",
+        "signal",
+        "stdin",
+        "timeoutMs"
+      ],
+      "receiverTypes": [
+        "SandboxRunCommand",
+        "SandboxExecInput",
+        "SandboxVerificationExecInput",
+        "HostedRunRequest",
+        "HostedRequest"
+      ],
+      "why": "the sandboxes PPOLL-SANDBOX fixed (LocalSandbox, DockerSandbox, createSandbox, the remote sandbox, the managed sandboxes, the local, container and machine providers, the command-approval grading): a command request's optional fields decide what a sandboxed command runs with (lead ruling 209, PPOLL-SANDBOX open question 3)"
+    },
+    {
+      "pattern": "^packages/sandbox-hosted-provider/src/",
+      "fields": [
+        "args",
+        "cwd",
+        "env",
+        "envPassthrough",
+        "maxOutputBytes",
+        "onStderrChunk",
+        "onStdoutChunk",
+        "signal",
+        "stdin",
+        "timeoutMs"
+      ],
+      "receiverTypes": [
+        "SandboxRunCommand",
+        "SandboxExecInput",
+        "SandboxVerificationExecInput",
+        "HostedRunRequest",
+        "HostedRequest"
+      ],
+      "why": "the hosted sandboxes (HostedAgentSandbox, HostedSandboxProvider, the Daytona and E2B backends, the remote registration): the same request fields decide what a hosted command runs with (PPOLL-SANDBOX-b, lead ruling 209)"
+    },
+    {
+      "pattern": "^packages/core/src/(?:runtime|framework)\\.ts$",
+      "fields": [
+        "approveTool",
+        "approvalRiskThreshold",
+        "approvalRequired",
+        "unannotatedTools",
+        "preActionAuthorizer",
+        "syscallTable",
+        "syscallPrincipal",
+        "approveHandoff",
+        "guardrailChecks",
+        "run",
+        "providerFromModel"
+      ],
+      "receiverTypes": [
+        "OmegaRuntimeOptions",
+        "OmegaAppOptions",
+        "OmegaAppFromBriefOptions",
+        "RunAgentOptions",
+        "OmegaAppRunOptions",
+        "HandoffApprovalRunOptions",
+        "OmegaAgent"
+      ],
+      "why": "the runtime's own approval, permission, risk and guardrail options (OmegaRuntimeOptions, and the app options that carry them to it: createOmega, runAgent, createOmegaAppFromBrief), runAgent's run and providerFromModel, the guardrail checks an app attaches for an agent, and app.run's approveHandoff: an option only Object.prototype holds decides whether a tool call is asked about, authorized or run, which guardrail checks run, which user a run acts as, or whether a gated handoff is routed (PPOLL-RUNTIME-OPTS, lead ruling 299, and its verify repair)"
+    },
+    {
+      "pattern": "^packages/core/src/(?:guardrails|framework|workflow-guardrails)\\.ts$",
+      "fields": [
+        "stages",
+        "check",
+        "guardrailChecks"
+      ],
+      "receiverTypes": [
+        "GuardrailCheck",
+        "DefineAgentGuardrail",
+        "CarriedAgent"
+      ],
+      "why": "a guardrail check's stages, an agent() guardrails item's check and stages, and the checks a workflow run attaches for an agent: one only Object.prototype holds decides whether a declared guardrail's check runs on input, or replaces its built-in check (PPOLL-RUNTIME-OPTS verify repair, HIGH-2)"
+    },
+    {
+      "pattern": "^packages/core/src/(?:runtime|framework|runtime-gate-options)\\.ts$",
+      "fields": [
+        "strictToolAllowlist",
+        "validateToolInput",
+        "controller"
+      ],
+      "receiverTypes": [
+        "OmegaRuntimeRunOptions",
+        "OmegaRuntimeOptions",
+        "OmegaAppOptions",
+        "OmegaAppFromBriefOptions",
+        "RunAgentOptions"
+      ],
+      "why": "a run's strictToolAllowlist, the runtime's and the app entry points' validateToolInput, and the app's controller: one only Object.prototype holds lets an agent that lists no tools run every registered tool, turns the input-schema check off, or labels the controller's receipt (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2), (5))"
+    },
+    {
+      "pattern": "^packages/core/src/pre-action-authorization\\.ts$",
+      "fields": [
+        "allowed",
+        "reason",
+        "leaseId",
+        "trustedTools",
+        "allow"
+      ],
+      "receiverTypes": [
+        "OmegaPreActionDecision",
+        "DefaultDenyPreActionAuthorizerOptions"
+      ],
+      "requiredFields": ["allowed"],
+      "why": "a pre-action decision's allowed, reason and leaseId, and the default-deny authorizer's trustedTools and allow: one only Object.prototype holds lets a call the authorizer never allowed run (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    },
+    {
+      "pattern": "^packages/core/src/guardrails\\.ts$",
+      "fields": [
+        "action",
+        "minWords"
+      ],
+      "receiverTypes": [
+        "BuiltInGuardrailCheckOptions",
+        "PatternGuardrailCheckOptions",
+        "InstructionsLeakCheckOptions"
+      ],
+      "why": "a built-in guardrail check's action and instructionsLeakCheck's minWords: one only Object.prototype holds turns a block into a redaction that lets the run go on, or lets an answer repeat the instructions (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    },
+    {
+      "pattern": "^packages/core/src/permissions\\.ts$",
+      "fields": [
+        "mode",
+        "approvalRiskThreshold",
+        "reason",
+        "metadata",
+        "pendingReason"
+      ],
+      "receiverTypes": [
+        "ToolPermissionEnforcementOptions"
+      ],
+      "why": "a permission-guarded tool's enforcement options: one only Object.prototype holds lets a guarded high-risk tool run with no grant, or labels its request (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    },
+    {
+      "pattern": "^packages/core/src/mcp-server\\.ts$",
+      "fields": [
+        "approveTool",
+        "approvalRiskThreshold",
+        "unannotatedTools"
+      ],
+      "receiverTypes": [
+        "McpToolServerOptions"
+      ],
+      "why": "the MCP tool server's own approval options: one only Object.prototype holds serves and runs a tool that needs approval (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    },
+    {
+      "pattern": "^packages/core/src/framework\\.ts$",
+      "fields": [
+        "handoffs",
+        "sandbox",
+        "memory",
+        "learning"
+      ],
+      "receiverTypes": [
+        "DefineAgentOptions"
+      ],
+      "why": "agent()'s handoffs, sandbox, memory and learning: one only Object.prototype holds becomes the spec's own handoff target, sandbox, automatic memory or learning (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    },
+    {
+      "pattern": "^packages/core/src/(?:framework|canonical-agent-controller)\\.ts$",
+      "fields": [
+        "approvalMode",
+        "resolvedRuntime"
+      ],
+      "receiverTypes": [
+        "OmegaAppControllerOptions",
+        "CanonicalAgentControllerOptions"
+      ],
+      "why": "the controller's receipt labels: one only Object.prototype holds is the approval mode or runtime manifest the receipt reports (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (5))"
+    },
+    {
+      "pattern": "^packages/cli/src/chat/omega-runtime\\.ts$",
+      "fields": [
+        "approveTool",
+        "approvalRequired"
+      ],
+      "receiverTypes": [
+        "ChatOmegaRuntimeOptions"
+      ],
+      "requiredFields": ["approveTool"],
+      "why": "the chat's copy of the runtime's approver and plan-mode approval step: one only Object.prototype holds becomes the app's own option (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    },
+    {
+      "pattern": "^packages/agent-harness/src/agent/governance\\.ts$",
+      "fields": [
+        "approveTool"
+      ],
+      "receiverTypes": [
+        "BuildGovernanceOptions"
+      ],
+      "why": "the agent harness's copy of the runtime's approver: one only Object.prototype holds replaces the profile's posture (PPOLL-RUNTIME-OPTS-b, lead ruling 331 (2))"
+    }
+  ],
+  "regExpHelpers": [
+    "regExpTest",
+    "regExpExec",
+    "regExpReplace",
+    "regExpMatch",
+    "regExpTester",
+    "regExpMatchAll"
+  ]
+}

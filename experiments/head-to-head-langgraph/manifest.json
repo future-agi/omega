@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "head-to-head-langgraph",
+  "title": "LangGraph head-to-head",
+  "summary": "Archived comparison harness and report for Omega, LangGraph, and Deep Agents scenarios.",
+  "kind": "adapter-lab",
+  "status": "archived",
+  "owners": ["benchmarking"],
+  "entrypoints": [
+    "experiments/head-to-head-langgraph/README.md",
+    "examples/head-to-head-langgraph/langgraph_agent.py",
+    "examples/head-to-head-langgraph/deepagents_agent_anthropic.py"
+  ],
+  "evidence": [],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/head-to-head-langgraph"
+  }
+}

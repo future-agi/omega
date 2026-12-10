@@ -1,0 +1,20 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_PRICES_SERVER and OMEGA_PRICES_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+  },
+  "subcommandFlags": {
+    "set": {
+      "--input": "The price in US dollars per million input tokens, a plain decimal from 0 to 10000 such as 0.3.",
+      "--output": "The price in US dollars per million output tokens, a plain decimal from 0 to 10000 such as 0.3."
+    }
+  },
+  "subcommandArguments": {
+    "set": {
+      "model": "The model ID to set your price for: 1 to 200 characters with no spaces or control characters below U+0020, and not `.` or `..`, such as `vertex:gemini-3.5-flash`."
+    },
+    "rm": {
+      "model": "The model ID whose price you set to remove; Studio's built-in price for that model, if it has one, applies again."
+    }
+  }
+}

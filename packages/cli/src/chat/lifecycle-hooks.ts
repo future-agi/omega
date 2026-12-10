@@ -1,0 +1,1413 @@
+import { spawn } from "node:child_process";
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import path from "node:path";
+import {
+  isSensitiveSecretFieldName,
+  redactSecretsInText,
+  type JsonObject,
+  type Message,
+  type RuntimeMiddleware
+} from "@omega/core";
+import { environmentSecretValues } from "../connect/known-secret-values.js";
+import { ownField, regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
+import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
+
+/** Protocol version for structured lifecycle hook audit records. */
+export const LIFECYCLE_HOOKS_PROTOCOL = "omega-lifecycle-hooks/v1";
+
+/** Supported declarative lifecycle hook events in `.omega/hooks.json`. */
+export const LIFECYCLE_HOOK_EVENTS = ["PreToolUse", "PostToolUse", "Stop", "Notification"] as const;
+export type LifecycleHookEvent = (typeof LIFECYCLE_HOOK_EVENTS)[number];
+
+const VALID_EVENTS = new Set<string>(LIFECYCLE_HOOK_EVENTS);
+
+export const DEFAULT_HOOK_TIMEOUT_MS = 5_000;
+export const MAX_HOOK_TIMEOUT_MS = 30_000;
+export const MAX_HOOKS_TOTAL = 64;
+export const MAX_HOOKS_PER_EVENT = 32;
+export const MAX_HOOK_MATCHER_PATTERNS = 32;
+export const MAX_HOOK_REGEX_CHARS = 256;
+export const MAX_HOOK_COMMAND_CHARS = 4_096;
+export const MAX_HOOKS_CONFIG_BYTES = 256 * 1024;
+const MAX_STDOUT_BYTES = 128 * 1024;
+const MAX_STDERR_BYTES = 64 * 1024;
+const MAX_SCRUB_DEPTH = 12;
+const DEFAULT_MAX_STOP_VETOES = 2;
+
+const STOP_VETO_COUNT_KEY = "omega.lifecycle-hooks.stop-veto-count";
+const STOP_VETO_REASON_KEY = "omega.lifecycle-hooks.stop-veto-reason";
+
+const FORBIDDEN_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const ALLOWED_ROOT_META_KEYS = new Set(["hooks", "version", "$schema"]);
+const ALLOWED_RULE_KEYS = new Set(["matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
+const ALLOWED_FLAT_RULE_KEYS = new Set(["event", "matcher", "type", "command", "args", "timeoutMs", "timeout", "enabled", "hooks"]);
+const ALLOWED_INNER_HOOK_KEYS = new Set(["type", "command", "args", "timeoutMs", "timeout", "enabled"]);
+const REGEX_LITERAL_PATTERN = /^\/(.+)\/([imsu]*)$/u;
+const REGEX_FLAG_CHAR_PATTERN = /^[imsu]*$/u;
+const GLOB_ESCAPE_PATTERN = /[.+^${}()|[\]\\]/gu;
+const WHITESPACE_COLLAPSE_PATTERN = /\s+/gu;
+
+/** Safe baseline environment variables forwarded to hook subprocesses. */
+export const HOOK_ENV_ALLOWLIST: readonly string[] = Object.freeze([
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "LANG",
+  "TERM",
+  "SHELL",
+  "USER",
+  "PWD"
+]);
+
+const WINDOWS_EXTRA_ENV_ALLOWLIST: readonly string[] = Object.freeze([
+  "SystemRoot",
+  "COMSPEC",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "PATHEXT"
+]);
+
+export type LifecycleHookSkipReason =
+  | "untrusted_workspace"
+  | "not_configured"
+  | "symlink_escape"
+  | "invalid_config";
+
+export interface ParsedLifecycleHook {
+  readonly event: LifecycleHookEvent;
+  readonly matchers: readonly string[];
+  readonly command: string | readonly string[];
+  readonly args?: readonly string[];
+  readonly timeoutMs: number;
+  readonly enabled: boolean;
+}
+
+export type ParseLifecycleHooksConfigResult =
+  | {
+      readonly ok: true;
+      readonly hooksByEvent: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]>;
+      readonly totalHooks: number;
+    }
+  | {
+      readonly ok: false;
+      readonly errors: readonly string[];
+    };
+
+export interface LoadWorkspaceHooksResult {
+  readonly ok: boolean;
+  readonly trusted: boolean;
+  readonly skipped?: LifecycleHookSkipReason;
+  readonly configPath: string;
+  readonly hooksByEvent?: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]>;
+  readonly totalHooks: number;
+  readonly errors?: readonly string[];
+}
+
+export interface LifecycleHookExecutionOutcome {
+  readonly event: LifecycleHookEvent;
+  readonly matched: boolean;
+  readonly outcome: "allowed" | "blocked" | "error" | "timeout";
+  readonly exitCode?: number;
+  readonly timedOut: boolean;
+  readonly elapsedMs: number;
+  readonly decision?: "allow" | "block" | "deny";
+  readonly reason?: string;
+  readonly message?: string;
+  readonly updatedInput?: Readonly<Record<string, unknown>>;
+  readonly stderr?: string;
+  readonly error?: string;
+}
+
+export interface LifecycleHookAuditRecord {
+  readonly protocol: typeof LIFECYCLE_HOOKS_PROTOCOL;
+  readonly event: LifecycleHookEvent;
+  readonly trusted: boolean;
+  readonly skipped?: LifecycleHookSkipReason;
+  readonly hooksEvaluated: number;
+  readonly hooksExecuted: number;
+  readonly blocked: boolean;
+  readonly blockReason?: string;
+  readonly errors?: readonly string[];
+}
+
+export interface RunLifecycleHooksResult {
+  readonly event: LifecycleHookEvent;
+  readonly trusted: boolean;
+  readonly skipped?: LifecycleHookSkipReason;
+  readonly blocked: boolean;
+  readonly blockReason?: string;
+  readonly message?: string;
+  readonly updatedInput?: Readonly<Record<string, unknown>>;
+  readonly outcomes: readonly LifecycleHookExecutionOutcome[];
+  readonly audit: LifecycleHookAuditRecord;
+}
+
+export interface RunWorkspaceLifecycleHooksInput {
+  readonly workspaceRoot: string;
+  readonly event: LifecycleHookEvent;
+  readonly env?: NodeJS.ProcessEnv;
+  /**
+   * Optional pre-resolved folder trust predicate answer (from `directoryTrustAllowsRelaxations`).
+   * When omitted, this module evaluates `directoryTrustAllowsRelaxations({ workspaceRoot, env })`.
+   * Only `true` permits loading or executing workspace hooks.
+   */
+  readonly trusted?: boolean;
+  readonly toolName?: string;
+  readonly toolInput?: unknown;
+  readonly toolResult?: unknown;
+  readonly reason?: string;
+  readonly message?: string;
+  readonly now?: () => Date;
+  readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
+}
+
+export interface ChatLifecycleHooksMiddlewareOptions {
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly trusted?: boolean;
+  readonly excludedAgentIds?: ReadonlySet<string>;
+  readonly maxStopVetoes?: number;
+  readonly onAudit?: (audit: LifecycleHookAuditRecord) => void;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function ownKeyValue(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function hasForbiddenKeys(record: Record<string, unknown>): boolean {
+  for (const key of Object.keys(record)) {
+    if (FORBIDDEN_JSON_KEYS.has(key)) return true;
+  }
+  return false;
+}
+
+function canonicalWorkspaceRoot(workspaceRoot: string): string {
+  const resolved = path.resolve(workspaceRoot);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function isPathInsideRoot(canonicalRoot: string, candidateAbs: string): boolean {
+  if (candidateAbs === canonicalRoot) {
+    return true;
+  }
+  const prefix = canonicalRoot.endsWith(path.sep) ? canonicalRoot : `${canonicalRoot}${path.sep}`;
+  if (!candidateAbs.startsWith(prefix)) {
+    return false;
+  }
+  const rel = path.relative(canonicalRoot, candidateAbs);
+  return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function resolveDeepestRealpath(absPath: string): string {
+  const missing: string[] = [];
+  let cursor = path.resolve(absPath);
+  for (;;) {
+    try {
+      const real = realpathSync(cursor);
+      return missing.length === 0 ? real : path.resolve(real, ...missing.reverse());
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return path.resolve(absPath);
+      missing.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+function symlinkEscapesRoot(canonicalRoot: string, targetAbs: string): boolean {
+  try {
+    const resolved = realpathSync(targetAbs);
+    return !isPathInsideRoot(canonicalRoot, resolved);
+  } catch {
+    try {
+      const rawLink = readlinkSync(targetAbs);
+      const resolved = resolveDeepestRealpath(path.resolve(path.dirname(targetAbs), rawLink));
+      return !isPathInsideRoot(canonicalRoot, resolved);
+    } catch {
+      return true;
+    }
+  }
+}
+
+function compileMatcher(pattern: string): { readonly ok: true; readonly test: (value: string) => boolean } | { readonly ok: false; readonly error: string } {
+  if (typeof pattern !== "string" || pattern.length === 0 || pattern.includes("\u0000")) {
+    return { ok: false, error: "Matcher pattern must be a non-empty string." };
+  }
+  if (pattern === "*") {
+    return { ok: true, test: () => true };
+  }
+  if (pattern.startsWith("/") && pattern.lastIndexOf("/") > 0) {
+    const match = regExpExec(REGEX_LITERAL_PATTERN, pattern);
+    if (match === null) {
+      return { ok: false, error: `Invalid regex matcher syntax: ${pattern}` };
+    }
+    const source = match[1]!;
+    const flags = match[2]!.trim();
+    if (source.length > MAX_HOOK_REGEX_CHARS) {
+      return { ok: false, error: `Regex matcher exceeds ${MAX_HOOK_REGEX_CHARS} characters.` };
+    }
+    if (!regExpTest(REGEX_FLAG_CHAR_PATTERN, flags)) {
+      return { ok: false, error: `Unsupported regex matcher flags: ${flags}` };
+    }
+    try {
+      const compiled = new RegExp(source, flags);
+      return { ok: true, test: (value: string) => regExpTest(compiled, value) };
+    } catch {
+      return { ok: false, error: `Invalid regex matcher: ${pattern}` };
+    }
+  }
+  if (pattern.includes("*") || pattern.includes("?")) {
+    if (pattern.length > MAX_HOOK_REGEX_CHARS) {
+      return { ok: false, error: `Glob matcher exceeds ${MAX_HOOK_REGEX_CHARS} characters.` };
+    }
+    const escaped = regExpReplace(pattern, GLOB_ESCAPE_PATTERN, "\\$&");
+    const regexSource = `^${regExpReplace(regExpReplace(escaped, /\*/gu, ".*"), /\?/gu, ".")}$`;
+    const compiled = new RegExp(regexSource, "u");
+    return { ok: true, test: (value: string) => regExpTest(compiled, value) };
+  }
+  return { ok: true, test: (value: string) => value === pattern };
+}
+
+/** Check whether a value matches any of a hook's matcher patterns. */
+export function matchesHookPattern(matchers: readonly string[], target: string): boolean {
+  for (const pattern of matchers) {
+    const compiled = compileMatcher(pattern);
+    if (compiled.ok && compiled.test(target)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function parseMatchers(raw: unknown, label: string, errors: string[]): readonly string[] | undefined {
+  if (raw === undefined) {
+    return ["*"];
+  }
+  const list = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw : undefined;
+  if (list === undefined || list.length === 0) {
+    errors.push(`${label}.matcher must be a non-empty string or array of strings.`);
+    return undefined;
+  }
+  if (list.length > MAX_HOOK_MATCHER_PATTERNS) {
+    errors.push(`${label}.matcher exceeds maximum of ${MAX_HOOK_MATCHER_PATTERNS} patterns.`);
+    return undefined;
+  }
+  const patterns: string[] = [];
+  for (let index = 0; index < list.length; index += 1) {
+    const item = list[index];
+    if (typeof item !== "string" || item.trim().length === 0) {
+      errors.push(`${label}.matcher[${index}] must be a non-empty string.`);
+      return undefined;
+    }
+    const compiled = compileMatcher(item);
+    if (!compiled.ok) {
+      errors.push(`${label}.matcher[${index}]: ${compiled.error}`);
+      return undefined;
+    }
+    patterns.push(item);
+  }
+  return patterns;
+}
+
+function parseTimeoutMs(record: Record<string, unknown>, label: string, errors: string[]): number | undefined {
+  const rawTimeoutMs = ownKeyValue(record, "timeoutMs");
+  const rawTimeout = ownKeyValue(record, "timeout");
+  if (rawTimeoutMs !== undefined && rawTimeout !== undefined) {
+    errors.push(`${label} must specify only one of timeoutMs or timeout.`);
+    return undefined;
+  }
+  const raw = rawTimeoutMs !== undefined ? rawTimeoutMs : rawTimeout;
+  if (raw === undefined) {
+    return DEFAULT_HOOK_TIMEOUT_MS;
+  }
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0 || raw > MAX_HOOK_TIMEOUT_MS) {
+    errors.push(`${label}.timeoutMs must be a finite number between 1 and ${MAX_HOOK_TIMEOUT_MS}.`);
+    return undefined;
+  }
+  return Math.trunc(raw);
+}
+
+function parseCommandSpec(
+  record: Record<string, unknown>,
+  label: string,
+  errors: string[]
+): { readonly command: string | readonly string[]; readonly args?: readonly string[] } | undefined {
+  const rawType = ownKeyValue(record, "type");
+  if (rawType !== undefined && rawType !== "command") {
+    errors.push(`${label}.type must be "command" when provided.`);
+    return undefined;
+  }
+  const rawCommand = ownKeyValue(record, "command");
+  const rawArgs = ownKeyValue(record, "args");
+  if (typeof rawCommand === "string") {
+    if (rawCommand.trim().length === 0 || rawCommand.includes("\u0000") || rawCommand.length > MAX_HOOK_COMMAND_CHARS) {
+      errors.push(`${label}.command must be a non-empty string up to ${MAX_HOOK_COMMAND_CHARS} chars without NUL bytes.`);
+      return undefined;
+    }
+    if (rawArgs !== undefined) {
+      if (!Array.isArray(rawArgs) || rawArgs.some((item) => typeof item !== "string" || item.includes("\u0000"))) {
+        errors.push(`${label}.args must be an array of strings without NUL bytes.`);
+        return undefined;
+      }
+      return { command: rawCommand, args: [...(rawArgs as string[])] };
+    }
+    return { command: rawCommand };
+  }
+  if (Array.isArray(rawCommand)) {
+    if (rawArgs !== undefined) {
+      errors.push(`${label}.args cannot be combined with an array command.`);
+      return undefined;
+    }
+    if (
+      rawCommand.length === 0 ||
+      rawCommand.some((item) => typeof item !== "string" || item.includes("\u0000")) ||
+      (rawCommand[0] as string).trim().length === 0
+    ) {
+      errors.push(`${label}.command array must be a non-empty string argv with a non-empty executable.`);
+      return undefined;
+    }
+    const joinedLength = (rawCommand as string[]).reduce((sum, part) => sum + part.length, 0);
+    if (joinedLength > MAX_HOOK_COMMAND_CHARS) {
+      errors.push(`${label}.command argv exceeds ${MAX_HOOK_COMMAND_CHARS} total characters.`);
+      return undefined;
+    }
+    return { command: [...(rawCommand as string[])] };
+  }
+  errors.push(`${label}.command must be a non-empty string or string argv array.`);
+  return undefined;
+}
+
+function parseRuleListForEvent(
+  event: LifecycleHookEvent,
+  rawList: unknown,
+  label: string,
+  target: ParsedLifecycleHook[],
+  errors: string[],
+  allowEventKey = false
+): void {
+  if (!Array.isArray(rawList)) {
+    errors.push(`${label} must be an array of hook definitions.`);
+    return;
+  }
+  const allowedKeys = allowEventKey ? ALLOWED_FLAT_RULE_KEYS : ALLOWED_RULE_KEYS;
+  for (let index = 0; index < rawList.length; index += 1) {
+    const entry = rawList[index];
+    const entryLabel = `${label}[${index}]`;
+    if (!isPlainRecord(entry) || hasForbiddenKeys(entry)) {
+      errors.push(`${entryLabel} must be a plain object without reserved prototype keys.`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) {
+      if (!allowedKeys.has(key)) {
+        errors.push(`${entryLabel} contains unsupported field "${key}".`);
+      }
+    }
+    const matchers = parseMatchers(ownKeyValue(entry, "matcher"), entryLabel, errors);
+    const outerEnabledRaw = ownKeyValue(entry, "enabled");
+    if (outerEnabledRaw !== undefined && typeof outerEnabledRaw !== "boolean") {
+      errors.push(`${entryLabel}.enabled must be a boolean.`);
+      continue;
+    }
+    const outerEnabled = outerEnabledRaw !== false;
+
+    const nestedHooks = ownKeyValue(entry, "hooks");
+    if (nestedHooks !== undefined) {
+      if (ownKeyValue(entry, "command") !== undefined) {
+        errors.push(`${entryLabel} cannot declare both command and nested hooks.`);
+        continue;
+      }
+      if (!Array.isArray(nestedHooks) || nestedHooks.length === 0) {
+        errors.push(`${entryLabel}.hooks must be a non-empty array.`);
+        continue;
+      }
+      for (let subIndex = 0; subIndex < nestedHooks.length; subIndex += 1) {
+        const sub = nestedHooks[subIndex];
+        const subLabel = `${entryLabel}.hooks[${subIndex}]`;
+        if (!isPlainRecord(sub) || hasForbiddenKeys(sub)) {
+          errors.push(`${subLabel} must be a plain object without reserved prototype keys.`);
+          continue;
+        }
+        for (const key of Object.keys(sub)) {
+          if (!ALLOWED_INNER_HOOK_KEYS.has(key)) {
+            errors.push(`${subLabel} contains unsupported field "${key}".`);
+          }
+        }
+        const innerEnabledRaw = ownKeyValue(sub, "enabled");
+        if (innerEnabledRaw !== undefined && typeof innerEnabledRaw !== "boolean") {
+          errors.push(`${subLabel}.enabled must be a boolean.`);
+          continue;
+        }
+        const cmd = parseCommandSpec(sub, subLabel, errors);
+        const timeoutMs = parseTimeoutMs(sub, subLabel, errors);
+        if (matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
+          target.push({
+            event,
+            matchers,
+            command: cmd.command,
+            ...(cmd.args !== undefined ? { args: cmd.args } : {}),
+            timeoutMs,
+            enabled: outerEnabled && innerEnabledRaw !== false
+          });
+        }
+      }
+      continue;
+    }
+
+    const cmd = parseCommandSpec(entry, entryLabel, errors);
+    const timeoutMs = parseTimeoutMs(entry, entryLabel, errors);
+    if (matchers !== undefined && cmd !== undefined && timeoutMs !== undefined) {
+      target.push({
+        event,
+        matchers,
+        command: cmd.command,
+        ...(cmd.args !== undefined ? { args: cmd.args } : {}),
+        timeoutMs,
+        enabled: outerEnabled
+      });
+    }
+  }
+}
+
+/**
+ * Strictly parse and validate a `.omega/hooks.json` document using own-property reads only.
+ */
+export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConfigResult {
+  if (!isPlainRecord(raw) || hasForbiddenKeys(raw)) {
+    return { ok: false, errors: ["hooks.json root must be a plain JSON object."] };
+  }
+
+  const errors: string[] = [];
+  const buckets = new Map<LifecycleHookEvent, ParsedLifecycleHook[]>();
+  for (const event of LIFECYCLE_HOOK_EVENTS) {
+    buckets.set(event, []);
+  }
+
+  const rootKeys = Object.keys(raw);
+  const hasHooksWrapper = Object.hasOwn(raw, "hooks");
+  const hasTopLevelEvent = rootKeys.some((key) => VALID_EVENTS.has(key));
+
+  if (hasHooksWrapper && hasTopLevelEvent) {
+    return { ok: false, errors: ["hooks.json cannot mix top-level event keys with a root hooks wrapper."] };
+  }
+
+  for (const key of rootKeys) {
+    if (!ALLOWED_ROOT_META_KEYS.has(key) && !VALID_EVENTS.has(key)) {
+      errors.push(`Unsupported top-level key "${key}" in hooks.json.`);
+    }
+  }
+
+  if (hasHooksWrapper) {
+    const hooksField = ownKeyValue(raw, "hooks");
+    if (Array.isArray(hooksField)) {
+      for (let index = 0; index < hooksField.length; index += 1) {
+        const entry = hooksField[index];
+        const entryLabel = `hooks[${index}]`;
+        if (!isPlainRecord(entry) || hasForbiddenKeys(entry)) {
+          errors.push(`${entryLabel} must be a plain object.`);
+          continue;
+        }
+        const eventRaw = ownKeyValue(entry, "event");
+        if (typeof eventRaw !== "string" || !VALID_EVENTS.has(eventRaw)) {
+          errors.push(`${entryLabel}.event must be one of ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
+          continue;
+        }
+        parseRuleListForEvent(eventRaw as LifecycleHookEvent, [entry], entryLabel, buckets.get(eventRaw as LifecycleHookEvent)!, errors, true);
+      }
+    } else if (isPlainRecord(hooksField) && !hasForbiddenKeys(hooksField)) {
+      for (const key of Object.keys(hooksField)) {
+        if (!VALID_EVENTS.has(key)) {
+          errors.push(`Unsupported hook event "${key}". Allowed events: ${LIFECYCLE_HOOK_EVENTS.join(", ")}.`);
+          continue;
+        }
+        parseRuleListForEvent(
+          key as LifecycleHookEvent,
+          ownKeyValue(hooksField, key),
+          `hooks.${key}`,
+          buckets.get(key as LifecycleHookEvent)!,
+          errors
+        );
+      }
+    } else {
+      errors.push("hooks field must be an object keyed by event name or an array of hook rules.");
+    }
+  } else {
+    for (const key of rootKeys) {
+      if (!VALID_EVENTS.has(key)) continue;
+      parseRuleListForEvent(
+        key as LifecycleHookEvent,
+        ownKeyValue(raw, key),
+        key,
+        buckets.get(key as LifecycleHookEvent)!,
+        errors
+      );
+    }
+  }
+
+  let totalHooks = 0;
+  for (const [event, list] of buckets) {
+    if (list.length > MAX_HOOKS_PER_EVENT) {
+      errors.push(`${event} defines ${list.length} hooks, exceeding maximum of ${MAX_HOOKS_PER_EVENT}.`);
+    }
+    totalHooks += list.length;
+  }
+  if (totalHooks > MAX_HOOKS_TOTAL) {
+    errors.push(`hooks.json defines ${totalHooks} hooks, exceeding maximum of ${MAX_HOOKS_TOTAL}.`);
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, hooksByEvent: buckets, totalHooks };
+}
+
+/**
+ * Load and validate `<workspaceRoot>/.omega/hooks.json` behind the folder trust gate and
+ * symlink-escape guard.
+ */
+export function loadWorkspaceLifecycleHooks(input: {
+  readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly trusted?: boolean;
+}): LoadWorkspaceHooksResult {
+  const canonicalRoot = canonicalWorkspaceRoot(input.workspaceRoot);
+  const omegaDir = path.join(canonicalRoot, ".omega");
+  const configPath = path.join(omegaDir, "hooks.json");
+  const env = input.env ?? process.env;
+
+  const isTrusted = input.trusted !== undefined
+    ? input.trusted === true
+    : directoryTrustAllowsRelaxations({ workspaceRoot: canonicalRoot, env });
+
+  if (!isTrusted) {
+    return {
+      ok: false,
+      trusted: false,
+      skipped: "untrusted_workspace",
+      configPath,
+      totalHooks: 0
+    };
+  }
+
+  // Guard `.omega` directory against symlink escape.
+  try {
+    const dirStat = lstatSync(omegaDir);
+    if (dirStat.isSymbolicLink() && symlinkEscapesRoot(canonicalRoot, omegaDir)) {
+      return {
+        ok: false,
+        trusted: true,
+        skipped: "symlink_escape",
+        configPath,
+        totalHooks: 0,
+        errors: [".omega directory is a symlink escaping workspace root."]
+      };
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+      return {
+        ok: true,
+        trusted: true,
+        skipped: "not_configured",
+        configPath,
+        totalHooks: 0
+      };
+    }
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "invalid_config",
+      configPath,
+      totalHooks: 0,
+      errors: [error instanceof Error ? error.message : String(error)]
+    };
+  }
+
+  // Guard `.omega/hooks.json` against symlink escape and oversized payloads.
+  let fileStat;
+  try {
+    fileStat = lstatSync(configPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+      return {
+        ok: true,
+        trusted: true,
+        skipped: "not_configured",
+        configPath,
+        totalHooks: 0
+      };
+    }
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "invalid_config",
+      configPath,
+      totalHooks: 0,
+      errors: [error instanceof Error ? error.message : String(error)]
+    };
+  }
+
+  if (fileStat.isSymbolicLink()) {
+    if (symlinkEscapesRoot(canonicalRoot, configPath)) {
+      return {
+        ok: false,
+        trusted: true,
+        skipped: "symlink_escape",
+        configPath,
+        totalHooks: 0,
+        errors: [".omega/hooks.json is a symlink escaping workspace root."]
+      };
+    }
+  }
+
+  let resolvedPath: string;
+  try {
+    resolvedPath = realpathSync(configPath);
+  } catch {
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "symlink_escape",
+      configPath,
+      totalHooks: 0,
+      errors: [".omega/hooks.json target cannot be resolved inside workspace root."]
+    };
+  }
+
+  if (!isPathInsideRoot(canonicalRoot, resolvedPath)) {
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "symlink_escape",
+      configPath,
+      totalHooks: 0,
+      errors: [".omega/hooks.json resolves outside workspace root."]
+    };
+  }
+
+  let rawText: string;
+  try {
+    const resolvedStat = lstatSync(resolvedPath);
+    if (!resolvedStat.isFile()) {
+      return {
+        ok: false,
+        trusted: true,
+        skipped: "invalid_config",
+        configPath,
+        totalHooks: 0,
+        errors: [".omega/hooks.json must be a regular file."]
+      };
+    }
+    if (resolvedStat.size > MAX_HOOKS_CONFIG_BYTES) {
+      return {
+        ok: false,
+        trusted: true,
+        skipped: "invalid_config",
+        configPath,
+        totalHooks: 0,
+        errors: [`.omega/hooks.json exceeds ${MAX_HOOKS_CONFIG_BYTES} bytes.`]
+      };
+    }
+    rawText = readFileSync(resolvedPath, "utf8");
+  } catch (error) {
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "invalid_config",
+      configPath,
+      totalHooks: 0,
+      errors: [error instanceof Error ? error.message : String(error)]
+    };
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch (error) {
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "invalid_config",
+      configPath,
+      totalHooks: 0,
+      errors: [`Invalid JSON in .omega/hooks.json: ${error instanceof Error ? error.message : String(error)}`]
+    };
+  }
+
+  const parsed = parseLifecycleHooksConfig(parsedJson);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      trusted: true,
+      skipped: "invalid_config",
+      configPath,
+      totalHooks: 0,
+      errors: parsed.errors
+    };
+  }
+
+  return {
+    ok: true,
+    trusted: true,
+    configPath,
+    hooksByEvent: parsed.hooksByEvent,
+    totalHooks: parsed.totalHooks
+  };
+}
+
+/**
+ * Construct a strict secret-scrubbed environment for hook subprocesses.
+ * Copies ONLY allowlisted safe shell/system keys plus `OMEGA_HOOK_EVENT` and `OMEGA_WORKSPACE_ROOT`.
+ */
+export function buildScrubbedHookEnv(
+  sourceEnv: NodeJS.ProcessEnv,
+  options: { readonly event: LifecycleHookEvent; readonly workspaceRoot: string }
+): Record<string, string> {
+  const clean = Object.create(null) as Record<string, string>;
+  const allowlist = process.platform === "win32"
+    ? [...HOOK_ENV_ALLOWLIST, ...WINDOWS_EXTRA_ENV_ALLOWLIST]
+    : HOOK_ENV_ALLOWLIST;
+  for (const key of allowlist) {
+    const value = Object.hasOwn(sourceEnv, key) ? sourceEnv[key] : undefined;
+    if (typeof value === "string") {
+      clean[key] = value;
+    }
+  }
+  clean.OMEGA_HOOK_EVENT = options.event;
+  clean.OMEGA_WORKSPACE_ROOT = canonicalWorkspaceRoot(options.workspaceRoot);
+  return clean;
+}
+
+function collectEnvSecretValues(sourceEnv: NodeJS.ProcessEnv): readonly string[] {
+  const values = new Set<string>(environmentSecretValues(sourceEnv, true));
+  for (const [name, raw] of Object.entries(sourceEnv)) {
+    if (typeof raw !== "string" || raw.length < 6) continue;
+    if (isSensitiveSecretFieldName(name, [], { passphrase: true })) {
+      values.add(raw);
+      const trimmed = raw.trim();
+      if (trimmed.length >= 6) values.add(trimmed);
+    }
+  }
+  return [...values];
+}
+
+function scrubHookValue(
+  value: unknown,
+  secretValues: readonly string[],
+  depth = 0,
+  seen = new Set<object>()
+): unknown {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "string") {
+    let scrubbed = redactSecretsInText(value, { values: secretValues });
+    for (const secret of secretValues) {
+      if (secret.length >= 6 && scrubbed.includes(secret)) {
+        scrubbed = splitLiteral(scrubbed, secret).join("[REDACTED]");
+      }
+    }
+    return scrubbed;
+  }
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value !== "object") return undefined;
+  if (depth >= MAX_SCRUB_DEPTH || seen.has(value)) return "[TRUNCATED]";
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => scrubHookValue(item, secretValues, depth + 1, seen));
+    }
+    const source = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(source)) {
+      if (FORBIDDEN_JSON_KEYS.has(key)) continue;
+      const item = source[key];
+      if (isSensitiveSecretFieldName(key, [], { passphrase: true }) && typeof item === "string" && item.length > 0) {
+        out[key] = "[REDACTED]";
+      } else {
+        out[key] = scrubHookValue(item, secretValues, depth + 1, seen);
+      }
+    }
+    return out;
+  } finally {
+    seen.delete(value);
+  }
+}
+
+function sanitizeJsonObject(value: unknown, depth = 0): Record<string, unknown> | undefined {
+  if (!isPlainRecord(value) || hasForbiddenKeys(value) || depth > MAX_SCRUB_DEPTH) {
+    return undefined;
+  }
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    if (FORBIDDEN_JSON_KEYS.has(key)) continue;
+    const item = value[key];
+    if (item === null || typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+      out[key] = item;
+    } else if (Array.isArray(item)) {
+      out[key] = sanitizeJsonArray(item, depth + 1);
+    } else if (isPlainRecord(item)) {
+      const nested = sanitizeJsonObject(item, depth + 1);
+      if (nested !== undefined) out[key] = nested;
+    }
+  }
+  return out;
+}
+
+function sanitizeJsonArray(items: readonly unknown[], depth: number): unknown[] {
+  if (depth > MAX_SCRUB_DEPTH) return [];
+  const out: unknown[] = [];
+  for (const item of items) {
+    if (item === null || typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+      out.push(item);
+    } else if (Array.isArray(item)) {
+      out.push(sanitizeJsonArray(item, depth + 1));
+    } else if (isPlainRecord(item)) {
+      const nested = sanitizeJsonObject(item, depth + 1);
+      if (nested !== undefined) out.push(nested);
+    }
+  }
+  return out;
+}
+
+interface ParsedHookStdoutDecision {
+  readonly decision?: "allow" | "block" | "deny";
+  readonly reason?: string;
+  readonly message?: string;
+  readonly updatedInput?: Record<string, unknown>;
+}
+
+function parseHookStdoutDecision(stdout: string, event: LifecycleHookEvent): ParsedHookStdoutDecision | undefined {
+  const trimmed = stdout.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+  if (!isPlainRecord(parsed) || hasForbiddenKeys(parsed)) {
+    return undefined;
+  }
+  const decisionRaw = ownKeyValue(parsed, "decision");
+  const decision = decisionRaw === "allow" || decisionRaw === "block" || decisionRaw === "deny"
+    ? decisionRaw
+    : undefined;
+  const reasonRaw = ownKeyValue(parsed, "reason");
+  const reason = typeof reasonRaw === "string" && reasonRaw.trim().length > 0 ? reasonRaw.trim() : undefined;
+  const messageRaw = ownKeyValue(parsed, "message");
+  const message = typeof messageRaw === "string" && messageRaw.trim().length > 0 ? messageRaw.trim() : undefined;
+  const updatedRaw = event === "PreToolUse" ? ownKeyValue(parsed, "updatedInput") : undefined;
+  const updatedInput = updatedRaw !== undefined ? sanitizeJsonObject(updatedRaw) : undefined;
+  return {
+    ...(decision !== undefined ? { decision } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+    ...(message !== undefined ? { message } : {}),
+    ...(updatedInput !== undefined ? { updatedInput } : {})
+  };
+}
+
+function executeHookProcess(
+  hook: ParsedLifecycleHook,
+  payloadJson: string,
+  options: { readonly cwd: string; readonly env: Record<string, string> }
+): Promise<LifecycleHookExecutionOutcome> {
+  return new Promise((resolve) => {
+    const startedAt = performance.now();
+    const detached = process.platform !== "win32";
+
+    let file: string;
+    let argv: string[];
+    if (Array.isArray(hook.command)) {
+      file = hook.command[0]!;
+      argv = hook.command.slice(1);
+    } else if (hook.args !== undefined) {
+      file = hook.command as string;
+      argv = [...hook.args];
+    } else if (process.platform === "win32") {
+      file = options.env.COMSPEC ?? "cmd.exe";
+      argv = ["/d", "/s", "/c", hook.command as string];
+    } else {
+      file = "/bin/sh";
+      argv = ["-c", hook.command as string];
+    }
+
+    let child;
+    try {
+      child = spawn(file, argv, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: ["pipe", "pipe", "pipe"],
+        detached,
+        shell: false
+      });
+    } catch (error) {
+      resolve({
+        event: hook.event,
+        matched: true,
+        outcome: "error",
+        timedOut: false,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        error: error instanceof Error ? error.message : String(error)
+      });
+      return;
+    }
+
+    const stdoutChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    const stderrChunks: Buffer[] = [];
+    let stderrBytes = 0;
+    let settled = false;
+
+    const killGroup = (): void => {
+      try {
+        if (detached && child.pid !== undefined) {
+          process.kill(-child.pid, "SIGKILL");
+        } else {
+          child.kill("SIGKILL");
+        }
+      } catch {
+        // Process group already exited.
+      }
+    };
+
+    const finish = (result: LifecycleHookExecutionOutcome): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => {
+      killGroup();
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+      const stderrText = Buffer.concat(stderrChunks).toString("utf8").trim();
+      finish({
+        event: hook.event,
+        matched: true,
+        outcome: "timeout",
+        timedOut: true,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        ...(stderrText.length > 0 ? { stderr: stderrText } : {}),
+        error: `Hook timed out after ${hook.timeoutMs}ms.`
+      });
+    }, hook.timeoutMs);
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      if (stdoutBytes >= MAX_STDOUT_BYTES) return;
+      const room = MAX_STDOUT_BYTES - stdoutBytes;
+      const slice = chunk.length > room ? chunk.subarray(0, room) : chunk;
+      stdoutBytes += slice.length;
+      stdoutChunks.push(slice);
+    });
+
+    child.stderr.on("data", (chunk: Buffer) => {
+      if (stderrBytes >= MAX_STDERR_BYTES) return;
+      const room = MAX_STDERR_BYTES - stderrBytes;
+      const slice = chunk.length > room ? chunk.subarray(0, room) : chunk;
+      stderrBytes += slice.length;
+      stderrChunks.push(slice);
+    });
+
+    child.stdin.on("error", () => {
+      // Child may exit before consuming stdin.
+    });
+
+    child.on("error", (error) => {
+      finish({
+        event: hook.event,
+        matched: true,
+        outcome: "error",
+        timedOut: false,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        error: error.message
+      });
+    });
+
+    child.on("close", (code) => {
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      const stdoutText = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderrText = Buffer.concat(stderrChunks).toString("utf8").trim();
+      const parsedDecision = parseHookStdoutDecision(stdoutText, hook.event);
+
+      if (code === 0) {
+        if (parsedDecision?.decision === "block" || parsedDecision?.decision === "deny") {
+          const reason = parsedDecision.reason
+            ?? parsedDecision.message
+            ?? (stderrText.length > 0 ? stderrText : `Blocked by ${hook.event} hook.`);
+          finish({
+            event: hook.event,
+            matched: true,
+            outcome: "blocked",
+            exitCode: 0,
+            timedOut: false,
+            elapsedMs,
+            decision: parsedDecision.decision,
+            reason,
+            ...(parsedDecision.message !== undefined ? { message: parsedDecision.message } : {}),
+            ...(stderrText.length > 0 ? { stderr: stderrText } : {})
+          });
+          return;
+        }
+        finish({
+          event: hook.event,
+          matched: true,
+          outcome: "allowed",
+          exitCode: 0,
+          timedOut: false,
+          elapsedMs,
+          decision: "allow",
+          ...(parsedDecision?.reason !== undefined ? { reason: parsedDecision.reason } : {}),
+          ...(parsedDecision?.message !== undefined ? { message: parsedDecision.message } : {}),
+          ...(parsedDecision?.updatedInput !== undefined ? { updatedInput: parsedDecision.updatedInput } : {}),
+          ...(stderrText.length > 0 ? { stderr: stderrText } : {})
+        });
+        return;
+      }
+
+      if (code === 2) {
+        const blockMessage = stderrText.length > 0
+          ? stderrText
+          : parsedDecision?.reason
+            ?? parsedDecision?.message
+            ?? (stdoutText.trim().length > 0 ? stdoutText.trim() : `Blocked by ${hook.event} hook (exit code 2).`);
+        finish({
+          event: hook.event,
+          matched: true,
+          outcome: "blocked",
+          exitCode: 2,
+          timedOut: false,
+          elapsedMs,
+          decision: "block",
+          reason: blockMessage,
+          ...(stderrText.length > 0 ? { stderr: stderrText } : {})
+        });
+        return;
+      }
+
+      finish({
+        event: hook.event,
+        matched: true,
+        outcome: "error",
+        ...(code !== null ? { exitCode: code } : {}),
+        timedOut: false,
+        elapsedMs,
+        ...(stderrText.length > 0 ? { stderr: stderrText } : {}),
+        error: stderrText.length > 0 ? stderrText : `Hook exited with code ${code ?? "signal"}.`
+      });
+    });
+
+    try {
+      child.stdin.write(`${payloadJson}\n`);
+      child.stdin.end();
+    } catch {
+      // Child closed stdin early.
+    }
+  });
+}
+
+function matcherTargetForEvent(input: RunWorkspaceLifecycleHooksInput): string {
+  switch (input.event) {
+    case "PreToolUse":
+    case "PostToolUse":
+      return input.toolName ?? "";
+    case "Stop":
+      return input.reason ?? "stop";
+    case "Notification":
+      return input.reason ?? input.message ?? "notification";
+  }
+}
+
+/**
+ * Evaluate and execute matching workspace `.omega/hooks.json` lifecycle hooks for one event.
+ * Enforces the folder trust gate, symlink confinement, secret-scrubbed env/stdin, bounded
+ * timeouts, and exit-code / JSON decision semantics.
+ */
+export async function runWorkspaceLifecycleHooks(
+  input: RunWorkspaceLifecycleHooksInput
+): Promise<RunLifecycleHooksResult> {
+  const sourceEnv = input.env ?? process.env;
+  const loaded = loadWorkspaceLifecycleHooks({
+    workspaceRoot: input.workspaceRoot,
+    env: sourceEnv,
+    ...(input.trusted !== undefined ? { trusted: input.trusted } : {})
+  });
+
+  if (!loaded.trusted) {
+    const audit: LifecycleHookAuditRecord = {
+      protocol: LIFECYCLE_HOOKS_PROTOCOL,
+      event: input.event,
+      trusted: false,
+      skipped: "untrusted_workspace",
+      hooksEvaluated: 0,
+      hooksExecuted: 0,
+      blocked: false
+    };
+    input.onAudit?.(audit);
+    return {
+      event: input.event,
+      trusted: false,
+      skipped: "untrusted_workspace",
+      blocked: false,
+      outcomes: [],
+      audit
+    };
+  }
+
+  if (loaded.skipped !== undefined || loaded.hooksByEvent === undefined) {
+    const skip = loaded.skipped ?? "not_configured";
+    const audit: LifecycleHookAuditRecord = {
+      protocol: LIFECYCLE_HOOKS_PROTOCOL,
+      event: input.event,
+      trusted: true,
+      skipped: skip,
+      hooksEvaluated: 0,
+      hooksExecuted: 0,
+      blocked: false,
+      ...(loaded.errors !== undefined ? { errors: loaded.errors } : {})
+    };
+    input.onAudit?.(audit);
+    return {
+      event: input.event,
+      trusted: true,
+      skipped: skip,
+      blocked: false,
+      outcomes: [],
+      audit
+    };
+  }
+
+  const eventHooks = loaded.hooksByEvent.get(input.event) ?? [];
+  const target = matcherTargetForEvent(input);
+  const matching = eventHooks.filter((hook) => hook.enabled && matchesHookPattern(hook.matchers, target));
+
+  if (matching.length === 0) {
+    const audit: LifecycleHookAuditRecord = {
+      protocol: LIFECYCLE_HOOKS_PROTOCOL,
+      event: input.event,
+      trusted: true,
+      hooksEvaluated: eventHooks.length,
+      hooksExecuted: 0,
+      blocked: false
+    };
+    input.onAudit?.(audit);
+    return {
+      event: input.event,
+      trusted: true,
+      blocked: false,
+      outcomes: [],
+      audit
+    };
+  }
+
+  const canonicalRoot = canonicalWorkspaceRoot(input.workspaceRoot);
+  const scrubbedEnv = buildScrubbedHookEnv(sourceEnv, { event: input.event, workspaceRoot: canonicalRoot });
+  const secretValues = collectEnvSecretValues(sourceEnv);
+  const now = input.now ?? (() => new Date());
+
+  let currentToolInput: unknown = input.toolInput;
+  let updatedInput: Readonly<Record<string, unknown>> | undefined;
+  let lastMessage: string | undefined;
+  const outcomes: LifecycleHookExecutionOutcome[] = [];
+
+  for (const hook of matching) {
+    const payload: Record<string, unknown> = {
+      event: input.event,
+      workspaceRoot: canonicalRoot,
+      ...(input.toolName !== undefined ? { toolName: input.toolName } : {}),
+      ...(currentToolInput !== undefined ? { toolInput: scrubHookValue(currentToolInput, secretValues) } : {}),
+      ...(input.toolResult !== undefined ? { toolResult: scrubHookValue(input.toolResult, secretValues) } : {}),
+      ...(input.reason !== undefined ? { reason: scrubHookValue(input.reason, secretValues) } : {}),
+      ...(input.message !== undefined ? { message: scrubHookValue(input.message, secretValues) } : {}),
+      timestamp: now().toISOString()
+    };
+
+    const outcome = await executeHookProcess(hook, JSON.stringify(payload), {
+      cwd: canonicalRoot,
+      env: scrubbedEnv
+    });
+    outcomes.push(outcome);
+
+    if (outcome.message !== undefined) {
+      lastMessage = outcome.message;
+    }
+
+    if (outcome.outcome === "blocked") {
+      const blockReason = outcome.reason ?? `Blocked by ${input.event} hook.`;
+      const audit: LifecycleHookAuditRecord = {
+        protocol: LIFECYCLE_HOOKS_PROTOCOL,
+        event: input.event,
+        trusted: true,
+        hooksEvaluated: eventHooks.length,
+        hooksExecuted: outcomes.length,
+        blocked: true,
+        blockReason
+      };
+      input.onAudit?.(audit);
+      return {
+        event: input.event,
+        trusted: true,
+        blocked: true,
+        blockReason,
+        ...(lastMessage !== undefined ? { message: lastMessage } : {}),
+        ...(updatedInput !== undefined ? { updatedInput } : {}),
+        outcomes,
+        audit
+      };
+    }
+
+    if (input.event === "PreToolUse" && outcome.updatedInput !== undefined) {
+      currentToolInput = outcome.updatedInput;
+      updatedInput = outcome.updatedInput;
+    }
+  }
+
+  const audit: LifecycleHookAuditRecord = {
+    protocol: LIFECYCLE_HOOKS_PROTOCOL,
+    event: input.event,
+    trusted: true,
+    hooksEvaluated: eventHooks.length,
+    hooksExecuted: outcomes.length,
+    blocked: false
+  };
+  input.onAudit?.(audit);
+  return {
+    event: input.event,
+    trusted: true,
+    blocked: false,
+    ...(lastMessage !== undefined ? { message: lastMessage } : {}),
+    ...(updatedInput !== undefined ? { updatedInput } : {}),
+    outcomes,
+    audit
+  };
+}
+
+const HOOK_REFUSAL_MESSAGE_MAX_CHARS = 200;
+
+function clampHookRefusalMessage(reason: string | undefined): string {
+  const base = regExpReplace(reason ?? "Blocked by PreToolUse hook.", WHITESPACE_COLLAPSE_PATTERN, " ").trim();
+  const safe = base.length > 0 ? base : "Blocked by PreToolUse hook.";
+  if (safe.length <= HOOK_REFUSAL_MESSAGE_MAX_CHARS) {
+    return safe;
+  }
+  return `${safe.slice(0, HOOK_REFUSAL_MESSAGE_MAX_CHARS - 3)}...`;
+}
+
+/**
+ * Create a runtime middleware wiring `.omega/hooks.json` `PreToolUse`, `PostToolUse`, and `Stop`
+ * events into `OmegaRuntime`.
+ */
+export function createChatLifecycleHooksMiddleware(
+  options: ChatLifecycleHooksMiddlewareOptions
+): RuntimeMiddleware {
+  const excluded = options.excludedAgentIds;
+  const maxStopVetoes = Math.max(0, Math.trunc(options.maxStopVetoes ?? DEFAULT_MAX_STOP_VETOES));
+
+  return {
+    name: "workspace-lifecycle-hooks",
+    async beforeTool(call, context) {
+      if (excluded?.has(context.agent.id) === true) {
+        return undefined;
+      }
+      const toolInput = ownField(call, "arguments");
+      const result = await runWorkspaceLifecycleHooks({
+        workspaceRoot: options.workspaceRoot,
+        event: "PreToolUse",
+        ...(options.env !== undefined ? { env: options.env } : {}),
+        ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
+        toolName: call.name,
+        toolInput,
+        ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
+      });
+      if (result.blocked) {
+        return {
+          limit: "refuse",
+          message: clampHookRefusalMessage(result.blockReason)
+        };
+      }
+      if (result.updatedInput !== undefined) {
+        return {
+          arguments: result.updatedInput as JsonObject
+        };
+      }
+      return undefined;
+    },
+    async afterTool(result, context) {
+      if (excluded?.has(context.agent.id) === true) {
+        return undefined;
+      }
+      const toolInput = ownField(context.call, "arguments");
+      await runWorkspaceLifecycleHooks({
+        workspaceRoot: options.workspaceRoot,
+        event: "PostToolUse",
+        ...(options.env !== undefined ? { env: options.env } : {}),
+        ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
+        toolName: context.call.name,
+        toolInput,
+        toolResult: {
+          ok: result.ok,
+          content: result.content,
+          ...(result.error !== undefined ? { error: result.error } : {})
+        },
+        ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
+      });
+      return undefined;
+    },
+    beforeModel(request, context) {
+      if (excluded?.has(context.agent.id) === true) {
+        return undefined;
+      }
+      const pendingVetoReason = context.state.get(STOP_VETO_REASON_KEY);
+      if (typeof pendingVetoReason !== "string" || pendingVetoReason.length === 0) {
+        return undefined;
+      }
+      context.state.delete(STOP_VETO_REASON_KEY);
+      const continuation: Message = {
+        role: "user",
+        content: `Stop hook vetoed ending this turn: ${pendingVetoReason}`
+      };
+      return {
+        ...request,
+        messages: [...request.messages, continuation]
+      };
+    },
+    async afterModel(response, context) {
+      if (excluded?.has(context.agent.id) === true) {
+        return undefined;
+      }
+      if (response.toolCalls !== undefined && response.toolCalls.length > 0) {
+        return undefined;
+      }
+      const messageText = typeof response.content === "string"
+        ? response.content
+        : JSON.stringify(response.content);
+      const result = await runWorkspaceLifecycleHooks({
+        workspaceRoot: options.workspaceRoot,
+        event: "Stop",
+        ...(options.env !== undefined ? { env: options.env } : {}),
+        ...(options.trusted !== undefined ? { trusted: options.trusted } : {}),
+        reason: "end_turn",
+        message: messageText,
+        ...(options.onAudit !== undefined ? { onAudit: options.onAudit } : {})
+      });
+      if (result.blocked) {
+        const count = (context.state.get(STOP_VETO_COUNT_KEY) as number | undefined) ?? 0;
+        if (count < maxStopVetoes) {
+          context.state.set(STOP_VETO_COUNT_KEY, count + 1);
+          context.state.set(STOP_VETO_REASON_KEY, result.blockReason ?? "Blocked by Stop hook.");
+          return { jumpTo: "model" };
+        }
+      }
+      return undefined;
+    }
+  };
+}

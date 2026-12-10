@@ -1,0 +1,87 @@
+/**
+ * `omega web` cannot ask, so what the sandbox's shell-line guard cannot check in advance must be
+ * DENIED there — the chat gate asks about the same lines. Before this, every low/moderate `shell` line
+ * was auto-approved: `eval …`, `$(…)` and a protected path assembled at run time all reached bash.
+ */
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
+import { inspectBeforeApproval } from "./chat/approval-gate.js";
+import { chatSandboxPolicy } from "./chat/sandbox-policy.js";
+import { createWebApprovalHandler } from "./web-approval-gate.js";
+import { asBuiltInCall } from "./chat/built-in-request.test-helper.js";
+
+const roots: string[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+async function webGate() {
+  const root = await mkdtemp(path.join(tmpdir(), "omega-web-gate-"));
+  roots.push(root);
+  await writeFile(path.join(root, ".env"), "WEB-LEAK-MARKER\n", "utf8");
+  await writeFile(path.join(root, "f"), "keep\n", "utf8");
+  const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+  return createWebApprovalHandler({
+    trustAllowsAutoApprovals: () => true,
+    inspect: (request) => inspectBeforeApproval(sandbox, request)
+  });
+}
+
+const shell = (command: string): ToolApprovalRequest => asBuiltInCall({
+  id: "approval-shell",
+  toolName: "shell" as ToolApprovalRequest["toolName"],
+  callId: "call-shell",
+  arguments: { command },
+  reason: "test approval"
+});
+
+describe("omega web approval gate consults the sandbox's shell-line guard", () => {
+  it("denies what only the shell can resolve, naming the factor", async () => {
+    const approve = await webGate();
+    for (const line of ["eval echo hi", "echo $(date)", "source ./x.sh", "cat $(printf .en)v"]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      expect(decision.reason, line).toMatch(/unresolvable_(shell_construct|path_shape)/);
+      expect(decision.reason, line).toMatch(/non-interactive/);
+    }
+  });
+
+  it("denies a git option or assignment that starts a program, and still runs plain git", async () => {
+    const approve = await webGate();
+    for (const line of [
+      "git -c alias.x='!touch pwned' x",
+      "git fetch --upload-pack='touch pwned' .",
+      "git config core.pager 'touch pwned' && git log",
+      "EDITOR='touch pwned' git commit",
+      "git submodule foreach 'touch pwned'"
+    ]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      // Asked about as unresolvable, or (fetch, a config write, commit) refused because they write the
+      // protected .git; either way the web gate, which cannot ask, denies.
+      expect(decision.reason, line).toMatch(/unresolvable_shell_construct|writes \.git, which this sandbox protects/);
+    }
+    for (const line of ["git status", "git -C . log --oneline", "git --no-pager diff"]) {
+      expect((await approve(shell(line))).approved, line).toBe(true);
+    }
+  });
+
+  it("refuses a denylisted program or a protected path anywhere in the line, as policy", async () => {
+    const approve = await webGate();
+    const denied = await approve(shell("echo x && rm f"));
+    expect(denied).toMatchObject({ approved: false, reason: "Sandbox command is denied by policy: rm", metadata: { posture: "sandbox-policy" } });
+    const leak = await approve(shell("cat .en?"));
+    expect(leak.approved).toBe(false);
+    expect(leak.reason).toMatch(/protected path: \.env/);
+  });
+
+  it("ordinary lines still auto-approve", async () => {
+    const approve = await webGate();
+    for (const line of ["ls && echo ok", "echo a | tr a b", "cat f"]) {
+      expect((await approve(shell(line))).approved, line).toBe(true);
+    }
+  });
+});

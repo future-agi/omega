@@ -1,0 +1,630 @@
+{
+  "about": "MCP_SERVER_CATALOG and CONNECTOR_CATALOG exactly as they were at 2afe4a0cc, before the shared catalog generated them. Tests compare the generated outputs with this record; never regenerate it.",
+  "commit": "2afe4a0cc",
+  "mcpServerCatalog": [
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "description": "Read, write, and search files within explicitly granted directories.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem"
+      ],
+      "trusted": false,
+      "tags": [
+        "filesystem",
+        "local"
+      ]
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "description": "Inspect and operate on local git repositories (status, diff, log, commit).",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-git"
+      ],
+      "trusted": false,
+      "tags": [
+        "git",
+        "vcs",
+        "local"
+      ]
+    },
+    {
+      "id": "memory",
+      "name": "Knowledge Graph Memory",
+      "description": "Persist and recall structured entities and relations across sessions.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "trusted": false,
+      "tags": [
+        "memory",
+        "knowledge-graph",
+        "local"
+      ]
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "description": "Fetch a URL and return its content as text or markdown for downstream reasoning.",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch"
+      ],
+      "trusted": false,
+      "tags": [
+        "web",
+        "fetch",
+        "network"
+      ]
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "description": "Resolve the current time and convert between timezones deterministically.",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-time"
+      ],
+      "trusted": false,
+      "tags": [
+        "time",
+        "utility"
+      ]
+    },
+    {
+      "id": "everything",
+      "name": "Reference (Everything)",
+      "description": "Reference MCP server exercising tools, resources, and prompts — the mount smoke-test target.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-everything"
+      ],
+      "trusted": false,
+      "tags": [
+        "reference",
+        "test",
+        "external"
+      ]
+    },
+    {
+      "id": "github",
+      "name": "Code Host (GitHub)",
+      "description": "GitHub's official MCP server: repositories, issues, pull requests, and code search. Runs in Docker, so it needs Docker; pass GITHUB_PERSONAL_ACCESS_TOKEN in env.",
+      "transport": "stdio",
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        "ghcr.io/github/github-mcp-server"
+      ],
+      "trusted": false,
+      "tags": [
+        "dev-tools",
+        "code-host",
+        "docker",
+        "external"
+      ]
+    },
+    {
+      "id": "brave-search",
+      "name": "Web Search (Brave)",
+      "description": "Brave's official MCP server: web, news, image, and local search over the Brave Search API. Pass BRAVE_API_KEY in env.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@brave/brave-search-mcp-server",
+        "--transport",
+        "stdio"
+      ],
+      "trusted": false,
+      "tags": [
+        "research",
+        "search",
+        "external"
+      ]
+    },
+    {
+      "id": "playwright",
+      "name": "Browser (Playwright)",
+      "description": "Microsoft's Playwright MCP server: drive a real browser to navigate, click, type, fill forms, and read page snapshots.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ],
+      "trusted": false,
+      "tags": [
+        "browser",
+        "automation",
+        "web",
+        "external"
+      ]
+    },
+    {
+      "id": "context7",
+      "name": "Library Docs (Context7)",
+      "description": "Upstash's Context7 MCP server: current, version-specific library documentation and code examples. CONTEXT7_API_KEY in env is optional.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp"
+      ],
+      "trusted": false,
+      "tags": [
+        "research",
+        "docs",
+        "external"
+      ]
+    },
+    {
+      "id": "github-remote",
+      "name": "Code Host (GitHub, hosted)",
+      "description": "GitHub's remote MCP endpoint: repositories, issues, pull requests, and code search — hosted, OAuth-gated; a personal access token also works as the bearer token.",
+      "transport": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "trusted": false,
+      "hosted": true,
+      "auth": "oauth",
+      "tags": [
+        "dev-tools",
+        "code-host",
+        "external",
+        "hosted"
+      ]
+    },
+    {
+      "id": "linear",
+      "name": "Issue Tracker (Linear, hosted)",
+      "description": "Linear's remote MCP endpoint: issues, projects, and cycles — hosted, OAuth-gated.",
+      "transport": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "trusted": false,
+      "hosted": true,
+      "auth": "oauth",
+      "tags": [
+        "dev-tools",
+        "issues",
+        "external",
+        "hosted"
+      ]
+    },
+    {
+      "id": "notion",
+      "name": "Knowledge Base (Notion, hosted)",
+      "description": "Notion's remote MCP endpoint: search pages, read structured content, and append notes — hosted, OAuth-gated.",
+      "transport": "http",
+      "url": "https://mcp.notion.com/mcp",
+      "trusted": false,
+      "hosted": true,
+      "auth": "oauth",
+      "tags": [
+        "productivity",
+        "notes",
+        "wiki",
+        "external",
+        "hosted"
+      ]
+    },
+    {
+      "id": "sentry-remote",
+      "name": "Error Tracking (Sentry, hosted)",
+      "description": "Sentry's remote MCP endpoint: error events, issues, and stack traces for triage — hosted, OAuth-gated.",
+      "transport": "http",
+      "url": "https://mcp.sentry.dev/mcp",
+      "trusted": false,
+      "hosted": true,
+      "auth": "oauth",
+      "tags": [
+        "observability",
+        "errors",
+        "external",
+        "hosted"
+      ]
+    },
+    {
+      "id": "stripe",
+      "name": "Payments (Stripe, hosted)",
+      "description": "Stripe's remote MCP endpoint: read balances, customers, invoices, and products — hosted, api-key-gated.",
+      "transport": "http",
+      "url": "https://mcp.stripe.com",
+      "trusted": false,
+      "hosted": true,
+      "auth": "api_key",
+      "tags": [
+        "payments",
+        "finance",
+        "external",
+        "hosted"
+      ]
+    }
+  ],
+  "connectorCatalog": [
+    {
+      "id": "whatsapp",
+      "label": "WhatsApp",
+      "category": "messaging",
+      "summary": "read & send WhatsApp messages",
+      "auth": "local-setup",
+      "setupNote": "clone github.com/lharries/whatsapp-mcp, then point this at whatsapp-mcp-server",
+      "server": {
+        "command": "uv",
+        "args": [
+          "--directory",
+          "<path>/whatsapp-mcp/whatsapp-mcp-server",
+          "run",
+          "main.py"
+        ]
+      }
+    },
+    {
+      "id": "telegram",
+      "label": "Telegram",
+      "category": "messaging",
+      "summary": "read & send Telegram messages",
+      "auth": "api_key",
+      "requiresEnv": [
+        "TG_APP_ID",
+        "TG_APP_HASH"
+      ],
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@chaindead/telegram-mcp"
+        ],
+        "env": {
+          "TG_APP_ID": "",
+          "TG_APP_HASH": ""
+        }
+      }
+    },
+    {
+      "id": "discord",
+      "label": "Discord",
+      "category": "messaging",
+      "summary": "read & send Discord messages",
+      "auth": "api_key",
+      "requiresEnv": [
+        "DISCORD_TOKEN"
+      ],
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "discord-mcp-server"
+        ],
+        "env": {
+          "DISCORD_TOKEN": ""
+        }
+      }
+    },
+    {
+      "id": "imessage",
+      "label": "iMessage",
+      "category": "messaging",
+      "summary": "read & send iMessage (macOS only)",
+      "auth": "local-setup",
+      "setupNote": "macOS only — grant Terminal Full Disk Access; runs github.com/carterlasalle/mac_messages_mcp",
+      "server": {
+        "command": "uvx",
+        "args": [
+          "mac-messages-mcp"
+        ]
+      }
+    },
+    {
+      "id": "signal",
+      "label": "Signal",
+      "category": "messaging",
+      "summary": "read & send Signal messages",
+      "auth": "local-setup",
+      "setupNote": "clone github.com/stefanstranger/signal-mcp-server — reads your local Signal Desktop DB; follow its README for the run command",
+      "server": {
+        "command": "node",
+        "args": [
+          "<path>/signal-mcp-server/index.js"
+        ]
+      }
+    },
+    {
+      "id": "mattermost",
+      "label": "Mattermost",
+      "category": "messaging",
+      "summary": "post & read Mattermost messages",
+      "auth": "local-setup",
+      "setupNote": "clone github.com/kakehashi-inc/mcp-server-mattermost; set your server URL + token per its README",
+      "server": {
+        "command": "node",
+        "args": [
+          "<path>/mcp-server-mattermost/dist/index.js"
+        ]
+      }
+    },
+    {
+      "id": "feishu",
+      "label": "Feishu / Lark",
+      "category": "messaging",
+      "summary": "Feishu/Lark chat, docs & calendar (official)",
+      "auth": "api_key",
+      "setupNote": "replace <app_id>/<app_secret> with your Lark app credentials (open.larksuite.com)",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@larksuiteoapi/lark-mcp",
+          "mcp",
+          "-a",
+          "<app_id>",
+          "-s",
+          "<app_secret>"
+        ]
+      }
+    },
+    {
+      "id": "slack",
+      "label": "Slack",
+      "category": "messaging",
+      "summary": "post & read Slack messages (reference server, archived upstream)",
+      "auth": "api_key",
+      "requiresEnv": [
+        "SLACK_BOT_TOKEN",
+        "SLACK_TEAM_ID"
+      ],
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-slack"
+        ],
+        "env": {
+          "SLACK_BOT_TOKEN": "",
+          "SLACK_TEAM_ID": ""
+        }
+      }
+    },
+    {
+      "id": "line",
+      "label": "LINE",
+      "category": "messaging",
+      "summary": "read & send LINE messages via a LINE Official Account",
+      "auth": "api_key",
+      "requiresEnv": [
+        "CHANNEL_ACCESS_TOKEN",
+        "DESTINATION_USER_ID"
+      ],
+      "setupNote": "get a channel access token from the LINE Developers console (developers.line.biz)",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@line/line-bot-mcp-server"
+        ],
+        "env": {
+          "CHANNEL_ACCESS_TOKEN": "",
+          "DESTINATION_USER_ID": ""
+        }
+      }
+    },
+    {
+      "id": "teams",
+      "label": "Microsoft Teams",
+      "category": "messaging",
+      "summary": "read & send Teams messages & chats (Microsoft Graph)",
+      "auth": "local-setup",
+      "setupNote": "authenticate once via `npx @floriscornel/teams-mcp@latest authenticate` (OAuth device code); tokens are cached & auto-refreshed",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@floriscornel/teams-mcp@latest"
+        ]
+      }
+    },
+    {
+      "id": "sms",
+      "label": "SMS (Twilio)",
+      "category": "messaging",
+      "summary": "send & receive SMS/MMS through Twilio",
+      "auth": "local-setup",
+      "setupNote": "replace <account_sid>/<api_key>:<api_secret> with your Twilio credentials (twilio.com/docs/iam/api-keys)",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@twilio-alpha/mcp",
+          "<account_sid>/<api_key>:<api_secret>"
+        ]
+      }
+    },
+    {
+      "id": "dingtalk",
+      "label": "DingTalk",
+      "category": "messaging",
+      "summary": "read & send DingTalk messages (official)",
+      "auth": "api_key",
+      "requiresEnv": [
+        "DINGTALK_Client_ID",
+        "DINGTALK_Client_Secret",
+        "DINGTALK_AGENT_ID"
+      ],
+      "setupNote": "create a DingTalk app for its client id/secret (open.dingtalk.com)",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "dingtalk-mcp"
+        ],
+        "env": {
+          "DINGTALK_Client_ID": "",
+          "DINGTALK_Client_Secret": "",
+          "DINGTALK_AGENT_ID": ""
+        }
+      }
+    },
+    {
+      "id": "gmail",
+      "label": "Gmail",
+      "category": "productivity",
+      "summary": "search, read & send email",
+      "auth": "oauth",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@gongrzhe/server-gmail-autoauth-mcp"
+        ]
+      }
+    },
+    {
+      "id": "google-calendar",
+      "label": "Google Calendar",
+      "category": "productivity",
+      "summary": "view & create calendar events",
+      "auth": "oauth",
+      "requiresEnv": [
+        "GOOGLE_OAUTH_CREDENTIALS"
+      ],
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@cocal/google-calendar-mcp"
+        ],
+        "env": {
+          "GOOGLE_OAUTH_CREDENTIALS": ""
+        }
+      }
+    },
+    {
+      "id": "google-drive",
+      "label": "Google Drive",
+      "category": "productivity",
+      "summary": "list, read & search Drive files (reference server, archived upstream)",
+      "auth": "oauth",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-gdrive"
+        ]
+      }
+    },
+    {
+      "id": "notion",
+      "label": "Notion",
+      "category": "productivity",
+      "summary": "search & edit Notion pages",
+      "auth": "api_key",
+      "requiresEnv": [
+        "NOTION_TOKEN"
+      ],
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@notionhq/notion-mcp-server"
+        ],
+        "env": {
+          "NOTION_TOKEN": ""
+        }
+      }
+    },
+    {
+      "id": "linear",
+      "label": "Linear",
+      "category": "dev",
+      "summary": "issues, projects & cycles",
+      "auth": "oauth",
+      "server": {
+        "url": "https://mcp.linear.app/sse"
+      }
+    },
+    {
+      "id": "github",
+      "label": "GitHub",
+      "category": "dev",
+      "summary": "repos, issues & pull requests (GitHub's hosted server)",
+      "auth": "api_key",
+      "requiresEnv": [
+        "GITHUB_PERSONAL_ACCESS_TOKEN"
+      ],
+      "server": {
+        "url": "https://api.githubcopilot.com/mcp/",
+        "authTokenEnv": "GITHUB_PERSONAL_ACCESS_TOKEN"
+      }
+    },
+    {
+      "id": "sentry",
+      "label": "Sentry",
+      "category": "dev",
+      "summary": "errors & issue triage",
+      "auth": "oauth",
+      "server": {
+        "url": "https://mcp.sentry.dev/sse"
+      }
+    },
+    {
+      "id": "filesystem",
+      "label": "Filesystem",
+      "category": "files",
+      "summary": "read/write files under a chosen dir",
+      "auth": "none",
+      "setupNote": "edit the path arg to the directory you want exposed",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "<path>"
+        ]
+      }
+    },
+    {
+      "id": "fetch",
+      "label": "Web Fetch",
+      "category": "search",
+      "summary": "fetch & read web pages",
+      "auth": "none",
+      "server": {
+        "command": "uvx",
+        "args": [
+          "mcp-server-fetch"
+        ]
+      }
+    },
+    {
+      "id": "playwright",
+      "label": "Browser (Playwright)",
+      "category": "dev",
+      "summary": "drive a real browser — navigate, click, type, fill forms, snapshot, screenshot",
+      "auth": "none",
+      "setupNote": "first run downloads a browser via `npx playwright install`; the full Playwright toolset loads as governed MCP tools",
+      "server": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "@playwright/mcp@latest"
+        ]
+      }
+    }
+  ]
+}

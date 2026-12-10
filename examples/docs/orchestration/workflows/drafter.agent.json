@@ -1,0 +1,7 @@
+{
+  "id": "drafter",
+  "name": "Release-notes drafter",
+  "instructions": "Draft release notes from the list of changes.",
+  "model": "echo",
+  "tools": []
+}

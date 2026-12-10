@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/63-slack-and-whatsapp-handlers/README.md": {
+      "examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:103-115": [{ "text": "test(\"a long answer is split into Slack-sized messages on line boundaries\", async () => {", "sha": "25068f10d708" }],
+      "examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:117-134": [{ "text": "test(\"a send the platform rejects is answered 202 first, then logged with the platform and the error, never the text\", async (t) => {", "sha": "3b4ef9718b11" }],
+      "packages/cli/src/gateway/gateway-config.ts:41-43": [{ "text": "if (platform !== \"telegram\") {", "sha": "6aa1dc5121e6" }],
+      "packages/cli/src/gateway/gateway-manage.ts:117-122": [{ "text": "`  ✓ ${platform} connected (${mode}). Saved to ${gatewayHomeDir(env)}/gateway.json for the hosted gateway server.`,", "sha": "e7eb303bc3b1" }],
+      "packages/gateway/src/adapters/slack.ts:225-241": [{ "text": "async send(chatId, content, _replyTo, sendOptions): Promise<SendResult> {", "sha": "63d0d6659d5a" }],
+      "packages/gateway/src/adapters/slack.ts:24": [{ "text": "export const SLACK_REPLAY_WINDOW_SEC = 300;", "sha": "f37fe5c61bf9" }],
+      "packages/gateway/src/adapters/slack.ts:25": [{ "text": "const SLACK_MAX_MESSAGE_LENGTH = 3900;", "sha": "72004a63c0c3" }],
+      "packages/gateway/src/adapters/slack.ts:31-46": [{ "text": "export function verifySlackSignature(secret: string, rawBody: string, header: HeaderAccessor, now: number = Date.now()): boolean {", "sha": "ffc58dc7548b" }],
+      "packages/gateway/src/adapters/slack.ts:49-59": [{ "text": "export function slackUrlVerificationIntercept(rawBody: string): GatewayWebhookResult | undefined {", "sha": "c70df562c3d6" }],
+      "packages/gateway/src/adapters/slack.ts:96-125": [{ "text": "export function decodeSlackEvent(rawBody: string): MessageEvent | undefined {", "sha": "b9420b5e59ce" }],
+      "packages/gateway/src/adapters/whatsapp.ts:103-105": [{ "text": "export function decodeWhatsAppMessage(rawBody: string): MessageEvent | undefined {", "sha": "7efc0832421a" }],
+      "packages/gateway/src/adapters/whatsapp.ts:167-193": [{ "text": "export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsAppAdapter {", "sha": "360890c66d66" }],
+      "packages/gateway/src/adapters/whatsapp.ts:20": [{ "text": "const WHATSAPP_MAX_MESSAGE_LENGTH = 4096;", "sha": "ff63479887ce" }],
+      "packages/gateway/src/adapters/whatsapp.ts:26-28": [{ "text": "export function verifyWhatsAppSignature(secret: string, rawBody: string | Uint8Array, header: HeaderAccessor): boolean {", "sha": "f9c1d9eec64d" }],
+      "packages/gateway/src/adapters/whatsapp.ts:35-45": [{ "text": "export function whatsAppChallenge(verifyToken: string): (query: HeaderAccessor) => GatewayWebhookResult | undefined {", "sha": "6486950842ca" }],
+      "packages/gateway/src/chunk.ts:7-33": [{ "text": "export function chunkMessage(text: string, max: number): string[] {", "sha": "40b2485e8011" }],
+      "packages/gateway/src/delivery.ts:108-151": [{ "text": "const onProgress = canEdit", "sha": "d1d55d2f5220" }],
+      "packages/gateway/src/runner.ts:151-153": [{ "text": "const thread = event.source.threadId !== undefined ? `:t:${seg(event.source.threadId)}` : \"\";", "sha": "613359e781a2" }],
+      "packages/gateway/src/runner.ts:21": [{ "text": "const DEFAULT_DEDUPE_CAP = 4096;", "sha": "dc4bc446cf36" }],
+      "packages/gateway/src/webhook-registry.ts:229": [{ "text": "platform: entry.platform,", "sha": "8e6bd808a5cc" }],
+      "packages/gateway/src/webhook-registry.ts:229-247": [{ "text": "platform: entry.platform,", "sha": "a1b7efe53146" }],
+      "packages/gateway/src/webhook-registry.ts:230": [{ "text": "event,", "sha": "854a98fa896d" }],
+      "packages/gateway/src/webhook-registry.ts:234-235": [{ "text": "reportError(err, entry.platform, event);", "sha": "cdba3502837d" }],
+      "packages/gateway/src/webhook-registry.ts:284-298": [{ "text": "}", "sha": "a9de0aac8cf8" }],
+      "packages/gateway/src/webhook-registry.ts:331-345": [{ "text": "}", "sha": "585cfdd37e1d" }]
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# zizmor policy for the scanner kit (PLAN section 4, S7): every action, GitHub's
+# own included, must be pinned by an immutable commit SHA. zizmor's default
+# allows a tag for actions/* and github/*; this policy does not.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin

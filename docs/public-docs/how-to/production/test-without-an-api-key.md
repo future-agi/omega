@@ -1,0 +1,261 @@
+# Test without an API key
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/production/hp2/test-without-an-api-key/refund-desk.test.ts applies-to=sdk -->
+
+Replace the model with a scripted one in your tests, then assert which tools the agent called, what the model was shown and what the tools did.
+
+## When to use
+
+- **Unit tests in CI with no key and no network** ([steps](#steps)).
+- **You assert which tools were called and what the model was shown** ([Assert what the agent did and what the model saw](#assert-what-the-agent-did-and-what-the-model-saw)).
+- **Failure paths a real model rarely takes** ([Script a failure](#script-a-failure)).
+
+## When not to use
+
+- **You need to know how a real model behaves.** Run an eval suite on it ([Write an eval suite](write-an-eval-suite.md)).
+- **You check a vendor's wire format.** Replay recorded vendor responses instead ([Run the cookbook on your provider](../models/run-the-cookbook-on-your-provider.md)).
+
+## Before you start
+
+- A built checkout. The tests run on Node's test runner, with `tsx` for TypeScript.
+- An agent whose `model` names a vendor, such as `openai:gpt-4o-mini`. The example is in `examples/docs/how-to/production/hp2/test-without-an-api-key/`.
+- Read [Testing](../../production/testing.md) for the other stand-ins: echo, wire replay and fake endpoints.
+
+## Steps
+
+<!-- steps -->
+### Keep the agent free of test code
+
+The refund desk looks an order up, then refunds it. Its `main` passes run options through to `runAgent`, which is the only seam a test needs:
+
+<!-- include: examples/docs/how-to/production/hp2/test-without-an-api-key/refund-desk.ts#L3-L42 -->
+```ts
+import { agent, runAgent, tool, type RunAgentOptions } from "@omega/core";
+
+const DELIVERED_DAYS_AGO: Record<string, number> = { "A-100": 12, "B-200": 45 };
+
+export function createRefundDesk() {
+  const refunds: string[] = [];
+  const lookupOrder = tool({
+    name: "lookup_order",
+    description: "Look up an order: how many days ago it was delivered.",
+    inputSchema: { orderId: "string" },
+    annotations: { readOnly: true },
+    execute: ({ orderId }: { orderId: string }) => {
+      const days = DELIVERED_DAYS_AGO[orderId];
+      if (days === undefined) throw new Error(`No order ${orderId}`);
+      return { orderId, deliveredDaysAgo: days };
+    }
+  });
+  const issueRefund = tool({
+    name: "issue_refund",
+    description: "Refund an order in full.",
+    inputSchema: { orderId: "string" },
+    execute: ({ orderId }: { orderId: string }) => {
+      refunds.push(orderId); // (1)
+      return { orderId, refunded: true };
+    }
+  });
+  const desk = agent({
+    name: "Refund desk",
+    instructions: "Look the order up. Refund it only if it was delivered 30 days ago or less.",
+    model: "openai:gpt-4o-mini",
+    tools: [lookupOrder, issueRefund]
+  });
+  return { desk, refunds };
+}
+
+export async function main(input: string, options: RunAgentOptions = {}) {
+  const { desk, refunds } = createRefundDesk();
+  const result = await runAgent(desk, input, options); // (2)
+  return { result, refunds };
+}
+```
+
+<!-- annotations -->
+1. The refund tool records what it did, so a test can check the side effect as well as the answer.
+2. In production `options` is empty, and `runAgent` builds the OpenAI provider from the agent's `model`.
+
+### Script the calls and run the agent
+
+Import `scriptedModel` from `@omega/core/testing` ([Testing API](../../reference/core/testing.md#scriptedmodel)): a provider that plays back one turn per model call, in order. Script the replies: call `lookup_order`, then `issue_refund`, then answer. Hand it to `main`:
+
+<!-- include: examples/docs/how-to/production/hp2/test-without-an-api-key/refund-desk.test.ts#L4-L26 -->
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { messageToText } from "@omega/core";
+import { scriptedModel, toolOutputs } from "@omega/core/testing";
+import { main } from "./refund-desk.ts";
+
+test("refunds an order delivered 12 days ago, after looking it up", async () => {
+  const model = scriptedModel({
+    id: "openai:gpt-4o-mini",
+    turns: [
+      {
+        toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "A-100" } }] // (1)
+      },
+      {
+        toolCalls: [{ id: "call_2", name: "issue_refund", arguments: { orderId: "A-100" } }]
+      },
+      "Order A-100 is refunded." // (2)
+    ]
+  });
+
+  const { result, refunds } = await main("Refund order A-100.", {
+    providerFromModel: () => model // (3)
+  });
+```
+
+<!-- annotations -->
+1. A turn with `toolCalls` asks the runtime to run those tools; its `content` defaults to `""`.
+2. A string is shorthand for `{ content }`: the final answer. A call beyond the last turn fails the run, so an agent that loops fails its test.
+3. `runAgent` calls `providerFromModel` with the agent's `model` string, and uses what it returns instead of the vendor's provider.
+
+### Assert what the agent did and what the model saw
+
+The runtime really runs the tools the script asks for, and `model.requests` snapshots each request. Check the tools offered, the results the model was shown, the side effect and the number of calls:
+
+<!-- include: examples/docs/how-to/production/hp2/test-without-an-api-key/refund-desk.test.ts#L28-L40 -->
+```ts
+  const [first, second] = model.requests;
+  assert.deepEqual(first!.tools.map((t) => t.name), ["lookup_order", "issue_refund"]); // (1)
+  assert.match(messageToText(first!.messages[0]), /Refund it only if it was delivered 30 days/);
+  const shown = toolOutputs(second!).map((t) => t.output); // (2)
+  assert.deepEqual(shown, [{ orderId: "A-100", deliveredDaysAgo: 12 }]);
+  assert.deepEqual(result.toolResults.map((call) => [call.name, call.ok]), [
+    ["lookup_order", true],
+    ["issue_refund", true]
+  ]);
+  assert.deepEqual(refunds, ["A-100"]); // (3)
+  assert.equal(result.content, "Order A-100 is refunded.");
+  assert.equal(model.calls, 3); // (4)
+});
+```
+
+<!-- annotations -->
+1. The tools offered on the first call. The first message is the system prompt, built from the instructions.
+2. `toolOutputs` parses the tool results a request carried: what the model was shown before it refunded.
+3. The refund tool ran once, for A-100.
+4. Exactly three calls: an agent that asks again fails here.
+
+### Script a failure
+
+A turn can be a function of the request, so the script can react to tool results. A tool that throws shows the model `{ ok: false, error }`:
+
+<!-- include: examples/docs/how-to/production/hp2/test-without-an-api-key/refund-desk.test.ts#L42-L67 -->
+```ts
+test("a tool that throws reaches the model as a failed result", async () => {
+  const model = scriptedModel({
+    id: "openai:gpt-4o-mini",
+    turns: [
+      {
+        toolCalls: [{ id: "call_1", name: "lookup_order", arguments: { orderId: "C-300" } }]
+      },
+      (request) => {
+        const [lookup] = toolOutputs(request); // (1)
+        return lookup?.output.ok === false ? "I can't find order C-300." : "Found it.";
+      }
+    ]
+  });
+
+  const { result, refunds } = await main("Refund order C-300.", {
+    providerFromModel: () => model
+  });
+
+  const shown = toolOutputs(model.requests[1]!).map((t) => t.output);
+  assert.deepEqual(shown, [{ ok: false, error: "No order C-300" }]); // (2)
+  assert.deepEqual(result.toolResults.map((call) => [call.name, call.ok, call.error]), [
+    ["lookup_order", false, "No order C-300"]
+  ]);
+  assert.deepEqual(refunds, []);
+  assert.equal(result.content, "I can't find order C-300.");
+});
+```
+
+<!-- annotations -->
+1. The second turn reads the tool result the runtime sent back, as a model would.
+2. The thrown error's message, as the model received it.
+
+### Run the tests
+
+From the example's directory:
+
+<!-- verified-by: examples/docs/how-to/production/hp2/test-without-an-api-key/check.test.ts -->
+```bash
+node --import tsx --test refund-desk.test.ts
+```
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `runAgent` calls `providerFromModel` only when no `providers` are given: `packages/core/src/framework.ts:2948-2954`. A tool that throws becomes a failed result: `packages/core/src/tools.ts:941-971`, sent to the model as `{ ok: false, error }`: `packages/core/src/runtime.ts:8226-8233`. The check's test shows that the runtime passes the same message list to every call of a run, and that the tests fail when the agent loses its refund tool or a tool result changes.
+
+</details>
+
+## Check that it works
+
+CI runs the test file with Node's TAP reporter and prints each verdict, without the timings:
+
+<!-- verified-by: examples/docs/how-to/production/hp2/test-without-an-api-key/check.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp2/test-without-an-api-key/check.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp2/test-without-an-api-key/check.ts -->
+```text
+ok 1 - refunds an order delivered 12 days ago, after looking it up
+ok 2 - a tool that throws reaches the model as a failed result
+ok 3 - an agent that calls the model more often than scripted fails the test
+# tests 3
+# pass 3
+# fail 0
+(exit 0)
+```
+
+A test that passes whatever the code does proves nothing. The check runs these tests against two broken copies of the agent, and the first test fails both times.
+
+## Variations
+
+<!-- tabs -->
+<!-- tab: createOmega -->
+An app built with `createOmega` takes `providers: [model]`. Give the scripted model the id the agent's `model` names, and the runtime routes to it ([Swap the provider, not the agent](../../production/testing.md#swap-the-provider-not-the-agent)).
+<!-- tab: On the vendor's wire -->
+A scripted model skips the vendor's provider code. To test the request body a vendor receives, serve the vendor's provider recorded responses with `withReplay` from `@omega/core/testing` ([Replay a vendor's wire format](../../production/testing.md#replay-a-vendors-wire-format), [Wire replay](../../reference/core/testing.md#wire-replay)).
+<!-- tab: One function -->
+`functionModel({ id, respond })` answers every call from one function of the request and does not run out, for tests where the call count does not matter ([Testing API](../../reference/core/testing.md#functionmodel)).
+<!-- tab: The CLI -->
+`omega eval` and `omega run` run a spec whose `model` is `echo` with no key. [Write an eval suite](write-an-eval-suite.md#variations) covers it.
+<!-- /tabs -->
+
+<details><summary>Source</summary>
+
+An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:314-331`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7513-7518`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - A scripted model tests your code around the model, not whether a real model follows the instructions: the test decides every reply. Measure that with an eval on your model ([Write an eval suite](write-an-eval-suite.md)).
+> - Without `stream: true`, `scriptedModel` uses `generate()`: `auto` callbacks receive synthetic events unless output-stage checks or an active final-answer verifier substitute a [publication projection](../../components/streaming.md#publication-after-checks). `"required"` refuses it; `"off"` emits nothing.
+
+<details><summary>Source</summary>
+
+The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:9639-9641`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
+
+</details>
+
+## If something goes wrong
+
+- **`script exhausted. The run asked for model call N`**: the agent made more model calls than you scripted. Check `model.requests` for the call you did not expect.
+- [Running agents](../../help/troubleshooting/running-agents.md): a run that fails before the first model call.
+
+## Related
+
+<!-- cards -->
+- [Testing](../../production/testing.md): every stand-in, wire replay and simulated conversations.
+- [Testing API](../../reference/core/testing.md): every helper in `@omega/core/testing`.
+- [Models and providers](../../components/models-and-providers.md): the provider contract the scripted model implements.
+- [Write an eval suite](write-an-eval-suite.md): score the agent on your real model.
+<!-- /cards -->

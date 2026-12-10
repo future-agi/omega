@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/workflows/keep-long-term-memory-in-postgres-details.md": {
+      "packages/core/src/postgres-workflow-store.ts:142-174": [{ "text": "* A durable cross-thread {@link WorkflowStore} in one PostgreSQL table, so long-term memory survives a restart and every", "sha": "67b83f8bd65e" }],
+      "packages/core/src/postgres-workflow-store.ts:211-231": [{ "text": "/** Writes the item, replacing its value and expiry. `createdAt` is kept unless the stored item had expired. */", "sha": "478b6b852d71" }],
+      "packages/core/src/postgres-workflow-store.ts:271-349": [{ "text": "/**", "sha": "cd28344274b4" }],
+      "packages/core/src/workflow-store.ts:269-284": [{ "text": "* Host-only binding for a run's already checked identity. Both ids are required, even in a single", "sha": "08300abeb232" }]
+    }
+  }
+}

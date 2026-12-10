@@ -1,0 +1,10 @@
+{
+  "name": "@omega/api-extractor-tool",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned API Extractor for scripts/version-policy/api-reports.mjs (UP-03). Kept out of the pnpm workspace and installed with npm ci --ignore-scripts --prefix tools/api-extractor, so the tool's dependencies never enter the published packages' lockfile.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@microsoft/api-extractor": "7.59.2"
+  }
+}

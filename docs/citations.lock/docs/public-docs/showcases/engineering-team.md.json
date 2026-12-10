@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/showcases/engineering-team.md": {
+      "packages/core/src/agent-toolkit.ts:215-227": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "f7db85e4af83" }],
+      "packages/core/src/baseline-bash-tools.ts:228-241": [{ "text": "cwd: { type: \"string\", description: \"Working directory (default the sandbox root).\" },", "sha": "d79644b7fd98" }],
+      "packages/core/src/elastic-society.ts:271-278": [{ "text": "let units: readonly ParallelUnit[] = [];", "sha": "fbfda648fd6b" }],
+      "packages/core/src/elastic-society.ts:358-368": [{ "text": "report(\"elastic_collaborate_error\", { round, error: e instanceof Error ? e.message : String(e) });", "sha": "12023c75651d" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:11-30": [{ "text": "// SCHEMA v2 (Phase 2E.2/2E.4 - evidence-grade hash chain):", "sha": "22025c51d805" }],
+      "packages/core/src/personal-tools.ts:1007-1012": [{ "text": "annotations: annotationsForTool(\"file_write\", {", "sha": "92bd6a6311e4" }],
+      "packages/core/src/personal-tools.ts:1321-1334": [{ "text": "const builtIn = getBuiltInPersonalToolByName(toolName);", "sha": "0ba8780845d0" }],
+      "packages/core/src/personal-tools.ts:153-161": [{ "text": "tools: [\"file_list\", \"file_read\", \"extract_pdf\", \"extract_spreadsheet\", \"view_image\", \"file_write\", \"file_delete\", \"file_move\"],", "sha": "1d0fb426a5f8" }],
+      "packages/core/src/personal-tools.ts:475-479": [{ "text": "annotations: annotationsForTool(\"file_list\", {", "sha": "35334f299af2" }],
+      "packages/core/src/personal-tools.ts:586-590": [{ "text": "annotations: annotationsForTool(\"file_read\", {", "sha": "bd85a65869d9" }],
+      "packages/core/src/route-control.ts:64-79": [{ "text": "decide(outcome: AttemptOutcome): RouteDecision {", "sha": "cdfa78602776" }],
+      "packages/core/src/runtime.ts:10874-10885": [{ "text": "for (const child of Object.values(value)) freezeHandoffPayload(child);", "sha": "916e62674c95" }],
+      "packages/core/src/runtime.ts:1785-1792": [{ "text": "/**", "sha": "707abee6fea7" }],
+      "packages/core/src/spend-budget.ts:1060-1071": [{ "text": "export function createSpendBudgetedModelProvider(", "sha": "b713a1072758" }],
+      "packages/core/src/spend-budget.ts:1263": [{ "text": "const capped: ModelRequest = carryProviderRequestMask(requested, { ...requested, maxOutputTokens: reservation.maxOutputTokens });", "sha": "73ea31bc8c84" }],
+      "packages/core/src/spend-budget.ts:882-919": [{ "text": "async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {", "sha": "d78691a134f5" }],
+      "packages/core/src/spend-budget.ts:935-947": [{ "text": "const normalized = outcome === \"completed\"", "sha": "546f1ed9c12b" }],
+      "packages/core/src/task-tree-lifecycle.ts:352-361": [{ "text": "if (hook.mode === \"gate\" && input.node.producer !== undefined && producerLineagesOverlap(hook.producer, input.node.producer)) {", "sha": "9c8b5b1a6285" }],
+      "packages/core/src/task-tree-lifecycle.ts:615-624": [{ "text": "export const DEFAULT_FAN_OUT_POLICY: FanOutPolicy = Object.freeze({", "sha": "43b88fae8ee8" }],
+      "packages/core/src/task-tree-lifecycle.ts:719-722": [{ "text": "const independent = !policy.requireIndependent || accepted.every((child) => child.independent);", "sha": "387b4c18a89f" }],
+      "packages/core/src/verified-task-tree.ts:284-305": [{ "text": "export function decideAfterCertify(", "sha": "e4d21cfd4c52" }],
+      "packages/core/src/verified-task-tree.ts:364-365": [{ "text": "const maxAttempts = Math.max(1, options.maxAttemptsPerNode ?? 3);", "sha": "46714b5e74b5" }],
+      "packages/core/src/verified-task-tree.ts:538-572": [{ "text": "// (1) MEMORY RECALL — the ratchet: a previously-verified (goal,inputs) result is reused, not re-solved.", "sha": "3fc77c37b035" }],
+      "packages/core/src/verified-task-tree.ts:583": [{ "text": "for (let attempt = 0; dynamicChildren.length === 0 && attempt < maxAttempts; attempt += 1) {", "sha": "ce24da317c47" }],
+      "packages/core/src/verified-task-tree.ts:591-626": [{ "text": "if (attempt === 0 && fanOut !== undefined && canDecompose) {", "sha": "63e281f58a65" }],
+      "packages/core/src/verified-task-tree.ts:727": [{ "text": "if (dynamicChildren.length === 0 && !canDecompose) { node.status = \"abandoned\"; emit(\"abandon\", node, \"depth policy: cannot decompose, unverified\"); return false; }", "sha": "505942967d48" }],
+      "packages/core/src/verified-task-tree.ts:776-805": [{ "text": "if (!childOk.every(Boolean)) { node.status = \"abandoned\"; emit(\"abandon\", node, \"a child could not be verified\"); return false; }", "sha": "574cb73be63e" }]
+    }
+  }
+}

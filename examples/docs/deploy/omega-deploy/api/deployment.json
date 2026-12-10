@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "omega-workspace-deployments/v1",
+  "id": "dep-4b1f0c8e2a9d7f36",
+  "name": "support-bot",
+  "revision": 2,
+  "status": "live",
+  "url": "https://support-bot--4b1f0c8e2a9d7f36.deploy.example.com",
+  "studioUrl": null,
+  "message": null,
+  "urlReach": "network",
+  "urlNote": null,
+  "liveRevision": 2,
+  "revisionCount": 2,
+  "createdAt": "2026-11-02T09:01:00.000Z",
+  "updatedAt": "2026-11-02T09:04:00.000Z",
+  "revisions": [
+    {
+      "revision": 2,
+      "status": "live",
+      "message": null,
+      "changeMessage": null,
+      "createdAt": "2026-11-02T09:03:00.000Z",
+      "liveAt": "2026-11-02T09:04:00.000Z",
+      "failedAt": null,
+      "bundle": {
+        "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+        "files": 3
+      }
+    },
+    {
+      "revision": 1,
+      "status": "superseded",
+      "message": null,
+      "changeMessage": null,
+      "createdAt": "2026-11-02T09:01:00.000Z",
+      "liveAt": "2026-11-02T09:02:00.000Z",
+      "failedAt": null,
+      "bundle": {
+        "sha256": "ade5e09746918f5caad571caeb471a04167c4095e6ac25823aaaa4ad6158d247",
+        "files": 3
+      }
+    }
+  ],
+  "operation": {
+    "action": "deploy",
+    "revision": 2,
+    "status": "live",
+    "startedAt": "2026-11-02T09:03:00.000Z",
+    "endedAt": "2026-11-02T09:04:00.000Z",
+    "message": null
+  }
+}

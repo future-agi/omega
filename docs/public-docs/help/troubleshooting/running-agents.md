@@ -1,0 +1,384 @@
+# Running agents
+<!-- page: type=troubleshooting status=ready applies-to=sdk,cli -->
+
+Errors when you run an agent with `omega run`, `omega worker` or `runAgent`: a spec the CLI cannot run, a model that does not give a final answer, a budget or signal that stops the run. Model and key errors are on [Models and keys](models-and-keys.md).
+
+## omega run: cannot read the agent spec omega.agent.json: no such file
+
+**What you see**
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/cli.ts no-spec -->
+```text
+$ omega run --input "How do I install Omega?"
+omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spec <file> (default omega.agent.json).
+(exit status 1)
+```
+
+**Why.** With no `--spec`, `omega run` reads `omega.agent.json` in the working directory, and there is none.
+
+**Fix.** Pass the spec: `omega run --spec path/to/agent.json --input "…"`. `omega init <name>` creates a project with an `omega.agent.json`.
+
+**Related:** [omega run](../../reference/cli/run.md) · [Keep an agent in a file](../../components/agents.md#keep-an-agent-in-a-file)
+
+<details><summary>Source</summary>
+
+`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:884-886`.
+
+</details>
+
+## Agent contract blocked: $.tools[0]: No tool is registered for 'search_docs'.
+
+**What you see**, with the warning `omega validate` gives first and the fix at the end:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/cli.ts contract-tool -->
+```text
+$ omega validate agent.json
+AgentSpec valid: agent.json
+Warning: the spec is valid but 1 capability declaration(s) resolve to nothing this CLI can run, so `omega run --spec agent.json` will be blocked:
+- tool 'search_docs' is not registered and is not declared in omega.capabilities.json.
+Declare them in omega.capabilities.json, register them through the SDK, or remove them from the spec. `omega contract --spec agent.json` is the full registry verdict.
+
+$ omega run --spec agent.json --input "How do I install Omega?"
+Agent contract blocked:
+$.tools[0]: No tool is registered for 'search_docs'.
+(exit status 1)
+
+$ cat omega.capabilities.json
+{
+  "protocol": "omega-project-capabilities/v0",
+  "tools": [
+    {
+      "name": "search_docs",
+      "description": "Search the product docs."
+    }
+  ]
+}
+
+$ omega run --spec agent.json --input "How do I install Omega?"
+Echo: How do I install Omega?
+```
+
+**Why.** In a spec, `tools` is a list of names, and the CLI can run only the tools it has. The contract check stops the run before the first model call. `runAgent` fails the same way for a tool name no one registered.
+
+**Fix.** In code, register the tool: pass the `tool()` object, not its name. For the CLI, declare it in `omega.capabilities.json` beside the spec, as above: a declared tool runs as a stub that does no real work.
+
+**Related:** [Tools](../../components/tools.md) · [Agents](../../components/agents.md#keep-an-agent-in-a-file)
+
+<details><summary>Source</summary>
+
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1630-1645`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
+
+</details>
+
+## omega run answers "Echo: …"
+
+**What you see.** The last command above printed `Echo: How do I install Omega?`: your input, repeated.
+
+**Why.** Without `--backend`, `omega run` registers only `echo`, an offline stand-in for a model that repeats the last user message. It runs a spec whose `model` is `echo`, and blocks any other model.
+
+**Fix.** Pass `--backend` with a vendor to run on a real model, such as `--backend openai`, with its key set ([Models and keys](models-and-keys.md#provider-unavailable-no-openai-credential-found)).
+
+**Related:** [omega run: no provider for model vertex:gemini-3.5-flash](models-and-keys.md#omega-run-no-provider-for-model-vertexgemini-35-flash)
+
+<details><summary>Source</summary>
+
+`packages/cli/src/cli-main.ts:1389-1408`, `packages/core/src/models.ts:611-619`.
+
+</details>
+
+## OmegaFinalResponseRequiredError: The model returned no user-visible content during turn 1.
+
+**What you see**
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts empty-response -->
+```text
+OmegaFinalResponseRequiredError: The model returned no user-visible content during turn 1.
+code: OMEGA_FINAL_RESPONSE_REQUIRED   reason: empty_response
+model calls: 2
+```
+
+**Why.** The model returned a turn with no text and no tool call. The runtime gives it one more turn, with tools and native reasoning switched off (`tool_choice: "none"`), and throws when that turn is empty too. When the provider reported why it stopped, the message ends with `The provider ended it with "<reason>".`
+
+**Fix.** Look at what the model returned in the run's `model.responded` trace events ([record the run](diagnostics.md#record-what-a-run-did)). Remove instructions that tell the model to wait or stay silent: every turn must answer or call a tool. The error's `reason` and `turn` say which case you hit:
+
+<!-- include: examples/docs/help/troubleshooting/hl1/running-agents/turns.ts#L1-L30 -->
+```ts
+import { OmegaFinalResponseRequiredError, runAgent, tool } from "@omega/core";
+
+export const searchDocs = tool({
+  name: "search_docs",
+  description: "Search the product docs.",
+  inputSchema: { query: "string" },
+  annotations: { readOnly: true },
+  execute: ({ query }: { query: string }) => ({ query, hits: ["Install with pnpm."] })
+});
+
+export async function main(maxTurns = 8) {
+  try {
+    const result = await runAgent(
+      {
+        name: "Docs helper",
+        instructions: "Search the docs, then answer in one sentence.",
+        model: "openai:gpt-4o-mini",
+        tools: [searchDocs]
+      },
+      "How do I install Omega?",
+      { maxTurns } // (1)
+    );
+    return result.content;
+  } catch (error) {
+    if (error instanceof OmegaFinalResponseRequiredError) {
+      console.error(`${error.code}: ${error.reason} at turn ${error.turn}`); // (2)
+    }
+    throw error;
+  }
+}
+```
+
+<!-- annotations -->
+1. Tool turns the run allows before it asks for the final answer; 8 by default.
+2. `empty_response` or `tool_call_during_finalization`, and the turn it happened on.
+
+**Related:** [The agent loop](../../concepts/agent-loop.md) · [Limit turns and tool calls](../../how-to/agents/limit-turns-and-tool-calls.md)
+
+<details><summary>Source</summary>
+
+The error: `packages/core/src/runtime.ts:910-939`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5232-5233`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6275-6285`), and a second empty turn throws (`packages/core/src/runtime.ts:6319`).
+
+</details>
+
+## OmegaFinalResponseRequiredError: The model called a tool during the required final-response turn 3.
+
+**What you see** with `maxTurns: 2` and a model that keeps calling tools:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts final-turn-tool -->
+```text
+OmegaFinalResponseRequiredError: The model called a tool during the required final-response turn 3.
+code: OMEGA_FINAL_RESPONSE_REQUIRED   reason: tool_call_during_finalization
+model calls: 4
+```
+
+**Why.** The run used its tool turns, so the runtime asked for the final answer with tools switched off, and the model called a tool anyway. The first such call is not run: the model gets `Tool call skipped: final-response turns do not execute tools.` and one more turn. A second call throws.
+
+**Fix.** Raise `maxTurns` in the snippet above so the model can finish its work, or narrow the task so it needs fewer calls.
+
+**Related:** [Limit turns](../../components/agents.md#limit-turns)
+
+<details><summary>Source</summary>
+
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1686-1694`, `packages/core/src/runtime.ts:2374`). The skipped call and the second one: `packages/core/src/runtime.ts:6076-6094`.
+
+</details>
+
+## Structured output failed validation: $.capital is required
+
+**What you see** from `app.runJson` when the reply breaks the agent's output schema, and so does the repaired one:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts json-invalid -->
+```text
+OmegaStructuredOutputError: Structured output failed validation: $.capital is required
+```
+
+A reply that is not JSON at all fails with `Structured output expected JSON, but parsing failed: …` instead.
+
+**Why.** `runJson` checks the final reply against the schema. A bad reply gets one repair turn with its errors; when the repaired reply is still bad, `runJson` throws with every problem in it. Outside `openai:` and `anthropic:`, the schema is only text in the instructions.
+
+**Fix.** Allow another repair turn, or loosen a field the model cannot fill:
+
+<!-- include: examples/docs/help/troubleshooting/hl1/running-agents/typed-reply.ts#L1-L20 -->
+```ts
+import { agent, createOmega, createProviderFromModel, jsonObjectOutput } from "@omega/core";
+
+export function atlasApp() {
+  return createOmega({
+    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    agents: [
+      agent({
+        name: "Atlas",
+        instructions: "Name the capital of the country the user asks about.",
+        model: "openai:gpt-4o-mini",
+        output: jsonObjectOutput({ country: "string", capital: "string" }) // (1)
+      })
+    ]
+  });
+}
+
+export async function main(question = "What is the capital of Portugal?") {
+  const app = atlasApp();
+  return (await app.runJson(question, { maxRepairs: 2 })).value; // (2)
+}
+```
+
+<!-- annotations -->
+1. Both keys are required, and no other key is allowed.
+2. Two repair turns instead of the default one. A vendor error or an abort is thrown at once, with no repair turn.
+
+**Related:** [Repair turns](../../components/structured-output.md#repair-turns) · [What `runJson` checks](../../components/structured-output.md#what-runjson-checks) · [Get typed JSON](../../how-to/models/get-typed-json.md)
+
+<details><summary>Source</summary>
+
+The checks and their messages: `packages/core/src/framework.ts:5163-5197`, `packages/core/src/framework.ts:7815-7827`. The repair turns: `packages/core/src/framework.ts:7725-7756`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5335-5357`, `packages/core/src/framework.ts:5359-5366`.
+
+</details>
+
+## OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry
+
+**What you see**
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts unpriced-budget -->
+```text
+OmegaSpendBudgetExceededError: Paid model provider openai:gpt-4o-mini has no valid positive price-table entry: no price for openai:gpt-4o-mini; add priceTable["openai:gpt-4o-mini"] with positive input/output rates. Only a provider object you implement can declare billing: "free"; the built-in chat-completions, Responses, Anthropic and Vertex Gemini providers are always billed as paid. Physical attempt refused before dispatch.
+dimension: usd
+```
+
+**Why.** A spend budget prices each call before it is sent, and Omega has built-in prices only for `vertex:gemini-3.5-flash` and, on its global route, `vertex-maas:zai-org/glm-5-maas`. With no price for the model, the first call is refused and nothing is sent. A token-only budget is refused the same way, with `dimension: "capability"`.
+
+**Fix.** Give the budget your vendor's prices:
+
+<!-- include: examples/docs/help/troubleshooting/hl1/running-agents/budget.ts#L1-L11 -->
+```ts
+import { runAgent } from "@omega/core";
+
+export async function main() {
+  const price = { inputPerMillionUsd: 5, outputPerMillionUsd: 20 }; // your vendor's rates
+  const result = await runAgent(
+    { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+    "What is the capital of Portugal?",
+    { spendBudget: { maxRunUsd: 0.05, priceTable: { "openai:gpt-4o-mini": price } } } // (1)
+  );
+  return result.content;
+}
+```
+
+<!-- annotations -->
+1. The key is the agent's model string. These rates are placeholders, not OpenAI's.
+
+**Related:** [Cost and budgets](../../production/cost-and-budgets.md) · [See what the cap does](../../get-started/first-real-model.md#3-see-what-the-cap-does)
+
+<details><summary>Source</summary>
+
+Built-in prices: `packages/core/src/spend-budget.ts:107-127`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1015-1023`.
+
+</details>
+
+## AbortError: This operation was aborted
+
+**What you see**
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/what-you-see.ts aborted -->
+```text
+AbortError: This operation was aborted
+```
+
+A signal from `AbortSignal.timeout()` ends the run with `TimeoutError: The operation was aborted due to timeout` instead.
+
+**Why.** The run's `signal` was aborted: your code cancelled the run, or its timeout passed.
+
+**Fix.** Nothing is wrong if you meant to stop the run. Otherwise give it more time, and tell a stop you asked for apart from a provider failure by the error's name:
+
+<!-- include: examples/docs/help/troubleshooting/hl1/running-agents/cancel.ts#L1-L18 -->
+```ts
+import { runAgent } from "@omega/core";
+
+export async function main(signal: AbortSignal = AbortSignal.timeout(60_000)) {
+  try {
+    const result = await runAgent(
+      { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
+      "What is the capital of Portugal?",
+      { run: { signal } } // (1)
+    );
+    return result.content;
+  } catch (error) {
+    const name = (error as Error)?.name;
+    if (name === "AbortError" || name === "TimeoutError") {
+      console.error(`stopped by the run's signal: ${name}`); // (2)
+    }
+    throw error;
+  }
+}
+```
+
+<!-- annotations -->
+1. When this signal aborts, a model request in flight is aborted and the run rejects.
+2. A provider's own deadline also throws a `TimeoutError` ([Model provider errors](model-provider-errors.md#timeouterror-the-operation-was-aborted-due-to-timeout)).
+
+**Related:** [Cancel a run](../../how-to/agents/cancel-a-run.md)
+
+## `omega worker` exits straight away: `Exit 0: No run was available to drain.`
+
+**What you see**
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/running-agents/cli.ts worker -->
+```text
+$ omega worker
+Worker: omega-worker-<pid>
+Provider: echo
+Run store: .omega/runs.json
+Dispatched: 0
+Stopped: idle
+Trace events: 0
+
+Exit 0: No run was available to drain.
+
+$ omega worker --fail-on-idle
+Worker: omega-worker-<pid>
+Provider: echo
+Run store: .omega/runs.json
+Dispatched: 0
+Stopped: idle
+Trace events: 0
+
+Exit 1: No run was available to drain (--fail-on-idle).
+(exit status 1)
+```
+
+**Why.** Without `--watch`, a worker drains up to `--max-runs` runs, 1 by default, and stops at its first empty poll. Nothing was queued in the run store it opened, `.omega/runs.json` unless you pass `--run-store`.
+
+**Fix.** Check that the producer (`omega run --durable --queued`) and the worker name the same `--run-store`. To keep a worker waiting for work, pass `--watch`. `--idle-timeout-ms N` stops either mode at its first empty poll N milliseconds after start.
+
+**Related:** [Run background jobs](../../how-to/workflows/run-background-jobs.md) · [Durable runs](../../orchestration/durable-runs.md)
+
+<details><summary>Source</summary>
+
+`packages/cli/src/cli-main.ts:5753-5755`, `packages/cli/src/cli-main.ts:9826-9827`, `packages/cli/src/worker-exit-code.ts:63-72`.
+
+</details>
+
+## A killed worker's run stays `running`: `Run <id> is still running`
+
+**What you see.** After `kill -9` of a worker, a plain `omega worker` on the same `--run-store` drains nothing. Its exit line counts the runs left `running`. One more line names a run, its worker, and its last heartbeat, then gives an `omega worker … --recover-stale-after-ms 15000` command.
+
+**Why.** A killed worker cannot mark its run failed, so the run stays `running`. A worker without `--recover-stale-after-ms` does not take it back.
+
+**Fix.** Run the printed command after the wait the line gives. It requeues the run and runs it again from the start. If it drains nothing, the run got a newer heartbeat, so its worker is alive. If no line appears, check the `--run-store`. With `--json`, `exit.stale.command` is that command.
+
+**Related:** [Durable runs](../../orchestration/durable-runs.md#a-plain-worker-names-the-run-a-killed-worker-left)
+
+<details><summary>Source</summary>
+
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5782`, `packages/cli/src/cli-main.ts:8493` and `packages/cli/src/cli-main.ts:8510`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+
+</details>
+
+## The CLI contacts the network when you did not ask it to
+
+**What you see.** Outbound connections from `omega` while you work offline, or at start-up.
+
+**Why.** Once a day at most, the CLI checks for an update in the background, and it can refresh the models.dev model catalogue.
+
+**Fix.** Set `OMEGA_NO_UPDATE_CHECK=1` to turn off the update check, and `OMEGA_OFFLINE=1` to stop the catalogue refresh. [Self-hosting](../../deploy/self-hosting.md#network-what-omega-contacts-on-its-own) lists everything Omega contacts on its own.
+
+**Related:** [Network and updates](../../reference/env.md#network-and-updates)
+
+<details><summary>Source</summary>
+
+The daily interval: `packages/cli/src/update/start-notice.ts:23`. The opt-outs: `packages/cli/src/update/update-command.ts:651-653`, `packages/cli/src/connect/models-dev.ts:176`.
+
+</details>
+
+## Related
+
+- [Models and keys](models-and-keys.md) and [Model provider errors](model-provider-errors.md)
+- [Tools and MCP](tools-and-mcp.md): failed tool calls and approvals.
+- [Diagnostics](diagnostics.md#record-what-a-run-did): record what a run did.
+- [Known issues](../known-issues.md#agents-and-models)

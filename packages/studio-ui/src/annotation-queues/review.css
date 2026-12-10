@@ -1,0 +1,34 @@
+.review-sheet { width: min(760px, calc(100% - 32px)); }
+.review-sheet .preset-sheet-head { justify-content: space-between; }
+.review-sheet .preset-sheet-head .button { flex: none; }
+.review-content { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.review-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow-wrap: anywhere; }
+.review-item-name { font-weight: 600; }
+.review-item-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.review-form { display: flex; flex-direction: column; gap: 10px; }
+.review-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.review-criteria { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 10px 12px; margin: 0; min-width: 0; }
+.review-criteria legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
+.review-criterion { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.review-criterion label { flex: 1 1 160px; }
+.review-criteria > [data-testid="criterion-add"] { align-self: flex-start; }
+.review-form textarea { min-height: 72px; }
+.review-content > [data-testid="queues-more"] { align-self: flex-start; }
+/* A refused New queue says why on its own line under the button (caller-may.ts). */
+.review-content .refused-note { display: block; margin-top: 4px; }
+@media (max-width: 720px) {
+  .review-sheet { width: 100%; }
+  .review-sheet .button, .review-sheet .link-button { min-height: 44px; min-width: 44px; }
+  .review-criterion { flex-direction: column; align-items: stretch; }
+  .review-criterion label { flex: 0 0 auto; }
+  .review-form select, .review-form input, .review-form textarea { min-height: 44px; }
+  .review-item-actions { flex-direction: column; align-items: stretch; }
+}
+/* The form's controls wear the product's field look: the theme's surface, border and radius, not the browser's own fill. */
+.review-form .field, .review-criterion .field {
+  width: 100%; box-sizing: border-box; min-width: 0; min-height: 32px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.review-form textarea.field { resize: vertical; padding: 8px 12px; }
+.review-form .field:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/cli/dev.md": {
+      "packages/agent-server/src/serve/crons.ts:439-441": [{ "text": "// A webhook nothing here could deliver is refused before the cron exists, as a run's is.", "sha": "3440eccaebc4" }],
+      "packages/agent-server/src/serve/dev-routes.ts:50": [{ "text": "runEvents: false, upstream: options.studio, checkRun: env.OMEGA_RUN_SOURCE === \"check\",", "sha": "047768c27d4d" }],
+      "packages/agent-server/src/serve/run-events/dev.ts:5-21": [{ "text": "", "sha": "0931733b175f" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:18-19": [{ "text": "const FIRST_RETRY_MS = 1_000;", "sha": "04a067cd9322" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:230-241": [{ "text": "// An empty direct secret (omega dev) sends no signature; serve can never have one.", "sha": "2f4e318e0528" }],
+      "packages/cli/src/dev/dev-print.ts:71": [{ "text": "if (tokenFile !== undefined) print(`The key is also in ${tokenFile} (readable only by you; removed on exit only if still this start's export)`);", "sha": "6fe7439b269b" }],
+      "packages/cli/src/dev/dev-start.ts:237": [{ "text": "if (args.tokenFile !== undefined) removeTokenExport = writeStudioTokenFile(args.tokenFile, server.token);", "sha": "6f06f71f9676" }],
+      "packages/cli/src/dev/dev-start.ts:245": [{ "text": "for (const step of [() => devRoutes?.stop(), () => server?.close(), () => removeTokenExport?.(), () => runEvents?.stop(), () => devStore?.close(), () => worker.close()]) {", "sha": "72dad7d3b5da" }],
+      "packages/cli/src/dev/token-file.ts:15-34": [{ "text": "try { release = acquireStudioExportLock(`${file}.lock`); }", "sha": "2facbd25601c" }],
+      "packages/cli/src/dev/token-file.ts:62-78": [{ "text": "throw new Error(\"Studio token export changed during publication.\");", "sha": "1817247ce685" }]
+    }
+  }
+}

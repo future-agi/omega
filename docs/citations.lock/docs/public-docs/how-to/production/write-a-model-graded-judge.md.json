@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/write-a-model-graded-judge.md": {
+      "examples/docs/how-to/production/hp2/write-a-model-graded-judge/judge-output.ts:20-35": [{ "text": "/** Per question: the desk's answer, then the judge's verdict on it. */", "sha": "272dbdfd716d" }],
+      "packages/core/src/framework.ts:2178-2255": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "22b3bb04cac7" }],
+      "packages/core/src/framework.ts:2273-2302": [{ "text": "// A refused or pending handoff is not an answer, and a repair turn cannot route it: report it, with no repair.", "sha": "3033fa736b99" }],
+      "packages/core/src/framework.ts:5163-5197": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
+      "packages/core/src/model-graded-evaluator.ts:114-155": [{ "text": "/**", "sha": "a3c3e83f24c5" }],
+      "packages/core/src/model-graded-evaluator.ts:171-201": [{ "text": "export function deterministicStringSimilarityScorer(expected: string, actual: string): number {", "sha": "4f8e036437b2" }],
+      "packages/core/src/model-graded-evaluator.ts:230-247": [{ "text": "export function createModelGradedEvaluator(", "sha": "474439267939" }],
+      "packages/core/src/model-graded-evaluator.ts:259-298": [{ "text": "export async function runModelGradedEval(", "sha": "72339db9a279" }],
+      "packages/core/src/model-graded-evaluator.ts:270-272": [{ "text": "for (const row of rows) {", "sha": "d6b3b35647d0" }, { "text": "for (const row of rows) {", "sha": "d6b3b35647d0" }],
+      "packages/core/src/model-graded-evaluator.ts:322-341": [{ "text": "async function resolveOutput(", "sha": "7a121cd87099" }],
+      "packages/core/src/model-graded-evaluator.ts:322-350": [{ "text": "async function resolveOutput(", "sha": "acbaca45d65e" }],
+      "packages/core/src/model-graded-evaluator.ts:347-350": [{ "text": "function clampScore(value: number): number {", "sha": "fa5ba72f0b9f" }],
+      "packages/core/src/model-graded-evaluator.ts:42-45": [{ "text": "export type ModelGradedEvaluatorScorer = (", "sha": "941a1ecae3da" }]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+main{padding:28px 0 90px;min-width:0}
+aside.toc{position:sticky;top:var(--header-h);align-self:start;max-height:calc(100vh - var(--header-h));overflow-y:auto;
+  padding:30px 0 60px}
+aside.toc .toc-title{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--fg-soft);margin-bottom:9px}
+aside.toc a{display:block;padding:3px 0 3px 11px;border-left:2px solid var(--border);
+  color:var(--fg-soft);font-size:13.5px;line-height:1.45}
+aside.toc a.d3{padding-left:22px}
+aside.toc a:hover{color:var(--fg);text-decoration:none}
+aside.toc a.active{color:var(--accent);border-left-color:var(--accent)}
+.toc-inline{display:none;max-width:720px;margin:0 0 1.5em;border:1px solid var(--border);border-radius:10px;
+  background:var(--bg-soft)}
+.toc-inline>summary{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;list-style:none;
+  font-size:14px;font-weight:600;color:var(--fg-soft)}
+.toc-inline>summary::-webkit-details-marker{display:none}
+.toc-inline>summary::before{content:"▸";font-size:11px;transition:transform .12s}
+.toc-inline[open]>summary::before{transform:rotate(90deg)}
+.toc-inline nav{padding:0 14px 10px;border-top:1px solid var(--border)}
+.toc-inline a{display:block;padding:4px 0;color:var(--fg-soft);font-size:14px;line-height:1.45}
+.toc-inline a.d3{padding-left:16px}
+.toc-inline a:first-child{padding-top:9px}

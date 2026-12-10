@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/14-default-deny-tool-firewall/README.md": {
+      "packages/core/src/pre-action-authorization.ts:134": [{ "text": "export function composePreActionAuthorizers(", "sha": "8e13f40c96a1" }],
+      "packages/core/src/pre-action-authorization.ts:138": [{ "text": "if (authorizers.length === 0) {", "sha": "1274e442e429" }],
+      "packages/core/src/pre-action-authorization.ts:149": [{ "text": "// allows, so a missing or malformed decision is a denial too.", "sha": "78a40c143e96" }],
+      "packages/core/src/pre-action-authorization.ts:159-163": [{ "text": "return {", "sha": "40afbce476d6" }],
+      "packages/core/src/pre-action-authorization.ts:18": [{ "text": "export interface OmegaPreActionAuthorizationInput {", "sha": "ca53836f6be3" }],
+      "packages/core/src/pre-action-authorization.ts:40": [{ "text": "export interface OmegaPreActionDecision {", "sha": "fbaba701697e" }],
+      "packages/core/src/pre-action-authorization.ts:49": [{ "text": "/** A port consulted before a tool executes. Must not throw — return a deny on uncertainty (fail-closed). */", "sha": "1ced17c12597" }],
+      "packages/core/src/pre-action-authorization.ts:50": [{ "text": "export interface OmegaPreActionAuthorizer {", "sha": "9fd6e3937053" }],
+      "packages/core/src/pre-action-authorization.ts:80": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "a92ad714e544" }],
+      "packages/core/src/runtime.ts:10867-10872": [{ "text": "const capture = captures.get(previous);", "sha": "bd191fe951b5" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/core/src/runtime.ts:6831-6861": [{ "text": "if (!declinedToolTurn) appendAssistantMessage({", "sha": "e7a23c91619c" }],
+      "packages/core/src/runtime.ts:7096-7114": [{ "text": "metadata: {", "sha": "e8bc674bfc28" }],
+      "packages/core/src/runtime.ts:7096-7139": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7540-7544": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7641": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:7641-7648": [{ "text": "}", "sha": "14ccd0dea2f2" }],
+      "packages/core/src/runtime.ts:7641-7678": [{ "text": "}", "sha": "a800e70079b3" }],
+      "packages/core/src/runtime.ts:7684": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }]
+    }
+  }
+}

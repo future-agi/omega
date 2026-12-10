@@ -1,0 +1,445 @@
+# Approvals and human in the loop
+<!-- page: type=core-component status=ready evidence=ci-replay applies-to=sdk,cli -->
+
+An [approval](../reference/glossary.md#approval), from code or a person, permits or refuses a tool call before execution. Read [Tools](tools.md) first.
+
+<!-- glance -->
+- **Import:** `import { runAgent, PermissionController, createPermissionApprovalHandler } from "@omega/core"`
+- **Package:** `@omega/core`; the `omega permissions` commands are in the CLI
+- **Evidence:** tested in CI against fixture responses (wire replay); the CLI commands run in CI
+- **Run it:** `pnpm docs:snippets --only components/approvals-and-hitl`
+- **Errors:** [Tools and MCP](../help/troubleshooting/tools-and-mcp.md)
+<!-- /glance -->
+
+## When to use
+
+- **A tool changes what customers see.** Mark it for approval and decide in code ([smallest example](#smallest-working-example)).
+- **A person must say yes first.** The call waits for a reviewer ([Ask a person](#ask-a-person), [Approval workflow](../tutorials/approval-workflow.md)).
+- **The reviewer fixes the arguments.** Approve an edited call ([Edit a call before it runs](#edit-a-call-before-it-runs)).
+- **Record approvals for later use.** Keep requests and grants in a file-backed inbox ([Durable requests and grants](approvals-and-hitl-durable.md#durable-requests-and-grants)).
+- **Deny by default, allow by rule.** Put an authorizer in front of every call ([Pre-action authorizers](approvals-and-hitl-durable.md#pre-action-authorizers)).
+
+<details><summary>Source</summary>
+
+Each linked example has a keyless test in CI that replays recorded vendor replies. The smallest example's deploy tool and change policy runs on a real model in `examples/docs/components/approvals-and-hitl/approvals.live.test.ts`: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/components/approvals-and-hitl/approvals.live.test.ts`. CI does not run it. A recorded run on Gemini 3.5 Flash through Vertex AI: the staging deploy ran, the prod deploy came back `rejected` with "Prod is frozen until Thursday.", and the model reported both.
+
+</details>
+
+## When not to use
+
+- **The call is not allowed in any case.** Leave the tool out of the agent's `tools` list, so it is not offered ([Tools](tools.md#how-it-behaves-under-failure)).
+- **Bad arguments.** The tool's input schema refuses them before approval runs ([Tools](tools.md#smallest-working-example)).
+- **A command must not reach the host.** Approval decides whether it runs, not what it can touch: use a [sandbox](sandbox.md).
+- **A workflow step waits for a person.** Pause the workflow ([Pause for human approval](../how-to/workflows/pause-for-human-approval.md)).
+
+## Smallest working example
+
+<!-- include: examples/docs/components/approvals-and-hitl/smallest-example.ts#L3-L47 -->
+```ts
+import { runAgent, tool, type ToolApprovalHandler } from "@omega/core";
+
+export const deploy = tool({
+  name: "deploy",
+  description: "Deploy a version of the web app to an environment.",
+  inputSchema: { version: "string", environment: { type: "string", enum: ["staging", "prod"] } },
+  annotations: {
+    risk: "high",
+    approval: { mode: "always", reason: "Deploys change what customers run." } // (1)
+  },
+  execute: ({ version, environment }: { version: string; environment: string }) => ({
+    version,
+    environment,
+    deployed: true
+  })
+});
+
+export const changePolicy: ToolApprovalHandler = (request) => { // (2)
+  if (request.arguments.environment === "prod") {
+    return {
+      approved: false,
+      reason: "Prod is frozen until Thursday.",
+      reviewerId: "change-policy"
+    };
+  }
+  return { approved: true, reviewerId: "change-policy" };
+};
+
+export async function main() {
+  const result = await runAgent(
+    {
+      name: "Release bot",
+      instructions: "Deploy what you are asked to, then report what happened.",
+      model: "openai:gpt-4o-mini",
+      tools: [deploy]
+    },
+    "Deploy 2.4.0 to staging and to prod.",
+    { approveTool: changePolicy } // (3)
+  );
+  for (const call of result.toolResults) {
+    console.log(`${call.name} ${JSON.stringify(call.content)}`);
+  }
+  console.log(`answer: ${result.content}`);
+  return result;
+}
+```
+
+<!-- annotations -->
+1. The tool's approval policy: ask about every call, and give this reason.
+2. The handler gets one request per call and returns a decision. This one is a change policy; it could ask a person.
+3. `approveTool` is a run option of `runAgent` and `createOmega`.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/approvals-and-hitl/smallest-example-output.ts -->
+```text
+deploy {"version":"2.4.0","environment":"staging","deployed":true}
+deploy {"approval":"rejected","reason":"Prod is frozen until Thursday."}
+answer: 2.4.0 is on staging. Prod was not deployed: prod is frozen until Thursday.
+```
+
+Both deploys were requested in one turn. Only staging ran; the model reports the prod refusal and its reason. Each call records `tool.approval.requested` and `tool.approval.resolved`.
+
+## What a rejection returns
+
+A rejected call does not fail the run unless the agent’s `reliabilityPolicy` fails fast on that tool. `RunOutput` has no `status`; look in `output.toolResults` for `ok: false`, the reason in `error`, `content: { approval: "rejected", reason }` and `metadata.approval.approved: false`. See [Tool approval decisions](approvals-and-hitl-options.md#toolapprovaldecision) for the default reason and refusal attribution.
+
+A required approval step in a workflow behaves differently. With no conditional edge out of it, a rejection fails the run: its status is `failed`, `output` is `{ error: "Approval <id> was rejected: <reason>" }` and the step's `metadata.failure` is `approval_rejected`. Its `metadata.refusal` is `{ kind: "policy" }`. With a conditional edge, the step's output is `{ kind: "approval", approved: false }` and the workflow routes on it.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/approvals-and-hitl/reject-result-output.ts -->
+```text
+{"ok":false,"error":"Prod is frozen until Thursday.","content":{"approval":"rejected","reason":"Prod is frozen until Thursday."}}
+{"required":true,"approved":false,"reviewerId":"change-policy"}
+run has a status field: false
+status: failed
+output: {"error":"Approval release-approval was rejected: Prod is frozen."}
+step: failed {"failure":"approval_rejected","approvalId":"release-approval","refusal":{"kind":"policy"}}
+```
+
+See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-reject) for the status codes and payloads. `omega run` refuses a call that needs approval without a handler and still exits 0.
+
+<details><summary>Source</summary>
+
+- `packages/core/src/runtime.ts:10965-10997`
+- `packages/core/src/runtime.ts:7594-7608`
+- `packages/core/src/runtime.ts:10030-10033`
+- `packages/core/src/workflow.ts:3871-3902`
+- `packages/studio/src/interrupts/decision.ts:31-34`
+- `packages/studio/src/interrupts/routes.ts:157-170`
+- `examples/docs/components/approvals-and-hitl/reject-result.ts`
+
+</details>
+
+## Options
+
+Every run approval, tool approval, permission-controller and pre-action authorizer option is documented field by field on [Approvals and HITL options](approvals-and-hitl-options.md).
+
+## Which calls need approval
+
+A call needs a decision when the tool's annotations say so, or when the host's `approvalRequired` does. Each of these tools is called once, with an approving handler, at the default threshold and at `"medium"`:
+
+<!-- include: examples/docs/components/approvals-and-hitl/options/tool-approval-policy/who-is-asked.ts#L7-L18 -->
+```ts
+export const CASES: readonly (readonly [string, ToolAnnotations | undefined])[] = [
+  ["no_annotations", undefined],
+  ["mode_never", { risk: "critical", approval: { mode: "never" } }],
+  ["mode_always", { risk: "low", approval: { mode: "always" } }],
+  ["on_risk_high", { risk: "high", approval: { mode: "on-risk" } }],
+  ["on_risk_medium", { risk: "medium", approval: { mode: "on-risk" } }],
+  ["on_risk_no_risk", { approval: { mode: "on-risk" } }],
+  ["risk_high", { risk: "high" }],
+  ["risk_medium", { risk: "medium" }],
+  ["destructive", { destructive: true }],
+  ["destructive_mode_never", { destructive: true, approval: { mode: "never" } }]
+];
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/approvals-and-hitl/options/tool-approval-policy/who-is-asked.ts -->
+```text
+tool                    "high" (default)  "medium"
+no_annotations          runs              runs
+mode_never              runs              runs
+mode_always             asked             asked
+on_risk_high            asked             asked
+on_risk_medium          runs              asked
+on_risk_no_risk         runs              runs
+risk_high               asked             asked
+risk_medium             runs              asked
+destructive             asked             asked
+destructive_mode_never  runs              runs
+```
+
+Two rows matter most. A tool with no annotations is not asked about, so a deny-all handler does not stop it. And an `approval` policy overrides `destructive`: `destructive_mode_never` runs unasked.
+
+Annotations you did not write come from importers. OpenAPI POST, PUT, PATCH and DELETE operations carry an `always` policy, so they are asked about on every call, whatever the threshold. See [OpenAPI tools](../integrations/tools/openapi.md) and [MCP](../integrations/tools/mcp.md).
+
+<details><summary>Source</summary>
+
+`toolApprovalReason` applies the tool policy and risk checks; a tool with no annotations requires no approval by default, but `unannotatedTools: "ask"` requests approval and `approvalRequired` can add a host requirement (`packages/core/src/runtime.ts:10860-10893`, `packages/core/src/runtime.ts:1793-1811`, `packages/core/src/runtime.ts:9982-9985`). The OpenAPI importer requires approval for methods other than GET, HEAD and OPTIONS (`packages/core/src/openapi.ts:2069-2077`).
+
+</details>
+
+## Ask a person
+
+Return a promise that settles when a reviewer answers in chat, a ticket, or your UI:
+
+<!-- include: examples/docs/components/approvals-and-hitl/ask-a-person.ts#L10-L46 -->
+```ts
+export function createReviewQueue(notify: (request: ToolApprovalRequest) => void) {
+  const waiting = new Map<string, (decision: ToolApprovalDecision) => void>();
+  const approveTool: ToolApprovalHandler = (request) =>
+    new Promise((resolve) => { // (1)
+      waiting.set(request.id, resolve);
+      notify(request); // (2)
+    });
+  const decide = (approvalId: string, decision: ToolApprovalDecision) => { // (3)
+    waiting.get(approvalId)?.(decision);
+    waiting.delete(approvalId);
+  };
+  return { approveTool, decide };
+}
+
+export const wireMoney = tool({
+  name: "wire_money",
+  description: "Wire money to a supplier.",
+  inputSchema: { supplier: "string", amountUsd: "number" },
+  annotations: { risk: "critical" },
+  execute: ({ supplier, amountUsd }: { supplier: string; amountUsd: number }) => ({
+    supplier,
+    paidUsd: amountUsd
+  })
+});
+
+export async function main(queue: ReturnType<typeof createReviewQueue>, signal?: AbortSignal) {
+  return runAgent(
+    {
+      name: "Payables agent",
+      instructions: "Pay suppliers when asked.",
+      model: "openai:gpt-4o-mini",
+      tools: [wireMoney]
+    },
+    "Pay Acme $1,200.",
+    { approveTool: queue.approveTool, run: signal !== undefined ? { signal } : {} } // (4)
+  );
+}
+```
+
+<!-- annotations -->
+1. The run waits on this promise.
+2. Tell a person: post the request's tool, arguments and reason where they will see it.
+3. Your UI calls `decide` with the approval id and the decision.
+4. The caller can still stop the run while it waits.
+
+Against recorded OpenAI replies, with a person who refuses as they are asked, it prints:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/approvals-and-hitl/ask-a-person-output.ts -->
+```text
+waiting for a person: wire_money {"supplier":"Acme","amountUsd":1200}
+  reason: Tool risk is critical; approval threshold is high.
+tool wire_money ok=false: Nobody is on duty.
+answer: I could not pay Acme: the payment was not approved.
+```
+
+The tool waits for `decide`; aborting while it waits rejects the run. Gated calls run serially, asking one at a time. Queue the request instead to end the run and ask later.
+
+### Resume approval: tool unavailable
+
+If approval paused and a tool is gone when you resume, check the saved call for a refusal first. Look for the system notice on the next actual model request.
+
+When the approval handler throws, persist the **whole** `onToolApprovalPending` payload: `index`, all messages and metadata, and any receipt carry. Load it as `saved` and set `const resume = saved.receiptCarry === undefined ? { pendingToolTurn: saved } : { pendingToolTurn: saved, receiptCarry: saved.receiptCarry }`. The runtime reads the two options separately. Call `app.run(agentId, input, resume)`, `runAgent(agent, input, { ...options, run: { ...options.run, ...resume } })`, or `session.run(input, resume)`. `runJson` does not accept pending-turn resume. See [Pause at an approval and resume](events-and-hooks.md#pause-at-an-approval-and-resume).
+
+1. **Check the saved call.** Resume rechecks availability before continuing the saved calls, without asking the model to issue them again. Inspect `result.toolResults.find(({ id }) => id === callId)` for the saved call ID. A withheld tool returns `ok: false`, `error: "tool withdrawn"` and `metadata.toolWithdrawn: true` before approval or execution. The corresponding `tool.finished` trace has `data.toolWithdrawn: true`.
+2. **Check the next request separately.** A new withdrawal on resume records `tool.withdrawn`; the withdrawal notice applies only to the latest actual offer. Use the [`beforeModel` hook](middleware-and-wrappers.md#run-middleware) to see if a model request follows the saved calls. If one does, check the omitted schema and notice there, or [capture the provider request](tools-options.md#diagnose-a-stale-tool-alias) to confirm the wire form. For `optional_lookup`, this is the exact notice asserted by the resume test:
+
+   ```text
+   Tool optional_lookup is no longer available (unavailable); it has been removed from your tools. Do not call it.
+   ```
+
+   If the schema is absent at the availability check, the reason is `removed`. Providers that alias tool names render the notice under the [wire name](tools-options.md#provider-wire-names-and-collisions).
+
+If approval pauses again, save the new payload. It carries [the previous offer list and withdrawal state separately](tools-options.md#resume-approval-when-a-tool-is-unavailable); a continuing withdrawal does not produce a second transition event. If the notice is missing, verify that a model request followed resume and that your saved payload preserved the final assistant message's metadata. Without a usable offer list, resume may have only the tools called in the saved history to identify prior offers. [Filter the trace](../help/troubleshooting/tools-and-mcp.md#filter-a-tool-withdrawal-trace) to confirm the transition and refusal separately. If the result or request disagrees with the trace, give the app maintainer the checkpoint index, run and trace IDs, tool name and saved call ID.
+
+<details><summary>Source</summary>
+
+Runtime options: `packages/core/src/runtime.ts:1424-1427`. Resume test: `packages/core/src/tool-withdrawal-nested.test.ts:313-326`. The runtime rechecks availability (`packages/core/src/runtime.ts:4731-4762`) and adds the notice for prior offers (`packages/core/src/runtime.ts:4867-4871`). On an approval error, the catch checks cancellation and rethrows the original error if checkpoint processing succeeds (`packages/core/src/runtime.ts:7546-7551`); the callback and abort-aware await are in `packages/core/src/runtime.ts:7466-7509`.
+
+</details>
+
+## Edit a call before it runs
+
+A handler can approve a call with other arguments: it returns `arguments` with `approved: true`. The runtime checks them against the tool's input schema, runs the call with them, and tells the model what ran:
+
+<!-- include: examples/docs/components/approvals-and-hitl/edit-a-call.ts#L15-L38 -->
+```ts
+export const freezeProd: ToolApprovalHandler = (request) => {
+  if (request.arguments.environment !== "prod") return { approved: true };
+  return {
+    approved: true,
+    arguments: { ...request.arguments, environment: "staging" }, // (1)
+    reason: "Prod is frozen until Thursday; deployed to staging instead.", // (2)
+    reviewerId: "change-policy"
+  };
+};
+
+export async function main(approveTool: ToolApprovalHandler = freezeProd) {
+  const trace = new InMemoryTraceSink();
+  const result = await runAgent(
+    {
+      name: "Release bot",
+      instructions: "Deploy what you are asked to, then report what happened.",
+      model: "openai:gpt-4o-mini",
+      tools: [deploy]
+    },
+    "Deploy 2.4.0 to prod.",
+    { approveTool, trace } // (3)
+  );
+  return { result, trace };
+}
+```
+
+<!-- annotations -->
+1. The arguments the call runs with. Send the whole set: they replace the model's arguments, and are not merged into them.
+2. On an edit, the `reason` is part of what the model reads.
+3. `approveTool` is the same run option as for any other decision.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/approvals-and-hitl/edit-a-call-output.ts -->
+```text
+ran: {"deployed":"2.4.0 to staging"}
+model reads: {"approval":"edited","reason":"Prod is frozen until Thursday; deployed to staging instead.","arguments":{"version":"2.4.0","environment":"staging"},"result":{"deployed":"2.4.0 to staging"}}
+trace: approved=true argumentsEdited=true changedArgumentKeys=["environment"]
+answer: 2.4.0 is on staging, not prod: prod is frozen until Thursday.
+an edit to "dev": {"approval":"rejected","reason":"The approver's edited arguments do not match the tool's input schema: input.environment must be one of \"staging\", \"prod\"."}
+```
+
+The call ran on staging, and the model reported the edit. See [ToolApprovalDecision](approvals-and-hitl-options.md#toolapprovaldecision) for the checks, trace and middleware order.
+
+[Ask a person](#ask-a-person) also accepts edits, including when `pendingToolTurn` asks again on resume. A [permission controller](approvals-and-hitl-options.md#which-arguments-a-grant-covers) can return its reviewer’s edits.
+
+<details><summary>Source</summary>
+
+The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:10027`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:10133`; the trace's edit fields are added at `packages/core/src/runtime.ts:10147-10159`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7077-7091`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7609-7611`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8128-8160`), marks its result (`packages/core/src/runtime.ts:8165`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8243-8247`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:323`).
+
+</details>
+
+## Limit the decisions a handler may give
+
+Use [`allowedDecisions`](approvals-and-hitl-options.md#toolapprovalpolicy) to allow only `approve`, `edit`, or `reject`, like LangChain’s `interrupt_on.allowed_decisions`. A disallowed decision refuses the call.
+
+## Decline with an instruction
+
+Use `{ approved: false, response }` to send an instruction instead of running a tool. See [tool decisions](approvals-and-hitl-options.md#toolapprovaldecision) and [workflow step decisions](../orchestration/workflows-options.md#inputschema-and-alloweddecisions).
+
+## Studio approval cards
+
+[Studio run tools](../reference/studio-run-tools.md#studio-approval-cards) explains how to edit, respond, or reject and where to check the outcome.
+
+See [Studio content capture off](../reference/cli/dev.md#studio-content-capture-off) to turn capture off and check the setting. These labels describe what Studio hides after a decision:
+
+| Where in Studio | What it reads with capture off |
+| --- | --- |
+| Run record lead line when the server runs with capture off and an entry has withheld content | Content capture is off, so this view hides reviewer instructions and edited argument values. Each entry shows the decision, who made it and when. |
+| Run record lead line when the server has local capture on and shows entries written with capture off | These entries were written with content capture off, so this view hides reviewer instructions and edited argument values. Each entry shows the decision, who made it and when. |
+| Run record disclosure | Why some values are hidden |
+| Run record instruction | Instruction withheld (content capture off) |
+| Masked edit in the Run record or Chat | Edited value withheld (content capture off) |
+| Masked **Respond** tool result heading in Chat | INSTRUCTION SENT — TEXT WITHHELD IN THIS VIEW (content capture off) |
+
+[`omega interrupts resolve <interruptId> --approve --edit <name>=<json>`](../reference/cli/interrupts.md) (repeatable, or `--edits-file <path>`) validates edited arguments against the interrupt's exposed schema, sends the merged `edits` object, and prints `approve with edits` with the same `Runs with` lines as [`omega interrupts get <interruptId>`](../reference/cli/interrupts.md). For a withheld edit under capture off, both the resolve response and `Runs with` show `Edited value withheld (content capture off)` with `(edited; was 80)` when the original value was `80`.
+
+For durable requests and grants, pre-action authorizers and asking the sandbox first, see [Durable approvals, pre-action authorizers and sandbox checks](approvals-and-hitl-durable.md).
+
+## A command longer than the card
+
+Approving the part of a command you can see, when more of it runs, is approving blind.
+
+Every Omega surface below that truncates a command reports omitted bytes and total length, and offers the whole line. Its approval action says that the whole line runs.
+
+A command it shows whole gets none of this, including one that ends in a newline or a short heredoc whose every row fits.
+
+One approval card is not covered: the card for a tool that is not a shell tool (the last row).
+
+| Surface | What it shows for a long command |
+| --- | --- |
+| The approval card in `omega chat` (the terminal UI) | The first 11 wrapped rows of the command (1 to 3 in a terminal 20 rows high or less, or 52 columns wide or less), then `… +<rows> more lines · <n> more bytes not shown (the command is <total> bytes) · ctrl-o shows the whole command`. Ctrl-O opens the whole request inside the card, in pages you scroll (`the whole request · lines <from>–<to> of <count>`), and Ctrl-O, `v`, `q` or Esc goes back to the choice. On a card that folds the command, each approving option reads `once · runs full command`, `session · runs full command` or `always · runs full command`, and the highlighted option's line says `runs the full <total>-byte command, the <n> bytes not shown included`. `deny` keeps its label. A background lane's card names the lane on its own line (`from · <lane>`), not in the command text, so the byte counts do not include it |
+| `omega chat` in line mode (the `Safety approval required` card) | The whole command on its `command` row, every byte, so nothing is hidden and no notice appears |
+| `omega web` | No approval card. A low- or moderate-risk command runs without one (`Risk <level>; auto-approved.`), and a high- or critical-risk command, which would need a person, is refused (`requires interactive approval (web is non-interactive)`): web is non-interactive |
+| A managed workspace's card (a managed agent's approval) | The agent asks its host with the action itself (`requestApproval`): the tool's name and its whole canonical arguments, so the command is there to its last byte, within 65,536 characters of arguments (a longer action is refused before it runs), and `actionHash` binds the approval to that whole action. So the payload hides nothing; the managed product renders its own card from it, outside this repository, and what that card shows is not decided here. When the workspace sends its card to `omega chat`, the terminal card above shows the text the workspace sent (its title, or its proposed action's summary), with the notice and Ctrl-O when it folds that text. The runtime's `tool.approval.requested` event carries only the tool's name and its argument keys, so a card built on that event shows no part of the command |
+| A sandbox `commandApprover` you build | The approval record, which says `commandTruncated`, `commandBytes` and `commandSha256` when it holds only the first 4,000 bytes of what it graded, and, on every path, the whole line that runs as `context.command`. When a rule met only one program of the line, the approval grades that program and `context.program` names it, so show `context.command` with `approval.command`. `omegaWorkerCommandApprovalTruncation(approval)` gives the notice (`<n> more bytes not shown (the command is <total> bytes)`) and the approve label (`approve (runs the full <total>-byte command)`) to show |
+| The approval card for a tool that is not a shell tool (an MCP tool, for one), in the terminal card and in line mode | Not covered by the rule above. The card shows the tool's name and a preview of its arguments: up to 8 of them, each string with its whitespace folded and cut to 80 characters, an array to 4 entries, an object to its key names, a secret-named argument masked, and the whole preview cut to 240 characters with `… +<n> more chars`. It does not say how long the call is, offers no way to see the rest, and its approve options keep their plain labels. A tool that takes a command under another name than the shell tools' is approved this way |
+
+<details><summary>Source</summary>
+
+The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:842-845`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:696-705`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:371-373`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:81`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:1591`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:6148-6151`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:114-119`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1097-1102`, `packages/cli/src/chat/approval-gate.ts:1225-1280`, `packages/cli/src/chat/approval-gate.ts:1295-1305`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:603-614`, `packages/cli/src/chat/tui/workspace-events.ts:140-153`). The managed run's approval event (`packages/core/src/runtime.ts:10915-10925`). The notice and label (`packages/core/src/worker-command-approval.ts:305-326`).
+
+</details>
+
+## Other approval surfaces
+
+- **Handoffs.** A `handoffPolicies` entry with `requireApproval: true` stops `app.run` from routing that handoff unless the run's `approveHandoff` handler approves it. The run waits for the handler, every decision is listed in `metadata.handoffApprovals`, and a held route is named in `metadata.handoffBlocked`. See [Handoffs and teams](../orchestration/handoffs-and-teams.md).
+- **Workflows.** A workflow has its own approval node, `approvalStep`, separate from tool approvals. See [Workflows](../orchestration/workflows.md).
+- **Served runs.** `omega serve` shows every pause of a served run as one approval record, with `GET /studio/v1/approvals`, `omega approvals` and the channel prompts. See [Approvals](../deploy/approvals.md).
+- **Managed approvals.** `omega permissions watch` streams permission prompts from a personal-process server, which needs the managed Future AGI product, not available in this release. Managed approval callbacks have no Future AGI SDK equivalent ([Approval callbacks](../deploy/managed-offering.md#approval-callbacks)).
+
+<details><summary>Source</summary>
+
+`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:1986-1987`, `packages/core/src/framework.ts:1997-2003`, `packages/core/src/framework.ts:8168-8224`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4244-4254`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
+
+</details>
+
+## How it behaves under failure
+
+| What happens | Outcome |
+| --- | --- |
+| A call needs approval and no handler is set | Refused: `Tool approval is required, but no approval handler is configured.` |
+| The handler refuses | `ok: false`, `content: { approval: "rejected", reason }`; the body does not run |
+| The handler's edited `arguments` fail the tool's input schema | Refused like a refusal, with the schema error as the reason; the body does not run |
+| The handler throws or its promise rejects | The run rejects; calls earlier in the turn have already run |
+| The run is aborted while a handler waits | The run rejects; the call does not run |
+| A permission controller has no covering grant | Refused: `Permission required; queued request <id>.`; the run goes on |
+| A guarded tool has no covering grant | `ok: false`, error `Tool permission grant required; queued request <id>.` |
+| A guarded tool is called with the original arguments of a grant approved with edits, because no approval handler applied the edit | `ok: false`, error `Permission grant <id> approves edited arguments that this call does not carry. …` |
+| The run's context is a Proxy that answers its `userId`, `workspaceId`, `sessionId` or `agent` only through its `get` trap (even with the value `Object.prototype` holds there), or `Object.prototype` holds a Proxy trap's name | The controller throws `The run context is a Proxy …`. Through the approval handler the run rejects; a guarded tool returns `ok: false` |
+| `decide` approves a stored request whose user, workspace, agent or session, or a folded-in caller's session, is such a Proxy answer | It throws and records nothing (a store that returns only the updated request that way leaves it approved, with no grant) |
+| `decide` gets a decision with no `approved` of its own while `Object.prototype` holds one | It throws `The permission decision holds no approved of its own, …` and records nothing |
+| The run's context holds no `agent` of its own | The controller throws `The run context holds no agent of its own, …`. Through the approval handler the run rejects; a guarded tool returns `ok: false` |
+| `decide` gets a stored request with no `status` of its own, or one only a Proxy's trap answers | It throws `Permission request <id> holds no status of its own; decide refuses it.` and records nothing |
+| A personal process's permission sync gets a request the listings refuse | That request gets one `permission.refused` event that names it and the reason; the other requests sync |
+| `decide` gets `arguments` on a rejection, with `argumentScope: "any"`, or not a JSON object | It throws and records nothing; the CLI exits with status 1 |
+| The pre-action authorizer refuses | `ok: false`, `content: { error: "pre-action authorization denied", reason }` |
+| The pre-action authorizer throws | The run rejects |
+| A request is decided twice | `Permission request is already resolved: <id>`; the CLI exits with status 1 |
+
+The model sees the refused result and can try another way; there is no automatic retry. See [check order](tools.md#the-order-of-checks-on-every-call).
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - An `approveTool` handler can answer in the tool's place: `approved: false` plus reviewer text in `response` (at most 16 KiB), or a structured `result` (JSON, at most 16 KiB, matching the tool's `outputSchema` annotation when it has one).
+> - On the MCP tool server and for a composite's inner calls, a reviewer `response` or `result` is a refusal.
+> - An edit replaces the model's arguments; the model's own tool call stays in the transcript as it made it, and the model learns of the edit from the tool message.
+> - With a configured `journal`, the journal keeps an edited call's arguments (screened as the model read them) and the approver's reason beside its result, so a run started again answers the call from the journal with the same `"approval": "edited"` message, and the replayed result carries `approval.argumentsEdited` and `changedArgumentKeys`.
+> - Only annotated tools, and calls `approvalRequired` flags, reach the handler. An unannotated tool runs unasked unless `unannotatedTools` is `"ask"` or a pre-action authorizer stops it.
+> - Grant scope is `exact`, `any`, `keys` or `pattern`; old grants lack a scope and cover any arguments. See [Which arguments a grant covers](approvals-and-hitl-options.md#which-arguments-a-grant-covers).
+> - A permission guard refuses a call missing the grant’s edits. Apply them with `createPermissionApprovalHandler` on the same store.
+> - A grant approved with `arguments` rewrites later covered calls before expiry or revocation.
+> - A matching pending request can cover multiple callers. Approval gives each caller a grant in its own scope. Inspect `callers` with `summarizePermissionRequest` or the `also for run=… session=… call=…` lines from `omega permissions list`.
+> - A queued request stores the model's full arguments; file stores encrypt them.
+> - A queued request expires after `requestTtlMs`, seven days by default (`Infinity` sets no expiry); `omega permissions` takes `--request-ttl-ms <ms|never>`.
+> - A handler or an authorizer that throws rejects the whole run.
+
+## Related
+
+<!-- cards -->
+- [Require approval](../how-to/tools/require-approval.md): gate a risky tool with a handler.
+- [Keep approvals across restarts](../how-to/tools/keep-approvals-across-restarts.md): a file-backed inbox and `omega permissions`.
+- [Deny tools by default](../how-to/tools/deny-tools-by-default.md): a pre-action authorizer in front of every call.
+- [Tool calls and approvals](../concepts/tool-calls-and-approvals.md): the order of checks, and what an approval decides.
+- [Approvals](../deploy/approvals.md): decide a served run's approvals over HTTP, from `omega approvals` or a channel.
+<!-- /cards -->
+
+## Next steps
+
+<!-- cards -->
+- [Guard a support agent](../tutorials/guard-a-support-agent.md): a tutorial where a reviewer approves a refund with a lower amount, in the run and from the command line.
+- [Sandbox](sandbox.md): limit what an approved call can reach.
+- [Governance and audit](../production/governance-and-audit.md): capability grants and the audit ledger.
+- [Tools](tools.md): annotations and every other tool option.
+<!-- /cards -->

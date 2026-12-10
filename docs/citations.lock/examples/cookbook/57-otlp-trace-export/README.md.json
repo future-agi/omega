@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/57-otlp-trace-export/README.md": {
+      "packages/cli/src/cli-main.ts:1445": [{ "text": "process.exitCode = await evaluatorsCommand(args.slice(1));", "sha": "7c2c81be9706" }],
+      "packages/core/src/default-trace-sink.ts:160-193": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "07fe2bc31083" }],
+      "packages/core/src/default-trace-sink.ts:246-256": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "d3f2bb1d1839" }],
+      "packages/core/src/eval-judge-checks.ts:10-67": [{ "text": "/**", "sha": "524982c706c0" }],
+      "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "05dd24f4ec9f" }],
+      "packages/core/src/otel-egress.ts:1071-1110": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "fc22dcb260f8" }],
+      "packages/core/src/otel-egress.ts:317-321": [{ "text": "export const DEFAULT_OTEL_EXCLUDED_KINDS: readonly string[] = [", "sha": "44fe5d124bf5" }],
+      "packages/core/src/otel-egress.ts:323-327": [{ "text": "const DEFAULT_BATCH_SIZE = 128;", "sha": "abc04c0e0e3c" }],
+      "packages/core/src/otel-egress.ts:372-377": [{ "text": "export function toOtlpWireId(value: string, hexChars: 16 | 32): string {", "sha": "69b5e177600a" }],
+      "packages/core/src/otel-egress.ts:385-388": [{ "text": "export function resolveTracesUrl(endpoint: string): string {", "sha": "25b22bac4da9" }],
+      "packages/core/src/otel-egress.ts:401-410": [{ "text": "export function traceIsSampled(traceId: string, ratio: number): boolean {", "sha": "4ad86c606a90" }],
+      "packages/core/src/otel-egress.ts:507-516": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "5f6f46e3daaa" }],
+      "packages/core/src/otel-egress.ts:574-580": [{ "text": "if (OTEL_RUN_TERMINAL_KINDS.has(event.kind) &&", "sha": "257cab96337e" }],
+      "packages/core/src/otel-egress.ts:647-657": [{ "text": "private enforceQueueBound(): void {", "sha": "adf3103c32ca" }],
+      "packages/core/src/otel-egress.ts:692-709": [{ "text": "async flush(): Promise<void> {", "sha": "86ba8bfa79f9" }],
+      "packages/core/src/otel-egress.ts:772-792": [{ "text": "close(): void {", "sha": "af8ba372b910" }],
+      "packages/core/src/otel-egress.ts:821-841": [{ "text": "/**", "sha": "e28df4633bcd" }],
+      "packages/core/src/otel-egress.ts:853-899": [{ "text": "private async deliver(batch: readonly TraceEvent[], final: boolean, firstSeenMs = this.now(), deferEncoding = true): Promise<void> {", "sha": "8784f732b2c4" }],
+      "packages/core/src/otel-egress.ts:88-104": [{ "text": "export interface OtelEgressStats {", "sha": "dd2b10d6f690" }],
+      "packages/core/src/otel-egress.ts:901-919": [{ "text": "/** POST one body under the retry policy, then count it as exported or as a `post_failed` drop. */", "sha": "c8ead789b278" }, { "text": "/** POST one body under the retry policy, then count it as exported or as a `post_failed` drop. */", "sha": "c8ead789b278" }],
+      "packages/core/src/otel-egress.ts:921-948": [{ "text": "/**", "sha": "7f989bce6bed" }],
+      "packages/core/src/otel-export.ts:134-136": [{ "text": "*/", "sha": "2288d3a67cd2" }],
+      "packages/core/src/otel-genai-spans.ts:153-164": [{ "text": "const failed = [...runEvents].reverse().find((event) => event.kind === \"run.failed\");", "sha": "0c6b68857805" }],
+      "packages/core/src/otel-genai-spans.ts:441-478": [{ "text": "attributes: compactAttributes({", "sha": "a1c3db35c419" }],
+      "packages/core/src/otel-genai-spans.ts:45-62": [{ "text": "export function toOpenTelemetryGenAISpans(events: readonly TraceEvent[], options: OTelGenAISpanOptions = {}): Array<OTelGenAISpan & { readonly traceState?: string }> {", "sha": "03f4007a3a20" }],
+      "packages/core/src/runtime.ts:2367-2369": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
+      "packages/core/src/runtime.ts:5622-5681": [{ "text": "toolGuidance.nonReadOnlyActionCalls > 0 &&", "sha": "1ebfe0ecc944" }],
+      "packages/core/src/runtime.ts:837-843": [{ "text": "}", "sha": "57453359e14a" }],
+      "packages/core/src/runtime.ts:9475-9489": [{ "text": "// another callback mutated the array still held by the response and transcript.", "sha": "f665e98c6e1e" }],
+      "packages/core/src/simulation.ts:287-293": [{ "text": "const listedTraceEvents = await listTraceEvents(this.options.runtime.trace, output.traceId);", "sha": "270f3ad27658" }],
+      "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }],
+      "packages/core/src/tracing.ts:112-124": [{ "text": "export class CompositeTraceSink implements TraceSink {", "sha": "38131f86d3af" }],
+      "packages/core/src/workflow-evals.ts:357-364": [{ "text": "const { traceIds, listedTraceEvents } = await listWorkflowTraceEvents(this.options.runtime.trace, output);", "sha": "3026b35d1eb8" }]
+    }
+  }
+}

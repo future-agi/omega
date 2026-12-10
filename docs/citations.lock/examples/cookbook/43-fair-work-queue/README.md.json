@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/43-fair-work-queue/README.md": {
+      "packages/core/src/harness-os/process-queue/errors.ts:26-89": [{ "text": "/** Base error for the work queue; carries a machine-readable `code`. */", "sha": "be1287721649" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:129-135": [{ "text": "const previous = items.get(event.item.id);", "sha": "f30b116a11c4" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:156-168": [{ "text": "fairness.set(tenant, { count: (record?.count ?? 0) + 1, lastServedAt: event.at });", "sha": "c9eed58965e8" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:202-207": [{ "text": "const completeText = chunk.subarray(0, lastNewline + 1).toString(\"utf8\");", "sha": "978ec8223c38" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:244-265": [{ "text": "applyEvent(record);", "sha": "c11a89eb2d2f" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:267-286": [{ "text": "return windowed;", "sha": "62af0946d2a4" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:289-319": [{ "text": "if (eventStore !== undefined) {", "sha": "cb60175cb242" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:321-424": [{ "text": "}", "sha": "ef2026d0c37a" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:327": [{ "text": "throw new WorkQueueError(\"invalid_argument\", `\"now\" must be a finite epoch-ms number, got ${String(at)}.`);", "sha": "c0caf85e7500" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:371-377": [{ "text": "const dead = attempts > item.maxAttempts;", "sha": "0fe77fefc4b6" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:446-448": [{ "text": "ageUpMs,", "sha": "6e8d13a2dc9a" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:55-59": [{ "text": "/** Default visibility timeout: a worker has 30s to settle or renew before the sweep may reclaim. */", "sha": "19f656bc2406" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:555-564": [{ "text": "return next;", "sha": "6303d1665a89" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:68": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/harness-os/process-queue/queue.ts:76-211": [{ "text": "*/", "sha": "b61e6b629cec" }],
+      "packages/core/src/harness-os/process-queue/scheduler.ts:35-36": [{ "text": "/** Default age-up interval: a waiting item climbs one band every 5 minutes. */", "sha": "fa7a4d4fec54" }],
+      "packages/core/src/harness-os/process-queue/scheduler.ts:6-22": [{ "text": "* THE SCHEDULING LAW (in strict order):", "sha": "5b20d04765a6" }],
+      "packages/core/src/harness-os/process-queue/sqlite-store.ts:168": [{ "text": "function setupWorkQueueEventSchema(db: WorkQueueSqliteDatabase): void {", "sha": "8585c9ef1490" }],
+      "packages/core/src/harness-os/process-queue/sqlite-store.ts:199": [{ "text": "function importWorkQueueNodeSqlite(): WorkQueueSqliteModule {", "sha": "07812512de46" }],
+      "packages/core/src/harness-os/process-queue/sqlite-store.ts:20-23": [{ "text": "", "sha": "72f0e4af128e" }],
+      "packages/core/src/harness-os/process-queue/types.ts:57-60": [{ "text": "/** Consumed attempts: incremented each time a lease FAILS or EXPIRES (not on lease grant). */", "sha": "592950b35693" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:664-690": [{ "text": "// --- Durable work queue + society dispatch (5E.2/5E.5): one queue, fairness across societies ---", "sha": "c27300b0d9cf" }],
+      "packages/core/src/harness-os/runtime/persistence.ts:142-160": [{ "text": "export function appendJsonlSync(", "sha": "3254a6bfe462" }],
+      "packages/core/src/harness-os/runtime/persistence.ts:223-246": [{ "text": "/**", "sha": "88596c3d6d68" }],
+      "packages/core/src/harness-os/runtime/types.ts:538": [{ "text": "readonly workQueue: WorkQueue;", "sha": "606547bb7f86" }]
+    }
+  }
+}

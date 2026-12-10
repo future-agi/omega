@@ -1,0 +1,1367 @@
+{
+ "scenarios": [
+  {
+   "expected": [
+    [
+     "messages/metadata",
+     {
+      "m1": {
+       "metadata": {
+        "langgraph_node": "agent",
+        "langgraph_step": 1
+       }
+      }
+     }
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {
+        "reasoning_content": "R"
+       },
+       "chunk_position": null,
+       "content": "ne",
+       "id": "m1",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "{\"q\": \"A",
+         "id": "c1",
+         "index": 0,
+         "name": "lookup",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {
+          "q": "A"
+         },
+         "id": "c1",
+         "name": "lookup",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {
+        "reasoning_content": "RS"
+       },
+       "chunk_position": null,
+       "content": "new",
+       "id": "m1",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "{\"q\": \"Ab\"}",
+         "id": "c1",
+         "index": 0,
+         "name": "lookup",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {
+          "q": "Ab"
+         },
+         "id": "c1",
+         "name": "lookup",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {
+        "reasoning_content": "RS"
+       },
+       "chunk_position": "last",
+       "content": "new",
+       "id": "m1",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {
+        "finish_reason": "tool_calls",
+        "model_name": "m"
+       },
+       "tool_call_chunks": [
+        {
+         "args": "{\"q\": \"Ab\"}",
+         "id": "c1",
+         "index": 0,
+         "name": "lookup",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {
+          "q": "Ab"
+         },
+         "id": "c1",
+         "name": "lookup",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": {
+        "input_tokens": 3,
+        "output_tokens": 4,
+        "total_tokens": 7
+       }
+      }
+     ]
+    ]
+   ],
+   "input": [
+    {
+     "additional_kwargs": {
+      "reasoning_content": "R"
+     },
+     "content": "ne",
+     "id": "m1",
+     "kind": "chunk",
+     "tool_call_chunks": [
+      {
+       "args": "{\"q\": \"A",
+       "id": "c1",
+       "index": 0,
+       "name": "lookup"
+      }
+     ]
+    },
+    {
+     "additional_kwargs": {
+      "reasoning_content": "S"
+     },
+     "content": "w",
+     "id": "m1",
+     "kind": "chunk",
+     "tool_call_chunks": [
+      {
+       "args": "b\"}",
+       "id": null,
+       "index": 0,
+       "name": null
+      }
+     ]
+    },
+    {
+     "chunk_position": "last",
+     "content": "",
+     "id": "m1",
+     "kind": "chunk",
+     "response_metadata": {
+      "finish_reason": "tool_calls",
+      "model_name": "m"
+     },
+     "usage_metadata": {
+      "input_tokens": 3,
+      "output_tokens": 4,
+      "total_tokens": 7
+     }
+    }
+   ],
+   "name": "streamed tool call",
+   "ns": [],
+   "pieces": [
+    {
+     "message": {
+      "additional_kwargs": {
+       "reasoning_content": "R"
+      },
+      "chunk_position": null,
+      "id": "m1",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "{\"q\": \"A",
+        "id": "c1",
+        "index": 0,
+        "name": "lookup",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [
+       {
+        "args": {
+         "q": "A"
+        },
+        "id": "c1",
+        "name": "lookup",
+        "type": "tool_call"
+       }
+      ],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": "ne"
+    },
+    {
+     "message": {
+      "additional_kwargs": {
+       "reasoning_content": "S"
+      },
+      "chunk_position": null,
+      "id": "m1",
+      "invalid_tool_calls": [
+       {
+        "args": "b\"}",
+        "error": null,
+        "id": null,
+        "name": null,
+        "type": "invalid_tool_call"
+       }
+      ],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "b\"}",
+        "id": null,
+        "index": 0,
+        "name": null,
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": "w"
+    },
+    {
+     "message": {
+      "additional_kwargs": {},
+      "chunk_position": "last",
+      "id": "m1",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {
+       "finish_reason": "tool_calls",
+       "model_name": "m"
+      },
+      "tool_call_chunks": [],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": {
+       "input_tokens": 3,
+       "output_tokens": 4,
+       "total_tokens": 7
+      }
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": ""
+    }
+   ],
+   "tuple": [
+    [
+     {
+      "additional_kwargs": {
+       "reasoning_content": "R"
+      },
+      "chunk_position": null,
+      "content": "ne",
+      "id": "m1",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "{\"q\": \"A",
+        "id": "c1",
+        "index": 0,
+        "name": "lookup",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [
+       {
+        "args": {
+         "q": "A"
+        },
+        "id": "c1",
+        "name": "lookup",
+        "type": "tool_call"
+       }
+      ],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ],
+    [
+     {
+      "additional_kwargs": {
+       "reasoning_content": "S"
+      },
+      "chunk_position": null,
+      "content": "w",
+      "id": "m1",
+      "invalid_tool_calls": [
+       {
+        "args": "b\"}",
+        "error": null,
+        "id": null,
+        "name": null,
+        "type": "invalid_tool_call"
+       }
+      ],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "b\"}",
+        "id": null,
+        "index": 0,
+        "name": null,
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ],
+    [
+     {
+      "additional_kwargs": {},
+      "chunk_position": "last",
+      "content": "",
+      "id": "m1",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {
+       "finish_reason": "tool_calls",
+       "model_name": "m"
+      },
+      "tool_call_chunks": [],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": {
+       "input_tokens": 3,
+       "output_tokens": 4,
+       "total_tokens": 7
+      }
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ]
+   ]
+  },
+  {
+   "expected": [
+    [
+     "messages/metadata",
+     {
+      "m2": {
+       "metadata": {
+        "langgraph_node": "agent",
+        "langgraph_step": 1
+       }
+      }
+     }
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {},
+       "chunk_position": null,
+       "content": "",
+       "id": "m2",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "{\"x\": 1",
+         "id": "c1",
+         "index": 0,
+         "name": "a",
+         "type": "tool_call_chunk"
+        },
+        {
+         "args": "{\"y\"",
+         "id": "c2",
+         "index": 1,
+         "name": "b",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {
+          "x": 1
+         },
+         "id": "c1",
+         "name": "a",
+         "type": "tool_call"
+        },
+        {
+         "args": {},
+         "id": "c2",
+         "name": "b",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {},
+       "chunk_position": null,
+       "content": "",
+       "id": "m2",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "{\"x\": 1}",
+         "id": "c1",
+         "index": 0,
+         "name": "a",
+         "type": "tool_call_chunk"
+        },
+        {
+         "args": "{\"y\": [2,",
+         "id": "c2",
+         "index": 1,
+         "name": "b",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {
+          "x": 1
+         },
+         "id": "c1",
+         "name": "a",
+         "type": "tool_call"
+        },
+        {
+         "args": {
+          "y": [
+           2
+          ]
+         },
+         "id": "c2",
+         "name": "b",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ]
+   ],
+   "input": [
+    {
+     "content": "",
+     "id": "m2",
+     "kind": "chunk",
+     "tool_call_chunks": [
+      {
+       "args": "{\"x\": 1",
+       "id": "c1",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "args": "{\"y\"",
+       "id": "c2",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    },
+    {
+     "content": "",
+     "id": "m2",
+     "kind": "chunk",
+     "tool_call_chunks": [
+      {
+       "args": "}",
+       "id": null,
+       "index": 0,
+       "name": null
+      },
+      {
+       "args": ": [2,",
+       "id": null,
+       "index": 1,
+       "name": null
+      }
+     ]
+    }
+   ],
+   "name": "two parallel calls and a partial argument",
+   "ns": [],
+   "pieces": [
+    {
+     "message": {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "id": "m2",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "{\"x\": 1",
+        "id": "c1",
+        "index": 0,
+        "name": "a",
+        "type": "tool_call_chunk"
+       },
+       {
+        "args": "{\"y\"",
+        "id": "c2",
+        "index": 1,
+        "name": "b",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [
+       {
+        "args": {
+         "x": 1
+        },
+        "id": "c1",
+        "name": "a",
+        "type": "tool_call"
+       },
+       {
+        "args": {},
+        "id": "c2",
+        "name": "b",
+        "type": "tool_call"
+       }
+      ],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": ""
+    },
+    {
+     "message": {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "id": "m2",
+      "invalid_tool_calls": [
+       {
+        "args": "}",
+        "error": null,
+        "id": null,
+        "name": null,
+        "type": "invalid_tool_call"
+       },
+       {
+        "args": ": [2,",
+        "error": null,
+        "id": null,
+        "name": null,
+        "type": "invalid_tool_call"
+       }
+      ],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "}",
+        "id": null,
+        "index": 0,
+        "name": null,
+        "type": "tool_call_chunk"
+       },
+       {
+        "args": ": [2,",
+        "id": null,
+        "index": 1,
+        "name": null,
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": ""
+    }
+   ],
+   "tuple": [
+    [
+     {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "content": "",
+      "id": "m2",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "{\"x\": 1",
+        "id": "c1",
+        "index": 0,
+        "name": "a",
+        "type": "tool_call_chunk"
+       },
+       {
+        "args": "{\"y\"",
+        "id": "c2",
+        "index": 1,
+        "name": "b",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [
+       {
+        "args": {
+         "x": 1
+        },
+        "id": "c1",
+        "name": "a",
+        "type": "tool_call"
+       },
+       {
+        "args": {},
+        "id": "c2",
+        "name": "b",
+        "type": "tool_call"
+       }
+      ],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ],
+    [
+     {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "content": "",
+      "id": "m2",
+      "invalid_tool_calls": [
+       {
+        "args": "}",
+        "error": null,
+        "id": null,
+        "name": null,
+        "type": "invalid_tool_call"
+       },
+       {
+        "args": ": [2,",
+        "error": null,
+        "id": null,
+        "name": null,
+        "type": "invalid_tool_call"
+       }
+      ],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "}",
+        "id": null,
+        "index": 0,
+        "name": null,
+        "type": "tool_call_chunk"
+       },
+       {
+        "args": ": [2,",
+        "id": null,
+        "index": 1,
+        "name": null,
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ]
+   ]
+  },
+  {
+   "expected": [
+    [
+     "messages/metadata",
+     {
+      "m5": {
+       "metadata": {
+        "langgraph_node": "agent",
+        "langgraph_step": 1
+       }
+      }
+     }
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {},
+       "chunk_position": null,
+       "content": "",
+       "id": "m5",
+       "invalid_tool_calls": [
+        {
+         "args": "[1, 2",
+         "error": null,
+         "id": "c1",
+         "name": "a",
+         "type": "invalid_tool_call"
+        },
+        {
+         "args": "nope",
+         "error": null,
+         "id": "c2",
+         "name": "b",
+         "type": "invalid_tool_call"
+        }
+       ],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "[1, 2",
+         "id": "c1",
+         "index": 0,
+         "name": "a",
+         "type": "tool_call_chunk"
+        },
+        {
+         "args": "nope",
+         "id": "c2",
+         "index": 1,
+         "name": "b",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ]
+   ],
+   "input": [
+    {
+     "content": "",
+     "id": "m5",
+     "kind": "chunk",
+     "tool_call_chunks": [
+      {
+       "args": "[1, 2",
+       "id": "c1",
+       "index": 0,
+       "name": "a"
+      },
+      {
+       "args": "nope",
+       "id": "c2",
+       "index": 1,
+       "name": "b"
+      }
+     ]
+    }
+   ],
+   "name": "arguments that are not an object",
+   "ns": [],
+   "pieces": [
+    {
+     "message": {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "id": "m5",
+      "invalid_tool_calls": [
+       {
+        "args": "[1, 2",
+        "error": null,
+        "id": "c1",
+        "name": "a",
+        "type": "invalid_tool_call"
+       },
+       {
+        "args": "nope",
+        "error": null,
+        "id": "c2",
+        "name": "b",
+        "type": "invalid_tool_call"
+       }
+      ],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "[1, 2",
+        "id": "c1",
+        "index": 0,
+        "name": "a",
+        "type": "tool_call_chunk"
+       },
+       {
+        "args": "nope",
+        "id": "c2",
+        "index": 1,
+        "name": "b",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": ""
+    }
+   ],
+   "tuple": [
+    [
+     {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "content": "",
+      "id": "m5",
+      "invalid_tool_calls": [
+       {
+        "args": "[1, 2",
+        "error": null,
+        "id": "c1",
+        "name": "a",
+        "type": "invalid_tool_call"
+       },
+       {
+        "args": "nope",
+        "error": null,
+        "id": "c2",
+        "name": "b",
+        "type": "invalid_tool_call"
+       }
+      ],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "[1, 2",
+        "id": "c1",
+        "index": 0,
+        "name": "a",
+        "type": "tool_call_chunk"
+       },
+       {
+        "args": "nope",
+        "id": "c2",
+        "index": 1,
+        "name": "b",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ]
+   ]
+  },
+  {
+   "expected": [
+    [
+     "messages/metadata",
+     {
+      "m3": {
+       "metadata": {
+        "langgraph_node": "agent",
+        "langgraph_step": 1
+       }
+      }
+     }
+    ],
+    [
+     "messages/complete",
+     [
+      {
+       "additional_kwargs": {},
+       "content": "done",
+       "id": "m3",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_calls": [
+        {
+         "args": {
+          "q": "Ab"
+         },
+         "id": "c1",
+         "name": "lookup",
+         "type": "tool_call"
+        }
+       ],
+       "type": "ai",
+       "usage_metadata": {
+        "input_tokens": 1,
+        "output_tokens": 2,
+        "total_tokens": 3
+       }
+      }
+     ]
+    ],
+    [
+     "messages/metadata",
+     {
+      "t1": {
+       "metadata": {
+        "langgraph_node": "agent",
+        "langgraph_step": 1
+       }
+      }
+     }
+    ],
+    [
+     "messages/complete",
+     [
+      {
+       "additional_kwargs": {},
+       "artifact": null,
+       "content": "found",
+       "id": "t1",
+       "name": "lookup",
+       "response_metadata": {},
+       "status": "success",
+       "tool_call_id": "c1",
+       "type": "tool"
+      }
+     ]
+    ]
+   ],
+   "input": [
+    {
+     "content": "done",
+     "id": "m3",
+     "kind": "message",
+     "tool_calls": [
+      {
+       "args": {
+        "q": "Ab"
+       },
+       "id": "c1",
+       "name": "lookup",
+       "type": "tool_call"
+      }
+     ],
+     "usage_metadata": {
+      "input_tokens": 1,
+      "output_tokens": 2,
+      "total_tokens": 3
+     }
+    },
+    {
+     "content": "found",
+     "id": "t1",
+     "kind": "tool",
+     "name": "lookup",
+     "status": "success",
+     "tool_call_id": "c1"
+    }
+   ],
+   "name": "whole messages",
+   "ns": [],
+   "pieces": [
+    {
+     "message": {
+      "additional_kwargs": {},
+      "id": "m3",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [],
+      "tool_calls": [
+       {
+        "args": {
+         "q": "Ab"
+        },
+        "id": "c1",
+        "name": "lookup",
+        "type": "tool_call"
+       }
+      ],
+      "type": "ai",
+      "usage_metadata": {
+       "input_tokens": 1,
+       "output_tokens": 2,
+       "total_tokens": 3
+      }
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": "done"
+    },
+    {
+     "message": {
+      "additional_kwargs": {},
+      "artifact": null,
+      "id": "t1",
+      "name": "lookup",
+      "response_metadata": {},
+      "status": "success",
+      "tool_call_chunks": [],
+      "tool_call_id": "c1",
+      "type": "tool"
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": "found"
+    }
+   ],
+   "tuple": [
+    [
+     {
+      "additional_kwargs": {},
+      "content": "done",
+      "id": "m3",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_calls": [
+       {
+        "args": {
+         "q": "Ab"
+        },
+        "id": "c1",
+        "name": "lookup",
+        "type": "tool_call"
+       }
+      ],
+      "type": "ai",
+      "usage_metadata": {
+       "input_tokens": 1,
+       "output_tokens": 2,
+       "total_tokens": 3
+      }
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ],
+    [
+     {
+      "additional_kwargs": {},
+      "artifact": null,
+      "content": "found",
+      "id": "t1",
+      "name": "lookup",
+      "response_metadata": {},
+      "status": "success",
+      "tool_call_id": "c1",
+      "type": "tool"
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ]
+   ]
+  },
+  {
+   "expected": [
+    [
+     "messages/metadata",
+     {
+      "m4": {
+       "metadata": {
+        "langgraph_node": "agent",
+        "langgraph_step": 1
+       }
+      }
+     }
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {},
+       "chunk_position": null,
+       "content": "x",
+       "id": "m4",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "{}",
+         "id": "c9",
+         "index": 0,
+         "name": "lookup",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {},
+         "id": "c9",
+         "name": "lookup",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ],
+    [
+     "messages/partial",
+     [
+      {
+       "additional_kwargs": {},
+       "chunk_position": null,
+       "content": "xy",
+       "id": "m4",
+       "invalid_tool_calls": [],
+       "name": null,
+       "response_metadata": {},
+       "tool_call_chunks": [
+        {
+         "args": "{}",
+         "id": "c9",
+         "index": 0,
+         "name": "lookup",
+         "type": "tool_call_chunk"
+        }
+       ],
+       "tool_calls": [
+        {
+         "args": {},
+         "id": "c9",
+         "name": "lookup",
+         "type": "tool_call"
+        }
+       ],
+       "type": "AIMessageChunk",
+       "usage_metadata": null
+      }
+     ]
+    ]
+   ],
+   "input": [
+    {
+     "content": "x",
+     "id": "m4",
+     "kind": "chunk",
+     "tool_call_chunks": [
+      {
+       "args": "{}",
+       "id": "c9",
+       "index": 0,
+       "name": "lookup"
+      }
+     ]
+    },
+    {
+     "content": "y",
+     "id": "m4",
+     "kind": "chunk"
+    }
+   ],
+   "name": "subgraph stream",
+   "ns": [
+    "sub:1"
+   ],
+   "pieces": [
+    {
+     "message": {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "id": "m4",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "{}",
+        "id": "c9",
+        "index": 0,
+        "name": "lookup",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [
+       {
+        "args": {},
+        "id": "c9",
+        "name": "lookup",
+        "type": "tool_call"
+       }
+      ],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": "x"
+    },
+    {
+     "message": {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "id": "m4",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     "metadata": {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     },
+     "nodeId": "agent",
+     "text": "y"
+    }
+   ],
+   "tuple": [
+    [
+     {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "content": "x",
+      "id": "m4",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [
+       {
+        "args": "{}",
+        "id": "c9",
+        "index": 0,
+        "name": "lookup",
+        "type": "tool_call_chunk"
+       }
+      ],
+      "tool_calls": [
+       {
+        "args": {},
+        "id": "c9",
+        "name": "lookup",
+        "type": "tool_call"
+       }
+      ],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ],
+    [
+     {
+      "additional_kwargs": {},
+      "chunk_position": null,
+      "content": "y",
+      "id": "m4",
+      "invalid_tool_calls": [],
+      "name": null,
+      "response_metadata": {},
+      "tool_call_chunks": [],
+      "tool_calls": [],
+      "type": "AIMessageChunk",
+      "usage_metadata": null
+     },
+     {
+      "langgraph_node": "agent",
+      "langgraph_step": 1
+     }
+    ]
+   ]
+  }
+ ]
+}

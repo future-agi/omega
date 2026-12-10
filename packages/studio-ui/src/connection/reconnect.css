@@ -1,0 +1,71 @@
+/* The reconnect page (STUDIO-10X §6.1): a centred 560 px card; over a page already shown, the same card on a scrim,
+   or the 32 px stopped banner under the header. */
+
+.reconnect-page {
+  grid-row: 1 / -1; grid-column: 1; display: grid; grid-template-columns: minmax(0, 560px); justify-content: center; align-content: center;
+  padding: 24px 16px; min-height: 100vh; min-width: 0; background: var(--bg);
+}
+.reconnect-overlay { position: absolute; inset: 0; z-index: 20; min-height: 0; background: var(--scrim); }
+.reconnect-card:focus { outline: none; }
+.reconnect-card {
+  width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 28px 32px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+}
+@media (max-width: 599px) { .reconnect-card { padding: 24px 20px; } }
+.reconnect-card p { margin: 0; color: var(--text-2); }
+.reconnect-mark { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text) !important; margin-bottom: 8px !important; }
+.reconnect-title { font-size: 20px; font-weight: 600; margin: 0; color: var(--text); line-height: 1.35; text-wrap: balance; }
+.reconnect-form { display: flex; gap: 8px; margin-top: 8px; }
+.reconnect-form input {
+  flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
+}
+.reconnect-field { position: relative; flex: 1; min-width: 0; display: flex; }
+.reconnect-form .reconnect-field input { padding-right: 60px; }
+.reconnect-show {
+  position: absolute; top: 0; right: 0; bottom: 0; min-width: 56px; padding: 0 10px; border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer;
+}
+.reconnect-show[aria-pressed="true"] { font-weight: 600; }
+.reconnect-show:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--radius); }
+/* Phones: 44 px targets, and 16 px text so focusing the field does not zoom the page. */
+@media (max-width: 599px) {
+  .reconnect-form input { height: 44px; font-size: 16px; }
+  .reconnect-form .button { min-height: 44px; font-size: 16px; }
+  .reconnect-show { font-size: 16px; }
+}
+.reconnect-form input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.reconnect-form input[aria-invalid="true"] { border-color: var(--error); }
+/* A key that did not work (KeyProblem, RefusedNote.tsx): one look on the sign-in card, in the caller popover and in a toast, at the text size around it. */
+.key-problem {
+  display: flex; gap: 8px; color: var(--error); font-size: 14px; background: var(--error-soft); border: 1px solid var(--error); border-radius: var(--radius);
+  padding: 8px 12px; overflow-wrap: anywhere;
+}
+.key-problem-icon { flex: none; margin-top: 2px; }
+.key-problem h2 { margin: 0; font-size: inherit; }
+.reconnect-card .button { align-self: flex-start; }
+.reconnect-form .button { align-self: auto; }
+.reconnect-start { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px !important; font-size: 13px; }
+.reconnect-also { font-size: 13px; }
+.command-line {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 10px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-2); color: var(--text);
+}
+.command-line code { font-size: 13px; overflow-wrap: anywhere; }
+/* The key card's facts after a 401: the key file inline, the command on its own row; a long command wraps at 390. */
+.reconnect-facts, .reconnect-command { display: flex; flex-direction: column; gap: 8px; }
+.copy-button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; min-width: 24px; padding: 0 6px; border: 0; border-radius: 6px;
+  background: none; color: var(--text-2); cursor: pointer; font-size: 13px; justify-content: center;
+}
+.copy-button:hover { background: var(--surface-3); color: var(--text); }
+.copy-button[data-outcome="copied"] { color: var(--success); }
+.try-again { min-height: 24px; font-size: inherit; }
+.connection-banner .try-again { color: inherit; font-weight: 600; white-space: nowrap; }
+.connection-banner {
+  min-height: 32px; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; padding: 4px 16px;
+  background: var(--warning-soft); color: var(--warning); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 500;
+}
+.studio[data-banner="true"] { grid-template-rows: 48px auto minmax(0, 1fr); }
+.studio[data-banner="true"] > .connection-banner { grid-row: 2; }
+@media (max-width: 599px) { .studio[data-banner="true"] { grid-template-rows: auto auto minmax(0, 1fr); } }
+.studio[data-banner="true"] > .view, .studio[data-banner="true"] > .away-view { grid-row: 3; }
+.studio[data-gate="offline"] .workspace-story .drawer { position: absolute; top: 0; }

@@ -1,0 +1,302 @@
+/* Chat for agent entries (UX spec §4.13): one column, centred, at most 760 px; user messages right, the
+   agent's left; actions only on hover or focus. Tokens come from the theme; nothing under 12 px. */
+
+.chat-workspace > .chat-main { grid-column: 2; grid-row: 1; }
+/* The fourth row holds the composer while a tool call's decision card (ChatAsk.tsx) takes the third; empty otherwise. */
+.chat-main { display: grid; grid-template-rows: 48px minmax(0, 1fr) auto auto; min-width: 0; min-height: 0; background: var(--bg); }
+/* The rail's run-oriented extras mean nothing in a chat: every chat turn belongs to its thread. */
+.chat-workspace .rail-stateless, .chat-workspace [data-testid="rail-empty"], .chat-workspace .thread-empty { display: none; }
+
+/* The toggle keeps its full width when the header wraps (the bar's other items wrap first): never "Grap". */
+.mode-toggle { flex: none; min-width: max-content; display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface-2); }
+.mode-segment { white-space: nowrap; border: 0; border-radius: 4px; background: none; padding: 0 12px; height: 30px; cursor: pointer; color: var(--text-2); font-size: 13px; font-weight: 500; transition: background var(--ds-duration-fast), color var(--ds-duration-fast); }
+.mode-segment:hover { color: var(--text); }
+.mode-segment[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--ds-shadow-raised); }
+/* The menu takes its widest item's width ("Subagents · 1 running  Alt+S" on one line), within the window at 390 px. */
+.chat-menu .menu { min-width: 168px; max-width: calc(100vw - 16px); }
+/* A ⋯ item with a key, Chat's and the entry view's turn ⋯ Subagents item: label and key on one line. */
+.menu-item-nowrap, .turn-menu-item[data-testid="turn-action-subagents"] { white-space: nowrap; }
+.menu-item-nowrap { display: flex; align-items: center; gap: 12px; }
+.menu-item-nowrap kbd { margin-left: auto; }
+
+/* Chat | Graph has one place in both views: last in the view's own top bar, at its top right, with the bar's padding
+   the chat bar has (presets.css), so switching never moves it. */
+.chat-bar .run-bar-side { align-self: flex-start; }
+.agent-graph { position: relative; display: grid; min-height: 0; }
+.agent-graph:has(> .agent-graph-bar) { grid-template-rows: auto minmax(0, 1fr); }
+.agent-graph-bar {
+  order: -1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.agent-graph-bar .mode-toggle { align-self: flex-start; margin-left: auto; }
+/* Below 1280 px the conversations button and Story / Map, which the header holds for other entries (ChatScreen.tsx). */
+.agent-graph-controls { display: contents; }
+/* Timing in the map pane (calls/TimingView.tsx): its header leaves room at its end for the Chat/Graph toggle above,
+   which is about 124 px wide (OME-842 round 7); a narrow window puts the toggle in a bar of its own (below). */
+.agent-graph .timing-summary { padding-inline-end: 140px; }
+.agent-tools {
+  margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; max-width: 280px; padding: 6px 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px;
+}
+.agent-tools code { background: var(--surface-2); border-radius: 4px; padding: 0 6px; }
+/* Beside the map its own head names the run; the Graph bar names it only where the map is out of sight (phone). */
+.graph-run-label { display: none; }
+/* In the Graph view the map's zoom controls sit at its top left. */
+.agent-graph .map-canvas .react-flow__panel.map-controls { right: auto; left: 0; }
+
+.chat-scroll { overflow: auto; min-height: 0; }
+.chat-column { max-width: 760px; margin: 0 auto; padding: 24px 16px 8px; }
+.chat-empty { text-align: center; margin-top: 64px; }
+.chat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.chat-message { display: flex; flex-direction: column; gap: 4px; max-width: 85%; }
+.chat-user { align-self: flex-end; align-items: flex-end; }
+.chat-agent { align-self: flex-start; align-items: flex-start; }
+.chat-bubble {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 14px; border-radius: var(--radius-lg); line-height: 1.55;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.chat-user .chat-bubble { background: var(--primary-soft); border-color: var(--primary-line); }
+.chat-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+/* An answered ask's answer, one line under its row (the full answer in its title). */
+.chat-ask-answer { flex-basis: 100%; min-width: 0; padding-left: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-error { overflow-wrap: anywhere; }
+.chat-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 24px; font-size: 12px; color: var(--text-2); }
+.chat-tools > .run-defaults-row { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+/* A spawn that did not start: its reason, on its own line under the reply's chips. */
+.chat-tools > .subagent-not-started { flex-basis: 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+/* A spawn's ask folded to "not started": a long reason wraps in the column by interrupts.css's own .decided-line rule. */
+.chat-error-next { flex-basis: 100%; }
+.chat-agent > .reasoning-summary { margin-top: 0; font-size: 13px; color: var(--text-2); max-width: 100%; overflow-wrap: anywhere; }
+/* Edit and Retry each send a run: shown on hover or focus, and while unseen they take no click (a tap lands on the message). */
+.chat-message .chat-action { opacity: 0; pointer-events: none; }
+.chat-message:hover .chat-action, .chat-message:focus-within .chat-action { opacity: 1; pointer-events: auto; }
+.chat-action {
+  border: 0; background: none; color: var(--text-2); cursor: pointer; padding: 2px 6px; border-radius: 6px; font-size: 12px; font-weight: 500;
+}
+.chat-action:hover, .chat-action:focus-visible { background: var(--surface-2); color: var(--text); }
+/* Edit or Retry the caller's role may not use: greyed, a not-allowed cursor and no hover highlight. Unlike a live one it is seen at
+   rest, never only on hover; its reason is its title, said once on the screen by the composer's note. */
+.chat-action:disabled, .chat-action:disabled:hover { color: var(--muted); cursor: not-allowed; background: none; }
+.chat-message .chat-action:disabled { opacity: 1; pointer-events: auto; }
+.chat-choices { display: inline-flex; align-items: center; gap: 2px; }
+.chat-choices .chat-action { opacity: 1; pointer-events: auto; }
+/* A phone or a touch screen has no hover before a tap: Edit, Retry and the version arrows are seen at rest, 44 px targets. */
+@media (max-width: 599px), (pointer: coarse) {
+  .chat-message .chat-action {
+    opacity: 1; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+    padding: 0 10px;
+  }
+}
+
+/* A run started in Graph with no message: one quiet line at its place among the turns, never a bubble. */
+.chat-graph-row {
+  align-self: center; max-width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 8px;
+  padding: 4px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-2);
+  font-size: 13px; color: var(--text-2); overflow-wrap: anywhere;
+}
+.chat-graph-result { flex: 1 1 100%; text-align: center; color: var(--text); font-size: 14px; }
+.chat-graph-row[data-focus] { border-style: solid; }
+/* A turn picked before the latest: its reply is outlined and a quiet line under it leads to the later turns. */
+.chat-agent[data-picked] .chat-bubble { border-color: var(--primary-line); box-shadow: 0 0 0 1px var(--primary-line); }
+.chat-later { margin-top: 12px; text-align: center; color: var(--text-2); }
+.chat-from-graph { color: var(--text-2); }
+
+.chat-calls { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.chat-call { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 13px; }
+.chat-call summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 10px; cursor: pointer; }
+/* A tool call row's labels wrap rather than clip; each also carries its full words as a tooltip (ToolCallRow.tsx). */
+.chat-call-name, .chat-call-id { min-width: 0; overflow-wrap: anywhere; }
+.chat-call-question, .chat-ask-label { min-width: 0; overflow-wrap: anywhere; }
+.chat-call-status { min-width: 0; }
+.chat-ask-next, .chat-call-unsent { flex-basis: 100%; }
+.chat-call summary .chat-ask-answer { padding-left: 0; }
+.chat-call details[open] > summary .chat-ask-answer { display: none; }
+.chat-call > .asked-run-link { display: inline-block; margin: 0 10px 4px; }
+.chat-call summary .status-mark { white-space: normal; overflow-wrap: anywhere; }
+.chat-state .status-mark { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.chat-call-answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.chat-call .chat-call-raw > summary { display: list-item; padding: 0; font-size: 12px; color: var(--text-2); }
+.chat-call-body { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+.chat-call-body .chat-call-withheld-title { text-transform: none; }
+
+.chat-edit { display: flex; flex-direction: column; gap: 8px; width: min(560px, 80vw); }
+.chat-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.chat-field {
+  width: 100%; resize: vertical; min-height: 44px; max-height: 240px; padding: 8px 12px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius); background: var(--surface);
+}
+/* Chat's own message box: never the story's `.composer` (input/input.css), which the Graph beside it shows. */
+.chat-composer { max-width: 760px; width: 100%; margin: 0 auto; padding: 8px 16px 12px; }
+/* Send (or Add image) the caller's role may not use, or Send held by a missing required value: greyed with a not-allowed cursor,
+   never the filled purple or the busy cursor of a disabled button that waits. The box beside it is read-only when the role refuses. */
+.chat-composer .button[data-refused="true"] { cursor: not-allowed; opacity: 1; background: var(--surface-2); border-color: var(--border); color: var(--muted); }
+.chat-field[readonly] { background: var(--surface-2); }
+/* The box the role may not write in still takes focus (it is read, and Tab passes through it), but never in the accent of a box
+   that takes typing: its border stays at rest. The box is named by its parts, never by a class the story's composer styles. */
+.chat-composer[data-refused="true"] :has(> [data-part="field"]):focus-within { border-color: var(--border-strong); box-shadow: none; }
+.chat-note { margin: 4px 0 0; font-size: 13px; min-height: 20px; }
+/* A stopped deployment's refusal, stopped line and Resume (ChatStop.tsx): each line wraps at 390 px. */
+.chat-stop { display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
+.chat-stop > *, .chat-stop p { flex-basis: 100%; margin: 0; }
+.chat-stop .button { height: auto; min-height: 28px; margin-top: 4px; white-space: normal; }
+/* A tool call waiting for a person, on its decision card above the composer: as wide as the composer, never so tall
+   that the transcript has no room. Half the view is too short for a tool card with two argument fields at 1280x800,
+   1440x900 or a phone's 390x844, so the card may take the view less 320 px (the bars, the composer and a few lines of the
+   transcript). The scroller keeps the sticky head's and foot's heights clear (below), so a box that takes focus scrolls
+   between them: its bottom padding is the foot's measured height (--decision-foot-height, set by the card:
+   calls/decision-foot-clear.ts) plus a gap, so the Amount box and "Edited: amount" end above the foot at 1280x800 and
+   390x844. It has no top padding: the head sticks at its very top, and scrolled text has no strip to show in above it. */
+.chat-decision { max-width: 760px; width: 100%; margin: 0 auto; padding: 0 16px; max-height: max(50vh, 100vh - 320px); overflow: auto; scroll-padding: 56px 0 260px; scroll-padding-bottom: calc(var(--decision-foot-height, 260px) + 12px); }
+/* The card scrolls inside .chat-decision, so its own clip is off (a clipping card would be the scroller a sticky row looks
+   for, and that one does not scroll): the head stays at the top and the foot at the bottom of the visible card while its
+   arguments scroll between them. */
+.chat-decision .decision-card { overflow: visible; margin-top: 8px; }
+/* The head ("<agent> wants to run <tool>", "Waiting for you · <time>") sticks at the scroller's top, so the arguments
+   scroll under it and the reply's own "Waiting for you" line above the scroller does not sit on cut text. */
+.chat-decision .decision-head { position: sticky; top: 0; z-index: 2; border-radius: 9px 9px 0 0; }
+/* The Reason box, the action row, the instruction box and Respond share one sticky foot, so no bar lies over a box and
+   Respond is in view at the scroller's bottom whatever the arguments scroll to. Its two boxes take one line each here
+   (they grow as typed in), so the foot leaves the arguments room at 1280x800 and 390x844. */
+.chat-decision .decision-foot { position: sticky; bottom: 0; z-index: 1; background: var(--surface); padding-block: 6px; }
+.chat-decision .decision-foot textarea { min-height: 38px; field-sizing: content; max-height: 120px; }
+.chat-decision .decision-foot > .decision-respond-actions { margin-top: 0; }
+
+@media (prefers-reduced-motion: reduce) { .chat-message .chat-action { transition: none; } }
+
+/* An open drawer (480 px, pinned at the right: receipts.css) over Chat: from 1200 px the chat column gives up its width,
+   so the transcript, the message box and Send stay clear of it. Narrower, it lies over the chat; Esc or its Close shuts it. */
+@media (min-width: 1200px) {
+  .chat-workspace:not([data-drawer=""]) > .chat-main { padding-inline-end: 480px; }
+  .chat-workspace:not([data-drawer=""]) > .chat-main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  /* The narrower bar wraps its pickers onto a second line instead of drawing them over Chat | Graph and ⋯. */
+  .chat-workspace:not([data-drawer=""]) .chat-bar { flex-wrap: wrap; min-height: 48px; padding-block: 6px; gap: 4px 12px; }
+  .chat-workspace:not([data-drawer=""]) .chat-bar .run-bar-main { flex: 1 1 0; flex-wrap: wrap; gap: 4px 12px; }
+  .chat-workspace:not([data-drawer=""]) .chat-bar .run-bar-main > * { min-width: 0; max-width: 100%; }
+  .chat-workspace:not([data-drawer=""]) .chat-bar .run-bar-side { flex: none; }
+}
+
+/* The cause card replaces the message box while the agent's file does not load: it fills the composer row. */
+.chat-composer > .code-not-loading { margin: 0; width: 100%; }
+
+/* A bridge entry's run as a read-only conversation (BridgeChatScreen.tsx): the transcript without a rail or composer. */
+.bridge-chat { display: grid; min-width: 0; min-height: 0; }
+.bridge-chat > .chat-main { grid-template-rows: auto minmax(0, 1fr); }
+.chat-system { align-self: center; max-width: 100%; }
+.chat-system-line { margin: 0; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* "Rerun from here": quiet, under its message; the refusal is one line beside it. */
+.chat-rerun { font-size: var(--text-sm, 0.875em); }
+.chat-rerun p { margin: 0.25em 0 0; }
+.chat-edit { display: grid; gap: 0.25em; }
+.chat-edit-actions { display: flex; gap: 0.75em; }
+
+.chat-images { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-image { display: block; max-width: min(100%, 320px); max-height: 320px; border-radius: 8px; border: 1px solid var(--border); }
+.chat-attachments { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.chat-attachments:empty { display: none; }
+.chat-attachment { display: flex; align-items: center; gap: 6px; }
+.chat-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+
+/* Generative UI (gen-ui/GenUiFrame.tsx): each component in its sandboxed frame under its message, full message width; the
+   frame sizes itself from what the component reports. A missing or failed component is a calm dashed note. */
+.gen-ui-list { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: min(480px, 100%); }
+.chat-column > .gen-ui-list { margin-top: 12px; }
+.gen-ui { width: 100%; }
+.gen-ui-frame { display: block; width: 100%; height: 48px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.gen-ui-placeholder {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius);
+  background: var(--surface-2); font-size: 13px; overflow-wrap: anywhere;
+}
+.gen-ui-placeholder-name { font-weight: 600; color: var(--text-2); }
+.gen-ui-placeholder code { background: var(--surface); border-radius: 4px; padding: 0 4px; }
+
+/* The bar's setting, model and project controls wrap onto a second line in a wide window too, so Chat | Graph and the menu stay inside it. */
+.chat-bar .run-bar-main { flex: 1 1 0; flex-wrap: wrap; gap: 4px 12px; }
+.chat-bar .run-bar-side { flex: 0 0 auto; }
+
+/* A phone's width (390 px): the chat bar is two rows. The agent's name (cut to fit), ⋯ and Chat | Graph on the first; the Run
+   settings summary row on the second (the assistant, the model and the project in words that wrap, never cut; it opens them as a
+   sheet, presets/RunSettingsBar.tsx). "Ran with …" for the reply on screen, where it was recorded and the reasoning effort sit in
+   that sheet, under the three choices (ChatView.tsx), so the fixed bar is never more than the two rows. The bar's wrappers
+   take no box, so its rows are ordered here; its row grows with it, so the transcript starts under the bar; nothing in the bar
+   is wider than the window. In Graph the Tools legend takes its own line above the graph instead of lying over the page's
+   header. */
+@media (max-width: 599px) {
+  /* The last message ends above the box under it, not at its edge. */
+  .chat-scroll { scroll-padding-bottom: 24px; }
+  .chat-column { padding-bottom: 24px; }
+  .chat-main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .bridge-chat > .chat-main { grid-template-rows: auto minmax(0, 1fr); }
+  .chat-bar { position: relative; z-index: 2; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-block: 4px; }
+  .chat-bar .run-bar-main { display: contents; flex-wrap: wrap; max-width: 100%; }
+  .chat-bar .run-bar-side { display: contents; flex-wrap: wrap; }
+  .chat-bar .preset-picker { flex-wrap: wrap; }
+  /* Whatever the rows below do not name takes a row of its own under them (the more rows). */
+  .chat-bar .run-bar-main > *, .chat-bar .run-bar-main > :is(.preset-picker, .model-picker) > * { order: 3; flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  /* Row 1: the name, ⋯ and Chat | Graph; a zero-height break closes it. Chat | Graph is last, at the row's right edge, the place
+     Graph's bar gives it, so switching views never moves it. The name starts from nothing and takes what ⋯ and Chat | Graph
+     leave, up to its whole words (then cut with an ellipsis; its title holds them all), so the row never wraps. */
+  .chat-bar .run-title { order: -4; flex: 1 1 0; min-width: 0; max-width: fit-content; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-bar .chat-menu { order: -2; margin-left: auto; }
+  .chat-bar .mode-toggle, .chat-bar::after { order: -1; }
+  .chat-bar::after { content: ""; flex: 0 0 100%; height: 0; margin-top: -4px; }
+  /* Row 2: the Run settings summary, the row's whole width, a 44 px target. Its label leads its words on one line: the project
+     first, then the assistant and the model, cut with an ellipsis where they do not fit (its title and accessible name hold them all). */
+  .chat-bar .run-bar-main > .run-settings-bar { order: 1; flex: 1 1 100%; min-width: 0; max-width: 100%; }
+  .chat-bar .run-settings-summary { display: flex; flex-direction: row; align-items: baseline; padding-block: 4px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+  .chat-bar .run-settings-summary-label { flex: none; margin-right: 6px; }
+  .chat-bar .run-settings-summary-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .chat-bar .run-settings-summary-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .chat-bar .run-settings-summary-pin { flex: none; }
+  .chat-bar .ran-with > * { display: inline; margin-right: 8px; }
+  /* The closed conversations strip's 44 px button sits in the bar's 48 px left padding (presets.css), level with the first
+     row and clear of the name. */
+  .chat-workspace > .rail-closed.rail-closed { padding-top: 5px; }
+  .chat-workspace > .rail-closed.rail-closed > * { margin-left: 4px; }
+  /* ⋯ > "Show more choices": a row under the two with the reasoning effort, offered only while the model has one. */
+  .chat-bar-more { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; max-width: 100%; }
+  .chat-bar-more:empty { display: none; }
+  .chat-bar-more > * { min-width: 0; max-width: 100%; }
+  .chat-bar-more .preset-picker { flex-wrap: wrap; }
+  .chat-bar-more .preset-select { max-width: 100%; }
+  /* In the Run settings sheet, under the three choices: the reply on screen's "Ran with …", where it was recorded, the effort. */
+  .chat-bar .run-settings-more { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; }
+  .chat-bar .run-settings-more:empty { display: none; }
+  .chat-bar .run-settings-more > * { min-width: 0; max-width: 100%; }
+  /* Under the transcript: where the reply on screen was recorded ("Recorded in <project>"). */
+  .chat-recorded { min-height: 0; padding: 2px 16px 0; }
+  .chat-recorded > .run-project { margin: 0; }
+  .chat-graph-row .link-button, .chat-later .link-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  .chat-bar select { min-height: 44px; max-width: 100%; }
+  .chat-bar .mode-segment, .agent-graph-bar .mode-segment { height: 44px; min-width: 44px; }
+  .chat-bar .chat-menu .icon-button { min-width: 44px; min-height: 44px; }
+  .agent-graph:has(> .agent-graph-bar) { grid-template-rows: auto minmax(0, 1fr); }
+  /* One bar, two rows. The first holds every switch: conversations, Story / Map (/ History), and Chat | Graph at the right
+     edge as in the chat bar; a zero-height break closes it. The open run and the agent's tools share the second. */
+  .agent-graph-bar { position: static; order: -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 12px; }
+  .agent-graph-bar .icon-button { order: -3; width: 44px; height: 44px; margin-left: -8px; }
+  .agent-graph-bar :is(.view-toggle, .view-toggle-one) { order: -2; }
+  .agent-graph-bar .mode-toggle, .agent-graph-bar::after { order: -1; }
+  .agent-graph-bar .mode-toggle { align-self: center; margin-left: auto; }
+  .agent-graph-bar::after { content: ""; flex: 0 0 100%; height: 0; margin-top: -4px; }
+  .agent-graph-bar :is(.graph-run-label, .agent-tools) { order: 1; }
+  /* The open run, cut to what is left of its row (the full words are in its title). */
+  .graph-run-label { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+  /* With the map shown its head names the run (and offers Jump to latest): the name is never on screen twice. */
+  .agent-graph:has(.map-pane:not([hidden])) .graph-run-label { display: none; }
+  .agent-tools { max-width: 100%; flex: 0 1 auto; justify-content: flex-start; padding: 2px 8px; font-size: 12px; }
+  .agent-graph .timing-summary { padding-inline-end: 0px; }
+}
+.chat-decision .decided-sub { padding-inline-start: 20px; }
+
+/* Chat's Reasoning effort: its closed choice reads whole ("Not set (agent or provider decides)") beside its label. */
+.chat-bar .effort-picker .preset-select { max-width: none; }
+.chat-bar .effort-picker label { white-space: nowrap; }
+
+.chat-call > .chat-ask-resend, .chat-call > .chat-ask-collect { margin: 0 10px 4px; }
+.chat-ask-collect:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Steer on a running asked agent's row: the box and its receipt take the row's width and wrap. */
+.chat-ask-steer-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; min-width: 0; }
+.chat-ask-steer-input { flex: 1 1 200px; min-width: 0; min-height: 36px; }
+.chat-ask-steer-receipt, .chat-ask-steer-problem { flex-basis: 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 599px) { .chat-ask-steer-input { flex-basis: 100%; } .chat-ask-steer-box .link-button { min-height: 36px; } }

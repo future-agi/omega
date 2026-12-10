@@ -1,0 +1,97 @@
+{
+  "name": "omega-vscode",
+  "displayName": "Omega Agent",
+  "description": "Sidebar Omega chat, workspace file context, inline diff preview/apply, and Agent Client Protocol (ACP) bridge for VS Code and Cursor.",
+  "version": "1.0.0",
+  "publisher": "future-agi",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onView:omega.chatView",
+    "onCommand:omega.openChat",
+    "onCommand:omega.attachActiveFile",
+    "onCommand:omega.newSession"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "omega-sidebar",
+          "title": "Omega",
+          "icon": "$(sparkle)"
+        }
+      ]
+    },
+    "views": {
+      "omega-sidebar": [
+        {
+          "type": "webview",
+          "id": "omega.chatView",
+          "name": "Omega Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "omega.openChat",
+        "title": "Omega: Open Chat"
+      },
+      {
+        "command": "omega.attachActiveFile",
+        "title": "Omega: Attach Active File to Chat"
+      },
+      {
+        "command": "omega.newSession",
+        "title": "Omega: New ACP Session"
+      },
+      {
+        "command": "omega.cancelTurn",
+        "title": "Omega: Cancel Current Turn"
+      },
+      {
+        "command": "omega.previewDiff",
+        "title": "Omega: Preview Proposed Diff"
+      },
+      {
+        "command": "omega.applyDiff",
+        "title": "Omega: Apply Proposed Diff"
+      }
+    ],
+    "configuration": {
+      "title": "Omega",
+      "properties": {
+        "omega.acp.command": {
+          "type": "string",
+          "default": "",
+          "description": "Optional executable override used to launch the Omega ACP stdio server. Leave empty to use the bundled Omega ACP server."
+        },
+        "omega.acp.args": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Optional arguments passed to omega.acp.command. Leave empty to use the bundled Omega ACP server."
+        },
+        "omega.acp.mode": {
+          "type": "string",
+          "enum": ["default", "auto-edit", "plan", "read-only"],
+          "default": "default",
+          "description": "Default ACP permission mode for new sessions."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

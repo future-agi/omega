@@ -1,0 +1,10 @@
+{
+  "name": "langgraph-js-two-node",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@langchain/core": "1.5.1",
+    "@langchain/langgraph": "1.7.5"
+  }
+}

@@ -1,0 +1,2 @@
+Remember: run node test.mjs before you call a change done.
+/memory search node test.mjs

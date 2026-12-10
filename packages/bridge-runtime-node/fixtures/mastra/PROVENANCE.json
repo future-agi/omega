@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "fixture_kind": "official_rendered_quickstart_definition_subset",
+  "upstream_repository": "https://github.com/mastra-ai/mastra",
+  "upstream_commit": "1072f7c6268db5fb515460fdcdda173592bce450",
+  "license": "Apache-2.0; see LICENSE.md",
+  "source_path": "docs/src/content/en/docs/getting-started/_partial-agent-quickstart.mdx",
+  "source_sha256": "5313db2b504d796c58b3e841974b878eec0b7dae36df0e9299a56ecfa288003b",
+  "source_url": "https://github.com/mastra-ai/mastra/blob/1072f7c6268db5fb515460fdcdda173592bce450/docs/src/content/en/docs/getting-started/_partial-agent-quickstart.mdx",
+  "claim": "Official agent and tool definition blocks as rendered by the documentation, not a complete generated project or standalone execution script.",
+  "export_change": "None: weatherAgent is already exported upstream.",
+  "files": [
+    {
+      "path": "project/src/mastra/agents/weather-agent.ts",
+      "source_lines": [77, 96],
+      "raw_block_sha256": "8f59d96b656160d55bc7219cf3e7315d73b8c1cb674635594a7b3ebaae3a6c1f",
+      "sha256": "612b713aaefb325c2e576b6f4c46fd052b3ee4f914d79ba87d2931b9bb1fa0ad",
+      "substitution": {
+        "from": "__GATEWAY_OPENAI_MODEL__",
+        "to": "openai/gpt-6.1-sol",
+        "occurrences": 1,
+        "source_path": "docs/src/plugins/remark-model-tokens/models.ts",
+        "source_line": 14,
+        "source_sha256": "1a314429c9d6782120d1fcf57486bc83999c525a9782523203bd383bcc427813",
+        "rule": "Exactly the upstream docs-build token replacement at the same commit; no other agent-code changes."
+      }
+    },
+    {
+      "path": "project/src/mastra/tools/weather-tool.ts",
+      "source_lines": [35, 57],
+      "sha256": "5c3afc201d0f59f91ab0b05272f4af21daff479b0b95a97ac3bbaad88ffa6aa9",
+      "modifications": []
+    },
+    {
+      "path": "LICENSE.md",
+      "source_path": "LICENSE.md",
+      "sha256": "f0351b469d1548e547882f01d2486a90f6bd0ff3c89defec841bbf5641265776",
+      "modifications": []
+    }
+  ],
+  "expected_export": "src/mastra/agents/weather-agent.ts:weatherAgent",
+  "tool_behavior": "The upstream weatherTool itself returns fixed sunny/21C data without external network; that behavior is preserved, not newly mocked.",
+  "state": "No explicit memory or storage is configured in these definitions; this adapter slice uses caller-mediated replay, not native persistence.",
+  "packaging": "Any fixture package.json and resolved lock are authored test-environment packaging, not a claimed upstream lock. The docs recommend latest; the proof pins actual SDK dependencies separately.",
+  "omitted_separate_examples": "The separate Mastra registration and run.mjs generate/console snippets are not part of these imported definition modules and are not included.",
+  "limits": "Model-only substitution occurs at runtime through the native model API. No live-provider, real weather, ordinary CLI activation, deployment, or C4-C8 claim."
+}

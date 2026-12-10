@@ -1,0 +1,35 @@
+/* The Handoffs overlay (UX spec §4.15, §8.2): a toggle in the canvas's top left corner (its top right is the map's Fit
+   control), dotted routes bowed off the workflow's own edges, a lock where approval is needed, and a route a delegation
+   used drawn solid once (not under reduced motion). The route card sits in the lower right corner (the lower left holds
+   the map's note on an earlier step). */
+
+.handoffs-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.handoff-route { pointer-events: visibleStroke; cursor: pointer; outline: none; }
+.handoff-hit { fill: none; stroke: transparent; stroke-width: 14; }
+.handoff-handle { fill: transparent; stroke: none; pointer-events: all; }
+.handoff-line { fill: none; stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 0.012 0.012; }
+.handoff-line[data-delegated="true"] { stroke-width: 2.5; stroke-dasharray: 1 0; animation: handoff-draw 600ms ease-out 1 both; }
+.handoff-route:hover .handoff-line, .handoff-route:focus-visible .handoff-line, .handoff-route[data-open="true"] .handoff-line { stroke-width: 3; }
+.handoff-route:focus-visible .handoff-hit { stroke: var(--focus); stroke-opacity: 0.35; }
+.handoff-lock { pointer-events: none; }
+.handoff-lock-back { fill: var(--surface); stroke: var(--warning); stroke-width: 1.5; }
+.handoff-lock-body { fill: var(--warning); }
+.handoff-lock-shackle { fill: none; stroke: var(--warning); stroke-width: 1.6; }
+.handoff-count { fill: var(--text); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+@keyframes handoff-draw { from { stroke-dasharray: 0 1; } to { stroke-dasharray: 1 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .handoff-line[data-delegated="true"] { animation: none !important; }
+}
+
+.handoffs-card-corner { margin: 12px; }
+.handoff-card {
+  width: 340px; max-height: 50vh; overflow: auto; display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow, 0 2px 10px rgb(0 0 0 / 12%)); font-size: 13px;
+}
+.handoff-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.handoff-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.handoff-facts dt { color: var(--text-2); }
+.handoff-facts dd { margin: 0; overflow-wrap: anywhere; }
+.handoff-subhead { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.handoff-delegations { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.handoff-delegations time { color: var(--text-2); font-variant-numeric: tabular-nums; }

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "work-agent-evals",
+  "title": "Work-agent evals",
+  "summary": "Reusable scoring and receipt contracts for work-agent benchmark campaigns.",
+  "kind": "adapter-lab",
+  "status": "active",
+  "owners": ["benchmarking", "agent-runtime"],
+  "entrypoints": [
+    "experiments/work-agent-evals/README.md",
+    "packages/bench/src/work-agent-evals/index.ts",
+    "packages/bench/src/work-agent-evals/work-agent-evals.test.ts"
+  ],
+  "evidence": [
+    "packages/bench/src/official-run-receipt.ts",
+    "packages/bench/src/official-campaign-receipt.ts"
+  ],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/work-agent-evals"
+  }
+}

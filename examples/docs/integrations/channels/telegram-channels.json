@@ -1,0 +1,11 @@
+{
+  "telegram": [
+    {
+      "deploymentId": "support-deployment",
+      "entryId": "greet",
+      "allowedChats": ["123456789", "-1001234567890"],
+      "botTokenRef": { "env": "TELEGRAM_BOT_TOKEN" },
+      "secretTokenRef": { "env": "TELEGRAM_WEBHOOK_SECRET" }
+    }
+  ]
+}

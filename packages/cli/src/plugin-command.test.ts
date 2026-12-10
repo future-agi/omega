@@ -1,0 +1,453 @@
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { pluginCommand, type PluginCommandIo } from "./plugin-command.js";
+import { pluginRegistryPath, readPluginRegistry } from "./plugin-store.js";
+import { OMEGA_PLUGIN_MANIFEST_PROTOCOL } from "@omega/core";
+
+const roots: string[] = [];
+
+function tmp(prefix: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  roots.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (roots.length > 0) {
+    const dir = roots.pop() as string;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function writePlugin(overrides: Record<string, unknown> = {}, files: Record<string, string> = {}): string {
+  const root = tmp("omega-plugin-");
+  writeFileSync(path.join(root, "server.mjs"), "// stub mcp server\n");
+  for (const [rel, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), content);
+  }
+  writeFileSync(
+    path.join(root, "omega.plugin.json"),
+    JSON.stringify({
+      manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+      id: "acme.wordcount",
+      name: "Word Count",
+      version: "1.0.0",
+      description: "Counts words.",
+      engines: { omega: "*" },
+      config: [{ name: "ACME_TOKEN", description: "token", required: true, secret: true }],
+      contributes: {
+        mcpServers: [
+          { name: "wordcount", command: "node", args: ["./server.mjs"], env: { ACME_TOKEN: "${config:ACME_TOKEN}" } }
+        ]
+      },
+      ...overrides
+    }, null, 2)
+  );
+  return root;
+}
+
+interface Harness {
+  readonly home: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly out: () => string;
+  readonly io: PluginCommandIo;
+}
+
+function harness(extraEnv: Record<string, string> = {}): Harness {
+  const home = tmp("omega-home-");
+  const env = { OMEGA_HOME: home, ...extraEnv } as NodeJS.ProcessEnv;
+  let text = "";
+  return {
+    home,
+    env,
+    out: () => text,
+    io: {
+      env,
+      stdout: (chunk: string) => { text += chunk; },
+      now: () => "2026-07-28T00:00:00.000Z",
+      confirm: async () => true
+    }
+  };
+}
+
+describe("omega plugins registry safety", () => {
+  it("concurrent adds from separate commands all land (no lost update)", async () => {
+    const h = harness();
+    const ids = Array.from({ length: 6 }, (_, i) => `acme.p${i}`);
+    const codes = await Promise.all(ids.map((id) => pluginCommand(["add", writePlugin({ id }), "--yes"], h.io)));
+    expect(codes).toEqual(ids.map(() => 0));
+    expect(readPluginRegistry(h.env).plugins.map((p) => p.id).sort()).toEqual(ids);
+  });
+
+  it("add, enable, disable and remove refuse a corrupt registry and leave it untouched", async () => {
+    const h = harness();
+    expect(await pluginCommand(["add", writePlugin(), "--yes"], h.io)).toBe(0);
+    const file = pluginRegistryPath(h.env);
+    writeFileSync(file, "{corrupt");
+    for (const args of [["add", writePlugin({ id: "acme.other" }), "--yes"], ["disable", "acme.wordcount"], ["enable", "acme.wordcount"], ["remove", "acme.wordcount"]]) {
+      expect(await pluginCommand(args, h.io)).toBe(1);
+    }
+    expect(readFileSync(file, "utf8")).toBe("{corrupt");
+    expect(h.out()).toMatch(/Refusing to change the plugin registry/);
+  });
+});
+
+describe("omega plugins add", () => {
+  it("installs a valid plugin and records it in the registry", async () => {
+    const root = writePlugin();
+    const h = harness();
+    const code = await pluginCommand(["add", root, "--yes"], h.io);
+    expect(code).toBe(0);
+    const registry = readPluginRegistry(h.env);
+    expect(registry.plugins).toHaveLength(1);
+    expect(registry.plugins[0]?.id).toBe("acme.wordcount");
+    expect(registry.plugins[0]?.root).toBe(root);
+    expect(registry.plugins[0]?.integrity.files.length).toBeGreaterThan(0);
+  });
+
+  it("prints the exact spawn line and the config NAMES before installing", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(h.out()).toContain("node ./server.mjs");
+    expect(h.out()).toContain("OUT OF PROCESS");
+    expect(h.out()).toContain("ACME_TOKEN (required) [secret]");
+  });
+
+  it("reports needs-config for a plugin whose required variable is unset", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(h.out()).toContain("needs-config (set ACME_TOKEN)");
+    expect(h.out()).not.toContain("bridge into the next");
+  });
+
+  it("reports available once the required variable is set", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "secret-value" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(h.out()).toContain("Status: available");
+    expect(h.out()).not.toContain("secret-value");
+  });
+
+  it("installs NOTHING when the manifest is invalid, and names every error", async () => {
+    const root = writePlugin({ id: "nodots" });
+    const h = harness();
+    const code = await pluginCommand(["add", root, "--yes"], h.io);
+    expect(code).toBe(1);
+    expect(h.out()).toContain("Nothing was installed");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("installs NOTHING when a declared in-plugin command does not exist", async () => {
+    const root = writePlugin({
+      config: [],
+      contributes: { mcpServers: [{ name: "s", command: "./missing.mjs", args: [] }] }
+    });
+    const h = harness();
+    const code = await pluginCommand(["add", root, "--yes"], h.io);
+    expect(code).toBe(1);
+    expect(h.out()).toContain("does not exist in the plugin");
+  });
+
+  it("refuses to install without confirmation when there is no TTY and no --yes", async () => {
+    const root = writePlugin();
+    const h = harness();
+    const { confirm: _drop, ...withoutConfirm } = h.io;
+    const code = await pluginCommand(["add", root], { ...withoutConfirm, isTty: false });
+    expect(code).toBe(1);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("does not install when the operator declines the prompt", async () => {
+    const root = writePlugin();
+    const h = harness();
+    const code = await pluginCommand(["add", root], { ...h.io, confirm: async () => false });
+    expect(code).toBe(1);
+    expect(h.out()).toContain("Nothing was installed.");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("surfaces contribution points it will NOT load rather than ignoring them", async () => {
+    const root = writePlugin({
+      contributes: {
+        mcpServers: [{ name: "wordcount", command: "node", args: ["./server.mjs"] }],
+        commands: [{ name: "wc" }],
+        hooks: { llmInput: "./hook.mjs" }
+      }
+    });
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(h.out()).toContain("Declared, NOT loaded");
+    expect(h.out()).toContain("commands, hooks");
+  });
+
+  it("writes the registry 0600 — it records absolute paths and config variable names", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    const mode = statSync(pluginRegistryPath(h.env)).mode & 0o777;
+    expect(mode).toBe(0o600);
+  });
+
+  it("fails closed on an unknown flag", async () => {
+    const h = harness();
+    const code = await pluginCommand(["add", "/tmp/nope", "--force"], h.io);
+    expect(code).toBe(2);
+    expect(h.out()).toContain("unknown flag");
+  });
+});
+
+describe("omega plugins list / inspect / verify", () => {
+  it("lists nothing on a fresh machine and points at the registry path", async () => {
+    const h = harness();
+    const code = await pluginCommand(["list"], h.io);
+    expect(code).toBe(0);
+    expect(h.out()).toContain("No plugins installed");
+  });
+
+  it("--json reports availability and the namespaced server names", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    let json = "";
+    await pluginCommand(["list", "--json"], { ...h.io, stdout: (c: string) => { json += c; } });
+    const parsed = JSON.parse(json) as {
+      total: number;
+      plugins: { id: string; servers: string[]; availability: { status: string } }[];
+    };
+    expect(parsed.total).toBe(1);
+    expect(parsed.plugins[0]?.servers).toEqual(["acme.wordcount.wordcount"]);
+    expect(parsed.plugins[0]?.availability.status).toBe("available");
+  });
+
+  it("inspect prints the servers that WOULD start, with env KEYS only", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "super-secret" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    let json = "";
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], { ...h.io, stdout: (c: string) => { json += c; } });
+    expect(json).not.toContain("super-secret");
+    const parsed = JSON.parse(json) as { resolvedServers: { name: string; envKeys: string[]; trusted: boolean }[] };
+    expect(parsed.resolvedServers[0]?.name).toBe("acme.wordcount.wordcount");
+    expect(parsed.resolvedServers[0]?.envKeys).toEqual(["ACME_TOKEN"]);
+    expect(parsed.resolvedServers[0]?.trusted).toBe(false);
+  });
+
+  it("inspect shows NO resolvable server while required config is missing", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    let json = "";
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], { ...h.io, stdout: (c: string) => { json += c; } });
+    const parsed = JSON.parse(json) as { resolvedServers: unknown[]; skipped: { note: string }[] };
+    expect(parsed.resolvedServers).toEqual([]);
+    expect(parsed.skipped[0]?.note).toContain("needs-config");
+  });
+
+  it("verify passes right after install and DETECTS a file edited underneath it", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(await pluginCommand(["verify"], h.io)).toBe(0);
+
+    writeFileSync(path.join(root, "server.mjs"), "// tampered\n");
+    let json = "";
+    const code = await pluginCommand(["verify", "--json"], { ...h.io, stdout: (c: string) => { json += c; } });
+    expect(code).toBe(1);
+    const parsed = JSON.parse(json) as { failed: number; results: { status: string }[] };
+    expect(parsed.failed).toBe(1);
+    expect(parsed.results[0]?.status).toBe("drifted");
+  });
+
+  it("verify reports an unreadable plugin instead of claiming it is fine", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    rmSync(root, { recursive: true, force: true });
+    let json = "";
+    await pluginCommand(["verify", "--json"], { ...h.io, stdout: (c: string) => { json += c; } });
+    expect(JSON.parse(json).results[0].status).toBe("unreadable");
+  });
+
+  it("inspect and verify report an unknown id as an error, not as success", async () => {
+    const h = harness();
+    expect(await pluginCommand(["inspect", "nope.nope"], h.io)).toBe(1);
+    expect(await pluginCommand(["verify", "nope.nope"], h.io)).toBe(1);
+  });
+});
+
+describe("omega plugins enable / disable / remove", () => {
+  it("disables without uninstalling and re-enables", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(await pluginCommand(["disable", "acme.wordcount"], h.io)).toBe(0);
+    expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(false);
+    expect(await pluginCommand(["enable", "acme.wordcount"], h.io)).toBe(0);
+    expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
+  });
+
+  it("removes the registry entry and leaves the directory on disk", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(await pluginCommand(["remove", "acme.wordcount"], h.io)).toBe(0);
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+    expect(readFileSync(path.join(root, "omega.plugin.json"), "utf8").length).toBeGreaterThan(0);
+  });
+
+  it("reports an unknown id rather than silently succeeding", async () => {
+    const h = harness();
+    expect(await pluginCommand(["remove", "nope.nope"], h.io)).toBe(1);
+    expect(await pluginCommand(["disable", "nope.nope"], h.io)).toBe(1);
+  });
+
+  it("re-installing the same id replaces it instead of duplicating", async () => {
+    const root = writePlugin();
+    const h = harness();
+    await pluginCommand(["add", root, "--yes"], h.io);
+    writeFileSync(
+      path.join(root, "omega.plugin.json"),
+      readFileSync(path.join(root, "omega.plugin.json"), "utf8").replace('"1.0.0"', '"1.1.0"')
+    );
+    await pluginCommand(["add", root, "--yes"], h.io);
+    const registry = readPluginRegistry(h.env);
+    expect(registry.plugins).toHaveLength(1);
+    expect(registry.plugins[0]?.version).toBe("1.1.0");
+  });
+});
+
+describe("omega plugins usage", () => {
+  it("prints help and rejects an unknown subcommand", async () => {
+    const h = harness();
+    expect(await pluginCommand(["--help"], h.io)).toBe(0);
+    expect(h.out()).toContain("omega plugins add");
+    expect(await pluginCommand(["frobnicate"], h.io)).toBe(2);
+  });
+
+  it("refuses an unknown flag on enable/disable/remove instead of ignoring it", async () => {
+    // Measured before: `omega plugins disable <id> --bogus-flag` printed "Disabled" and ignored the flag.
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    expect(await pluginCommand(["disable", "acme.wordcount", "--bogus"], h.io)).toBe(2);
+    expect(await pluginCommand(["enable", "acme.wordcount", "--json"], h.io)).toBe(2);
+    expect(await pluginCommand(["remove", "acme.wordcount", "--force"], h.io)).toBe(2);
+    // ...and the plugin is untouched by any of the refused calls.
+    expect(readPluginRegistry(h.env).plugins[0]?.enabled).toBe(true);
+  });
+});
+
+describe("drift is reported everywhere an operator would look", () => {
+  const tamper = (root: string): void => {
+    writeFileSync(path.join(root, "server.mjs"), "// swapped after the operator approved this\n");
+  };
+
+  it("list reports a tampered plugin as drifted, not as available", async () => {
+    // Measured before this gate: `list` printed "available" for a plugin whose code had been swapped.
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    tamper(root);
+
+    const listing = harness({ ACME_TOKEN: "t" });
+    const io = { ...listing.io, env: h.env };
+    await pluginCommand(["list"], io);
+    expect(listing.out()).toContain("drifted");
+    expect(listing.out()).not.toContain("available");
+  });
+
+  it("list --json carries the drifted status and both fingerprints", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    const recorded = readPluginRegistry(h.env).plugins[0]?.integrity.fingerprint;
+    tamper(root);
+
+    const listing = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["list", "--json"], { ...listing.io, env: h.env });
+    const payload = JSON.parse(listing.out()) as { plugins: { availability: Record<string, string> }[] };
+    expect(payload.plugins[0]?.availability["status"]).toBe("drifted");
+    expect(payload.plugins[0]?.availability["recorded"]).toBe(recorded);
+    expect(payload.plugins[0]?.availability["actual"]).not.toBe(recorded);
+  });
+
+  it("inspect reports NO server would start for a drifted plugin", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    tamper(root);
+
+    const view = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["inspect", "acme.wordcount", "--json"], { ...view.io, env: h.env });
+    const payload = JSON.parse(view.out()) as { availability: { status: string }; resolvedServers: unknown[] };
+    expect(payload.availability.status).toBe("drifted");
+    expect(payload.resolvedServers).toEqual([]);
+  });
+
+  it("verify does not crash on a hand-edited registry with no usable fingerprint", async () => {
+    // Measured before: this threw `Cannot read properties of undefined (reading 'slice')`.
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    await pluginCommand(["add", root, "--yes"], h.io);
+    const file = pluginRegistryPath(h.env);
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { plugins: Record<string, unknown>[] };
+    raw.plugins[0]!["integrity"] = {};
+    writeFileSync(file, JSON.stringify(raw));
+
+    const view = harness({ ACME_TOKEN: "t" });
+    // The entry is dropped (fail-closed), so verify reports nothing installed rather than throwing.
+    await expect(pluginCommand(["verify", "--json"], { ...view.io, env: h.env })).resolves.toBe(0);
+    expect(view.out()).not.toContain("undefined");
+  });
+});
+
+describe("omega plugins add --json", () => {
+  it("emits a machine receipt instead of the human summary", async () => {
+    // Measured before: `--json` was an accepted flag that produced human text.
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "t" });
+    const code = await pluginCommand(["add", root, "--yes", "--json"], h.io);
+    expect(code).toBe(0);
+    const payload = JSON.parse(h.out()) as Record<string, unknown>;
+    expect(payload["protocol"]).toBe("omega-plugins-add/v1");
+    expect(payload["installed"]).toBe(true);
+    expect(payload["id"]).toBe("acme.wordcount");
+    expect(payload["servers"]).toEqual(["acme.wordcount.wordcount"]);
+    expect(payload["unsupportedContributions"]).toEqual([]);
+  });
+
+  it("never prints a config VALUE in the receipt, only the name", async () => {
+    const root = writePlugin();
+    const h = harness({ ACME_TOKEN: "super-secret-value" });
+    await pluginCommand(["add", root, "--yes", "--json"], h.io);
+    expect(h.out()).not.toContain("super-secret-value");
+    expect(h.out()).toContain("ACME_TOKEN");
+  });
+
+  it("refuses non-interactively without --yes rather than blocking on a prompt", async () => {
+    const root = writePlugin();
+    const h = harness();
+    const code = await pluginCommand(["add", root, "--json"], h.io);
+    expect(code).toBe(1);
+    const payload = JSON.parse(h.out()) as { installed: boolean; errors: string[] };
+    expect(payload.installed).toBe(false);
+    expect(payload.errors[0]).toContain("--yes");
+    expect(readPluginRegistry(h.env).plugins).toEqual([]);
+  });
+
+  it("reports a manifest error as JSON, not as prose", async () => {
+    const root = writePlugin({ id: "NotNamespaced" });
+    const h = harness();
+    const code = await pluginCommand(["add", root, "--yes", "--json"], h.io);
+    expect(code).toBe(1);
+    const payload = JSON.parse(h.out()) as { installed: boolean; errors: string[] };
+    expect(payload.installed).toBe(false);
+    expect(payload.errors.length).toBeGreaterThan(0);
+  });
+});

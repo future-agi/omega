@@ -1,0 +1,39 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TuiStatus } from "./types.js";
+
+// Run the real entrypoint. Capture only Ink's first mount; no provider or browser is called.
+const painted: ReactElement[] = [];
+vi.mock("ink", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ink")>()),
+  render: (element: ReactElement) => {
+    painted.push(element);
+    return { waitUntilExit: async () => {}, unmount() {}, rerender() {}, cleanup() {}, clear() {} };
+  }
+}));
+const { runChatTui } = await import("./entry.js");
+const { DEMO_STATUS_LABEL } = await import("./mock-controller.js");
+const roots: string[] = [];
+afterEach(() => {
+  painted.splice(0); vi.restoreAllMocks();
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+function firstStatus(element: ReactElement | undefined): TuiStatus | undefined {
+  const boundary = element as ReactElement<{ readonly children?: ReactElement<{ readonly initialStatus?: TuiStatus }> }> | undefined;
+  return boundary?.props.children?.props.initialStatus;
+}
+describe("demo entry: the first frame is already labelled", () => {
+  it("mounts the App with the demo label before the controller emits a status", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "tui2-entry-")); roots.push(root);
+    const workspace = path.join(root, "ws"); mkdirSync(workspace);
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    const code = await runChatTui(["--demo"], { workspace, env: { HOME: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega"), OMEGA_BRAIN_DIR: path.join(root, "brain") } });
+    expect(code).toBe(0); expect(painted).toHaveLength(1);
+    expect(firstStatus(painted[0])?.statusLabel).toBe(DEMO_STATUS_LABEL);
+    expect(firstStatus(painted[0])?.statusLabel).not.toBe("ready");
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+  });
+});

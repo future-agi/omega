@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/multi-agent/verify-a-task-tree.md": {
+      "examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts:123-157": [{ "text": "test(\"a gate over its budget denies: past timeoutMs, or after maxInvocations\", async () => {", "sha": "3281f173350f" }],
+      "examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts:159-171": [{ "text": "test(\"a solve or certify that throws, such as on a vendor 429, rejects the whole tree\", async () => {", "sha": "d4dc677dcb77" }],
+      "examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts:173-176": [{ "text": "test(\"variation: createTaskLifecycleRunner runs the reviewer on one verdict\", async () => {", "sha": "084af775fa57" }],
+      "examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts:79-96": [{ "text": "test(\"the reviewer denies a pass that no executed check backs; without it, the wrong total wins\", async () => {", "sha": "5ede682df514" }],
+      "examples/docs/how-to/multi-agent/hma2/verified-tree.test.ts:98-121": [{ "text": "test(\"a reviewer from the producer's own lineage is skipped, and the tree fails closed\", async () => {", "sha": "beda05b8c883" }],
+      "packages/core/src/task-tree-lifecycle.ts:193-247": [{ "text": "const GATE_POINTS = new Set<TaskLifecyclePoint>([\"certify\", \"verdict\"]);", "sha": "35c27f465544" }],
+      "packages/core/src/task-tree-lifecycle.ts:260-271": [{ "text": "export function createTaskLifecycleRunner(options: TaskLifecycleRunnerOptions): TaskLifecycleRunner {", "sha": "ffece47aa02a" }],
+      "packages/core/src/task-tree-lifecycle.ts:260-277": [{ "text": "export function createTaskLifecycleRunner(options: TaskLifecycleRunnerOptions): TaskLifecycleRunner {", "sha": "bb9d7c8b0b7d" }],
+      "packages/core/src/task-tree-lifecycle.ts:329-351": [{ "text": "const count = invocationCounts.get(hook.id) ?? 0;", "sha": "cf89a21c6999" }],
+      "packages/core/src/task-tree-lifecycle.ts:352-361": [{ "text": "if (hook.mode === \"gate\" && input.node.producer !== undefined && producerLineagesOverlap(hook.producer, input.node.producer)) {", "sha": "9c8b5b1a6285" }, { "text": "if (hook.mode === \"gate\" && input.node.producer !== undefined && producerLineagesOverlap(hook.producer, input.node.producer)) {", "sha": "9c8b5b1a6285" }],
+      "packages/core/src/task-tree-lifecycle.ts:403-414": [{ "text": "} catch (error) {", "sha": "cf48ab95fc19" }],
+      "packages/core/src/verified-task-tree.ts:284-308": [{ "text": "export function decideAfterCertify(", "sha": "939b612bce5f" }],
+      "packages/core/src/verified-task-tree.ts:362-366": [{ "text": "export async function runVerifiedTaskTree(rootGoal: string, options: VerifiedTaskTreeOptions): Promise<TreeResult> {", "sha": "d22c0c69bdd9" }],
+      "packages/core/src/verified-task-tree.ts:645-648": [{ "text": "node.status = \"solving\"; node.attempts += 1;", "sha": "6119fa4353b6" }],
+      "packages/core/src/verified-task-tree.ts:674-724": [{ "text": "const certifyHooks = await invokeLifecycle(\"certify\", node);", "sha": "4414e7897764" }],
+      "packages/core/src/verified-task-tree.ts:682-683": [{ "text": "const cert = await control.port(node, () => options.certify(node, portContext));", "sha": "c704feb25d8d" }],
+      "packages/core/src/verified-task-tree.ts:758-776": [{ "text": "// SOCIETY DISPATCH: children solved CONCURRENTLY; each sees its already-verified siblings; pruned ones skipped.", "sha": "545774da0a45" }],
+      "packages/core/src/verified-task-tree.ts:778-806": [{ "text": "// (4) COMPOSITION CERTIFICATE over the LIVE (non-pruned) children — verify the EDGES/ROOT reduction, not only", "sha": "a2f6b6b0916d" }]
+    }
+  }
+}

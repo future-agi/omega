@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "gaia",
+    "dataset": "gaia-benchmark/GAIA",
+    "revision": "682dd723ee1e1697e00360edccf2366dc8418dd9",
+    "split": "validation",
+    "records": 165,
+    "levels": {
+      "1": 53,
+      "2": 86,
+      "3": 26
+    },
+    "gated": true,
+    "access": "HF gated dataset (agree-and-access). Restaging requires an authenticated account whose access request has been accepted; source revision is pinned below.",
+    "parquet": {
+      "path": "2023/validation/metadata.parquet",
+      "sha256": "d9141bad0081af438d1ee36d188c5197035dc22a01f64e3f2ee17e45469518e9"
+    },
+    "staged": {
+      "note": "operator-side staging under the corpus cache dir (TUI_SIM_CORPUS_CACHE or ~/.cache/omega/tui-real-simulation); produced by reading the pinned metadata.parquet and copying attachment blobs out of the HF snapshot. Conversion recipe (re-derived 2026-08-22): pandas.read_parquet -> to_dict('records') -> json.dumps(rows, sort_keys=True) + trailing newline. metadataSha256 re-pinned 2026-08-22 after the original staging machine's metadata.json was lost: the official parquet was re-downloaded from the gated dataset and verified byte-exact against source.parquet.sha256 (d9141bad…) before conversion; the 38 attachment pins below are unchanged and all re-verified against the official snapshot.",
+      "dir": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9",
+      "metadataPath": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/metadata.json",
+      "metadataSha256": "183f761829f8f383578d8f1a440676cc859cba8fc60e02012241257b954a7d28",
+      "attachmentsDir": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments",
+      "attachmentCount": 38
+    },
+    "attachments": {
+      "076c8171-9b3b-49b9-a477-244d2a532826.xlsx": "bf519b6a358b21d10525b5d4bc3db4594d194f7a1aed54ae91f3ff0355eb764c",
+      "1f975693-876d-457b-a649-393859e79bf3.mp3": "200f767e732b49efef5c05d128903ee4d2c34e66fdce7f5593ac123b2e637673",
+      "2b3ef98c-cc05-450b-a719-711aee40ac65.mp3": "946a5ea50e3212755b2e3d8149eb90390becbf32cfe5a9686acc0ade79bea62c",
+      "32102e3e-d12a-4209-9163-7b3a104efe5d.xlsx": "00eaa56ea180cc40ad8ab7ffcd2c400eb1a466a68231a4de243650f3d32e1840",
+      "366e2f2b-8632-4ef2-81eb-bc3877489217.pdf": "3436d91663040f778b945de6df35552e5eefd54fecbfec755f599e88b841ac02",
+      "389793a7-ca17-4e82-81cb-2b3a2391b4b9.txt": "2a8db9cf414305ea1ee8c90e209d7bbb7a9e97b8c1ec950d2a1ae38166c11586",
+      "3da89939-209c-4086-8520-7eb734e6b4ef.xlsx": "a8e1ba26cfb36b56c3b54969b00e4c43eabb032a7a6ea6365ebd3203641d2248",
+      "4d0aa727-86b1-406b-9b33-f870dd14a4a5.xlsx": "da626bd5d644ac953bd85200d7be897b5f07cc85684959fcba1f93404e823fa7",
+      "4d51c4bf-4b0e-4f3d-897b-3f6687a7d9f2.xlsx": "fd986045e0777b82bd0ea62c3f72fb8a8e9c244c093264de2858e93ae1fc1b7a",
+      "54612da3-fd56-4941-80f4-5eb82330de25.xlsx": "da626bd5d644ac953bd85200d7be897b5f07cc85684959fcba1f93404e823fa7",
+      "5b2a14e8-6e59-479c-80e3-4696e8980152.jpg": "6728cf8514fd71a490af02332076d3befbf11a78c958c14aaf4206db6d0a2744",
+      "5cfb274c-0207-4aa7-9575-6ac0bd95d9b2.xlsx": "439ea4a6a10b6121d7f386d84e69e606b073f32a6d82fad639587f98f468cf1f",
+      "6359a0b1-8f7b-499b-9336-840f9ab90688.png": "c42314d7d18df99117d4dd4aac0e9c8b240186b77637b4370d7444a2b72828d0",
+      "65afbc8a-89ca-4ad5-8d62-355bb401f61d.xlsx": "74abca35f28db62b530dbc611b5c8b3162d366d331b216191d682683d98cf617",
+      "67e8878b-5cef-4375-804e-e6291fdbe78a.pdf": "3436d91663040f778b945de6df35552e5eefd54fecbfec755f599e88b841ac02",
+      "7bd855d8-463d-4ed5-93ca-5fe35145f733.xlsx": "196b64ea8f72841cb0c4fc972ca82a28e74de926c402bb043305e12e05e012b7",
+      "7cc4acfa-63fd-4acc-a1a1-e8e529e0a97f.xlsx": "196b64ea8f72841cb0c4fc972ca82a28e74de926c402bb043305e12e05e012b7",
+      "7dd30055-0198-452e-8c25-f73dbe27dcb8.pdb": "8b15cca1dbf8b53a2bac6127a1d4d62f4889fca8037e9cce739569f258521549",
+      "8d46b8d6-b38a-47ff-ac74-cda14cf2d19b.csv": "e07636bd8af74260099ea2f8678e2eabbf35def579940cc76f67061ee16c06c1",
+      "8f80e01c-1296-4371-9486-bb3d68651a60.png": "b237c83fcef478c7fc38ae1ff6b02aca770ad4ccfa2723c95039767932bc6930",
+      "9318445f-fe6a-4e1b-acbf-c68228c9906a.png": "66556e6fcc8f881d57f8a97564932eccae691076e82fa07aaa38c9f94f4c2cf0",
+      "99c9cc74-fdc8-46c6-8f8d-3ce2d3bfeea3.mp3": "b218c951c1f888f0bbe6f46c080f57afc7c9348fffc7ba4da35749ff1e2ac40f",
+      "9b54f9d9-35ee-4a14-b62f-d130ea00317f.zip": "63e5b88f7abfcda1b09e3f885d43b772471fcc2ee2852258644c953e9f21f3f8",
+      "a3fbeb63-0e8c-4a11-bff6-0e3b484c3e9c.pptx": "0487ecc2323124b56381e11f47ccc75534ed6c841671b39a0de8b86216213d76",
+      "b2c257e0-3ad7-4f05-b8e3-d9da973be36e.jpg": "69f31ac292cad53e989e7785a4fc554c0520c53a512c98874563fd2d951d231a",
+      "b7f857e4-d8aa-4387-af2a-0e844df5b9d8.png": "9fd0ed25a71bf9ae1d4aa5454bafd3a92276950a977bafb0abe3c45968e04d51",
+      "bec74516-02fc-48dc-b202-55e78d0e17cf.jsonld": "dcfc1124acabbc80c15ce78360f7e64ac44e41e3c51d0522e54084dbeba320d8",
+      "bfcd99e1-0690-4b53-a85c-0174a8629083.zip": "5bf1a7e3bfa9cb9b65c73803323eb574043297680890a842685430ead3573d36",
+      "c526d8d6-5987-4da9-b24c-83466fa172f3.xlsx": "41e162f0bfeb2a444933fe6e0ed04b45f6d31bf2eddb4934ad1f8e643fcd005f",
+      "cca530fc-4052-43b2-b130-b30968d8aa44.png": "daaa417b9746471ec313c3233bb63175908d49de0859b5bce99431392e45efd8",
+      "cca70ce6-1952-45d2-acd4-80c903b0bc49.png": "7025514d2c11ec0bcc04a85b414f922427e5757652e0f232d389387727049851",
+      "cffe0e32-c9a6-4c52-9877-78ceb4aaa9fb.docx": "3aff9bb070e1636e5c4d9095fd1fc893bc01a6cff04d3f81d8b534f95419adfc",
+      "d8152ad6-e4d5-4c12-8bb7-8d57dc10c6de.png": "6c4a2fe2a98c848b40fee3b77c5f9dcb0cb5734210371ae6e73cfd3c04a47297",
+      "da52d699-e8d2-4dc5-9191-a2199e0b6a9b.xlsx": "2e206df1e29c9039795cec09873c918e5625a89ca0c5d427ea1ed405306df9b0",
+      "df6561b2-7ee5-4540-baab-5095f742716a.png": "a616e6a1adddb4eb6bd9d54f7bb7b0d6e5e99b024f12388ae2188a1a37f1e378",
+      "e9a2c537-8232-4c3f-85b0-b52de6bcba99.pdf": "754d88b4edf7ac490263f1bc1987bbb26f84df444d05317e69b5a2874e321dc2",
+      "edd4d4f2-1a58-45c4-b038-67337af4e029.xlsx": "da626bd5d644ac953bd85200d7be897b5f07cc85684959fcba1f93404e823fa7",
+      "f918266a-b3e0-4914-865d-4faa564f1aef.py": "2f0d982c5335a361b5962e906f61307d27232bdbc9da57372742da3d388379d9"
+    },
+    "scorer": {
+      "port": "gaia-evaluator.mjs (questionScorer/evaluateGaiaAnswer)",
+      "source": "https://huggingface.co/spaces/gaia-benchmark/leaderboard/blob/9f133d71362e77b3539f1514f31b9c101a545fec/scorer.py",
+      "space": "gaia-benchmark/leaderboard",
+      "spaceRevision": "9f133d71362e77b3539f1514f31b9c101a545fec",
+      "scorerPySha256": "0d44c07f3046eec521697c22e3eaca8719cc81e422a8eaf32695c5f22bdac6e2"
+    },
+    "runtime": "gaia-task-runtime/v1",
+    "grading": "official GAIA question_scorer, deterministic: number exact-match after stripping $/%/commas, comma/semicolon list element-wise match (numbers numeric, strings normalized keeping punctuation), otherwise whitespace/punctuation/case-normalized string equality. No LLM judge.",
+    "notes": "165 validation tasks with public gold answers (test split golds are private and excluded by design). 38 tasks reference attachment files; all are staged locally with pinned sha256. Answers depend on live-web research at run time; grading itself is fully local and deterministic."
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "order-desk",
+  "name": "Order desk",
+  "instructions": "Answer questions about an order in one sentence.",
+  "model": "echo",
+  "tools": []
+}

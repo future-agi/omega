@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/elasticsearch.md": {
+      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10291-10294": [{ "text": "scope: record.scope,", "sha": "a3afeea86509" }],
+      "packages/core/src/runtime.ts:9268-9281": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
+      "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "6f8885afec13" }],
+      "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],
+      "packages/memory/src/backends/memory-elastic.ts:194-202": [{ "text": "export function elasticIndexPrefix(prefix: string): string {", "sha": "fa4d09964f45" }],
+      "packages/memory/src/backends/memory-elastic.ts:213-215": [{ "text": "export function elasticVectorDocId(space: string, recordId: string): string {", "sha": "f3d2e649d69e" }],
+      "packages/memory/src/backends/memory-elastic.ts:237-269": [{ "text": "private constructor(client: ElasticHttpClient, private readonly options: ElasticStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "24099dcc5ad5" }],
+      "packages/memory/src/backends/memory-elastic.ts:271-305": [{ "text": "static async open(options: ElasticStoreOptions = {}): Promise<ElasticMemoryStore> {", "sha": "e44cbd138e61" }],
+      "packages/memory/src/backends/memory-elastic.ts:308-332": [{ "text": "private async page(index: string, source: readonly string[], filter: unknown, after: readonly unknown[] | undefined, size: number): Promise<Hit[]> {", "sha": "b7798e64289b" }],
+      "packages/memory/src/backends/memory-elastic.ts:347-360": [{ "text": "private async bulk(index: string, lines: readonly unknown[]): Promise<void> {", "sha": "3c90378d43c0" }],
+      "packages/memory/src/backends/memory-elastic.ts:380-382": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-elastic.ts:386-394": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "f74b81749fd1" }],
+      "packages/memory/src/backends/memory-elastic.ts:401-423": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "a96b6c7c7ad1" }],
+      "packages/memory/src/backends/memory-elastic.ts:427-445": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-elastic.ts:479-526": [{ "text": "async indexVectors(): Promise<number> {", "sha": "cd88a9170b20" }],
+      "packages/memory/src/backends/memory-elastic.ts:532-591": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "1ef5f5c2a9ac" }],
+      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5597-5623": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

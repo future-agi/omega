@@ -1,0 +1,6 @@
+{
+  "id": "ticket-triage",
+  "name": "Ticket triage",
+  "instructions": "Read one support ticket and reply with its category and urgency.",
+  "model": "echo"
+}

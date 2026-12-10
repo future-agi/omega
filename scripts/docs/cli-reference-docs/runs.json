@@ -1,0 +1,274 @@
+{
+  "include": ["_server"],
+  "subcommands": {
+    "export": "Write matching durable run records as JSON Lines, newest creation time first.",
+    "search": "Search durable runs for words in their run IDs, agent IDs and names, status, errors, and the text of inputs and outputs (not images), ranking hits by relevance; every quoted phrase must appear, and zero hits is a successful result.",
+    "feedback add": "Attach a score, value, comment or correction under a key to a Studio run.",
+    "feedback list": "List a Studio run's feedback, newest first.",
+    "feedback rm": "Remove one feedback item from a Studio run.",
+    "memory add": "Add a memory record to a Studio run.",
+    "memory list": "List a Studio run's memory records.",
+    "memory rm": "Remove one memory record from a Studio run.",
+    "memory update": "Change the content or tags of one of a Studio run's memory records.",
+    "steer": "Send one steer message (1 to 2000 characters after trimming) to a running Studio run. It needs `--server` and `--token-file`, or `OMEGA_RUNS_SERVER` and `OMEGA_RUNS_TOKEN_FILE` (not a profile). It prints the server's receipt line (plus an indented resend command when `not_delivered`), or the JSON response with `--json`, and exits 0 for `delivered` or `queued` and 1 for `not_delivered`."
+  },
+  "flags": {
+    "--run-store": {
+      "summary": "The durable run store, a `.json` or `.sqlite` file.",
+      "default": ".omega/runs.json"
+    },
+    "--status": "List only runs with this status.",
+    "--reason": "Why, recorded with the change.",
+    "--limit": "Return at most this many matching runs after the offset; the value must be an integer from 1 to 1000, and all remaining matches are returned if omitted.",
+    "--offset": {
+      "summary": "Skip this many matching runs, counting from the newest creation time.",
+      "default": 0
+    },
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together, or give neither to use the active profile's server and token file.",
+    "--project-auth-file": "Read one user credential from this file and send it as `x-omega-project-authorization` next to the bearer, for a server with project authentication; give it with --server and --token-file, or set OMEGA_RUNS_PROJECT_AUTH_FILE with OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE. A profile connection sends none.",
+    "--timeout": {
+      "summary": "Wait at most this many seconds for each server request, an integer from 1 to 3600.",
+      "default": 30
+    },
+    "--idempotency-key": "The Idempotency-Key header to send, 1 to 255 visible ASCII characters; a fresh key is generated when omitted. Repeating the command with the same key within 24 hours applies the change at most once, unless the server answered with a 5xx error, which releases the key: check first, then repeat only if the change is missing."
+  },
+  "arguments": {
+    "runId": "The id of the run. `omega runs list` shows the ids."
+  },
+  "subcommandFlags": {
+    "export": {
+      "--agent": "Include only runs whose agent id or name exactly matches this value, including case.",
+      "--error": "Include only runs with a nonempty error string, regardless of status.",
+      "--since": "Include runs whose start time, or creation time if unstarted, is at or after this value: an ISO date (`YYYY-MM-DD`, read as UTC midnight) or a date-time with seconds, up to three fractional digits and a `Z` or `±HH:MM` offset.",
+      "--until": "Include runs whose start time, or creation time if unstarted, is before this value: an ISO date (`YYYY-MM-DD`, read as UTC midnight) or a date-time with seconds, up to three fractional digits and a `Z` or `±HH:MM` offset.",
+      "--format": {
+        "summary": "Write one JSON run record per line; `jsonl` is the only supported format.",
+        "default": "jsonl"
+      },
+      "--out": "Write the unmasked run records to a new file instead of standard output, without overwriting an existing file."
+    },
+    "list": {
+      "--agent": "Include only runs whose agent id or name exactly matches this value, including case.",
+      "--error": "Include only runs with a nonempty error string, regardless of status.",
+      "--since": "Include runs whose start time, or creation time if unstarted, is at or after this value: an ISO date (`YYYY-MM-DD`, read as UTC midnight) or a date-time with seconds, up to three fractional digits and a `Z` or `±HH:MM` offset.",
+      "--until": "Include runs whose start time, or creation time if unstarted, is before this value: an ISO date (`YYYY-MM-DD`, read as UTC midnight) or a date-time with seconds, up to three fractional digits and a `Z` or `±HH:MM` offset.",
+      "--concurrency": {
+        "summary": "With --filter, read at most this many runs' totals at a time, an integer from 1 to 16.",
+        "default": 4
+      },
+      "--filter": "Select Studio runs on the client with an expression in LangSmith's filter style, at most 2000 characters; this command's help gives the grammar.",
+      "--ids": "With --filter, print only the matching run ids, one per line, with notes on standard error; not with --json.",
+      "--max-scan": {
+        "summary": "With --filter, read at most this many runs, newest first, an integer from 1 to 50000.",
+        "default": 1000
+      }
+    },
+    "search": {
+      "--limit": "Return at most this many runs: in the local run store the top-ranked ones, an integer from 1 to 100 (20 by default); with --server or --remote an integer from 1 to 1000 (50 by default).",
+      "--since": "Include runs whose start time, or creation time if unstarted, is at or after this value: an ISO date (`YYYY-MM-DD`, read as UTC midnight) or a date-time with seconds, up to three fractional digits and a `Z` or `±HH:MM` offset.",
+      "--concurrency": {
+        "summary": "With --server or --remote, read at most this many runs' trace trees or feedback at a time, an integer from 1 to 16.",
+        "default": 4
+      },
+      "--csv": "With --server or --remote, print the matches as CSV with the columns id, entry, thread, status, created, updated, duration_ms, tokens, cost_usd and error.",
+      "--explain": "With --server or --remote, print how the query splits into server filters, list-row filters and run-detail reads, without reading any runs.",
+      "--ids": "With --server or --remote, print only the matching run ids, one per line; not with --json or --csv.",
+      "--max-scan": {
+        "summary": "With --server or --remote, search at most this many runs, newest first, an integer from 1 to 50000.",
+        "default": 5000
+      },
+      "--remote": "Search the Studio server of OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE, or of the active profile, instead of the local run store.",
+      "--token-file": "Read the bearer token from this file; give it with --server to search that Studio server instead of the local run store."
+    },
+    "cancel": {
+      "--token-file": "Read the bearer token from this file; give it with --server to cancel the run on that server instead of in the local run store, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together without --run-store or --reason; this command does not use the active profile."
+    },
+    "checkpoints": {
+      "--limit": "List at most this many checkpoints per page, an integer from 1 to 200 (20 by default, 200 with --all).",
+      "--all": "Follow the paging, newest first, and stop once 10000 checkpoints have been read; with a `--limit` that does not divide 10000, the last page takes the count past 10000.",
+      "--before": "List the checkpoints older than this checkpoint id, the cursor a previous page printed."
+    },
+    "compare": {
+      "--idempotency-key-prefix": "Build each start's Idempotency-Key from this prefix, 1 to 128 visible ASCII characters, so that repeating the command with the same prefix reuses the runs it started; when omitted, a fresh prefix is printed on standard error.",
+      "--max-steps": {
+        "summary": "Compare at most this many calls, an integer from 1 to 100000.",
+        "default": 10000
+      },
+      "--model": "A model to replay the run on, 1 to 200 characters without whitespace; repeat the flag for up to 5 models.",
+      "--repeat": {
+        "summary": "Start this many runs per model, an integer from 1 to 5.",
+        "default": 1
+      },
+      "--show-io": "Show the values of the top-level state keys that differ, cut to fit the line.",
+      "--timeout": {
+        "summary": "Wait at most this many seconds for each candidate run to finish, an integer from 1 to 86400.",
+        "default": 300
+      },
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "cost": {
+      "--budget": "Exit 1 when the window's total cost is over this amount in USD, such as `25` or `12.50`, or when the spend cannot be confirmed.",
+      "--by": {
+        "summary": "Group the runs by `entry`, `day` (UTC date) or `status`; give the flag twice to group by two of them.",
+        "default": "entry"
+      },
+      "--concurrency": {
+        "summary": "Read at most this many runs' totals at a time, an integer from 1 to 16.",
+        "default": 4
+      },
+      "--csv": "Print one CSV row per group, with RFC 4180 quoting and cells that start with `=`, `+`, `-` or `@` made inert.",
+      "--entry": "Count only runs of this entry id.",
+      "--max-runs": {
+        "summary": "Read at most this many runs of the window, an integer from 1 to 50000.",
+        "default": 5000
+      },
+      "--since": {
+        "summary": "Start the window at this point, inclusive, on each run's creation time: a duration back from the present such as `30m`, `24h` or `7d`, or an ISO date (read as UTC midnight) or a timestamp with timezone.",
+        "default": "24h"
+      },
+      "--top": "Also list this many of the most expensive runs, an integer from 1 to 1000.",
+      "--until": "End the window before this point, on each run's creation time: a duration back from the present such as `30m`, `24h` or `7d`, or an ISO date (read as UTC midnight) or a timestamp with timezone; the default is the present."
+    },
+    "create": {
+      "--after-seconds": "Delay the run's start by this many seconds, a base-10 integer from 0 to 3155760000.",
+      "--entry": "The entry to run, by entry id: a letter or digit, then up to 63 letters, digits, `_`, `.` or `-`.",
+      "--idempotency-key": "Send this Idempotency-Key header, 1 to 255 visible ASCII characters, so that repeating the command with the same key within 24 hours gets the run the key first created instead of starting another.",
+      "--input": "The run's input as JSON text, such as `'\"a question\"'` or `'{\"name\": \"Ada\"}'`; the input is null when neither this nor --input-file is given.",
+      "--input-file": "Read the run's input as JSON from this file, a regular file of at most 1 MiB; not with --input.",
+      "--thread": "Start the run on this thread.",
+      "--wait": "Wait for the run to stop, up to --timeout seconds (default 300), and print its answer as plain text; a run that did not succeed prints its id, its status and the `omega runs get` command that reads it, and exits 1."
+    },
+    "diff": {
+      "--max-steps": {
+        "summary": "Compare at most this many calls, an integer from 1 to 100000.",
+        "default": 10000
+      },
+      "--show-io": "Show the values of the top-level state keys that differ, cut to fit the line."
+    },
+    "evaluate": {
+      "--evaluator": "A registry evaluator to score the run with, as `name` or `name@version`; repeat the flag for up to 20 evaluators.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "feedback add": {
+      "--comment": "The comment, 1 to 10000 characters; `@<file>` reads it from a file, and a leading `@@` sends the text after the first `@`.",
+      "--correction": "A correction as JSON, at most 64 KiB, or `@<file>` to read it from a file.",
+      "--key": "The feedback key: 1 to 128 letters, digits, `_`, `.`, `:` or `-`, starting with a letter or digit.",
+      "--score": "The score: a finite number, `true` or `false`.",
+      "--value": "The value: a number or `true`/`false`, or text of 1 to 10000 characters. Text that is valid JSON is read as JSON first: a JSON string is sent without its quotes, and a JSON object, array or null is refused.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "feedback list": {
+      "--limit": "Ask for at most this many feedback items per page, an integer from 1 to 200.",
+      "--all": "Read every page of feedback, newest first, up to 10000 items.",
+      "--key": "List only the feedback under this key."
+    },
+    "feedback rm": {
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "fork": {
+      "--acknowledge-drift": "Confirm the fork when the entry's code changed since the run; the server refuses such a fork without it.",
+      "--checkpoint": "The checkpoint to fork from. `omega runs checkpoints` shows the ids.",
+      "--input": "A JSON patch the new run starts with: an operation list, or an object with `nodes` and/or `state` lists, or `@<file>` to read it from a file.",
+      "--idempotency-key": "The Idempotency-Key header to send, 1 to 255 visible ASCII characters; a fresh key is generated when omitted and shown in any repeat command the CLI prints. Repeating the fork with the same key within 24 hours starts at most one fork, but after a 5xx the server may have released the key (it keeps it once the fork run has started), so a repeat may be a new request: check `omega runs list` first and repeat only if the fork is missing.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "memory add": {
+      "--value": "The record as a JSON object with `content` (1 to 10000 characters) and optional `tags` and `scope`, or `@<file>` to read it from a file.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "memory rm": {
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "memory update": {
+      "--value": "The change as a JSON object with `content` and/or `tags`, or `@<file>` to read it from a file.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "rerun": {
+      "--idempotency-key": "Send this Idempotency-Key header, 1 to 255 visible ASCII characters, so that repeating the command with the same key within 24 hours gets the run the key first created instead of starting another.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "state": {
+      "--checkpoint": "Print the state at this earlier checkpoint. `omega runs checkpoints` shows the ids."
+    },
+    "stats": {
+      "--by": {
+        "summary": "Group the runs by `entry`, `day` (UTC date), `status` or `model`; give the flag twice to group by two of them.",
+        "default": "entry"
+      },
+      "--concurrency": {
+        "summary": "Read at most this many runs' totals at a time, an integer from 1 to 16.",
+        "default": 4
+      },
+      "--csv": "Print one CSV row per group with a column per status, then a TOTAL row.",
+      "--entry": "Count only runs of this entry id.",
+      "--max-error-rate": "Exit 1 when the error rate of the TOTAL row, (failed + interrupted) / finished, is above this fraction from 0 to 1.",
+      "--max-p50": "Exit 1 when the p50 latency of the TOTAL row is above this many seconds, a number with up to three decimals.",
+      "--max-p95": "Exit 1 when the p95 latency of the TOTAL row is above this many seconds, a number with up to three decimals.",
+      "--max-p99": "Exit 1 when the p99 latency of the TOTAL row is above this many seconds, a number with up to three decimals.",
+      "--max-runs": {
+        "summary": "Read at most this many runs of the window, an integer from 1 to 50000.",
+        "default": 5000
+      },
+      "--min-runs": "Exit 1 when fewer than this many runs of the window have finished, an integer from 1 to 1000000; with any other gate set it defaults to 1.",
+      "--since": {
+        "summary": "Start the window at this point, inclusive, on each run's creation time: a duration back from the present such as `30m`, `24h` or `7d`, or an ISO date (read as UTC midnight) or a timestamp with timezone.",
+        "default": "24h"
+      },
+      "--until": "End the window before this point, on each run's creation time: a duration back from the present such as `30m`, `24h` or `7d`, or an ISO date (read as UTC midnight) or a timestamp with timezone; the default is the present."
+    },
+    "steer": {
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "stream": {
+      "--max-events": {
+        "summary": "Stop after this many events, an integer from 1 to 1000000.",
+        "default": 10000
+      }
+    },
+    "to-dataset": {
+      "--dataset": "The dataset to add the row to: 1 to 64 letters, digits, `_` or `-`, starting with a letter or digit.",
+      "--node": "The run step to add, by node id.",
+      "--superstep": "The superstep of the node's step, a whole number of at least 0; the node's newest step when omitted.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; the active profile's server and token file are used only with --dry-run."
+    },
+    "watch": {
+      "--agent": "Follow only runs whose entry id or workflow id is this value.",
+      "--fail-on": "Exit 1 when a watched run ends `failed` or `cancelled`, or is `stalled` at the end; repeat the flag or give a comma-separated list.",
+      "--interval": {
+        "summary": "Seconds between polls of the server, an integer from 1 to 60.",
+        "default": 2
+      },
+      "--once": "Print the runs on the server and exit.",
+      "--stall-after": "Report a running run as stalled when its updatedAt has not advanced for this many seconds, an integer from 1 to 86400.",
+      "--timeout": {
+        "summary": "Exit 1 after the server has been unreachable for this many seconds, an integer from 1 to 86400.",
+        "default": 120
+      },
+      "--until": "Stop watching after this many seconds, an integer from 1 to 604800."
+    },
+    "join": {
+      "--timeout": {
+        "summary": "Wait at most this many seconds for the run to stop, an integer from 1 to 86400.",
+        "default": 300
+      }
+    }
+  },
+  "subcommandArguments": {
+    "diff": {
+      "runA": "The id of the first run, shown as A.",
+      "runB": "The id of the second run, shown as B."
+    },
+    "feedback rm": {
+      "feedbackId": "The id of the feedback item. `omega runs feedback list` shows the ids."
+    },
+    "memory rm": {
+      "recordId": "The id of the memory record. `omega runs memory list` shows the ids."
+    },
+    "memory update": {
+      "recordId": "The id of the memory record. `omega runs memory list` shows the ids."
+    },
+    "search": {
+      "query": "The search: words and quoted phrases for the local run store, or a server query of terms such as `status:failed` or `since:7d` with --server or --remote."
+    }
+  }
+}

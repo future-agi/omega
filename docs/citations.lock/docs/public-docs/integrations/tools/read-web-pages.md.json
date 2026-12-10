@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/tools/read-web-pages.md": {
+      "packages/core/src/web-research.ts:1346-1387": [{ "text": "export function createWebFetchTool(port: WebFetchPort, opts?: { deadlineMs?: number }): ToolDefinition {", "sha": "5303ddbc4ed3" }],
+      "packages/core/src/web-research.ts:1394-1475": [{ "text": "export function createWebFetchManyTool(port: WebFetchPort, opts?: { deadlineMs?: number }): ToolDefinition {", "sha": "aeb943a13d55" }],
+      "packages/core/src/web-research.ts:472-478": [{ "text": "* The DEFAULT transport is deliberately not `fetch`: native fetch follows redirects and performs", "sha": "4d56f9ef62c7" }],
+      "packages/core/src/web-research.ts:57-59": [{ "text": "export const WEB_FETCH_BATCH_MAX_REQUESTS = 32;", "sha": "bbfb75a450cd" }]
+    }
+  }
+}

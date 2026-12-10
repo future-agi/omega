@@ -1,0 +1,25 @@
+{
+  "name": "@omega/computer-use-provider",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Computer use for Omega agents: a sandboxed Linux desktop in Docker, operated by screenshots, mouse and keyboard, with per-action approvals, a numbered session record and human take-over.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*"
+  },
+  "devDependencies": {
+    "playwright": "1.60.0"
+  },
+  "license": "Apache-2.0"
+}

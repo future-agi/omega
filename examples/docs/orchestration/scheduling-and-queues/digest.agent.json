@@ -1,0 +1,7 @@
+{
+  "id": "nightly-digest",
+  "name": "Nightly digest",
+  "instructions": "Summarize last night's alerts in one sentence.",
+  "model": "echo",
+  "tools": []
+}

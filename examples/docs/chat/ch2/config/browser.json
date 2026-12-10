@@ -1,0 +1,7 @@
+{
+  "browser": {
+    "allowedOrigins": ["https://docs.example.com", "https://api.example.com"],
+    "deniedOrigins": ["https://ads.example.com", "*.tracker.example"],
+    "blockIpLiterals": true
+  }
+}

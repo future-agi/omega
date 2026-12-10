@@ -1,0 +1,916 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  FileAgentMailboxStore,
+  FileSubagentSessionStore,
+  InMemoryTraceSink,
+  SubagentSupervisor,
+  agentMailboxDeliveryToJson,
+  createDelegatedWorkSessionFromSubagentSession,
+  delegatedWorkerAdapterManifestToJson,
+  omegaDelegatedWorkArtifactRecordToJson,
+  type AgentMailboxAcknowledgementStatus,
+  type AgentMailboxDelivery,
+  type AgentMailboxSession,
+  type AgentMessageIntent,
+  type CreateAgentMailboxDeliveryInput,
+  type JsonObject,
+  type JsonValue,
+  type OmegaDelegatedWorkArtifactRecord,
+  type OmegaDelegatedWorkerAdapterManifest,
+  type OmegaDelegatedWorkerAdapterRecord,
+  type SubagentSessionRecord,
+  teeWithDefaultTraceEgress
+} from "@omega/core";
+import {
+  agentMailboxAcknowledgementStatusFromCli,
+  agentMailboxDeliveryTask,
+  agentMailboxReference,
+  agentMailboxSessionIdFromArgs,
+  agentMessageIntentFromCli
+} from "./agent-mailbox-command.js";
+import {
+  createDelegatedWorkMailboxWorkerEventStreamParser,
+  type DelegatedWorkMailboxWorkerEvent
+} from "./delegated-work-mailbox-events.js";
+import {
+  delegatedWorkMailboxWorkerControlEnv,
+  delegatedWorkMailboxWorkerControlFilePath,
+  delegatedWorkMailboxWorkerControlResponderProfile,
+  type DelegatedWorkMailboxWorkerControlResponderProfile
+} from "./delegated-work-mailbox-control.js";
+import { withDelegatedWorkArtifactStore } from "./delegated-work-artifact-store.js";
+import type { DelegatedWorkMailboxWorkerResolution } from "./delegated-work-mailbox-worker-helpers.js";
+import { redactingSubagentSessionStore, subagentRedactionSecrets, subagentSandboxFromArgs } from "./subagent-env-policy.js";
+
+interface ServerAuth {
+  readonly enabled: boolean;
+  readonly headers: Record<string, string>;
+}
+
+interface DelegatedWorkMailboxLoopConfig {
+  readonly watch: boolean;
+  readonly pollMs: number;
+  readonly maxDeliveries?: number;
+  readonly idleTimeoutMs?: number;
+  readonly maxIdlePolls?: number;
+}
+
+type DelegatedWorkMailboxStopReason = "max-deliveries" | "idle" | "idle-timeout" | "max-idle-polls" | "failure";
+
+export interface DelegatedWorkMailboxRunCommandDeps {
+  readonly mailboxRunValueFlags: readonly string[];
+  readonly valueAfter: (args: string[], flag: string) => string | undefined;
+  readonly valuesAfter: (args: string[], flag: string) => string[];
+  readonly optionalInt: (args: string[], flag: string) => number | undefined;
+  readonly hasFlag: (args: string[], flag: string) => boolean;
+  readonly jsonObjectArg: (args: string[], flag: string) => JsonObject | undefined;
+  readonly cleanCliJson: (value: Record<string, unknown>) => JsonObject;
+  readonly uniqueCliStrings: (values: readonly string[]) => string[];
+  readonly sanitizeCliId: (value: string) => string;
+  readonly writeJson: (value: unknown) => void;
+  readonly delegatedWorkStorePath: (args: string[]) => string;
+  readonly delegatedWorkMailboxStorePath: (args: string[]) => string;
+  readonly delegatedWorkMailboxLoopConfig: (args: string[]) => DelegatedWorkMailboxLoopConfig;
+  readonly delegatedWorkMailboxWorkerFromArgs: (
+    args: string[],
+    task: string,
+    delivery?: AgentMailboxDelivery,
+    remote?: { readonly serverUrl: string; readonly auth: ServerAuth }
+  ) => Promise<DelegatedWorkMailboxWorkerResolution>;
+  readonly delegatedWorkMailboxRecordId: (args: string[], delivery: AgentMailboxDelivery, index: number, maxDeliveries: number | undefined) => string | undefined;
+  readonly delegatedWorkMailboxInteractiveTurnDeliveryInput: (input: {
+    readonly args: string[];
+    readonly session: AgentMailboxSession;
+    readonly delivery: AgentMailboxDelivery;
+    readonly claimerId: string;
+    readonly claimerKind: string;
+    readonly kind: "delegation" | "progress" | "question" | "answer" | "result" | "review" | "control" | "event";
+    readonly content: JsonValue;
+    readonly intent?: AgentMessageIntent;
+    readonly contextRefs?: readonly string[];
+    readonly memoryRefs?: readonly string[];
+    readonly evidenceRefs?: readonly string[];
+    readonly artifactRefs?: readonly string[];
+    readonly traceRefs?: readonly string[];
+    readonly messageIdSuffix?: string;
+    readonly allowContentOverride?: boolean;
+    readonly fromId?: string;
+    readonly fromKind?: string;
+    readonly toId?: string;
+    readonly toKind?: string;
+    readonly parentDeliveryId?: string;
+    readonly metadata?: JsonObject;
+  }) => CreateAgentMailboxDeliveryInput;
+  readonly delegatedWorkMailboxMaybeAnswerWorkerQuestion: (input: {
+    readonly args: string[];
+    readonly session: AgentMailboxSession;
+    readonly delivery: AgentMailboxDelivery;
+    readonly workerEvent: DelegatedWorkMailboxWorkerEvent;
+    readonly workerEventDelivery: AgentMailboxDelivery;
+    readonly claimerId: string;
+    readonly claimerKind: string;
+    readonly controlFilePath?: string;
+    readonly responderProfile?: DelegatedWorkMailboxWorkerControlResponderProfile;
+    readonly recordId?: string;
+    readonly liveSubagentSessionId?: string;
+    readonly transport?: "server";
+    readonly cwd: string;
+    readonly appendDelivery: (delivery: CreateAgentMailboxDeliveryInput) => Promise<AgentMailboxDelivery>;
+  }) => Promise<AgentMailboxDelivery | undefined>;
+  readonly delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer: (input: {
+    readonly args: string[];
+    readonly serverUrl: string;
+    readonly auth: ServerAuth;
+    readonly session: AgentMailboxSession;
+    readonly delivery: AgentMailboxDelivery;
+    readonly workerEvent: DelegatedWorkMailboxWorkerEvent;
+    readonly workerEventDelivery: AgentMailboxDelivery;
+    readonly claimerId: string;
+    readonly claimerKind: string;
+    readonly controlFilePath?: string;
+    readonly recordId?: string;
+    readonly liveSubagentSessionId?: string;
+  }) => Promise<AgentMailboxDelivery | undefined>;
+  readonly delegatedWorkMailboxMaybePollHostedWorkerControlAnswer: DelegatedWorkMailboxRunCommandDeps["delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer"];
+  readonly delegatedWorkMailboxShouldEmitInteractiveTurns: (args: string[]) => boolean;
+  readonly delegatedWorkMailboxShouldParseWorkerEvents: (args: string[]) => boolean;
+  readonly delegatedWorkMailboxLoweringOptions: (
+    args: string[],
+    session: AgentMailboxSession,
+    delivery: AgentMailboxDelivery,
+    manifest: OmegaDelegatedWorkerAdapterManifest | undefined,
+    adapterRecord?: OmegaDelegatedWorkerAdapterRecord
+  ) => NonNullable<Parameters<typeof createDelegatedWorkSessionFromSubagentSession>[1]>;
+  readonly delegatedWorkSubagentSessionSummary: (record: SubagentSessionRecord) => JsonObject;
+  readonly normalizeServerUrl: (input: string) => string;
+  readonly serverAuthFromArgs: (args: string[]) => ServerAuth;
+  readonly getRemoteAgentMailboxSession: (serverUrl: string, auth: ServerAuth, sessionId: string) => Promise<AgentMailboxSession>;
+  readonly claimRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, sessionId: string, input: JsonObject) => Promise<AgentMailboxDelivery | undefined>;
+  readonly appendRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, sessionId: string, input: JsonObject) => Promise<AgentMailboxDelivery>;
+  readonly acknowledgeRemoteAgentMailboxDelivery: (serverUrl: string, auth: ServerAuth, deliveryId: string, input: JsonObject) => Promise<AgentMailboxDelivery>;
+  readonly saveRemoteDelegatedWorkArtifactRecord: (serverUrl: string, auth: ServerAuth, input: JsonObject) => Promise<OmegaDelegatedWorkArtifactRecord>;
+}
+
+export async function delegatedWorkMailboxRunCommand(
+  args: string[],
+  deps: DelegatedWorkMailboxRunCommandDeps
+): Promise<number> {
+  const {
+    valueAfter,
+    valuesAfter,
+    optionalInt,
+    hasFlag,
+    jsonObjectArg,
+    cleanCliJson,
+    uniqueCliStrings,
+    sanitizeCliId,
+    writeJson,
+    delegatedWorkStorePath,
+    delegatedWorkMailboxStorePath,
+    delegatedWorkMailboxLoopConfig,
+    delegatedWorkMailboxWorkerFromArgs,
+    delegatedWorkMailboxRecordId,
+    delegatedWorkMailboxInteractiveTurnDeliveryInput,
+    delegatedWorkMailboxMaybeAnswerWorkerQuestion,
+    delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer,
+    delegatedWorkMailboxMaybePollHostedWorkerControlAnswer,
+    delegatedWorkMailboxShouldEmitInteractiveTurns,
+    delegatedWorkMailboxShouldParseWorkerEvents,
+    delegatedWorkMailboxLoweringOptions,
+    delegatedWorkSubagentSessionSummary,
+    normalizeServerUrl,
+    serverAuthFromArgs,
+    getRemoteAgentMailboxSession,
+    claimRemoteAgentMailboxDelivery,
+    appendRemoteAgentMailboxDelivery,
+    acknowledgeRemoteAgentMailboxDelivery,
+    saveRemoteDelegatedWorkArtifactRecord
+  } = deps;
+  const remoteServerUrl = valueAfter(args, "--server") ?? valueAfter(args, "--server-url");
+  if (remoteServerUrl !== undefined) {
+    return delegatedWorkMailboxRunRemote(args, remoteServerUrl, deps);
+  }
+
+  const mailboxStorePath = delegatedWorkMailboxStorePath(args);
+  const mailboxStore = new FileAgentMailboxStore(mailboxStorePath);
+  const sessionId = agentMailboxSessionIdFromArgs(args, deps.mailboxRunValueFlags);
+  const toId = valueAfter(args, "--to") ?? valueAfter(args, "--to-id") ?? valueAfter(args, "--worker") ?? valueAfter(args, "--worker-id") ?? "agent:worker";
+  const claimerId = valueAfter(args, "--claimer") ?? valueAfter(args, "--claimer-id") ?? toId;
+  const claimerKind = valueAfter(args, "--claimer-kind") ?? "subagent";
+  const loop = delegatedWorkMailboxLoopConfig(args);
+  const traceOut = valueAfter(args, "--trace-out");
+  const workStorePath = delegatedWorkStorePath(args);
+  const subagentSessionStorePath = valueAfter(args, "--subagent-session-store") ??
+    valueAfter(args, "--session-store") ??
+    ".omega/subagent-sessions.json";
+  const results: JsonObject[] = [];
+  const trace = new InMemoryTraceSink();
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
+  let idlePolls = 0;
+  let stopReason: DelegatedWorkMailboxStopReason = "idle";
+  let failure = false;
+
+  while (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries) {
+    const session = await mailboxStore.getSession(sessionId);
+    if (session === undefined) {
+      throw new Error(`Agent mailbox session not found: ${sessionId}`);
+    }
+    const delivery = await mailboxStore.claimNextDelivery({
+      sessionId,
+      toId,
+      ...(valueAfter(args, "--intent") !== undefined ? { intent: agentMessageIntentFromCli(valueAfter(args, "--intent")!) } : {}),
+      ...(valueAfter(args, "--thread-id") !== undefined ? { threadId: valueAfter(args, "--thread-id")! } : {}),
+      ...(valueAfter(args, "--now") !== undefined ? { now: valueAfter(args, "--now")! } : {})
+    }, agentMailboxReference(claimerId, claimerKind), {
+      ...(optionalInt(args, "--lease-ms") !== undefined ? { leaseMs: optionalInt(args, "--lease-ms")! } : {}),
+      ...(valueAfter(args, "--now") !== undefined ? { now: valueAfter(args, "--now")! } : {}),
+      metadata: {
+        source: "omega-cli",
+        surface: "delegated-work-mailbox-run"
+      }
+    });
+    if (delivery === undefined) {
+      idlePolls += 1;
+      if (!loop.watch) {
+        stopReason = "idle";
+        break;
+      }
+      if (loop.idleTimeoutMs !== undefined && Date.now() - startedAtMs >= loop.idleTimeoutMs) {
+        stopReason = "idle-timeout";
+        break;
+      }
+      if (loop.maxIdlePolls !== undefined && idlePolls >= loop.maxIdlePolls) {
+        stopReason = "max-idle-polls";
+        break;
+      }
+      await sleep(loop.pollMs);
+      continue;
+    }
+    idlePolls = 0;
+
+    const worker = await delegatedWorkMailboxWorkerFromArgs(args, agentMailboxDeliveryTask(delivery, session, args), delivery);
+    const cwd = path.resolve(valueAfter(args, "--cwd") ?? worker.cwd ?? process.cwd());
+    const recordId = delegatedWorkMailboxRecordId(args, delivery, results.length, loop.maxDeliveries);
+    const workerControlResponder = await delegatedWorkMailboxWorkerControlResponderProfile(args, cwd);
+    const workerControlFilePath = delegatedWorkMailboxWorkerControlFilePath(args, cwd, delivery, workerControlResponder);
+    const workerControlEnv = delegatedWorkMailboxWorkerControlEnv(workerControlFilePath);
+    let liveSubagentSessionId: string | undefined;
+    const interactiveWorkerEventDeliveries: AgentMailboxDelivery[] = [];
+    const workerEventParser = delegatedWorkMailboxShouldParseWorkerEvents(args)
+      ? createDelegatedWorkMailboxWorkerEventStreamParser(args, async (workerEvent) => {
+          const workerEventDelivery = await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
+            args,
+            session,
+            delivery,
+            claimerId,
+            claimerKind,
+            kind: workerEvent.kind,
+            content: workerEvent.content,
+            ...(workerEvent.intent !== undefined ? { intent: workerEvent.intent } : {}),
+            contextRefs: workerEvent.contextRefs,
+            memoryRefs: workerEvent.memoryRefs,
+            traceRefs: workerEvent.traceRefs,
+            evidenceRefs: [
+              ...workerEvent.evidenceRefs,
+              ...(recordId !== undefined ? [`omega://delegated-work-artifact-records/${recordId}`] : []),
+              `omega://agent-mailbox-deliveries/${delivery.id}`
+            ],
+            artifactRefs: [
+              ...workerEvent.artifactRefs,
+              ...(liveSubagentSessionId !== undefined ? [`omega://subagent-sessions/${liveSubagentSessionId}/replay`] : [])
+            ],
+            messageIdSuffix: `worker-event-${workerEvent.index}`,
+            allowContentOverride: false,
+            metadata: {
+              ...workerEvent.metadata,
+              stage: "worker_event",
+              live: true,
+              ...(liveSubagentSessionId !== undefined ? { subagentSessionId: liveSubagentSessionId } : {}),
+              ...(recordId !== undefined ? { delegatedWorkRecordId: recordId } : {})
+            }
+          }));
+          interactiveWorkerEventDeliveries.push(workerEventDelivery);
+          const answerDelivery = await delegatedWorkMailboxMaybeAnswerWorkerQuestion({
+            args,
+            session,
+            delivery,
+            workerEvent,
+            workerEventDelivery,
+            claimerId,
+            claimerKind,
+            ...(workerControlFilePath !== undefined ? { controlFilePath: workerControlFilePath } : {}),
+            ...(workerControlResponder !== undefined ? { responderProfile: workerControlResponder } : {}),
+            ...(recordId !== undefined ? { recordId } : {}),
+            ...(liveSubagentSessionId !== undefined ? { liveSubagentSessionId } : {}),
+            cwd,
+            appendDelivery: (input) => mailboxStore.appendDelivery(input)
+          });
+          if (answerDelivery !== undefined) {
+            interactiveWorkerEventDeliveries.push(answerDelivery);
+          }
+        })
+      : undefined;
+    const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
+      ? await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
+          args,
+          session,
+          delivery,
+          claimerId,
+          claimerKind,
+          kind: "progress",
+          content: `Mailbox worker ${claimerId} started delivery ${delivery.id}.`,
+          evidenceRefs: [`omega://agent-mailbox-deliveries/${delivery.id}`],
+          metadata: {
+            stage: "started"
+          }
+        }))
+      : undefined;
+    const supervisor = new SubagentSupervisor({
+      store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))
+    });
+    const sandbox = subagentSandboxFromArgs(args, cwd);
+    let subagentSession: SubagentSessionRecord;
+    try {
+      const started = await supervisor.start({
+        task: worker.task,
+        profile: worker.profile,
+        sandbox,
+        trace: teeWithDefaultTraceEgress(trace),
+        parent: {
+          traceId: valueAfter(args, "--trace-id") ?? `trace_mailbox_${sanitizeCliId(sessionId)}`,
+          runId: valueAfter(args, "--run-id") ?? `run_mailbox_${sanitizeCliId(delivery.id)}`,
+          sessionId
+        },
+        ...(worker.stdin !== undefined ? { stdin: worker.stdin } : {}),
+        ...(worker.timeoutMs !== undefined ? { timeoutMs: worker.timeoutMs } : {}),
+        ...(workerControlEnv !== undefined ? { env: workerControlEnv } : {}),
+        ...(workerEventParser !== undefined ? {
+          onStdoutChunk: (chunk: string) => workerEventParser.onChunk("stdout", chunk),
+          onStderrChunk: (chunk: string) => workerEventParser.onChunk("stderr", chunk)
+        } : {}),
+        metadata: {
+          source: "omega-cli",
+          surface: "delegated-work-mailbox-run",
+          workspace: cwd,
+          mailboxSessionId: session.id,
+          mailboxDeliveryId: delivery.id,
+          mailboxMessageId: delivery.message.id,
+          mailboxThreadId: delivery.threadId ?? "",
+          mailboxFromId: delivery.message.from.id,
+          mailboxToId: delivery.message.to.id,
+          ...(worker.manifest !== undefined ? { workerAdapterId: worker.manifest.adapterId } : {}),
+          ...(worker.workerAdapterRouteSource !== undefined ? { workerAdapterRouteSource: worker.workerAdapterRouteSource } : {})
+        }
+      });
+      liveSubagentSessionId = started.id;
+      subagentSession = await supervisor.wait(started.id);
+      if (workerEventParser !== undefined) {
+        await workerEventParser.close();
+      }
+    } finally {
+      supervisor.dispose();
+    }
+
+    const loweringOptions = delegatedWorkMailboxLoweringOptions(args, session, delivery, worker.manifest, worker.adapterRecord);
+    const artifact = createDelegatedWorkSessionFromSubagentSession(subagentSession, loweringOptions);
+    const createdAt = valueAfter(args, "--created-at");
+    const recordMetadata = jsonObjectArg(args, "--record-metadata-json");
+    const record = await withDelegatedWorkArtifactStore(workStorePath, (store) => store.save({
+      ...(recordId !== undefined ? { id: recordId } : {}),
+      artifact,
+      source: valueAfter(args, "--source") ?? (worker.manifest !== undefined ? "mailbox-worker-adapter" : "mailbox-worker"),
+      tags: uniqueCliStrings([
+        "mailbox-worker",
+        session.id,
+        delivery.id,
+        ...(worker.manifest !== undefined ? [worker.manifest.adapterId] : []),
+        ...valuesAfter(args, "--tag")
+      ]),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+      ...(recordMetadata !== undefined ? { metadata: recordMetadata } : {})
+    }));
+
+    const defaultAckStatus: AgentMailboxAcknowledgementStatus = subagentSession.status === "succeeded" ? "handled" : "failed";
+    const ackStatus = valueAfter(args, "--ack-status") !== undefined
+      ? agentMailboxAcknowledgementStatusFromCli(valueAfter(args, "--ack-status")!)
+      : defaultAckStatus;
+    const acknowledged = await mailboxStore.acknowledgeDelivery(delivery.id, {
+      by: agentMailboxReference(claimerId, claimerKind),
+      status: ackStatus,
+      ...(valueAfter(args, "--ack-at") !== undefined ? { at: valueAfter(args, "--ack-at")! } : {}),
+      summary: valueAfter(args, "--ack-summary") ??
+        `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`,
+      evidenceRefs: uniqueCliStrings([
+        `omega://delegated-work-artifact-records/${record.id}`,
+        ...valuesAfter(args, "--ack-evidence-ref")
+      ]),
+      artifactRefs: uniqueCliStrings([
+        `omega://subagent-sessions/${subagentSession.id}/replay`,
+        ...valuesAfter(args, "--ack-artifact-ref")
+      ]),
+      metadata: {
+        subagentSessionId: subagentSession.id,
+        delegatedWorkRecordId: record.id,
+        mailboxSessionId: session.id,
+        mailboxDeliveryId: delivery.id,
+        ...(worker.manifest !== undefined ? { workerAdapterId: worker.manifest.adapterId } : {}),
+        ...(worker.workerAdapterRouteSource !== undefined ? { workerAdapterRouteSource: worker.workerAdapterRouteSource } : {})
+      }
+    });
+    const workerEventParseResult = workerEventParser !== undefined
+      ? { events: workerEventParser.events, errors: workerEventParser.errors }
+      : { events: [], errors: [] };
+    const interactiveResultDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
+      ? await mailboxStore.appendDelivery(delegatedWorkMailboxInteractiveTurnDeliveryInput({
+          args,
+          session,
+          delivery,
+          claimerId,
+          claimerKind,
+          kind: "result",
+          content: `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`,
+          evidenceRefs: [
+            `omega://delegated-work-artifact-records/${record.id}`,
+            `omega://agent-mailbox-deliveries/${delivery.id}`,
+            ...valuesAfter(args, "--ack-evidence-ref")
+          ],
+          artifactRefs: [
+            `omega://subagent-sessions/${subagentSession.id}/replay`,
+            ...valuesAfter(args, "--ack-artifact-ref")
+          ],
+          metadata: {
+            stage: "finished",
+            subagentSessionId: subagentSession.id,
+            subagentStatus: subagentSession.status,
+            delegatedWorkRecordId: record.id,
+            acknowledgementStatus: acknowledged.status
+          }
+        }))
+      : undefined;
+
+    const result = cleanCliJson({
+      claimed: true,
+      mailboxStorePath,
+      delegatedWorkStorePath: workStorePath,
+      subagentSessionStorePath,
+      workerAdapter: worker.manifest !== undefined ? delegatedWorkerAdapterManifestToJson(worker.manifest) : undefined,
+      workerAdapterRouteSource: worker.workerAdapterRouteSource,
+      delivery: agentMailboxDeliveryToJson(delivery),
+      subagentSession: delegatedWorkSubagentSessionSummary(subagentSession),
+      record: omegaDelegatedWorkArtifactRecordToJson(record),
+      acknowledgement: agentMailboxDeliveryToJson(acknowledged),
+      interactiveTurns: [interactiveProgressDelivery, ...interactiveWorkerEventDeliveries, interactiveResultDelivery]
+        .filter((turn): turn is AgentMailboxDelivery => turn !== undefined)
+        .map(agentMailboxDeliveryToJson),
+      ...(workerEventParseResult.errors.length > 0 ? { workerEventParseErrors: workerEventParseResult.errors } : {}),
+      ...(workerEventParseResult.events.length > 0 ? { workerEvents: workerEventParseResult.events.length } : {})
+    });
+    results.push(result);
+    if (subagentSession.status !== "succeeded") {
+      failure = true;
+      if (!hasFlag(args, "--continue-on-failure")) {
+        stopReason = "failure";
+        break;
+      }
+    }
+  }
+  if (!failure && loop.maxDeliveries !== undefined && results.length >= loop.maxDeliveries) {
+    stopReason = "max-deliveries";
+  }
+
+  if (traceOut) {
+    await mkdir(path.dirname(traceOut), { recursive: true });
+    await writeFile(traceOut, `${JSON.stringify(trace.events, null, 2)}\n`, "utf8");
+  }
+
+  const endedAtMs = Date.now();
+  const loopSummary = {
+    processed: results.length,
+    idlePolls,
+    stoppedReason: stopReason,
+    startedAt,
+    endedAt: new Date(endedAtMs).toISOString(),
+    durationMs: endedAtMs - startedAtMs,
+    watch: loop.watch
+  };
+  if (!hasFlag(args, "--quiet") && hasFlag(args, "--json")) {
+    writeJson({
+      mailboxStorePath,
+      delegatedWorkStorePath: workStorePath,
+      subagentSessionStorePath,
+      ...loopSummary,
+      ...(results.length === 0 ? { claimed: false, sessionId, toId } : {}),
+      results,
+      traceEvents: trace.events.length,
+      ...(traceOut !== undefined ? { traceOut } : {})
+    });
+  } else if (!hasFlag(args, "--quiet")) {
+    if (results.length === 0) {
+      process.stdout.write(`No claimable mailbox delivery for ${toId} in ${sessionId}.\n`);
+    }
+    for (const result of results) {
+      const record = result.record as { readonly id?: string; readonly status?: string };
+      const subagentSession = result.subagentSession as { readonly id?: string; readonly status?: string };
+      process.stdout.write(`Mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
+    }
+  }
+  return failure ? 1 : 0;
+}
+
+async function delegatedWorkMailboxRunRemote(
+  args: string[],
+  serverUrlInput: string,
+  deps: DelegatedWorkMailboxRunCommandDeps
+): Promise<number> {
+  const {
+    valueAfter,
+    valuesAfter,
+    optionalInt,
+    hasFlag,
+    jsonObjectArg,
+    cleanCliJson,
+    uniqueCliStrings,
+    sanitizeCliId,
+    writeJson,
+    delegatedWorkMailboxLoopConfig,
+    delegatedWorkMailboxWorkerFromArgs,
+    delegatedWorkMailboxRecordId,
+    delegatedWorkMailboxInteractiveTurnDeliveryInput,
+    delegatedWorkMailboxMaybeAnswerWorkerQuestion,
+    delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer,
+    delegatedWorkMailboxMaybePollHostedWorkerControlAnswer,
+    delegatedWorkMailboxShouldEmitInteractiveTurns,
+    delegatedWorkMailboxShouldParseWorkerEvents,
+    delegatedWorkMailboxLoweringOptions,
+    delegatedWorkSubagentSessionSummary,
+    normalizeServerUrl,
+    serverAuthFromArgs,
+    getRemoteAgentMailboxSession,
+    claimRemoteAgentMailboxDelivery,
+    appendRemoteAgentMailboxDelivery,
+    acknowledgeRemoteAgentMailboxDelivery,
+    saveRemoteDelegatedWorkArtifactRecord
+  } = deps;
+  const serverUrl = normalizeServerUrl(serverUrlInput);
+  const auth = serverAuthFromArgs(args);
+  const sessionId = agentMailboxSessionIdFromArgs(args, deps.mailboxRunValueFlags);
+  const toId = valueAfter(args, "--to") ?? valueAfter(args, "--to-id") ?? valueAfter(args, "--worker") ?? valueAfter(args, "--worker-id") ?? "agent:worker";
+  const claimerId = valueAfter(args, "--claimer") ?? valueAfter(args, "--claimer-id") ?? toId;
+  const claimerKind = valueAfter(args, "--claimer-kind") ?? "subagent";
+  const loop = delegatedWorkMailboxLoopConfig(args);
+  const traceOut = valueAfter(args, "--trace-out");
+  const subagentSessionStorePath = valueAfter(args, "--subagent-session-store") ??
+    valueAfter(args, "--session-store") ??
+    ".omega/subagent-sessions.json";
+  const results: JsonObject[] = [];
+  const trace = new InMemoryTraceSink();
+  const startedAtMs = Date.now();
+  const startedAt = new Date(startedAtMs).toISOString();
+  let idlePolls = 0;
+  let stopReason: DelegatedWorkMailboxStopReason = "idle";
+  let failure = false;
+
+  while (loop.maxDeliveries === undefined || results.length < loop.maxDeliveries) {
+    const session = await getRemoteAgentMailboxSession(serverUrl, auth, sessionId);
+    const delivery = await claimRemoteAgentMailboxDelivery(serverUrl, auth, sessionId, cleanCliJson({
+      to: toId,
+      claimer: agentMailboxReference(claimerId, claimerKind),
+      ...(valueAfter(args, "--intent") !== undefined ? { intent: agentMessageIntentFromCli(valueAfter(args, "--intent")!) } : {}),
+      ...(valueAfter(args, "--thread-id") !== undefined ? { threadId: valueAfter(args, "--thread-id")! } : {}),
+      ...(valueAfter(args, "--now") !== undefined ? { now: valueAfter(args, "--now")! } : {}),
+      ...(optionalInt(args, "--lease-ms") !== undefined ? { leaseMs: optionalInt(args, "--lease-ms")! } : {}),
+      metadata: {
+        source: "omega-cli",
+        surface: "delegated-work-mailbox-run",
+        transport: "server"
+      }
+    }));
+    if (delivery === undefined) {
+      idlePolls += 1;
+      if (!loop.watch) {
+        stopReason = "idle";
+        break;
+      }
+      if (loop.idleTimeoutMs !== undefined && Date.now() - startedAtMs >= loop.idleTimeoutMs) {
+        stopReason = "idle-timeout";
+        break;
+      }
+      if (loop.maxIdlePolls !== undefined && idlePolls >= loop.maxIdlePolls) {
+        stopReason = "max-idle-polls";
+        break;
+      }
+      await sleep(loop.pollMs);
+      continue;
+    }
+    idlePolls = 0;
+
+    const worker = await delegatedWorkMailboxWorkerFromArgs(args, agentMailboxDeliveryTask(delivery, session, args), delivery, { serverUrl, auth });
+    const cwd = path.resolve(valueAfter(args, "--cwd") ?? worker.cwd ?? process.cwd());
+    const recordId = delegatedWorkMailboxRecordId(args, delivery, results.length, loop.maxDeliveries);
+    const workerControlResponder = await delegatedWorkMailboxWorkerControlResponderProfile(args, cwd);
+    const workerControlFilePath = delegatedWorkMailboxWorkerControlFilePath(args, cwd, delivery, workerControlResponder);
+    const workerControlEnv = delegatedWorkMailboxWorkerControlEnv(workerControlFilePath);
+    let liveSubagentSessionId: string | undefined;
+    const interactiveWorkerEventDeliveries: AgentMailboxDelivery[] = [];
+    const workerEventParser = delegatedWorkMailboxShouldParseWorkerEvents(args)
+      ? createDelegatedWorkMailboxWorkerEventStreamParser(args, async (workerEvent) => {
+          const workerEventDelivery = await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
+            args,
+            session,
+            delivery,
+            claimerId,
+            claimerKind,
+            kind: workerEvent.kind,
+            content: workerEvent.content,
+            ...(workerEvent.intent !== undefined ? { intent: workerEvent.intent } : {}),
+            contextRefs: workerEvent.contextRefs,
+            memoryRefs: workerEvent.memoryRefs,
+            traceRefs: workerEvent.traceRefs,
+            evidenceRefs: [
+              ...workerEvent.evidenceRefs,
+              ...(recordId !== undefined ? [`omega://delegated-work-artifact-records/${recordId}`] : []),
+              `omega://agent-mailbox-deliveries/${delivery.id}`
+            ],
+            artifactRefs: [
+              ...workerEvent.artifactRefs,
+              ...(liveSubagentSessionId !== undefined ? [`omega://subagent-sessions/${liveSubagentSessionId}/replay`] : [])
+            ],
+            messageIdSuffix: `worker-event-${workerEvent.index}`,
+            allowContentOverride: false,
+            metadata: {
+              ...workerEvent.metadata,
+              stage: "worker_event",
+              transport: "server",
+              live: true,
+              ...(liveSubagentSessionId !== undefined ? { subagentSessionId: liveSubagentSessionId } : {}),
+              ...(recordId !== undefined ? { delegatedWorkRecordId: recordId } : {})
+            }
+          }) as unknown as JsonObject);
+          interactiveWorkerEventDeliveries.push(workerEventDelivery);
+          const answerDelivery = await delegatedWorkMailboxMaybeAnswerWorkerQuestion({
+            args,
+            session,
+            delivery,
+            workerEvent,
+            workerEventDelivery,
+            claimerId,
+            claimerKind,
+            ...(workerControlFilePath !== undefined ? { controlFilePath: workerControlFilePath } : {}),
+            ...(workerControlResponder !== undefined ? { responderProfile: workerControlResponder } : {}),
+            ...(recordId !== undefined ? { recordId } : {}),
+            ...(liveSubagentSessionId !== undefined ? { liveSubagentSessionId } : {}),
+            transport: "server",
+            cwd,
+            appendDelivery: (input) => appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, input as unknown as JsonObject)
+          });
+          if (answerDelivery !== undefined) {
+            interactiveWorkerEventDeliveries.push(answerDelivery);
+          } else {
+            let hostedAnswerDelivery = await delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer({
+              args,
+              serverUrl,
+              auth,
+              session,
+              delivery,
+              workerEvent,
+              workerEventDelivery,
+              claimerId,
+              claimerKind,
+              ...(workerControlFilePath !== undefined ? { controlFilePath: workerControlFilePath } : {}),
+              ...(recordId !== undefined ? { recordId } : {}),
+              ...(liveSubagentSessionId !== undefined ? { liveSubagentSessionId } : {})
+            });
+            if (hostedAnswerDelivery === undefined) {
+              hostedAnswerDelivery = await delegatedWorkMailboxMaybePollHostedWorkerControlAnswer({
+                args,
+                serverUrl,
+                auth,
+                session,
+                delivery,
+                workerEvent,
+                workerEventDelivery,
+                claimerId,
+                claimerKind,
+                ...(workerControlFilePath !== undefined ? { controlFilePath: workerControlFilePath } : {}),
+                ...(recordId !== undefined ? { recordId } : {}),
+                ...(liveSubagentSessionId !== undefined ? { liveSubagentSessionId } : {})
+              });
+            }
+            if (hostedAnswerDelivery !== undefined) {
+              interactiveWorkerEventDeliveries.push(hostedAnswerDelivery);
+            }
+          }
+        })
+      : undefined;
+    const interactiveProgressDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
+      ? await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
+          args,
+          session,
+          delivery,
+          claimerId,
+          claimerKind,
+          kind: "progress",
+          content: `Mailbox worker ${claimerId} started delivery ${delivery.id}.`,
+          evidenceRefs: [`omega://agent-mailbox-deliveries/${delivery.id}`],
+          metadata: {
+            stage: "started",
+            transport: "server"
+          }
+        }) as unknown as JsonObject)
+      : undefined;
+    const supervisor = new SubagentSupervisor({
+      store: redactingSubagentSessionStore(new FileSubagentSessionStore(subagentSessionStorePath), subagentRedactionSecrets(args, worker.profile.env))
+    });
+    const sandbox = subagentSandboxFromArgs(args, cwd);
+    let subagentSession: SubagentSessionRecord;
+    try {
+      const started = await supervisor.start({
+        task: worker.task,
+        profile: worker.profile,
+        sandbox,
+        trace: teeWithDefaultTraceEgress(trace),
+        parent: {
+          traceId: valueAfter(args, "--trace-id") ?? `trace_mailbox_${sanitizeCliId(sessionId)}`,
+          runId: valueAfter(args, "--run-id") ?? `run_mailbox_${sanitizeCliId(delivery.id)}`,
+          sessionId
+        },
+        ...(worker.stdin !== undefined ? { stdin: worker.stdin } : {}),
+        ...(worker.timeoutMs !== undefined ? { timeoutMs: worker.timeoutMs } : {}),
+        ...(workerControlEnv !== undefined ? { env: workerControlEnv } : {}),
+        ...(workerEventParser !== undefined ? {
+          onStdoutChunk: (chunk: string) => workerEventParser.onChunk("stdout", chunk),
+          onStderrChunk: (chunk: string) => workerEventParser.onChunk("stderr", chunk)
+        } : {}),
+        metadata: {
+          source: "omega-cli",
+          surface: "delegated-work-mailbox-run",
+          transport: "server",
+          workspace: cwd,
+          mailboxSessionId: session.id,
+          mailboxDeliveryId: delivery.id,
+          mailboxMessageId: delivery.message.id,
+          mailboxThreadId: delivery.threadId ?? "",
+          mailboxFromId: delivery.message.from.id,
+          mailboxToId: delivery.message.to.id,
+          ...(worker.manifest !== undefined ? { workerAdapterId: worker.manifest.adapterId } : {}),
+          ...(worker.workerAdapterRouteSource !== undefined ? { workerAdapterRouteSource: worker.workerAdapterRouteSource } : {})
+        }
+      });
+      liveSubagentSessionId = started.id;
+      subagentSession = await supervisor.wait(started.id);
+      if (workerEventParser !== undefined) {
+        await workerEventParser.close();
+      }
+    } finally {
+      supervisor.dispose();
+    }
+
+    const loweringOptions = delegatedWorkMailboxLoweringOptions(args, session, delivery, worker.manifest, worker.adapterRecord);
+    const artifact = createDelegatedWorkSessionFromSubagentSession(subagentSession, loweringOptions);
+    const createdAt = valueAfter(args, "--created-at");
+    const recordMetadata = jsonObjectArg(args, "--record-metadata-json");
+    const record = await saveRemoteDelegatedWorkArtifactRecord(serverUrl, auth, cleanCliJson({
+      ...(recordId !== undefined ? { id: recordId } : {}),
+      artifact,
+      source: valueAfter(args, "--source") ?? (worker.manifest !== undefined ? "mailbox-worker-adapter" : "mailbox-worker"),
+      tags: uniqueCliStrings([
+        "mailbox-worker",
+        session.id,
+        delivery.id,
+        "server",
+        ...(worker.manifest !== undefined ? [worker.manifest.adapterId] : []),
+        ...valuesAfter(args, "--tag")
+      ]),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+      ...(recordMetadata !== undefined ? { metadata: recordMetadata } : {})
+    }));
+
+    const defaultAckStatus: AgentMailboxAcknowledgementStatus = subagentSession.status === "succeeded" ? "handled" : "failed";
+    const ackStatus = valueAfter(args, "--ack-status") !== undefined
+      ? agentMailboxAcknowledgementStatusFromCli(valueAfter(args, "--ack-status")!)
+      : defaultAckStatus;
+    const acknowledged = await acknowledgeRemoteAgentMailboxDelivery(serverUrl, auth, delivery.id, cleanCliJson({
+      by: agentMailboxReference(claimerId, claimerKind),
+      status: ackStatus,
+      ...(valueAfter(args, "--ack-at") !== undefined ? { at: valueAfter(args, "--ack-at")! } : {}),
+      summary: valueAfter(args, "--ack-summary") ??
+        `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`,
+      evidenceRefs: uniqueCliStrings([
+        `omega://delegated-work-artifact-records/${record.id}`,
+        ...valuesAfter(args, "--ack-evidence-ref")
+      ]),
+      artifactRefs: uniqueCliStrings([
+        `omega://subagent-sessions/${subagentSession.id}/replay`,
+        ...valuesAfter(args, "--ack-artifact-ref")
+      ]),
+      metadata: {
+        subagentSessionId: subagentSession.id,
+        delegatedWorkRecordId: record.id,
+        mailboxSessionId: session.id,
+        mailboxDeliveryId: delivery.id,
+        transport: "server",
+        ...(worker.manifest !== undefined ? { workerAdapterId: worker.manifest.adapterId } : {}),
+        ...(worker.workerAdapterRouteSource !== undefined ? { workerAdapterRouteSource: worker.workerAdapterRouteSource } : {})
+      }
+    }));
+    const workerEventParseResult = workerEventParser !== undefined
+      ? { events: workerEventParser.events, errors: workerEventParser.errors }
+      : { events: [], errors: [] };
+    const interactiveResultDelivery = delegatedWorkMailboxShouldEmitInteractiveTurns(args)
+      ? await appendRemoteAgentMailboxDelivery(serverUrl, auth, session.id, delegatedWorkMailboxInteractiveTurnDeliveryInput({
+          args,
+          session,
+          delivery,
+          claimerId,
+          claimerKind,
+          kind: "result",
+          content: `Mailbox worker ${subagentSession.status}; delegated-work record ${record.id}.`,
+          evidenceRefs: [
+            `omega://delegated-work-artifact-records/${record.id}`,
+            `omega://agent-mailbox-deliveries/${delivery.id}`,
+            ...valuesAfter(args, "--ack-evidence-ref")
+          ],
+          artifactRefs: [
+            `omega://subagent-sessions/${subagentSession.id}/replay`,
+            ...valuesAfter(args, "--ack-artifact-ref")
+          ],
+          metadata: {
+            stage: "finished",
+            transport: "server",
+            subagentSessionId: subagentSession.id,
+            subagentStatus: subagentSession.status,
+            delegatedWorkRecordId: record.id,
+            acknowledgementStatus: acknowledged.status
+          }
+        }) as unknown as JsonObject)
+      : undefined;
+
+    const result = cleanCliJson({
+      claimed: true,
+      serverUrl,
+      subagentSessionStorePath,
+      workerAdapter: worker.manifest !== undefined ? delegatedWorkerAdapterManifestToJson(worker.manifest) : undefined,
+      workerAdapterRouteSource: worker.workerAdapterRouteSource,
+      delivery: agentMailboxDeliveryToJson(delivery),
+      subagentSession: delegatedWorkSubagentSessionSummary(subagentSession),
+      record: omegaDelegatedWorkArtifactRecordToJson(record),
+      acknowledgement: agentMailboxDeliveryToJson(acknowledged),
+      interactiveTurns: [interactiveProgressDelivery, ...interactiveWorkerEventDeliveries, interactiveResultDelivery]
+        .filter((turn): turn is AgentMailboxDelivery => turn !== undefined)
+        .map(agentMailboxDeliveryToJson),
+      ...(workerEventParseResult.errors.length > 0 ? { workerEventParseErrors: workerEventParseResult.errors } : {}),
+      ...(workerEventParseResult.events.length > 0 ? { workerEvents: workerEventParseResult.events.length } : {})
+    });
+    results.push(result);
+    if (subagentSession.status !== "succeeded") {
+      failure = true;
+      if (!hasFlag(args, "--continue-on-failure")) {
+        stopReason = "failure";
+        break;
+      }
+    }
+  }
+  if (!failure && loop.maxDeliveries !== undefined && results.length >= loop.maxDeliveries) {
+    stopReason = "max-deliveries";
+  }
+
+  if (traceOut) {
+    await mkdir(path.dirname(traceOut), { recursive: true });
+    await writeFile(traceOut, `${JSON.stringify(trace.events, null, 2)}\n`, "utf8");
+  }
+
+  const endedAtMs = Date.now();
+  const loopSummary = {
+    processed: results.length,
+    idlePolls,
+    stoppedReason: stopReason,
+    startedAt,
+    endedAt: new Date(endedAtMs).toISOString(),
+    durationMs: endedAtMs - startedAtMs,
+    watch: loop.watch
+  };
+  if (!hasFlag(args, "--quiet") && hasFlag(args, "--json")) {
+    writeJson({
+      serverUrl,
+      subagentSessionStorePath,
+      ...loopSummary,
+      ...(results.length === 0 ? { claimed: false, sessionId, toId } : {}),
+      results,
+      traceEvents: trace.events.length,
+      ...(traceOut !== undefined ? { traceOut } : {})
+    });
+  } else if (!hasFlag(args, "--quiet")) {
+    if (results.length === 0) {
+      process.stdout.write(`No claimable hosted mailbox delivery for ${toId} in ${sessionId}.\n`);
+    }
+    for (const result of results) {
+      const record = result.record as { readonly id?: string; readonly status?: string };
+      const subagentSession = result.subagentSession as { readonly id?: string; readonly status?: string };
+      process.stdout.write(`Hosted mailbox delivery processed: record=${record.id ?? "unknown"} session=${subagentSession.id ?? "unknown"} status=${subagentSession.status ?? record.status ?? "unknown"}\n`);
+    }
+  }
+  return failure ? 1 : 0;
+}

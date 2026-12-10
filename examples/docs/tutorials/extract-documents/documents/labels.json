@@ -1,0 +1,36 @@
+{
+  "acme-inv-2041.txt": {
+    "vendor": "ACME Parts Ltd",
+    "invoiceNumber": "INV-2041",
+    "issueDate": "2026-03-12",
+    "currency": "USD",
+    "lineItems": [
+      { "description": "Widget", "quantity": 3, "unitPrice": 12.5 },
+      { "description": "Gadget", "quantity": 2, "unitPrice": 7.25 }
+    ],
+    "total": 52
+  },
+  "brightline-inv-7730.txt": {
+    "vendor": "Brightline Print Ltd",
+    "invoiceNumber": "BL-7730",
+    "issueDate": "2026-04-03",
+    "currency": "GBP",
+    "lineItems": [
+      { "description": "Business cards", "quantity": 200, "unitPrice": 0.45 },
+      { "description": "Poster A2", "quantity": 2, "unitPrice": 75 }
+    ],
+    "total": 240
+  },
+  "northwind-inv-0193.txt": {
+    "vendor": "Northwind Büro GmbH",
+    "invoiceNumber": "NW-0193",
+    "issueDate": "2026-03-18",
+    "currency": "EUR",
+    "lineItems": [
+      { "description": "Ordner A4 (binder)", "quantity": 10, "unitPrice": 3.2 },
+      { "description": "Druckerpapier 500 Blatt (printer paper)", "quantity": 4, "unitPrice": 5.5 },
+      { "description": "Tischleuchte (desk lamp)", "quantity": 1, "unitPrice": 101.4 }
+    ],
+    "total": 155.4
+  }
+}

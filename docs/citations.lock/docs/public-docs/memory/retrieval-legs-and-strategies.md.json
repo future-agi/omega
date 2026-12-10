@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/retrieval-legs-and-strategies.md": {
+      "packages/memory/src/embedding.ts:277-279": [{ "text": "", "sha": "7807d5f115f2" }],
+      "packages/memory/src/graph/extract.ts:326-334": [{ "text": "// Authored tags are admitted verbatim: the user said these are what the memory is about, which is", "sha": "fb90704d3039" }],
+      "packages/memory/src/graph/graph.ts:375-385": [{ "text": "const isAssociative = (record: EntityRecord): boolean => {", "sha": "de2799d139bc" }],
+      "packages/memory/src/graph/graph.ts:56-62": [{ "text": "const EXACT_SEED_WEIGHT = 1;", "sha": "e7f844468805" }],
+      "packages/memory/src/graph/graph.ts:665-680": [{ "text": "function resolveSpecificity(", "sha": "e13f92fd3841" }],
+      "packages/memory/src/graph/types.ts:71": [{ "text": "export const DEFAULT_GRAPH_HOP_DECAY = 0.5;", "sha": "4db9b076633c" }],
+      "packages/memory/src/memory-graph-recall.ts:187-250": [{ "text": "export async function resolveMemoryGraphSearchOptions(", "sha": "37f55885daf1" }],
+      "packages/memory/src/memory-graph-recall.ts:221-223": [{ "text": "if (expansion.seedEntityIds.length === 0) {", "sha": "8e56cee8da85" }],
+      "packages/memory/src/stores/memory.ts:11692-11695": [{ "text": "if (memoryPreferenceIntentOwner(query) === undefined || memoryPreferenceIntentCue(cueText) === undefined", "sha": "d67e66ee09ae" }],
+      "packages/memory/src/stores/memory.ts:14597-14749": [{ "text": "// Unstemmed: the query's words against the record's words.", "sha": "4bfa62695924" }],
+      "packages/memory/src/stores/memory.ts:14692-14693": [{ "text": "const recency = memoryRecencyScore(record);", "sha": "b679f895fd91" }],
+      "packages/memory/src/strategy/classify.ts:64-192": [{ "text": "const CUES: readonly Cue[] = [", "sha": "9ded6629abf8" }],
+      "packages/memory/src/strategy/coverage.ts:65-162": [{ "text": "export function coverageRerank<T extends CoverageCandidate>(", "sha": "0c120c9680f3" }],
+      "packages/memory/src/strategy/plan.ts:52-66": [{ "text": "const OVERRIDES: Readonly<Record<MemoryRetrievalStrategy, MemoryRetrievalPolicy>> = {", "sha": "7ef3ecd190da" }],
+      "packages/memory/src/strategy/plan.ts:88-122": [{ "text": "/**", "sha": "fdc12f2ca3db" }],
+      "packages/memory/src/strategy/types.ts:142-145": [{ "text": "export const DEFAULT_COVERAGE_WEIGHT = 0.35;", "sha": "6f7add8514ba" }]
+    }
+  }
+}

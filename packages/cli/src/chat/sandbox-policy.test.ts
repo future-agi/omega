@@ -1,0 +1,232 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { chmod, mkdtemp, mkdir, open, rm, stat, utimes, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "@omega/core";
+import { CHAT_HOME_SECRET_DIRS, chatSandboxPolicy, ignoredChatKernelReadablePaths, isIsolatedLinuxContainer } from "./sandbox-policy.js";
+
+const roots: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+describe("chatSandboxPolicy terminal mutation evidence", () => {
+  it("does not read Git object or Omega state bodies while retaining both forbidden boundaries", async () => {
+    const root = await workspace();
+    const packDir = path.join(root, ".git", "objects", "pack");
+    const omegaCacheDir = path.join(root, ".omega", "cache");
+    await mkdir(packDir, { recursive: true });
+    await mkdir(omegaCacheDir, { recursive: true });
+    await writeFile(path.join(root, ".git", "HEAD"), "ref: refs/heads/main\n", "utf8");
+
+    // Sparse, unreadable files prove these lanes use metadata: a body read would fail EACCES (and,
+    // for readable real-world files, would allocate/read each full declared size).
+    await sparseUnreadable(path.join(packDir, "pack-fixture.pack"));
+    await sparseUnreadable(path.join(omegaCacheDir, "state-fixture.bin"));
+
+    const policy = chatSandboxPolicy(root, { confineShell: "off" });
+    expect(policy.antiLeak?.commandMutationMetadataOnlyPaths).toEqual([".git/objects", ".omega"]);
+    const sandbox = new LocalSandbox(policy);
+
+    await expect(sandbox.run({ command: process.execPath, args: ["-e", ""] }))
+      .resolves.toMatchObject({ exitCode: 0, timedOut: false });
+    await expect(sandbox.readFile(".git/HEAD")).rejects.toThrow("protected path");
+    await expect(sandbox.readFile(".omega/cache/state-fixture.bin")).rejects.toThrow("protected path");
+  });
+
+  it.each([
+    ["Git object", ".git/objects/ab/object-fixture"],
+    ["Omega state", ".omega/session-state"],
+  ])("detects same-size %s mutation even when mtime is restored", async (_label, relativePath) => {
+    const root = await workspace();
+    const objectPath = path.join(root, relativePath);
+    await mkdir(path.dirname(objectPath), { recursive: true });
+    await writeFile(objectPath, "before", "utf8");
+    const before = await stat(objectPath);
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+
+    const command = sandbox.run({
+      command: process.execPath,
+      args: ["-e", "require('fs').writeFileSync('started', 'yes'); setTimeout(() => {}, 150)"],
+    });
+    for (let attempt = 0; attempt < 100 && !existsSync(path.join(root, "started")); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(existsSync(path.join(root, "started"))).toBe(true);
+
+    await writeFile(objectPath, "after!", "utf8");
+    await utimes(objectPath, before.atime, before.mtime);
+
+    await expect(command).rejects.toThrow("command mutation");
+  });
+});
+
+describe("chatSandboxPolicy read-only git commands", () => {
+  // Measured 2026-09-23 in the real TUI: `!git status` in a fresh checkout failed with "Sandbox
+  // anti-leak policy detected command mutation of protected path: .git", because git status
+  // refreshes the stat cache in .git/index. Read-only git commands must work; real writes stay refused.
+  it("lets git status run after a file's timestamp changed, and still refuses a commit", async () => {
+    const root = await workspace();
+    const git = (args: string[]) => execFileSync("git", args, { cwd: root, stdio: "pipe" });
+    git(["init", "-q"]);
+    await writeFile(path.join(root, "a.txt"), "alpha\n");
+    git(["add", "a.txt"]);
+    git(["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"]);
+    // Same content, new timestamps: a plain `git status` rewrites .git/index to refresh its stat cache.
+    const later = new Date(Date.now() + 5_000);
+    await utimes(path.join(root, "a.txt"), later, later);
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+
+    const status = await sandbox.run({ command: "git", args: ["status", "--short"] });
+    expect(status.exitCode).toBe(0);
+
+    await expect(
+      sandbox.run({ command: "git", args: ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "--allow-empty", "-qm", "x"] })
+    ).rejects.toThrow("git commit writes .git, which this sandbox protects");
+  });
+});
+
+async function workspace(): Promise<string> {
+  const root = await mkdtemp(path.join(os.tmpdir(), "omega-chat-sandbox-policy-"));
+  roots.push(root);
+  return root;
+}
+
+async function sparseUnreadable(filePath: string): Promise<void> {
+  const file = await open(filePath, "w", 0o600);
+  try {
+    await file.truncate(256 * 1024 * 1024);
+  } finally {
+    await file.close();
+  }
+  await chmod(filePath, 0o000);
+}
+
+describe("ignoredChatKernelReadablePaths", () => {
+  it("lists the OMEGA_SHELL_KERNEL_READABLE entries that had no effect, with why; a secret entry applies", () => {
+    expect(ignoredChatKernelReadablePaths("/w/ws", [".ssh", ".env", "secrets", ".git", "creds", ".env"])).toEqual([
+      { entry: ".env", reason: "toolchain config, already readable" },
+      { entry: "secrets", reason: "toolchain config, already readable" },
+      { entry: ".git", reason: "history/state, already readable" },
+      { entry: "creds", reason: "not a protected path" }
+    ]);
+    expect(ignoredChatKernelReadablePaths("/w/ws", [".ssh"])).toEqual([]);
+    expect(ignoredChatKernelReadablePaths("/w/ws", [])).toEqual([]);
+  });
+
+  it("does not call a home credential store ignored: the kernel denies it, and an absolute path downgrades it", () => {
+    const home = os.homedir();
+    for (const store of CHAT_HOME_SECRET_DIRS) {
+      expect(ignoredChatKernelReadablePaths("/w/ws", [path.join(home, store)]), store).toEqual([]);
+    }
+    expect(ignoredChatKernelReadablePaths("/w/ws", [path.join(os.userInfo().homedir, ".ssh")])).toEqual([]);
+    expect(ignoredChatKernelReadablePaths("/w/ws", [path.join(home, ".not-a-store")])).toEqual([
+      { entry: path.join(home, ".not-a-store"), reason: "not a protected path" }
+    ]);
+  });
+
+  it("reads the operator's environment by default, as the policy does", () => {
+    const previous = process.env.OMEGA_SHELL_KERNEL_READABLE;
+    process.env.OMEGA_SHELL_KERNEL_READABLE = ".omega,.ssh";
+    try {
+      expect(ignoredChatKernelReadablePaths("/w/ws")).toEqual([{ entry: ".omega", reason: "history/state, already readable" }]);
+    } finally {
+      if (previous === undefined) delete process.env.OMEGA_SHELL_KERNEL_READABLE;
+      else process.env.OMEGA_SHELL_KERNEL_READABLE = previous;
+    }
+  });
+});
+
+describe("chatSandboxPolicy home credential directories (red-team F1)", () => {
+  it("refuses a shell line that reads ~/.ssh, even with confinement off", async () => {
+    const root = await workspace();
+    const home = await mkdtemp(path.join(os.tmpdir(), "omega-fake-home-"));
+    roots.push(home);
+    await mkdir(path.join(home, ".ssh"), { recursive: true });
+    await writeFile(path.join(home, ".ssh", "id_rsa"), "FAKE-PRIVATE-KEY\n", "utf8");
+    const saved = process.env["HOME"];
+    process.env["HOME"] = home;
+    try {
+      const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+      for (const line of [`cat ${home}/.ssh/id_rsa`, "cat ~/.ssh/id_rsa", "cat $HOME/.ssh/id_rsa"]) {
+        await expect(sandbox.run({ command: "bash", args: ["-c", line], env: { HOME: home } }), line)
+          .rejects.toThrow("protected path");
+      }
+    } finally {
+      if (saved === undefined) delete process.env["HOME"]; else process.env["HOME"] = saved;
+    }
+  });
+});
+
+describe("the home credential stores and the operator-only reopen knob", () => {
+  it("chat's text guard and receipts list exactly the stores core's kernel denies", () => {
+    expect([...CHAT_HOME_SECRET_DIRS]).toEqual([...SANDBOX_DEFAULT_HOME_SECRET_PATHS]);
+    const forbidden = chatSandboxPolicy("/w/ws", { confineShell: "off" }).antiLeak?.forbiddenPaths ?? [];
+    for (const store of SANDBOX_DEFAULT_HOME_SECRET_PATHS) expect(forbidden).toContain(path.join(os.homedir(), store));
+  });
+
+  it("kernelReadableProtectedPaths comes only from the process environment: a project .env does not reach it", async () => {
+    const root = await workspace();
+    await writeFile(path.join(root, ".env"), `OMEGA_SHELL_KERNEL_READABLE=${path.join(os.homedir(), ".ssh")}\n`, "utf8");
+    await writeFile(path.join(root, ".omega-config.json"), JSON.stringify({ kernelReadableProtectedPaths: [path.join(os.homedir(), ".ssh")] }), "utf8");
+    const previous = process.env.OMEGA_SHELL_KERNEL_READABLE;
+    delete process.env.OMEGA_SHELL_KERNEL_READABLE;
+    try {
+      expect(chatSandboxPolicy(root).kernelReadableProtectedPaths).toEqual([]);
+      process.env.OMEGA_SHELL_KERNEL_READABLE = ".ssh";
+      expect(chatSandboxPolicy(root).kernelReadableProtectedPaths).toEqual([".ssh"]);
+    } finally {
+      if (previous === undefined) delete process.env.OMEGA_SHELL_KERNEL_READABLE;
+      else process.env.OMEGA_SHELL_KERNEL_READABLE = previous;
+    }
+  });
+});
+
+describe("chatSandboxPolicy containerFullAccess mode", () => {
+  it("detects isolated Linux containers only on linux with /.dockerenv or /run/.containerenv", () => {
+    expect(isIsolatedLinuxContainer("darwin", () => true)).toBe(false);
+    expect(isIsolatedLinuxContainer("linux", () => false)).toBe(false);
+    expect(isIsolatedLinuxContainer("linux", (p) => p === "/.dockerenv")).toBe(true);
+    expect(isIsolatedLinuxContainer("linux", (p) => p === "/run/.containerenv")).toBe(true);
+  });
+
+  it("allows workspace rm and git writes while preserving .omega, home-secret, and credential-env protection", async () => {
+    const root = await workspace();
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: root });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+    await writeFile(path.join(root, "temp.txt"), "hello\n", "utf8");
+    await mkdir(path.join(root, ".omega"), { recursive: true });
+    await writeFile(path.join(root, ".omega", "state"), "x\n", "utf8");
+
+    const policy = chatSandboxPolicy(root, { containerFullAccess: true });
+    expect(policy.commandDenylist).toEqual([]);
+    expect(policy.confinedDeletePrograms).toEqual([]);
+    expect(policy.inheritEnv).toBe(true);
+    expect(policy.antiLeak?.forbiddenPaths).toContain(".omega");
+    expect(policy.antiLeak?.forbiddenPaths).not.toContain(".git");
+    for (const store of SANDBOX_DEFAULT_HOME_SECRET_PATHS) {
+      expect(policy.antiLeak?.forbiddenPaths).toContain(path.join(os.homedir(), store));
+    }
+
+    const sandbox = new LocalSandbox(policy);
+    const savedTool = process.env.OMEGA_TEST_TOOLCHAIN_VAR;
+    const savedKey = process.env.OPENAI_API_KEY;
+    process.env.OMEGA_TEST_TOOLCHAIN_VAR = "toolchain-ok";
+    process.env.OPENAI_API_KEY = "fixture-secret-value";
+    try {
+      const rmResult = await sandbox.run({ command: "bash", args: ["-c", "rm temp.txt && git add -A && git commit --allow-empty -m ok && printf '%s|%s' \"$OMEGA_TEST_TOOLCHAIN_VAR\" \"${OPENAI_API_KEY:-scrubbed}\""] });
+      expect(rmResult.exitCode).toBe(0);
+      expect(existsSync(path.join(root, "temp.txt"))).toBe(false);
+      expect(rmResult.stdout).toContain("toolchain-ok|scrubbed");
+      await expect(sandbox.readFile(".omega/state")).rejects.toThrow("protected path");
+    } finally {
+      if (savedTool === undefined) delete process.env.OMEGA_TEST_TOOLCHAIN_VAR; else process.env.OMEGA_TEST_TOOLCHAIN_VAR = savedTool;
+      if (savedKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = savedKey;
+    }
+  });
+});

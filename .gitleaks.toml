@@ -1,0 +1,364 @@
+# Secret scanning for this repository (gitleaks 8.30 or later).
+#
+# The default gitleaks rules apply. The allowlist below names synthetic values only: test
+# fixtures, vendor documentation examples (such as AWS's published SigV4 test suite) and
+# documentation placeholders. Each was reviewed in its file and judged not to be a credential.
+# Each entry matches one exact value, so a real secret is still reported, even in the same file.
+#
+# A new finding is never added here by hand. Review it, record the verdict, and regenerate the
+# file with scripts/release/public-snapshot/gitleaks-allowlist.mjs.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Reviewed synthetic values (exact match on the secret)"
+regexTarget = "secret"
+regexes = [
+  # fca4aef80b59 generic-api-key: provenance key vendor_id in memory docs, not a credential (docs/memory/08-ingestion-connectors.md, docs/programs/memory-eval/LIVE-SOURCES-2026-07-28.md)
+  '''^\x76endor_id=C-8821$''',
+  # 5cbe763d21ed generic-api-key: model finish reason in an eval write-up, not a credential (docs/programs/memory-eval/ABSTENTION-447-2026-08-02.md)
+  '''^\x66inishReason=STOP$''',
+  # befa27d7cc2a generic-api-key: environment flag that turns on docs live tests, not a credential (docs/public-docs/how-to/agents/define-an-agent-in-files.md, docs/public-docs/how-to/agents/stop-a-stuck-loop.md, +5 more)
+  '''^\x4fMEGA_DOCS_LIVE=1$''',
+  # 6adbfd178516 generic-api-key: Slack's documented example signing secret (docs/public-docs/integrations/channels/end-to-end.md, examples/docs/integrations/channels/vendor-vectors.ts)
+  '''^\x38f742231b10e8888abcd99yyyzzz85a5$''',
+  # dd8231a9d668 curl-auth-header: doc and live-test placeholder bearer for a local LiteLLM container (docs/public-docs/integrations/models/openai-compatible.md, packages/core/src/openai-compatible-litellm.live.test.ts)
+  '''^\x73k-local-test$''',
+  # 915a294d0482 generic-api-key: documentation placeholder collector token in an OTLP header example (docs/public-docs/integrations/observability/otlp.md, examples/docs/integrations/ix2/otlp/options/environment/headers.test.ts, +1 more)
+  '''^\x78-scope-orgid=acme$''',
+  # 55192277c9e6 generic-api-key: an HTTP header name, not a value (docs/public-docs/integrations/protocols/a2a-options.md, docs/public-docs/integrations/protocols/a2a.md, +1 more)
+  '''^\x58-A2A-Delivery-Id$''',
+  # 77a6f5d3257a generic-api-key: credential name and resolution status in an adapter manifest example (docs/public-docs/integrations/protocols/runtime-adapters-options.md, examples/docs/integrations/ix2/runtime-adapters/options/manifest-input/credentials.test.ts)
+  '''^\x62illing-key=resolved$''',
+  # 37722a2161e2 generic-api-key: Synthetic non-credential redactor documentation example (docs/public-docs/integrations/tools/browser-options.md, packages/browser-tools-provider/src/page-logs-r12.test.ts)
+  '''^\x61bc123def456ghi789a$''',
+  # c8296fcdba3d github-pat: self-marked GitHub token example (EXAMPLE) (docs/public-docs/memory/write-guards.md, examples/docs/memory/write-guards/options/memory-write-gate-block-policy/block-policy.ts)
+  '''^\x67hp_EXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE0$''',
+  # 1b6254093fff generic-api-key: synthetic/non-credential fixture: Durable-run example result key in a documentation output record with status, bundle and content fields; not a credential or authentication operation. (docs/public-docs/orchestration/durable-runs-options.md)
+  '''^\x64t\x73k-1ce40c630df1f512e899d459$''',
+  # b5071d84f6b9 generic-api-key: synthetic/non-credential fixture: Generated durable-task example key in the documented release/mon task output. It is a task identity alongside taskId, epochId, stepId and leaseId, not a provider credential. (docs/public-docs/orchestration/durable-runs-options.md)
+  '''^\x64t\x73k-c92cb79f5e414af3a03f7ca4$''',
+  # 43037fe69710 generic-api-key: workflow resume key example (docs/public-docs/orchestration/workflows-options.md, examples/docs/orchestration/workflows/options/omega-wait-workflow-step-options/resume-key.test.ts, +1 more)
+  '''^\x64ocusign-envelope-42$''',
+  # ec0f1d66a62b generic-api-key: provenance key supplier_id in a cookbook test, not a credential (examples/cookbook/27-website-and-database-knowledge/index.test.mjs)
+  '''^\x73upplier_id=S-100$''',
+  # 1c0245aa09db generic-api-key: fixture password for a throwaway lease store in a cookbook test (examples/cookbook/73-multinode-tenant-lease/index.test.mjs)
+  '''^\x68unter2-lease-pw$''',
+  # 1aa7eaaca6c9 generic-api-key: planted leak string in a skill-signing test (examples/docs/how-to/tools/ht2/package-and-sign-a-skill.test.ts)
+  '''^\x73k-live-1234567890\.$''',
+  # 1bc448d7f746 generic-api-key: synthetic Future AGI secret key in a CLI test (packages/agent-harness/src/agents/cli.test.ts)
+  '''^\x73ynthetic-phase1-secret$''',
+  # 6733a53ce4a2 generic-api-key: synthetic Future AGI API key in a CLI test (packages/agent-harness/src/agents/cli.test.ts)
+  '''^\x73ynthetic-phase1-api$''',
+  # 457643f44d19 aws-access-token: sequential fake AWS key id in Dockerfile lint and redaction tests (packages/agent-server/src/deploy/build-config.test.ts, packages/core/src/secret-redaction.test.ts, +2 more)
+  '''^\x41KIAABCDEFGHIJKLMNOP$''',
+  # f1ed0a5c7068 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/agent-server/src/serve/langgraph-stream-errors.test.ts)
+  '''^\x73k-live-0123456789abcdefSECRET$''',
+  # 15cef4b629cc generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/agent-server/src/serve/langgraph-wire-thread-stream.test.ts, packages/browser-tools-provider/src/cdp-pipe-bridge.test.ts, +1 more)
+  '''^\x64GhlIHNhbXBsZSBub25jZQ==$''',
+  # 163294e0c31a generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/agent-server/src/serve/mounts/custom-asgi.test.ts)
+  '''^\x53YNTHETIC_SECRET_SENTINEL_30B$''',
+  # ff4e03224bee generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/agent-server/src/serve/run-store-url.postgres.test.ts, packages/cli/src/serve-run-store-url.test.ts)
+  '''^\x53up3rS3cretPassw0rd$''',
+  # 11ba14e00633 generic-api-key: planted leak string in a bridge redaction test (packages/bench/src/omega-tb-bridge-contract.test.ts)
+  '''^\x70rivate-key-123456$''',
+  # 177e0f3db76d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/browser-tools-provider/src/page-logs-r12.test.ts)
+  '''^\x33f9a1c7e5b2d8046$''',
+  # cf8553a0053e generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/browser-tools-provider/src/page-logs-r13.test.ts)
+  '''^\x5ak9xQ2mW7vB3nR8tY5uP1sD4fG6hJ0aQZ9$''',
+  # 672124622314 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/browser-tools-provider/src/page-logs-r14-live.test.ts)
+  '''^\x39f86d081884c7d659a2feaa0c55ad015$''',
+  # 8b32c24d5340 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/browser-tools-provider/src/page-logs-r16.test.ts)
+  '''^\x51Z9abcdefghijkl$''',
+  # 91f42361a4bc generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/browser-tools-provider/src/page-logs-r16.test.ts)
+  '''^\x73k-live-QZ9abcdefghijkl$''',
+  # 1bd8fd472970 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/browser-tools-provider/src/page-logs-r16.test.ts, packages/core/src/provider-secret-mask.test.ts)
+  '''^\x30123456789abcdef0123$''',
+  # c2a8627964bf generic-api-key: SHA-256 fixture integrity digest for redactor oracle test support (packages/browser-tools-provider/src/page-logs-r19-oracles.test-support.ts, packages/browser-tools-provider/src/page-logs-r19.test.ts)
+  '''^\x64283352a051a094d0241c4eac50880575df0d7d0b3b84cb2424622cb9170e2ef$''',
+  # 4b1284ff8963 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/bench-official-command.test.ts, packages/cli/src/bench-readiness-command.test.ts, +4 more)
+  '''^\x33f2b8a8e6c1d4f7a9b2e0d4c5e6f7a8b$''',
+  # 4c489bb11016 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/capability-packs-command.test.ts)
+  '''^\x4fRCHIDAA12345678$''',
+  # 6c2b82b5db2d generic-api-key: sequential OpenAI-shaped fixture in credential-format tests (packages/cli/src/chat/credential-value.test.ts, packages/cli/src/chat/local-diagnostics.test.ts)
+  '''^\x73k-abcdefghijklmnop1234$''',
+  # 7f267263405b slack-bot-token: synthetic: Slack-bot-shaped fixture with sequential digits and an alphabet run, in redaction tests (packages/cli/src/chat/credential-value.test.ts, packages/cli/src/chat/local-diagnostics.test.ts)
+  '''^\x78oxb-1111111111-2222222222-abcdefghijklmnop$''',
+  # 9b28a0bb0b2f generic-api-key: synthetic: Google-key-shaped fixture with an alphabet run, in a redaction test (packages/cli/src/chat/credential-value.test.ts)
+  '''^\x41IzaSyA1234567890abcdefghijklmnopqrstu$''',
+  # c8ff61b345b1 jwt: synthetic: JWT fixture (payload sub 123456, 19-character signature), in redaction tests (packages/cli/src/chat/credential-value.test.ts, packages/cli/src/chat/local-diagnostics.test.ts)
+  '''^\x65yJhbGciOiJIUzI1NiJ9\.\x65yJzdWIiOiIxMjM0NTYifQ\.s5rEs7uperSecretSig$''',
+  # 775c1bc50478 generic-api-key: synthetic: sk-live-shaped fixture with a digit run, in a diagnostics redaction test (packages/cli/src/chat/local-diagnostics.test.ts)
+  '''^\x73k-live12345678901234567890$''',
+  # ac29b358a656 generic-api-key: fixture Future AGI keys in a privacy test (packages/cli/src/chat/privacy-surface.test.ts)
+  '''^\x66i-secret-5678$''',
+  # 20f8ef6d3320 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/chat/rl1906-chat-regexp-boundaries.test.ts, packages/cli/src/rl1906-regexp-boundaries.test.ts)
+  '''^\x52L1906_API_KEY$''',
+  # 25f94a2a5c7f generic-api-key: fixture token in session-store and brain-store redaction tests (packages/cli/src/chat/session-store-v2.test.ts, packages/cli/src/society/brain-store.test.ts)
+  '''^\x61bcdefgh12345678$''',
+  # 9e6e4f325ab5 generic-api-key: sequential OpenAI-shaped fixture in a TUI redaction test (packages/cli/src/chat/tui/live-controller.test.ts)
+  '''^\x73k-1234567890abcdef1234567890$''',
+  # c325bf5a14a2 generic-api-key: synthetic/non-credential fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane. (packages/cli/src/cli-error-secret-echo.process.test.ts, packages/cli/src/credential-argument-echo.test.ts, +8 more)
+  '''^\x73k-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A$''',
+  # af5f904d46a0 generic-api-key: sequential fixture key in a worker admission test (packages/cli/src/code-worker-admit.deep.test.ts)
+  '''^\x73k-live-0123456789abcdef0123456789abcdef$''',
+  # 0de05e45b9df generic-api-key: synthetic/non-credential fixture: Keyboard-row-plus-digits MY_PASSPHRASE_SECRET fixture in a local test object; used solely to assert environment name classification and exact-value redaction. (packages/cli/src/connect/known-secret-values.test.ts, packages/core/src/secret-redaction.test.ts)
+  '''^\x71wertyuiop12$''',
+  # e61d106ab66c generic-api-key: synthetic/non-credential fixture: Short patterned PASSPHRASECRET literal in locally constructed environment objects, compared directly with environmentSecretValues output; no process environment, provider or credential store is read for its value. (packages/cli/src/connect/known-secret-values.test.ts, packages/core/src/secret-redaction.test.ts)
+  '''^\x5aq3vT8bLm2Xr7Kp1W$''',
+  # 86f0357d2efa private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/cli/src/connect/known-secret-values.test.ts)
+  '''^\x2d----BEGIN RSA PRIVATE KEY-----\\n\$\{body\}\\n-----END RSA PRIVATE KEY-----`;\n    for \(const \[value, values\] of \[\[`password=\$\{complete\}`, \[\]\], \[`note=\x2d----BEGIN PRIVATE KEY-----$''',
+  # dda73e76bb29 private-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/connect/structured-private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----", "hello"\], \{ note: "\x2d----BEGIN PRIVATE KEY-----", status: "completed" \}, \{ a: "\x2d----BEGIN PRIVATE KEY-----$''',
+  # 13b1da6b4da3 private-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/connect/structured-private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n1234567\\n-----END PRIVATE KEY-----", n: 1234567 \}, \[\], 2\);\n    expect\(out\)\.toBe\(JSON\.stringify\(marker\)\);\n  \}\);\n\n  it\("r3: a body that holds the marker\x27s own letters is never written back through a marker", \(\) => \{\n    const k = "\x2d----BEGIN PRIVATE KEY-----$''',
+  # 205150539d4e private-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/connect/structured-private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n\$\{value\}\\n-----END PRIVATE KEY-----`;\nconst marker = "\[redacted private key\]";\n\nfunction baseStringify\(value: unknown, values: readonly string\[\] = \[\], space\?: number\): string \{\n  return JSON\.stringify\(value, \(_key, item: unknown\) => typeof item === "string" \? redactSecretsInText\(item, \{ values \}\) : item, space\);\n\}\n\ndescribe\("CLI structured private-key echoes are swept after per-string redaction \(B3\)", \(\) => \{\n  it\("masks another field, array item and member name, also in indented JSON", \(\) => \{\n    for \(const value of \[\n      \{ note: pem\(\), log: echo \},\n      \[pem\(\), \{ items: \[echo\] \}\],\n      \{ note: pem\(\), \[`line \$\{echo\}`\]: "failed" \},\n      \{ \[pem\(\)\]: "failed", log: echo \}\n    \]\) \{\n      for \(const space of \[undefined, 2\]\) \{\n        \/\/ BASE processes strings separately and never obtains the first string\x27s windows for its siblings\.\n        expect\(baseStringify\(value, \[\], space\)\)\.toContain\(echo\);\n        const out = stringifyRedacted\(value, \[\], space\);\n        expect\(out\)\.not\.toContain\(echo\);\n        expect\(out\)\.toContain\(marker\);\n        expect\(\(\) => JSON\.parse\(out\)\)\.not\.toThrow\(\);\n      \}\n    \}\n  \}\);\n\n  it\("collects before a known value erases the source block", \(\) => \{\n    const value = \{ note: pem\(\), log: echo \};\n    expect\(baseStringify\(value, \[pem\(\)\]\)\)\.toContain\(echo\);\n    expect\(JSON\.parse\(stringifyRedacted\(value, \[pem\(\)\]\)\)\)\.toEqual\(\{ note: "\[redacted\]", log: marker \}\);\n  \}\);\n\n  it\("never feeds a new marker back into password, bearer, URL or known-value rules", \(\) => \{\n    const tail = "Tail9FAKE0000";\n    const token = `\$\{echo\}\$\{tail\}`;\n    for \(const \[log, values\] of \[\n      \[`retry password=\$\{token\} done`, \[\]\],\n      \[`Authorization: Bearer \$\{token\} done`, \[\]\],\n      \[`https:\/\/alice:\$\{echo\}\x40example\.com`, \[\]\],\n      \[`retry \$\{token\} done`, \[token\]\]\n    \] as const\) \{\n      const value = \{ note: pem\(\), log \};\n      const out = stringifyRedacted\(value, values\);\n      expect\(out\)\.toBe\(baseStringify\(value, values\)\);\n      expect\(out\)\.not\.toContain\(tail\);\n      expect\(out\)\.not\.toContain\("alice"\);\n    \}\n  \}\);\n\n  it\("expands matches to complete JSON escapes instead of splitting them", \(\) => \{\n    for \(const \[sourceBody, log\] of \[\n      \["FAKEn7654321ZZZZ0000", "\\n7654321 tail"\],\n      \["FAKEu001bXYZ00000000", "\x1bXYZ tail"\],\n      \["FAKEabcd123\\\\ZZZZ0000", "abcd123\\n tail"\],\n      \["FAKEabcd123\\\\ZZZZ0000", "abcd123\\" tail"\]\n    \]\) \{\n      const out = stringifyRedacted\(\{ note: pem\(sourceBody\), log \}, \[\]\);\n      expect\(\(\) => JSON\.parse\(out\)\)\.not\.toThrow\(\);\n      expect\(JSON\.parse\(out\)\.log\)\.toBe\(`\$\{marker\} tail`\);\n    \}\n  \}\);\n\n  it\("preserves syntax and unrelated escaping around values and member-name echoes", \(\) => \{\n    const value = \{ note: pem\(\), \[`\\"\$\{echo\}\\\\\\n\x01`\]: `\\"\$\{echo\}\\\\\\r\\n\x01`, count: 7, empty: null \};\n    const parsed = JSON\.parse\(stringifyRedacted\(value, \[\], 2\)\);\n    expect\(parsed\[`\$\{marker\.slice\(0, -1\)\} 1\]`\]\)\.toBe\(`\\"\$\{marker\}\\\\\\r\\n\x01`\); \/\/ r2\/r3: a covered member name is replaced WHOLE by a numbered name \(review FW111C-SEC-05\/OPS-05\)\n    expect\(Object\.keys\(parsed\)\)\.toHaveLength\(4\);\n    expect\(parsed\.count\)\.toBe\(7\);\n    expect\(parsed\.empty\)\.toBeNull\(\);\n  \}\);\n\n  it\("uses one serialization traversal, including getters and toJSON", \(\) => \{\n    let reads = 0;\n    let calls = 0;\n    const value = \{\n      get note\(\) \{ reads \+= 1; return pem\(\); \},\n      log: \{ toJSON\(\) \{ calls \+= 1; return echo; \} \}\n    \};\n    expect\(stringifyRedacted\(value, \[\]\)\)\.not\.toContain\(echo\);\n    expect\(reads\)\.toBe\(1\);\n    expect\(calls\)\.toBe\(1\);\n  \}\);\n\n  it\("keeps no-key values, formatting, undefined and JSON errors as before", \(\) => \{\n    for \(const value of \[undefined, null, 42, "plain", \{ note: "quoted \\" text", absent: undefined \}, \[undefined, "a"\]\]\) \{\n      expect\(stringifyRedacted\(value, \[\], 2\)\)\.toBe\(baseStringify\(value, \[\], 2\)\);\n    \}\n    const circular: \{ self\?: unknown \} = \{\};\n    circular\.self = circular;\n    expect\(\(\) => stringifyRedacted\(circular, \[\]\)\)\.toThrow\(TypeError\);\n    expect\(\(\) => stringifyRedacted\(1n, \[\]\)\)\.toThrow\(TypeError\);\n  \}\);\n\}\);\n\ndescribe\("fw111c r2 \(lens FW111C-SEC-01\.\.03, OPS-1\.\.3\): bounds before escaping, no cross-original bodies, member names keep their members", \(\) => \{\n  it\("an echo inside the original body\x27s bound is masked even when JSON escaping makes the body longer than the bound", \(\) => \{\n    const note = `\x2d----BEGIN PRIVATE KEY-----$''',
+  # c32b02be4374 private-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/connect/structured-private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n\$\{value\}\\n-----END PRIVATE KEY-----`;\nconst marker = "\[redacted private key\]";\n\nfunction baseStringify\(value: unknown, values: readonly string\[\] = \[\], space\?: number\): string \{\n  return JSON\.stringify\(value, \(_key, item: unknown\) => typeof item === "string" \? redactSecretsInText\(item, \{ values \}\) : item, space\);\n\}\n\ndescribe\("CLI structured private-key echoes are swept after per-string redaction \(B3\)", \(\) => \{\n  it\("masks another field, array item and member name, also in indented JSON", \(\) => \{\n    for \(const value of \[\n      \{ note: pem\(\), log: echo \},\n      \[pem\(\), \{ items: \[echo\] \}\],\n      \{ note: pem\(\), \[`line \$\{echo\}`\]: "failed" \},\n      \{ \[pem\(\)\]: "failed", log: echo \}\n    \]\) \{\n      for \(const space of \[undefined, 2\]\) \{\n        \/\/ BASE processes strings separately and never obtains the first string\x27s windows for its siblings\.\n        expect\(baseStringify\(value, \[\], space\)\)\.toContain\(echo\);\n        const out = stringifyRedacted\(value, \[\], space\);\n        expect\(out\)\.not\.toContain\(echo\);\n        expect\(out\)\.toContain\(marker\);\n        expect\(\(\) => JSON\.parse\(out\)\)\.not\.toThrow\(\);\n      \}\n    \}\n  \}\);\n\n  it\("collects before a known value erases the source block", \(\) => \{\n    const value = \{ note: pem\(\), log: echo \};\n    expect\(baseStringify\(value, \[pem\(\)\]\)\)\.toContain\(echo\);\n    expect\(JSON\.parse\(stringifyRedacted\(value, \[pem\(\)\]\)\)\)\.toEqual\(\{ note: "\[redacted\]", log: marker \}\);\n  \}\);\n\n  it\("never feeds a new marker back into password, bearer, URL or known-value rules", \(\) => \{\n    const tail = "Tail9FAKE0000";\n    const token = `\$\{echo\}\$\{tail\}`;\n    for \(const \[log, values\] of \[\n      \[`retry password=\$\{token\} done`, \[\]\],\n      \[`Authorization: Bearer \$\{token\} done`, \[\]\],\n      \[`https:\/\/alice:\$\{echo\}\x40example\.com`, \[\]\],\n      \[`retry \$\{token\} done`, \[token\]\]\n    \] as const\) \{\n      const value = \{ note: pem\(\), log \};\n      const out = stringifyRedacted\(value, values\);\n      expect\(out\)\.toBe\(baseStringify\(value, values\)\);\n      expect\(out\)\.not\.toContain\(tail\);\n      expect\(out\)\.not\.toContain\("alice"\);\n    \}\n  \}\);\n\n  it\("expands matches to complete JSON escapes instead of splitting them", \(\) => \{\n    for \(const \[sourceBody, log\] of \[\n      \["FAKEn7654321ZZZZ0000", "\\n7654321 tail"\],\n      \["FAKEu001bXYZ00000000", "\\u001bXYZ tail"\],\n      \["FAKEabcd123\\\\ZZZZ0000", "abcd123\\n tail"\],\n      \["FAKEabcd123\\\\ZZZZ0000", "abcd123\\" tail"\]\n    \]\) \{\n      const out = stringifyRedacted\(\{ note: pem\(sourceBody\), log \}, \[\]\);\n      expect\(\(\) => JSON\.parse\(out\)\)\.not\.toThrow\(\);\n      expect\(JSON\.parse\(out\)\.log\)\.toBe\(`\$\{marker\} tail`\);\n    \}\n  \}\);\n\n  it\("preserves syntax and unrelated escaping around values and member-name echoes", \(\) => \{\n    const value = \{ note: pem\(\), \[`\\"\$\{echo\}\\\\\\n\\u0001`\]: `\\"\$\{echo\}\\\\\\r\\n\\u0001`, count: 7, empty: null \};\n    const parsed = JSON\.parse\(stringifyRedacted\(value, \[\], 2\)\);\n    expect\(parsed\[`\$\{marker\.slice\(0, -1\)\} 1\]`\]\)\.toBe\(`\\"\$\{marker\}\\\\\\r\\n\\u0001`\); \/\/ r2\/r3: a covered member name is replaced WHOLE by a numbered name \(review FW111C-SEC-05\/OPS-05\)\n    expect\(Object\.keys\(parsed\)\)\.toHaveLength\(4\);\n    expect\(parsed\.count\)\.toBe\(7\);\n    expect\(parsed\.empty\)\.toBeNull\(\);\n  \}\);\n\n  it\("uses one serialization traversal, including getters and toJSON", \(\) => \{\n    let reads = 0;\n    let calls = 0;\n    const value = \{\n      get note\(\) \{ reads \+= 1; return pem\(\); \},\n      log: \{ toJSON\(\) \{ calls \+= 1; return echo; \} \}\n    \};\n    expect\(stringifyRedacted\(value, \[\]\)\)\.not\.toContain\(echo\);\n    expect\(reads\)\.toBe\(1\);\n    expect\(calls\)\.toBe\(1\);\n  \}\);\n\n  it\("keeps no-key values, formatting, undefined and JSON errors as before", \(\) => \{\n    for \(const value of \[undefined, null, 42, "plain", \{ note: "quoted \\" text", absent: undefined \}, \[undefined, "a"\]\]\) \{\n      expect\(stringifyRedacted\(value, \[\], 2\)\)\.toBe\(baseStringify\(value, \[\], 2\)\);\n    \}\n    const circular: \{ self\?: unknown \} = \{\};\n    circular\.self = circular;\n    expect\(\(\) => stringifyRedacted\(circular, \[\]\)\)\.toThrow\(TypeError\);\n    expect\(\(\) => stringifyRedacted\(1n, \[\]\)\)\.toThrow\(TypeError\);\n  \}\);\n\}\);\n\ndescribe\("fw111c r2 \(lens FW111C-SEC-01\.\.03, OPS-1\.\.3\): bounds before escaping, no cross-original bodies, member names keep their members", \(\) => \{\n  it\("an echo inside the original body\x27s bound is masked even when JSON escaping makes the body longer than the bound", \(\) => \{\n    const note = `\x2d----BEGIN PRIVATE KEY-----$''',
+  # adea0a1381d6 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/connect/token-error-body-trailing-escape-r6.test.ts)
+  '''^\x51w8eRt5yUi3oPa$''',
+  # 0d1d51db8789 private-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/connect/token-error-body.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----",\n        "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj",\n        "MzEfYyjiWA4R4\/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNbvJZHtCSuYEvu",\n        "-----END PRIVATE KEY-----$''',
+  # a8e18fc305d1 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/delegated-work-review-merge-run.test.ts)
+  '''^\x73k-live-SECRET123$''',
+  # 28f5647ad8bd generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/deploy-cut-invisible-r5.test.ts, packages/cli/src/deploy-cut-straddle-r4.test.ts, +3 more)
+  '''^\x59h3kWn8tRb5mQc2vLs9pFd4g$''',
+  # 10290ccc93fa generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/deploy-cut-invisible-r5.test.ts, packages/cli/src/deploy-cut-straddle-r4.test.ts, +1 more)
+  '''^\x58v8pGt3nKm6wRb2qHs5cJd9f$''',
+  # 9f9f5111f7b2 generic-api-key: sequential hex key redaction fixture in Python traced() test suite (packages/cli/src/deploy-env-real-gates.test.ts, packages/cli/src/deploy-local-reuse-unproven.e2e.test.ts)
+  '''^\x30123456789abcdef$''',
+  # 4739fc7428f4 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/deploy-project-env.test.ts)
+  '''^\x73ynthetic-flag-11$''',
+  # 25fc15425496 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/deploy-remote-output-redaction.test.ts)
+  '''^\x5209_OPERATION_CORRELATION$''',
+  # 726a793d4c84 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/dev/dev-retention-line.test.ts)
+  '''^\x73k-live-1234567890abcdef$''',
+  # 2324eb11f403 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/display-complete-text-short-start.red.test.ts)
+  '''^\x616008464-fd2b-4a14-b59a-006dafdf2797$''',
+  # 38cf337c783d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/display-cut.test.ts, packages/cli/src/echo-boundary-mask.test.ts, +1 more)
+  '''^\x653f2b8a8e6c1d4f7a9b2e0d4c5e6f7a8$''',
+  # 877daf47e724 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x5aq3vCornerCred0147$''',
+  # 15fbbf041876 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x4fRCHIDAA\/efghijkl\+mnop$''',
+  # 2504980c8d2c generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x527vK2nQ9sT4mX8pL$''',
+  # bc3737d2f139 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x61bcdef0123456789abcdef0123456789$''',
+  # 153f0c961cd0 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x5aq3vT8bLm2Xr7Kp1\+Wn5Yc9Hd4Gf6Js0A\/=$''',
+  # e57ffc0eb8fc generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x70lainKey12345678$''',
+  # 15adf7c5f601 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-boundary-mask.test.ts)
+  '''^\x527vK2nQ9efghijklT4mX8pL$''',
+  # 65cefd0c58f1 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/echo-secret-mask.process.test.ts)
+  '''^\x5aq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0AbCdEfGh$''',
+  # 999e2bac70f4 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/evidence-integrity-masking.test.ts)
+  '''^\x73k-integrity-ma\x73k-test-0123456789abcdef$''',
+  # abc87e3ffa82 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/experiment-start.test.ts)
+  '''^\x6eightly-2026-11-19$''',
+  # 589264598f27 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/gateway/gateway-manage.test.ts)
+  '''^\x57HSEC-ABCDEFGH-5678$''',
+  # 86d55b18fa6b generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/gateway/gateway-manage.test.ts)
+  '''^\x51Z7KXW2VJR8MPL4TNYB9xyz$''',
+  # d5ccfac8c60d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/gateway/gateway-manage.test.ts)
+  '''^\x57J5RT8KQ3MZ6PXN2HV1$''',
+  # 6395c24f6c55 generic-api-key: sequential fixture webhook secret in an OS command test (packages/cli/src/os-command-verbs.test.ts)
+  '''^\x77hsec_ABCDEF0123456789$''',
+  # 1f8696062c02 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/output-mask-stream.test.ts)
+  '''^\x5aq3vT8bLm2Xr7Kp1\+Wn5Yc9Hd4Gf6Js0A==$''',
+  # a5b66ae02ae6 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/output-mask-stream.test.ts)
+  '''^\x61bcdef0123456789abcdef$''',
+  # cc7afc007a1c generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/output-mask-stream.test.ts)
+  '''^\x41bc1234567890XYZ$''',
+  # 532fed64b96d generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/prompt-remote.test.ts)
+  '''^\x61pi_key=SYNTHETICpromptSecret0000TEST$''',
+  # de1b2db22150 generic-api-key: self-marked canary (LEAKCANARY) (packages/cli/src/providers/provider-account-projection.test.ts)
+  '''^\x73k-LEAKCANARY-api-9f2c1a4b7e33d0$''',
+  # 775c61668e75 generic-api-key: self-marked canary (RESOLVECANARY) (packages/cli/src/providers/resolve-selection.test.ts)
+  '''^\x73k-RESOLVECANARY-4a17c9b2$''',
+  # 2f641efb79f8 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/rl1906-regexp-boundaries.test.ts)
+  '''^\x4frchid7Meadow8Fern9$''',
+  # 600b914e7736 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/runs-compare.test.ts)
+  '''^\x53YNTHETICcompare0000TEST$''',
+  # 49dbe52cfb0e generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/runs-cost-unpriced-line.test.ts)
+  '''^\x53YNTHETICcostUnpriced000TEST$''',
+  # ad24953577a5 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/runs-create.test.ts)
+  '''^\x6eightly-2026-11-18$''',
+  # 76f68a43c614 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/sandbox-command.test.ts, packages/cli/src/sandbox-stop.test.ts)
+  '''^\x65nv\.E2B_API_KEY$''',
+  # 885845cbf4c4 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/society/brain-store-verified-mask.test.ts)
+  '''^\x52L2026A_PLACEHOLDER_API_KEY$''',
+  # 7812536a8736 generic-api-key: sequential fixture token in an environment policy test (packages/cli/src/subagent-env-policy.test.ts)
+  '''^\x74ok-0123456789$''',
+  # 419bd95a3491 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/threads-command.test.ts)
+  '''^\x73ynthetic\+bearer\/0123456789==$''',
+  # 786438aa1e2d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/threads-command.test.ts)
+  '''^\x75001babcdefghijklmnop$''',
+  # a5620c46a6da generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/trace-ship.test.ts)
+  '''^\x53YNTHETICcollectorKey0000TEST$''',
+  # 7b2a69ec5b19 private-key: Synthetic test fixture explicitly marked non-secret (packages/cli/src/web-command-spec-vertex.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\nnot-a-real-key\\n-----END PRIVATE KEY-----\\n"\n    \}\)\);\n    for \(const model of \[undefined, "gemini-3\.5-flash"\]\) \{\n      handle = await createWebChatServer\(\{ backend: "vertex", \.\.\.\(model !== undefined \? \{ model \} : \{\}\), env: \{ OMEGA_VERTEX_CREDS: keyFile \} \}\);\n      const turn = await fetch\(`\$\{handle\.url\}\/api\/chat`, \{ method: "POST", headers: \{ "content-type": "application\/json", cookie: handle\.cookie \}, body: JSON\.stringify\(\{ message: "hi", sessionId: "s" \}\) \}\);\n      \/\/ The fake key cannot sign a token, so the turn fails at the model call: it must get that far, not stop at the agent contract\.\n      expect\(await turn\.text\(\)\)\.not\.toMatch\(\/No provider is registered\|Agent contract blocked\/\);\n      await handle\.close\(\);\n      handle = undefined;\n    \}\n  \}\);\n\n  it\.each\(\["creds-only", "creds-first", "blank-creds"\]\)\("--backend vertex resolves %s from a fake key file", async \(credentialCase\) => \{\n    const dir = await tempDir\(\);\n    const keyFile = path\.join\(dir, "fake-sa\.json"\);\n    await writeFile\(keyFile, JSON\.stringify\(\{\n      type: "service_account",\n      project_id: "omega-test-project",\n      client_email: "web\x40omega-test-project\.iam\.gserviceaccount\.com",\n      private_key: "\x2d----BEGIN PRIVATE KEY-----$''',
+  # 71de5779676f generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/cli/src/workflow-interrupt-polish.test.ts)
+  '''^\x32bcdefgh12345678$''',
+  # 7fdb5c7bcda0 generic-api-key: SHA-256 integrity digest of vendored noVNC asset in manifest (packages/computer-use-provider/src/novnc-manifest.ts)
+  '''^\x35eb985e1a412d1be6b606ba0d7e912fc0842d873d252bd7ec8a363670dfc800c$''',
+  # c2ab913bcd97 generic-api-key: SHA-256 integrity digest of vendored noVNC asset in manifest (packages/computer-use-provider/src/novnc-manifest.ts)
+  '''^\x36bb21b0a2d5f5d7ad73e75b80ddc1d844ac770c4426b312d5740f2443455f0c0$''',
+  # 7d5a72edd142 generic-api-key: SHA-256 integrity digest of vendored noVNC asset in manifest (packages/computer-use-provider/src/novnc-manifest.ts)
+  '''^\x34ddf0e21f07328358974d91aa2d7f839ba2116688b28e43d3f6f4e2eae8c45cf$''',
+  # d90286dbdf65 generic-api-key: SHA-256 integrity digest of vendored noVNC asset in manifest (packages/computer-use-provider/src/novnc-manifest.ts)
+  '''^\x376f338d45fb73b7decb7d8b4ef6e95edf7ce9583722c5220642a9be85fc2cc89$''',
+  # 06aa32d71d3a generic-api-key: SHA-256 integrity digest of vendored noVNC asset in manifest (packages/computer-use-provider/src/novnc-manifest.ts)
+  '''^\x39a1ce4393e1aa4ace5dcdcf7e032f4a1c03a9cb964b4e0e7b7fcffd3a982eb84$''',
+  # 547480b6be2e generic-api-key: the VNC password alphabet constant, not a password (packages/computer-use-provider/src/vnc-tunnel.ts)
+  '''^\x41BCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789$''',
+  # 13c26a663841 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/a2a-client-v1.test.ts)
+  '''^\x612a-fixture-signature-key-32-bytes$''',
+  # 847633e20c70 generic-api-key: fixture bearer token for a Bedrock fake (packages/core/src/bedrock-provider.test.ts)
+  '''^\x62edrock-api-key-1$''',
+  # 6ac4439ee6b7 private-key: synthetic/non-credential fixture: Gitleaks matches TypeScript array source between PEM markers, including quote/comma syntax. The two fixture body lines decode to only 96 bytes while their DER header declares 1191 bytes, so they cannot constitute the claimed RSA private key. Used to test local shell-output spill redaction, not imported as a key. (packages/core/src/command-output-spill.test.ts)
+  '''^\x2d----BEGIN RSA PRIVATE KEY-----",\n      "MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun",\n      "VTLw7onLRnrq0\/IzW7yWR7QkrmBL7jTKEn5u\+qKhbwKfBstIs\+bMY2Zkp18gnTxK",\n      "-----END RSA PRIVATE KEY-----$''',
+  # 72bd2d71d0c3 generic-api-key: synthetic/non-credential fixture: LEGACY_KEY is the earlier implementation's deterministic durable-task key for the hard-coded TASK fixture, explicitly documented as the default key printed at f49b64885; it is a journal lookup identity, not authentication material. (packages/core/src/durable-task-journal-tenancy.test.ts)
+  '''^\x64t\x73k-210ab549c962b40e53cd6222$''',
+  # da346b7504a0 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/core/src/durable-task-partial-tenancy.test.ts)
+  '''^\x6b-plain-secret-2$''',
+  # 30c6bc356f99 generic-api-key: fixture Future AGI keys in deploy-identity and tracing tests (packages/core/src/futureagi-deploy-identity.test.ts, packages/core/src/futureagi-tracing.test.ts)
+  '''^\x66i-secret-key-456$''',
+  # 1dde1b2dcdfa generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/core/src/gw200-mcp-iserror-masking.regression.test.ts)
+  '''^\x67w200-join-left$''',
+  # 87c6ce13586d jwt: synthetic: JWT fixture (payload sub fake), in a memory-guard test (packages/core/src/harness-os-memory-guards.test.ts)
+  '''^\x65yJhbGciOiJIUzI1NiJ9\.\x65yJzdWIiOiJmYWtlIn0\.ZmFrZS1zaWduYXR1cmU$''',
+  # 5c1cec47d075 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/core/src/harness-os/fz-sec-001-fallback-c1.regression.test.ts)
+  '''^\x431_SYNTHETIC_BROKER_KEY$''',
+  # 1659ca774d05 jwt: synthetic: JWT fixture (payload sub 1234567890, 12-character signature), in a lesson-redaction test (packages/core/src/harness-os/managed/action-lesson.test.ts)
+  '''^\x65yJhbGciOiJIUzI1NiJ9\.\x65yJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJl$''',
+  # 49ff47fe0b44 private-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/json-canonical-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n\$\{body\}`,\n    `\x2d----BEGIN RSA PRIVATE KEY-----\\r\\n\$\{body\}\\r\\n-----END RSA PRIVATE`,\n    `\x2d----BEGIN EC PRIVATE KEY-----$''',
+  # b81e571d2224 private-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/json-canonical-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----",\n    `\x2d----BEGIN PRIVATE KEY-----\\n\$\{body\}\\n-----END PRIVATE KEY-----\\n\x2d----BEGIN PRIVATE KEY-----$''',
+  # 677c8c587d3a generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/mcp-logging.test.ts)
+  '''^\x73k-fixture-0123456789abcdef$''',
+  # ecdaebc1523f generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/mcp-logging.test.ts)
+  '''^\x74ok-fixture-abcdef0123456789$''',
+  # 43dbd1de8f5a generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/model-requested-applied-defaults.test.ts)
+  '''^\x73k-walk-secret-key-0123456789$''',
+  # 9ba0c605d52e generic-api-key: synthetic/non-credential fixture: EXPECTED.durableKeys is a recorded SHA-256 of deterministic pollution-control results, produced by the file's createHash/digest helper and compared with the current test result; it is not an API key. (packages/core/src/pollution-red/class-shapes-b2-clean-fuzz.test.ts)
+  '''^\x3554843d01761acd9cd6e9d344d661292c5e4b805a410a188fc937d7a2c7e0bf8$''',
+  # 9383328107b1 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/pollution-red/gateway-records-own-fields.test.ts)
+  '''^\x73k-inherited-0123456789$''',
+  # 281a1b24e7b9 generic-api-key: synthetic/non-credential fixture: EXPECTED.subjectsAndKeys is a deterministic pollution-test result digest, generated by createHash and compared to the test result, not an authentication value. (packages/core/src/pollution-red/medium-low-b2-clean-fuzz.test.ts)
+  '''^\x382cb28c16f9dd50c9e7ad3e829a173f81a578ae85aed748257982a8461a5ebf0$''',
+  # 6169ecde4a5d private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/core/src/private-key-redaction.test.ts)
+  '''^\x2d----BEGIN RSA PRIVATE KEY-----\\n\$\{body\}\\n-----END RSA PRIVATE KEY-----`;\nconst unterminated = `\x2d----BEGIN OPENSSH PRIVATE KEY-----$''',
+  # d42f35555c98 private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/core/src/private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n\$\{one\}\\npassword=-----END PRIVATE KEY-----\\nsecond=\x2d----BEGIN PRIVATE KEY-----$''',
+  # 4090bca4608c private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/core/src/private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\nMIIEowIBAAKCAQEA\\n-----END PRIVATE KEY-----password=password=Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4 tail";\n    const out = redactSecretsInText\(text, \{ values: \["PRIVATE KEY-----$''',
+  # 47f101470a40 private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/core/src/private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY----- expected\\n\$\{"lorem ipsum dolor sit amet "\.repeat\(608\)\}\\npassword=\x2d----BEGIN RSA PRIVATE KEY-----$''',
+  # 247c13ed3c53 private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/core/src/private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n\$\{"x"\.repeat\(20_000\)\}\\n\x2d----BEGIN RSA PRIVATE KEY-----\\n\$\{keyBody\}`, \{ values: \["\x2d----BEGIN RSA"\] \}\), keyBody, "no END anywhere"\);\n  \}\);\n\n  it\("leaves text without a private key as it was", \(\) => \{\n    expect\(redactSecretsInText\("password=hunter22 next"\)\)\.toBe\("password=\[redacted\] next"\);\n    const certificate = "\x2d----BEGIN CERTIFICATE-----\\nMIIBszCCAVmgAwIBAgIU\\n-----END CERTIFICATE-----";\n    expect\(redactSecretsInText\(certificate\)\)\.toBe\(certificate\);\n    expect\(redactSecretsInText\("the file starts with BEGIN PRIVATE KEY"\)\)\.toBe\("the file starts with BEGIN PRIVATE KEY"\);\n  \}\);\n\n  it\("stays linear: self-overlapping values next to a key, several 4096-bit key bodies, and a large text with no key", \(\) => \{\n    const pem = "\x2d----BEGIN PRIVATE KEY-----$''',
+  # 67bf8e0d8628 private-key: exact synthetic TypeScript source span; no private component in the matched bytes; evaluated material is not covered by this template match (packages/core/src/private-key-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\n\$\{bigBody\(seed \+ 1\)\}\\n-----END PRIVATE KEY----- note`\)\.join\("\\n"\);\n    const cases: Array<readonly \[string, readonly string\[\]\]> = \[\n      \[pem \+ "a"\.repeat\(256_000\), \["-----aaaaaaa", "aaaaaaaa"\]\],\n      \[pem \+ "-"\.repeat\(256_000\), \["--------"\]\],\n      \[keys, \[\]\],\n      \["\x2d----BEGIN PRIVATE KEY-----$''',
+  # d8f8e9df489b generic-api-key: named fixture secret in a verifier test (packages/core/src/runtime-adversarial-verify.test.ts)
+  '''^\x53ECRET_RETURNING_COERCION_8f731c$''',
+  # 72c70c8c8d0f generic-api-key: synthetic: a memory recall key name in a context-manager test, not a credential (packages/core/src/runtime-context-manager-wiring.test.ts)
+  '''^\x63ontinuity-key-a1b2c3d4e5$''',
+  # 714fe9c59bf8 private-key: synthetic/non-credential fixture: PEM-shaped TypeScript array fixture used only by redactSecretSpansKeepingLines. Its one body line decodes to 48 bytes despite a DER header declaring 1191 bytes. The scanner match also contains TypeScript quote/comma syntax, not a usable private key. (packages/core/src/runtime-tool-result-screen.test.ts)
+  '''^\x2d----BEGIN RSA PRIVATE KEY-----", "MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun", "-----END RSA PRIVATE KEY-----$''',
+  # 94926118a7a9 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/core/src/runtime-tool-result-screen.test.ts)
+  '''^\x4dIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun$''',
+  # 6d57e5bcc283 aws-access-token: AWS documentation example key id with an altered suffix, in a screening test (packages/core/src/runtime-tool-result-screen.test.ts)
+  '''^\x41KIAIOSFODNN7ZQ4RTVB$''',
+  # fadc037073de jwt: truncated example JWT with a placeholder signature (packages/core/src/secret-redaction-properties.test.ts)
+  '''^\x65yJhbGciOiJIUzI1NiJ9\.\x65yJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghijk$''',
+  # c8e4277a6842 generic-api-key: truncated PEM header fragment in a redaction test, not a usable key (packages/core/src/secret-redaction.test.ts)
+  '''^\x4dIIBVwIBADANBgkqhkiG9w0BAQEFAASC$''',
+  # c052462b5d99 generic-api-key: patterned fixture password, split by concatenation, in a redaction test (packages/core/src/secret-redaction.test.ts)
+  '''^\x5aq3vT8bLm2Xr7Kp1$''',
+  # bfb5a288455b private-key: Synthetic test fixture explicitly marked non-secret (packages/core/src/secret-redaction.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----\\nMIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo\\n-----END PRIVATE KEY-----";\n    const out = redactSecretsInText\(`passphrase=\$\{pem\}`\);\n    expect\(out\)\.not\.toContain\("MIIEow"\);\n  \}\);\n\}\);\n\ndescribe\("a passphrase variable is not collected as an exact known value \(seal parity\)", \(\) => \{\n  it\("collects the same environment values as at the seal, so a weak passphrase cannot cut a credential\x27s name out of text", async \(\) => \{\n    const \{ redactSecretsInText \} = await import\("\.\/secret-redaction\.js"\);\n    const \{ environmentSecretValues \} = await import\("\.\/futureagi-content\.js"\);\n    const env = \{ PASSPHRASE: "password", GPG_PASSPHRASE: "hunter2hunter2", GPG_PASSPHRASE_TOKEN: "abcdefgh123", OPENAI_API_KEY: "\x73k-test-12345678" \};\n    expect\(environmentSecretValues\(env\)\.sort\(\)\)\.toEqual\(\["abcdefgh123", "\x73k-test-12345678"\]\);\n    const generated = "Zq3vT8bLm2Xr7Kp1" \+ "Wn5Yc9Hd4Gf6Js0A";\n    expect\(redactSecretsInText\(`password="\$\{generated\}"`, \{ values: environmentSecretValues\(\{ PASSPHRASE: "password" \}\) \}\)\)\.not\.toContain\(generated\);\n  \}\);\n\}\);\n\ndescribe\("the environment collectors judge names by the seal\x27s rule exactly", \(\) => \{\n  it\("does not collect separated passphrase names and keeps names whose secret overlaps passphrase, as at the seal", async \(\) => \{\n    const \{ redactSecretsInText \} = await import\("\.\/secret-redaction\.js"\);\n    const \{ environmentSecretValues \} = await import\("\.\/futureagi-content\.js"\);\n    \/\/ Blanking "passphrase" in the raw name\n    \/\/ missed PASS_PHRASE \(the rule strips - _ and spaces first\) and broke PASSPHRASECRET\x27s "secret"\.\n    const env = \{\n      PASS_PHRASE: "password", "PASS-PHRASE": "password1", GPG_PASS_PHRASE: "hunter2hunter2", "Pass Phrase": "opensesame",\n      KEY_PASS_PHRASE: "abcdefghij", PASSPHRASECRET: "Zq3vT8bLm2Xr7Kp1W", MY_PASSPHRASE_SECRET: "qwertyuiop12", GPG_PASSPHRASE_TOKEN: "abcdefgh123"\n    \};\n    expect\(environmentSecretValues\(env\)\.sort\(\)\)\.toEqual\(\["Zq3vT8bLm2Xr7Kp1W", "abcdefgh123", "qwertyuiop12"\]\);\n    const generated = "Zq3vT8bLm2Xr7Kp1" \+ "Wn5Yc9Hd4Gf6Js0A";\n    for \(const name of \["PASS_PHRASE", "PASS-PHRASE", "GPG_PASS_PHRASE", "Pass Phrase"\]\) \{\n      expect\(redactSecretsInText\(`password="\$\{generated\}"`, \{ values: environmentSecretValues\(\{ \[name\]: "password" \}\) \}\), name\)\.not\.toContain\(generated\);\n    \}\n    expect\(redactSecretsInText\(generated, \{ values: environmentSecretValues\(\{ PASSPHRASECRET: generated \}\) \}\)\)\.not\.toContain\(generated\);\n  \}\);\n\}\);\n\ndescribe\("secretValueShape", \(\) => \{\n  const A = \(count: number\) => "A"\.repeat\(count\);\n  it\("names the class of each provider shape", \(\) => \{\n    const cases: Array<\[string, string\]> = \[\n      \["openai-key", "\x73k-" \+ A\(48\)\], \["openai-key", "\x73k-proj-" \+ A\(40\)\], \["anthropic-key", "\x73k-ant-" \+ A\(40\)\], \["anthropic-key", "\x73k-ant-api03-" \+ A\(40\)\],\n      \["github-token", "\x67hp_" \+ A\(36\)\], \["github-token", "\x67ithub_pat_" \+ A\(50\)\], \["slack-token", "\x78oxb-" \+ "1"\.repeat\(12\) \+ "-" \+ A\(12\)\],\n      \["google-api-key", "\x41Iza" \+ A\(35\)\], \["aws-access-key-id", "\x41KIA" \+ A\(16\)\], \["private-key", "\x2d----BEGIN PRIVATE " \+ "KEY-----$''',
+  # 087bcd93837e generic-api-key: synthetic/non-credential fixture: OPENAI_API_KEY test placeholder in a local environment object, used only as expected data for environmentSecretValues. No authentication occurs in this test; the variable name does not make the placeholder an issued key. (packages/core/src/secret-redaction.test.ts)
+  '''^\x73k-test-12345678$''',
+  # 6639ff4600f5 generic-api-key: synthetic: a hand-written 64-hex value a skill scanner must flag, in its test (packages/core/src/skill-artifact.test.ts)
+  '''^\x613f5d9e2b1c4f6a8d0e2c4b6a8d0e2c4f6a8d0e2c4b6a8d0e2c4f6a8d0e2c4f6$''',
+  # 36a73858dcd5 generic-api-key: named fixture secret in a verifier test (packages/core/src/spec-grounded-verify.test.ts)
+  '''^\x6fmega-verifier-secret-4f529a$''',
+  # 2c0d26d1bc1f private-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/core/src/token-endpoint-error-body.test.ts)
+  '''^\x2d----BEGIN PRIVATE KEY-----",\n      "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj",\n      "MzEfYyjiWA4R4\/M2bS1GB4t7NXp98C3SC6dVMvDuictGeurT8jNbvJZHtCSuYEvu",\n      "-----END PRIVATE KEY-----$''',
+  # 2390c30cc998 generic-api-key: Anthropic-shaped fixture assembled by join in a redaction test (packages/core/src/tracing-redaction.deep.test.ts)
+  '''^\x5ay9Xw8Vv7Uu6Tt5Ss4Rr3Qq2$''',
+  # f98d1c6e9b60 generic-api-key: synthetic: sk-abcdef-shaped fixture with a digit run, in diff-redaction tests (packages/core/src/worker-patch-capture.test.ts)
+  '''^\x73k-abcdef012345678901234567890$''',
+  # a84bb87145d4 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/core/src/workflow-expiry-due.test.ts)
+  '''^\x5aq7Xv2Lr9Tn4Wb8Ky1Hc6Md3Pf5Gs0Ju$''',
+  # 9781f0b5e134 generic-api-key: AWS's published SigV4 test suite (packages/core/test/fixtures/aws-sigv4-test-suite.json)
+  '''^\x36e86291e8372ff2a2260956d9b8aae1d763fbf315fa00fa31553b73ebf194267$''',
+  # 748c3f9abd95 generic-api-key: AWS's published SigV4 test suite (AKIDEXAMPLE) (packages/core/test/fixtures/aws-sigv4-test-suite.json)
+  '''^\x53ignature=07ec1639c89043aa0e3e2de82b96708f198cceab042d4a97044c66dd9f74e7f8$''',
+  # e5c896eb0f8b generic-api-key: AWS's published SigV4 test suite (AKIDEXAMPLE) (packages/core/test/fixtures/aws-sigv4-test-suite.json)
+  '''^\x53ignature=85d96828115b5dc0cfc3bd16ad9e210dd772bbebba041836c64533a82be05ead$''',
+  # 0032416b4a24 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/langchain-adapter/src/langgraph-store.test.ts)
+  '''^\x58k3mQ9pL2zR7$''',
+  # 4f8fccb72bf9 generic-api-key: synthetic: a rotated webhook signing-secret fixture, in a managed-client test (packages/managed-client/src/client.test.ts)
+  '''^\x72otated-record-signing-secret-5678$''',
+  # 5816d7722bc2 aws-access-token: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/memory/src/guards/secret-scan-aws-secret-key.test.ts)
+  '''^\x41SIAIOSFODNN7EXAMPLF$''',
+  # 26b7b458be46 jwt: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/memory/src/guards/secret-scan-aws-secret-key.test.ts)
+  '''^\x65yJhbGciOiJIUzI1NiJ9\.\x65yJzdWIiOiIxMjM0NTYifQ\.abcdefghijk$''',
+  # 327aba689191 generic-api-key: patterned fixture secret with its expected detection, in a memory secret-scan test (packages/memory/src/guards/secret-scan.test.ts)
+  '''^\x5aq4RtVb0xk29Ls8mPq7Wn3Yd5Hf1Jc6A$''',
+  # 6e066037b616 generic-api-key: patterned fixture key with its expected detection, in a memory secret-scan test (packages/memory/src/guards/secret-scan.test.ts)
+  '''^\x6bQ8zT2vLm9XcW4nB7pRs$''',
+  # 745e9afee776 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/memory/src/memory-tombstones-erasure-wins.test.ts)
+  '''^\x45RASED-CANARY-OTTER-9921$''',
+  # 3f6f24d4fac0 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/memory/src/memory-tombstones.test.ts)
+  '''^\x45VICTED-CANARY-ZEBRA-4471$''',
+  # 2afbf03c5675 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/memory/src/pollution-red/medium-low-b2-clean-fuzz.test.ts)
+  '''^\x308acff1dd40754ada90dd9b1399a4a1d8b157b5161483f0a6ab26c15d0960284$''',
+  # 5f391f6409cd generic-api-key: sequential fixture token in a robotics adapter test (packages/robotics-adapter/src/index.test.ts)
+  '''^\x74ok-ABCDEF-123456$''',
+  # 20c5bd69582d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/sdk/examples/experiments.test.mjs)
+  '''^\x69dempotency_key=$''',
+  # d3c01bec9c71 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio-ui/src/app/run-name-title.test.tsx, packages/studio-ui/src/fork/credential-guard.test.tsx)
+  '''^\x73k-live-AbC9xY2zQ8wV7uT6sR5pQ4$''',
+  # 45ca9810f7f5 stripe-access-token: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio-ui/src/fork/credential-guard.test.tsx, packages/studio-ui/src/fork/credential-value-name.test.tsx)
+  '''^\x73k_live_51HxYzAbCdEf$''',
+  # 3543c50b0cb9 github-pat: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio-ui/src/fork/credential-guard.test.tsx, packages/studio-ui/src/fork/credential-value-name.test.tsx)
+  '''^\x67hp_16C7e42F292c6912E7710c838347Ae178B4a$''',
+  # 7efc742f824d generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/studio-ui/src/graph/tt8-edited-preview.test.ts)
+  '''^\x73k-live-123456789012345678901234$''',
+  # 969007c7ac0d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio-ui/src/interrupts/decision-withdrawn-draft-mask.test.tsx)
+  '''^\x73k-live-4f9QwErTy7uIoPaS$''',
+  # 2edd3d09ba74 generic-api-key: named e2e fixture secret in the Studio run-protocol test (packages/studio/e2e/run-protocol.test.ts)
+  '''^\x51F4Y-e2e-cutoff-0123456789$''',
+  # 0aeaa0c81c60 generic-api-key: named e2e fixture secret in the Studio run-protocol test (packages/studio/e2e/run-protocol.test.ts)
+  '''^\x51F4Z-e2e-withdrawn-9876543210$''',
+  # 9a251f6344a1 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio/src/approvals/approvals-r3.test.ts)
+  '''^\x61pprovals-r3-key-1$''',
+  # 2eecf0ce83b4 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio-adapter-bridge/src/preset-context.test.ts, packages/studio/src/presets/bridge-context-presets.test.ts)
+  '''^\x63tx-planted-7f3c9a$''',
+  # f93b932bc4d6 generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio/src/runs/postgres-crons.postgres.test.ts)
+  '''^\x73ynthetic-cron-key-0001$''',
+  # 18db58b900bd generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (packages/studio/src/stream/modes/langgraph-interleaved-redaction.test.ts, packages/studio/src/stream/modes/langgraph-list-content-lanes.test.ts, +2 more)
+  '''^\x51F4X-abcd1234efgh5678$''',
+  # a7a8343be269 generic-api-key: Synthetic test fixture explicitly marked non-secret (packages/studio/src/subagents/subagent-tap-mask.test.ts)
+  '''^\x73k-test-PLANTED-7f3a0123456789abcdefABCDEF0123$''',
+  # bbd87325b1b9 generic-api-key: sha256 digest of a security self-test fixture file in the expected results, not a credential (scripts/ci/security/selftest/expected.json)
+  '''^\x32bde757c959b99b3be141c3a96a33dbc38a040ab867c95c2295562f444b33ca1$''',
+  # 3399a8f492e9 generic-api-key: sha256 digest of a security self-test fixture file in the expected results, not a credential (scripts/ci/security/selftest/expected.json)
+  '''^\x35a04b533531ffa8fad6ff5c334b015463f2dc43e2f217d6aca14e4399b6edc96$''',
+  # 1409c8885054 generic-api-key: sha256 digest of a security self-test fixture file in the expected results, not a credential (scripts/ci/security/selftest/expected.json)
+  '''^\x319396e09a3df8183bac057ccf728ed0c6a6be026f104157f2cfbcc4ee5bc4f59$''',
+  # b8bc9a76124a aws-access-token: inert self-test seed in the shape of an AWS access key id, generated for the security self-test, never issued, no secret key (scripts/ci/security/selftest/fixtures/secrets/aws-access-key-id.txt)
+  '''^\x41KIAAX456UFC6ZWUHTFB$''',
+  # 0676dfeb82fb curl-auth-user: credentials of a local throwaway conformance test container (scripts/memory-live/run-vector-graph-stores.sh)
+  '''^\x6eeo4j:omegaconformance$''',
+  # b425b0ba3b6d generic-api-key: Synthetic unit-test fixture for redaction/credential-guard coverage (sdks/python/omega_bridge/test_langgraph_content_free.py)
+  '''^\x53ENTINEL-K4-Q9Z7$''',
+  # 106e3559f4cd generic-api-key: Synthetic test fixture explicitly marked non-secret (sdks/python/omega_bridge/test_langgraph_stream_fidelity.py)
+  '''^\x73k-test-0f9e8d7c6b5a4932$''',
+]

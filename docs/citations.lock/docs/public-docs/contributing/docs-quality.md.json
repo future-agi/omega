@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/contributing/docs-quality.md": {
+      ".github/workflows/ci.yml:118-174": [{ "text": "# `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and", "sha": "553da59a87f7" }],
+      ".github/workflows/ci.yml:224-307": [{ "text": "docs-examples:", "sha": "7ccc31f75ff2" }],
+      ".github/workflows/ci.yml:295-299": [{ "text": "env:", "sha": "cb81b966097f" }],
+      ".github/workflows/ci.yml:317-361": [{ "text": "path: |", "sha": "00946984da99" }],
+      "docs/public-docs/site/emit/docs-quality.mjs:1-21": [{ "text": "/**", "sha": "26dd697b76d1" }],
+      "docs/public-docs/site/emit/docs-quality.mjs:131-185": [{ "text": "export function docsQuality({ sequence, repoRoot, config, result }) {", "sha": "e29d2519bffe" }],
+      "scripts/check-doc-outputs.mjs:13-36": [{ "text": "* Marker grammar: `<!-- output-of: <command> [cwd=<repo-relative dir>] [timeout=<seconds>] -->`.", "sha": "39e4b1a01eff" }],
+      "scripts/check-public-docs.mjs:1221-1284": [{ "text": "export function parseArgs(argv) {", "sha": "894d9e3e712c" }],
+      "scripts/check-public-docs.mjs:13-66": [{ "text": "* Files scanned (repo-relative): `docs/public-docs/**\\/*.md`, `docs/developer-guide/*.md`,", "sha": "102bc06e5c31" }],
+      "scripts/check-public-docs.mjs:31-47": [{ "text": "*   citation-lock Every citation the citation check accepts must still show the text recorded for it", "sha": "a04c5231a8e5" }],
+      "scripts/check-public-docs.mjs:364-381": [{ "text": "/** The default scan set, sorted. */", "sha": "2b0ed7febfc3" }],
+      "scripts/check-public-docs.mjs:406-546": [{ "text": "let cut = 0;", "sha": "33ffd87d9fbd" }],
+      "scripts/check-public-docs.mjs:807-831": [{ "text": "try {", "sha": "48d392e5fe0f" }],
+      "scripts/docs/evidence/collect.mjs:1-23": [{ "text": "#!/usr/bin/env node", "sha": "7b6ea6366622" }],
+      "scripts/docs/gates/_baseline.mjs:1-36": [{ "text": "/**", "sha": "9529a5bc378f" }, { "text": "/**", "sha": "9529a5bc378f" }],
+      "scripts/docs/gates/_runner.mjs:1-31": [{ "text": "/**", "sha": "aa534b4d3885" }, { "text": "/**", "sha": "aa534b4d3885" }],
+      "scripts/docs/gates/_runner.mjs:22-26": [{ "text": "* `report(file, index, code, message, detail?)`: `file` is repo-relative, `index` the 0-based line,", "sha": "6303b04be0fc" }],
+      "scripts/docs/gates/changelog-currency.mjs:21-24": [{ "text": "* full runs check (the watched files are not pages, so `--paths` cannot select them).", "sha": "80e5d669141f" }],
+      "scripts/docs/gates/page-meta.mjs:1-32": [{ "text": "/**", "sha": "cf484a911668" }],
+      "scripts/docs/gates/prose.mjs:1-33": [{ "text": "/**", "sha": "a31bf3955996" }],
+      "scripts/docs/gates/untested-code.mjs:1-35": [{ "text": "/**", "sha": "409896892d75" }],
+      "scripts/docs/gates/when-to-use.mjs:1-25": [{ "text": "/**", "sha": "a2b121e09c32" }],
+      "scripts/docs/heal-citations.mjs:1-44": [{ "text": "#!/usr/bin/env node", "sha": "1bef5d64b52f" }],
+      "scripts/docs/run-snippets.mjs:19-35": [{ "text": "* Each test file runs as `node --import tsx --import examples/docs/_shared/preload.ts --test <file>`", "sha": "eab236322b7d" }]
+    }
+  }
+}

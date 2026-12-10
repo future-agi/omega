@@ -1,0 +1,33 @@
+CLOUD ONLY. Parent owns commits, provisioning, and the single common-kit job.
+No command in this file was executed by the implementation writer.
+
+In the cloud install phase, with REPO set to the absolute composed checkout:
+  python3 -m pip install -r "$REPO/sdks/python/omega_bridge/fixtures/strands/requirements.txt"
+Use the parent's dependency provisioning for the JS workspace, then from REPO:
+  pnpm --filter @omega/studio-adapter-bridge... build
+This must stage the actual packages/studio-adapter-bridge/dist/omega_bridge assets.
+Do not inject test adapters or replace that trusted directory.
+
+On the tests-only RED commit, build those same actual assets, then:
+  python3 -I -B "$REPO/sdks/python/omega_bridge/fixtures/strands/test_strands.py" --expect-red
+Expected: 12 collected, exactly the 10 sealed adapter-dependent names fail via
+'installed Strands adapter is present', 2 guards pass, 0 errors, 0 skips.
+The runner exits zero ONLY for that exact RED shape; STRANDS_RESULT records it.
+Clear only stale built strands.py from prior FIX builds if using one checkout;
+prefer clean separate RED/FIX cloud worktrees to avoid altering trusted assets.
+
+On the FIX commit, build actual assets, then:
+  python3 -I -B "$REPO/sdks/python/omega_bridge/fixtures/strands/test_strands.py"
+Expected: 12 pass, 0 failures/errors/skips. STRANDS_RESULT is machine-readable.
+This is a planned result, not a claimed execution result.
+
+Each acceptance child runs sys.executable -I -B <absolute installed bootstrap.py>,
+with NO positional target, a test-owned isolated project cwd and allowlisted
+credential-free environment. Package __init__ loads only the excluded test_model
+helper before normal registry import of the unchanged quickstart child module.
+The helper replaces the default Bedrock factory, not Agent or SDK persistence.
+The raw authenticated HTTP/SSE tests do not exercise the Node deployment layer.
+The harness discards child logs and never prints bridge bearer tokens.
+Use loopback-only external network policy as additional protection if available;
+Python denial counters alone do not certify every possible egress mechanism.
+Provider/model calls are deterministic stand-ins; no paid inference is needed.

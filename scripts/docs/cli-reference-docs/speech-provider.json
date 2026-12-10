@@ -1,0 +1,11 @@
+{
+  "subcommands": {
+    "check": "Check that a speech provider is configured and working, and write a conformance report."
+  },
+  "flags": {
+    "--speech-provider": "The speech provider kind, such as `audio-compatible`.",
+    "--speech-base-url": "The speech provider's base URL.",
+    "--out": "Write the conformance report to this file.",
+    "--check": "Exit 1 unless the provider conforms."
+  }
+}

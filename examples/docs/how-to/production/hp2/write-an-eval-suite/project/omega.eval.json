@@ -1,0 +1,37 @@
+{
+  "id": "returns-desk",
+  "name": "Returns desk: answers a customer can act on",
+  "judges": [
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } },
+    { "id": "one-model-call", "kind": "trace.max_turns", "params": { "max": 1 } }
+  ],
+  "cases": [
+    {
+      "id": "return-window",
+      "input": "Can I still return shoes I bought three weeks ago?",
+      "tags": ["policy"],
+      "judges": [
+        { "id": "states-window", "kind": "output.contains", "params": { "text": "30 days" } }
+      ]
+    },
+    {
+      "id": "damaged-item",
+      "input": "My blender arrived cracked. What should I do?",
+      "judges": [
+        { "id": "asks-for-photo", "kind": "output.contains", "params": { "any": ["photo", "picture"] } }
+      ]
+    },
+    {
+      "id": "refund-method",
+      "input": "Where does my refund go, and when?",
+      "judges": [
+        {
+          "id": "original-payment",
+          "kind": "output.regex",
+          "params": { "pattern": "original (payment|card)", "flags": "i" }
+        },
+        { "id": "gives-timing", "kind": "output.contains", "params": { "text": "business days" } }
+      ]
+    }
+  ]
+}

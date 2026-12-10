@@ -1,0 +1,9 @@
+Northwind Büro GmbH
+Rechnung / Invoice NW-0193
+Datum: 2026-03-18
+
+10 x Ordner A4 (binder) @ 3,20 €
+4 x Druckerpapier 500 Blatt (printer paper) @ 5,50 €
+1 x Tischleuchte (desk lamp) @ 101,40 €
+
+Gesamt / Total: 155,40 € (EUR)

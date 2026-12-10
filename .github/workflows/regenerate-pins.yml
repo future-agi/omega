@@ -1,0 +1,600 @@
+name: Regenerate pins
+
+# Regenerates, on the ref it is dispatched on, the pins that a change otherwise has to write by hand, and
+# uploads them as patches in the `regenerated-pins` artifact (kept 7 days) with a README.txt:
+#   census-rows.patch    the `expected` line of packages/core/src/c26-onekey-replay-gate-census.test.ts,
+#                        from scripts/ci/census-rows.mjs (the census test's own counting code)
+#   api-reports.patch    api-reports/, from scripts/version-policy/api-reports.mjs --update after the
+#                        build version-policy.yml's api-reports job runs
+#   docs-generated.patch docs citations repointed after their code moved (heal-citations.mjs --fix), and
+#                        every file `pnpm docs:generated-check` checks, from each of its generators run
+#                        in write mode (reference pages, options tables, API JSON, docs/api-surface, ...)
+#   citation-lock.patch  docs/citations.lock, from scripts/check-public-docs.mjs --update-lock
+#   strands-pins.patch   the two sha256 pins of the built bridge assets (omega_bridge/bootstrap.py and
+#                        omega_bridge/registry.py under packages/studio-adapter-bridge/dist) in
+#                        sdks/python/omega_bridge/fixtures/strands/test_strands.py, from the files the build wrote
+# A step that fails does not stop the others, so one run collects every pin it can; a patch is uploaded
+# only when its step succeeded and it changes something, and the run is red when any step failed.
+#
+# Two more jobs run beside it, each set up as the ci.yml job that checks its output, and each uploads its
+# own artifact (kept 7 days) with a README.txt:
+#   regenerated-docs-outputs  docs-outputs.patch: the output-of fences that scripts/check-doc-outputs.mjs
+#                             --fix rewrote, in the pages that checker scans (setup of ci.yml's
+#                             docs-outputs job, with a longer timeout since --fix checks every page twice)
+#   regenerated-hub-casts     hub-casts.patch: the demo.cast of each hub entry whose R15 check (the
+#                             recording matches a fresh keyless run) failed, re-recorded with omega hub
+#                             check <id> --record (setup of ci.yml's hub job); it holds only the casts that
+#                             pass reports as recorded, so every other cast and file under hub/ is untouched
+# These two upload their patch even when some fence or entry still fails, or the fixer runs out of time, so
+# it can be reviewed, and then leave the job red so the run log is read.
+#
+# Apply the patches unchanged, from the repository root at the dispatched commit (git apply <name>.patch),
+# and commit them. Never edit a generated pin by hand: when a patch is wrong, fix the source it was
+# generated from and dispatch this workflow again. Review each patch before committing it: a census row
+# marks a catch or send site to look at, an API report change needs a changeset, --update-lock records
+# whatever each citation points at now, a strands pin records whatever the bridge assets hold now, a
+# rewritten output fence or re-recorded cast shows what the command prints now (read it as a reader would).
+#
+# By hand only. Every job reads the repository with a read-only token and no secret; it pushes, commits,
+# comments and releases nothing. Not a required check: no pull request or merge group runs it.
+on:
+  workflow_dispatch:
+
+# A newer run on the same ref replaces an older one.
+concurrency:
+  group: omega-regenerate-pins-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # heal-citations reads each page's history (git blame) to repoint moved citations
+          persist-credentials: false
+
+      # The setup of version-policy.yml's api-reports job, so the reports are built as that gate builds them.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          # No dependency cache, as in version-policy.yml: a run on any ref must never restore a cache another
+          # ref wrote (zizmor cache-poisoning).
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install API Extractor from its own lockfile
+        run: npm ci --ignore-scripts --prefix tools/api-extractor
+
+      # Needs no API Extractor, so it runs even when that install failed.
+      - name: Test the census rows script
+        id: census-script
+        if: ${{ !cancelled() }}
+        run: node --test scripts/ci/census-rows.test.mjs
+
+      # On the tree as checked out, before the build writes anything. The rows JSON stays in the job's
+      # temporary directory; the artifact holds only the patch that puts them into the census test.
+      - name: Regenerate the census rows
+        id: census
+        if: ${{ !cancelled() && steps.census-script.outcome == 'success' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/regenerated-pins" "$RUNNER_TEMP/census"
+          census_test=packages/core/src/c26-onekey-replay-gate-census.test.ts
+          node scripts/ci/census-rows.mjs > "$RUNNER_TEMP/census/census-rows.json"
+          node scripts/ci/census-rows.mjs --rewritten-test "$RUNNER_TEMP/census/census-rows.json" > "$RUNNER_TEMP/census/census.test.ts"
+          cp "$RUNNER_TEMP/census/census.test.ts" "$census_test"
+          git diff --binary -- "$census_test" > "$RUNNER_TEMP/regenerated-pins/census-rows.patch"
+
+      - name: Build the published libraries
+        id: build
+        if: ${{ !cancelled() }}
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/version-policy/build-filters.mjs --build
+
+      # The strands fixture pins the sha256 of two built bridge assets (test_guard_installed_bridge_assets).
+      # The build above writes them: it builds @omega/cli with its workspace dependencies, which include
+      # @omega/agent-server and through it @omega/studio-adapter-bridge, whose build copies
+      # sdks/python/omega_bridge to dist/omega_bridge. Only the two pin lines are rewritten, each matched
+      # exactly once; anything else is an error, not a guess.
+      - name: Regenerate the strands bridge asset pins
+        id: strands-pins
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/regenerated-pins"
+          strands_test=sdks/python/omega_bridge/fixtures/strands/test_strands.py
+          for asset in bootstrap registry; do
+            built="packages/studio-adapter-bridge/dist/omega_bridge/$asset.py"
+            if [ ! -f "$built" ]; then
+              echo "::error::$built was not built; the build step must build @omega/studio-adapter-bridge"
+              exit 1
+            fi
+            sum="$(sha256sum "$built" | cut -d ' ' -f 1)"
+            pin="^( *\('omega_bridge/$asset\.py', ')[0-9a-f]{64}('\),)\$"
+            count="$(grep -cE "$pin" "$strands_test" || true)"
+            if [ "$count" != "1" ]; then
+              echo "::error::expected exactly one pin line for omega_bridge/$asset.py in $strands_test, found $count"
+              exit 1
+            fi
+            sed -E -i "s#$pin#\1$sum\2#" "$strands_test"
+            echo "omega_bridge/$asset.py  $sum"
+          done
+          git diff --binary -- "$strands_test" > "$RUNNER_TEMP/regenerated-pins/strands-pins.patch"
+
+      # A report of a new entry point is a new file: intent-to-add makes git diff show it.
+      - name: Regenerate the API reports
+        id: api-reports
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/regenerated-pins"
+          node scripts/version-policy/api-reports.mjs --update
+          git ls-files -z --others --exclude-standard -- api-reports/ | xargs -0 -r git add --intent-to-add --
+          git diff --binary -- api-reports/ > "$RUNNER_TEMP/regenerated-pins/api-reports.patch"
+
+      # The generic Python reference extractor uses griffe, set up as ci.yml's verify job does. The
+      # interpreter is only used through REFERENCE_PYTHON.
+      - name: Set up Python for the API reference extractor
+        id: reference-python
+        if: ${{ !cancelled() }}
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          update-environment: false
+
+      - name: Install griffe for the API reference extractor (pinned with hashes)
+        id: griffe
+        if: ${{ !cancelled() && steps.reference-python.outcome == 'success' }}
+        env:
+          REFERENCE_PYTHON_PATH: ${{ steps.reference-python.outputs.python-path }}
+        run: |
+          "$REFERENCE_PYTHON_PATH" -m venv "$RUNNER_TEMP/reference-python"
+          "$RUNNER_TEMP/reference-python/bin/pip" install --require-hashes -r scripts/reference/python/requirements.txt
+
+      # Every generator `pnpm docs:generated-check` checks (package.json; ci.yml verify job), run in write
+      # mode (the same command without --check), in the same order. Most read the built packages, so this
+      # runs after the build, and before the citation lock, since a regenerated page can move a citation.
+      # One failing generator does not stop the others; the step fails if any did. The patch excludes the
+      # paths the census, API report, strands pin and citation-lock patches own.
+      - name: Regenerate the docs generated files
+        id: docs-generated
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.griffe.outcome == 'success' }}
+        env:
+          REFERENCE_PYTHON: ${{ runner.temp }}/reference-python/bin/python
+        run: |
+          mkdir -p "$RUNNER_TEMP/regenerated-pins"
+          failed=""
+          # First repoint the docs citations whose code moved (writes only the citations it reports as
+          # moved), so the citation lock below records them at their new lines. Exit 1 also means some
+          # citation is unresolved or missing: the moved ones are still written; the step fails so the
+          # run log is read.
+          echo "::group::scripts/docs/heal-citations.mjs --fix"
+          if ! node scripts/docs/heal-citations.mjs --fix; then failed="$failed scripts/docs/heal-citations.mjs"; fi
+          echo "::endgroup::"
+          for generator in \
+            scripts/docs/generate-cli-reference.mjs \
+            scripts/docs/generate-sdk-reference.mjs \
+            scripts/docs/generate-package-reference.mjs \
+            scripts/docs/generate-env-reference.mjs \
+            scripts/docs/generate-agent-spec-schema-reference.mjs \
+            scripts/docs/generate-exit-codes-reference.mjs \
+            scripts/docs/generate-options-tables.mjs \
+            scripts/docs/generators/api-json.mjs \
+            scripts/docs/generators/claims.mjs \
+            scripts/docs/generators/skill-references.mjs \
+            scripts/docs/generators/search-synonyms.mjs \
+            scripts/docs/generators/provider-matrix.mjs \
+            scripts/docs/generators/model-vendor-pages.mjs \
+            scripts/docs/generators/mcp-catalog.mjs \
+            scripts/connectors/oss-registry/generate.mjs \
+            scripts/docs/generators/connector-recipes.mjs \
+            scripts/reference/extract.mjs
+          do
+            echo "::group::$generator"
+            if ! node "$generator"; then failed="$failed $generator"; fi
+            echo "::endgroup::"
+          done
+          # Mark only new (untracked, not ignored) files intent-to-add, so git diff shows them as new files.
+          # Deletions a generator makes stay unstaged, so git diff shows them too.
+          git ls-files -z --others --exclude-standard | xargs -0 -r git add --intent-to-add --
+          git diff --binary -- . \
+            ':(exclude)api-reports' \
+            ':(exclude)docs/citations.lock' \
+            ':(exclude)docs/citations.lock.json' \
+            ':(exclude)packages/core/src/c26-onekey-replay-gate-census.test.ts' \
+            ':(exclude)sdks/python/omega_bridge/fixtures/strands/test_strands.py' \
+            > "$RUNNER_TEMP/regenerated-pins/docs-generated.patch"
+          if [ -n "$failed" ]; then
+            echo "::error::generators that failed:$failed"
+            exit 1
+          fi
+
+      # Only the citation lock is rewritten and checked (--only citation-lock --no-gates), so this step needs
+      # no build. The lock is one file per page under docs/citations.lock/ (or one docs/citations.lock.json);
+      # a page with its first citation gets a new file, which intent-to-add makes git diff show.
+      # The lock records the tree as the docs step above left it, so it runs only when that step succeeded
+      # (its patch is uploaded) or was skipped (the tree is the checked-out commit); after a failed docs
+      # step its patch is dropped and a lock taken over its partial output would not match.
+      - name: Regenerate the docs citation lock
+        id: citation-lock
+        if: ${{ !cancelled() && (steps.docs-generated.outcome == 'success' || steps.docs-generated.outcome == 'skipped') }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/regenerated-pins"
+          node scripts/check-public-docs.mjs --update-lock --only citation-lock --no-gates
+          git ls-files -z --others --exclude-standard -- docs/citations.lock docs/citations.lock.json | xargs -0 -r git add --intent-to-add --
+          git diff --binary -- docs/citations.lock docs/citations.lock.json > "$RUNNER_TEMP/regenerated-pins/citation-lock.patch"
+
+      - name: Keep only the patches that change something, and write the README
+        id: prune
+        if: ${{ !cancelled() }}
+        env:
+          CENSUS_OUTCOME: ${{ steps.census.outcome }}
+          API_REPORTS_OUTCOME: ${{ steps.api-reports.outcome }}
+          CITATION_LOCK_OUTCOME: ${{ steps.citation-lock.outcome }}
+          DOCS_GENERATED_OUTCOME: ${{ steps.docs-generated.outcome }}
+          STRANDS_PINS_OUTCOME: ${{ steps.strands-pins.outcome }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          out="$RUNNER_TEMP/regenerated-pins"
+          mkdir -p "$out"
+          # describe <patch> <outcome of the step that writes it> <what it holds>
+          describe() {
+            if [ "$2" != "success" ]; then
+              rm -f "$out/$1"
+              printf '%s\n' "- $1: not uploaded; the step that writes it ended with \"$2\" (see the run log). Fix that and run this workflow again."
+            elif [ -s "$out/$1" ]; then
+              printf '%s\n' "- $1: $3"
+            else
+              rm -f "$out/$1"
+              printf '%s\n' "- $1: no patch; this pin is already current at this commit."
+            fi
+          }
+          {
+            printf '%s\n' "Regenerated pins for $REF_NAME at commit $COMMIT."
+            printf '\n'
+            printf '%s\n' "Apply each patch unchanged, from the repository root of a checkout of that commit:"
+            printf '%s\n' "    git apply <name>.patch"
+            printf '%s\n' "then review and commit the result. The patches touch different files. citation-lock.patch records the"
+            printf '%s\n' "citations as they stand after docs-generated.patch, so apply those two together; the others apply in any order."
+            printf '%s\n' "Never edit a generated pin by hand: when a patch is wrong, fix the source it was generated from"
+            printf '%s\n' "and run this workflow again."
+            printf '\n'
+            describe census-rows.patch "$CENSUS_OUTCOME" "rewrites only the expected line of packages/core/src/c26-onekey-replay-gate-census.test.ts. Each added or changed row is a catch or send site to review against the shared replay gate."
+            describe api-reports.patch "$API_REPORTS_OUTCOME" "updates the API Extractor reports under api-reports/. A change to a published API also needs a changeset (.changeset/README.md)."
+            describe docs-generated.patch "$DOCS_GENERATED_OUTCOME" "repoints docs citations whose code moved (scripts/docs/heal-citations.mjs --fix) and updates every file pnpm docs:generated-check checks (reference pages, options tables, API JSON, docs/api-surface, generated docs data). Check each repointed citation still shows what its page says."
+            describe citation-lock.patch "$CITATION_LOCK_OUTCOME" "updates docs/citations.lock. --update-lock records whatever each citation points at now, so check that every re-recorded citation still shows what its page says."
+            describe strands-pins.patch "$STRANDS_PINS_OUTCOME" "rewrites only the two sha256 pins (omega_bridge/bootstrap.py, omega_bridge/registry.py) in sdks/python/omega_bridge/fixtures/strands/test_strands.py, from the assets the build wrote to packages/studio-adapter-bridge/dist. A new pin records whatever those assets hold now, so check the change to sdks/python/omega_bridge that moved it is intended."
+            printf '\n'
+            printf '%s\n' "The regenerated-docs-outputs and regenerated-hub-casts artifacts of the same run hold the rewritten"
+            printf '%s\n' "docs output fences and the re-recorded hub casts, each with its own README.txt."
+          } > "$out/README.txt"
+          cat "$out/README.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      # Only after the step above removed every patch whose step failed.
+      - name: Upload the patches
+        if: ${{ !cancelled() && steps.prune.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: regenerated-pins
+          path: ${{ runner.temp }}/regenerated-pins/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # The setup of ci.yml's docs-outputs job (same checkout depth, node, build, Chromium, Python 3.12 and PTY
+  # harness), so each output-of command prints here what it prints in that gate. Two differences: no
+  # dependency cache, as in the job above, and a longer timeout. ci.yml's job fits its setup and one run of
+  # every output-of block in 150 minutes; --fix runs every block a second time whenever it rewrote a page,
+  # so the fixer step gets 240 minutes of its own and the job 300, which leaves room for the setup before
+  # it and for the patch, README and upload steps after it (they still run when the fixer step times out).
+  docs-outputs:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 300
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # output-of wrappers may inspect the checkout's git history
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          # No dependency cache: a run on any ref must never restore a cache another ref wrote (zizmor
+          # cache-poisoning). It changes only the install time, not what the commands print.
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PTY release-gate dependencies
+        run: npm ci --ignore-scripts --prefix bench/harnesses/tui-real-simulation/pty-harness
+
+      # The first half of `pnpm docs:outputs` (package.json): the checker's own tests, before it rewrites pages.
+      - name: Test the docs output checker
+        id: docs-outputs-tests
+        run: node --test scripts/check-doc-outputs.test.mjs scripts/lib/no-sign-in-preload.test.mjs
+
+      # The second half of `pnpm docs:outputs` in write mode: --fix rewrites every mismatched fence from the
+      # command's real output, then checks every page again. It never rewrites a fence whose command failed
+      # or timed out, and output that differs between two runs fails the second check; either way it exits
+      # non-zero and this step fails, so the log is read. The pages are rewritten before the second check
+      # starts, so the patch step below still collects them when this step fails or runs out of time.
+      - name: Regenerate the docs output fences
+        id: docs-outputs-fix
+        if: ${{ !cancelled() && steps.docs-outputs-tests.outcome == 'success' }}
+        timeout-minutes: 240
+        run: node scripts/check-doc-outputs.mjs --fix
+
+      # The patch holds only the pages the checker scans, its defaultDocFiles (scripts/check-public-docs.mjs):
+      # docs/public-docs/**/*.md, docs/developer-guide/*.md, README.md, CHANGELOG.md, skills/**/*.md and
+      # examples/cookbook/**/README.md. --fix only rewrites pages that exist, so no intent-to-add is needed,
+      # and anything a command writes elsewhere in the checkout (build outputs, which .gitignore keeps out of
+      # git diff anyway, or scratch files) cannot reach the patch; the log lists any such change.
+      - name: Write the docs output patch
+        id: docs-outputs-patch
+        if: ${{ !cancelled() && steps.docs-outputs-tests.outcome == 'success' }}
+        run: |
+          out="$RUNNER_TEMP/regenerated-docs-outputs"
+          mkdir -p "$out"
+          git diff --binary -- \
+            ':(glob)docs/public-docs/**/*.md' \
+            ':(glob)docs/developer-guide/*.md' \
+            ':(glob)README.md' \
+            ':(glob)CHANGELOG.md' \
+            ':(glob)skills/**/*.md' \
+            ':(glob)examples/cookbook/**/README.md' \
+            > "$out/docs-outputs.patch"
+          echo "::group::git status after --fix (only the scanned pages above are in the patch)"
+          git status --short
+          echo "::endgroup::"
+
+      - name: Write the README
+        id: docs-outputs-readme
+        if: ${{ !cancelled() }}
+        env:
+          FIX_OUTCOME: ${{ steps.docs-outputs-fix.outcome }}
+          PATCH_OUTCOME: ${{ steps.docs-outputs-patch.outcome }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          out="$RUNNER_TEMP/regenerated-docs-outputs"
+          mkdir -p "$out"
+          if [ "$PATCH_OUTCOME" != "success" ] || [ ! -s "$out/docs-outputs.patch" ]; then rm -f "$out/docs-outputs.patch"; fi
+          {
+            printf '%s\n' "Regenerated docs output fences for $REF_NAME at commit $COMMIT."
+            printf '\n'
+            if [ -e "$out/docs-outputs.patch" ]; then
+              printf '%s\n' "- docs-outputs.patch: rewrites the output-of fences that did not match what their command printed"
+              printf '%s\n' "  (node scripts/check-doc-outputs.mjs --fix). Read each rewritten fence as a reader would: it is"
+              printf '%s\n' "  what the command prints now, so a change there can be a regression in the command, not the page."
+              if [ "$FIX_OUTCOME" != "success" ]; then
+                printf '%s\n' "  The fixer step ended with \"$FIX_OUTCOME\" (see the run log): either some fences still fail, or"
+                printf '%s\n' "  the step ran out of time before its second check finished, so the patch was not checked again."
+                printf '%s\n' "  A fence whose command failed or timed out is not in the patch; one whose output differs between"
+                printf '%s\n' "  two runs is in it but cannot be pinned this way. Fix those at the source (the command, or leave"
+                printf '%s\n' "  such output unmarked) and run this workflow again before committing the patch."
+              fi
+            elif [ "$PATCH_OUTCOME" != "success" ]; then
+              printf '%s\n' "- docs-outputs.patch: not uploaded; the patch step ended with \"$PATCH_OUTCOME\" (see the run log). Fix that and run this workflow again."
+            elif [ "$FIX_OUTCOME" = "success" ]; then
+              printf '%s\n' "- docs-outputs.patch: no patch; every output-of fence already matches at this commit."
+            else
+              printf '%s\n' "- docs-outputs.patch: no patch; the fixer step ended with \"$FIX_OUTCOME\" (see the run log). Fix that and run this workflow again."
+            fi
+            printf '\n'
+            printf '%s\n' "Apply the patch unchanged, from the repository root of a checkout of that commit:"
+            printf '%s\n' "    git apply docs-outputs.patch"
+            printf '%s\n' "then review and commit the result. Never edit a fence by hand to match: when a fence is wrong, fix"
+            printf '%s\n' "the command or page it comes from and run this workflow again."
+          } > "$out/README.txt"
+          cat "$out/README.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the patch
+        if: ${{ !cancelled() && steps.docs-outputs-readme.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: regenerated-docs-outputs
+          path: ${{ runner.temp }}/regenerated-docs-outputs/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # The setup of ci.yml's hub job (checkout, node, build with the larger heap, Chromium), without its pull
+  # request rules: no base, author or labels, so no gh call and no token scope beyond contents: read.
+  hub-casts:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # ci.yml's hub job checks every entry once in 60 minutes; this checks every entry, re-records the stale
+    # casts and checks those entries again.
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # as ci.yml's hub job
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          # No dependency cache, as in the jobs above (zizmor cache-poisoning); it changes only the install time.
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      # 1. omega hub check --all, as ci.yml runs it (--jobs 2), with --json, so each entry's findings can
+      #    be read. 2. omega hub check <ids> --record --json for exactly the entries with an R15 finding
+      #    (the recording does not match a fresh keyless run); no other cast is rewritten, so it stays
+      #    byte-identical. 3. Those entries are checked again without --record, which also catches output
+      #    that differs between runs. The patch holds only the casts step 2 reports in entries[].recorded
+      #    (repo-relative hub/<id>/<cast>), so a tracked file a keyless run or test writes as a side effect
+      #    cannot reach it; the log lists any other change under hub/. The patch is written anyway; the
+      #    step fails when an entry without an R15 finding failed in step 1, or a re-recorded entry still
+      #    fails in step 3.
+      # The report reader is plain single-quoted JavaScript with no dollar sign or backtick in it (string
+      # concatenation, no template literals), so ShellCheck has nothing to read as a shell expansion.
+      - name: Re-record the stale hub casts
+        id: hub-casts-record
+        run: |
+          out="$RUNNER_TEMP/regenerated-hub-casts"
+          work="$RUNNER_TEMP/hub-casts"
+          mkdir -p "$out" "$work"
+          # Reads one omega hub check --json report, prints each recorded cast and each finding, and writes
+          # one per line: the ids with an R15 finding, the ids failing other rules only, the recorded casts.
+          report_js='
+            const fs = require("node:fs");
+            const [file, staleFile, failingFile, recordedFile] = process.argv.slice(1);
+            const line = fs.readFileSync(file, "utf8").split("\n").filter((text) => text.startsWith("{")).pop();
+            if (!line) throw new Error("omega hub check --json printed no report");
+            const report = JSON.parse(line);
+            const stale = [];
+            const failing = [];
+            const recorded = [];
+            for (const entry of report.entries) {
+              if (entry.recorded) {
+                console.log("Recorded " + entry.recorded);
+                recorded.push(entry.recorded);
+              }
+              for (const item of entry.findings) console.log("FAIL " + entry.id + " " + item.rule + " " + item.code + "  " + item.file + ": " + item.message.split("\n")[0]);
+              if (entry.findings.some((item) => item.rule === "R15")) stale.push(entry.id);
+              else if (entry.findings.length > 0) failing.push(entry.id);
+            }
+            console.log(report.entries.length + " entries; R15: " + (stale.join(" ") || "none") + "; failing other rules only: " + (failing.join(" ") || "none") + "; recorded: " + (recorded.join(" ") || "none"));
+            const lines = (items) => items.map((item) => item + "\n").join("");
+            fs.writeFileSync(staleFile, lines(stale));
+            fs.writeFileSync(failingFile, lines(failing));
+            fs.writeFileSync(recordedFile, lines(recorded));
+          '
+          status=0
+          node packages/cli/dist/index.js hub check --all --jobs 2 --json > "$work/before.json" || status=$?
+          echo "omega hub check --all exited with $status"
+          node -e "$report_js" "$work/before.json" "$work/stale.txt" "$work/failing.txt" "$work/before-recorded.txt"
+          mapfile -t stale < "$work/stale.txt"
+          mapfile -t failing < "$work/failing.txt"
+          recorded=()
+          recheck=0
+          if [ "${#stale[@]}" -gt 0 ]; then
+            echo "::group::omega hub check ${stale[*]} --record"
+            record=0
+            node packages/cli/dist/index.js hub check "${stale[@]}" --record --jobs 2 --json > "$work/record.json" || record=$?
+            node -e "$report_js" "$work/record.json" "$work/record-stale.txt" "$work/record-failing.txt" "$work/recorded.txt"
+            mapfile -t recorded < "$work/recorded.txt"
+            echo "::endgroup::"
+            echo "omega hub check --record exited with $record (the check below decides)"
+            echo "::group::omega hub check ${stale[*]} (after recording)"
+            node packages/cli/dist/index.js hub check "${stale[@]}" --jobs 2 || recheck=$?
+            echo "::endgroup::"
+          fi
+          # With no path, git diff would take the whole tree: no recorded cast means an empty patch.
+          if [ "${#recorded[@]}" -gt 0 ]; then
+            git diff --binary -- "${recorded[@]}" > "$out/hub-casts.patch"
+          else
+            : > "$out/hub-casts.patch"
+          fi
+          echo "::group::files the patch changes"
+          if [ "${#recorded[@]}" -gt 0 ]; then git diff --stat -- "${recorded[@]}"; fi
+          echo "::endgroup::"
+          echo "::group::git status --short -- hub/ (a change not listed above is not in the patch)"
+          git status --short -- hub/
+          echo "::endgroup::"
+          fail=0
+          if [ "${#failing[@]}" -gt 0 ]; then
+            echo "::error::entries that fail a rule other than R15 (re-recording cannot fix them): ${failing[*]}"
+            fail=1
+          fi
+          if [ "$recheck" -ne 0 ]; then
+            echo "::error::re-recorded entries that still fail omega hub check (see the group above): ${stale[*]}"
+            fail=1
+          fi
+          exit "$fail"
+
+      - name: Write the README
+        id: hub-casts-readme
+        if: ${{ !cancelled() }}
+        env:
+          RECORD_OUTCOME: ${{ steps.hub-casts-record.outcome }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          out="$RUNNER_TEMP/regenerated-hub-casts"
+          mkdir -p "$out"
+          if [ ! -s "$out/hub-casts.patch" ]; then rm -f "$out/hub-casts.patch"; fi
+          {
+            printf '%s\n' "Re-recorded hub casts for $REF_NAME at commit $COMMIT."
+            printf '\n'
+            if [ -e "$out/hub-casts.patch" ]; then
+              printf '%s\n' "- hub-casts.patch: re-records hub/<id>/demo.cast for each entry whose R15 check failed"
+              printf '%s\n' "  (omega hub check <id> --record). It holds only the casts that pass recorded; every other cast and"
+              printf '%s\n' "  every other file under hub/ is unchanged. Read each new recording as a reader of the entry"
+              printf '%s\n' "  would: it is what the keyless run prints now."
+              if [ "$RECORD_OUTCOME" != "success" ]; then
+                printf '%s\n' "  The step ended with \"$RECORD_OUTCOME\": some entry still fails omega hub check (see the run log)."
+                printf '%s\n' "  Fix that entry at the source and run this workflow again before committing the patch."
+              fi
+            elif [ "$RECORD_OUTCOME" = "success" ]; then
+              printf '%s\n' "- hub-casts.patch: no patch; every recording already matches a fresh keyless run at this commit."
+            else
+              printf '%s\n' "- hub-casts.patch: no patch; the step ended with \"$RECORD_OUTCOME\" (see the run log). Fix that and run this workflow again."
+            fi
+            printf '\n'
+            printf '%s\n' "Apply the patch unchanged, from the repository root of a checkout of that commit:"
+            printf '%s\n' "    git apply hub-casts.patch"
+            printf '%s\n' "then review and commit the result. Never edit a cast by hand: when a recording is wrong, fix the"
+            printf '%s\n' "entry (deterministic output, or a demo.redact pattern) and run this workflow again."
+          } > "$out/README.txt"
+          cat "$out/README.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the patch
+        if: ${{ !cancelled() && steps.hub-casts-readme.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: regenerated-hub-casts
+          path: ${{ runner.temp }}/regenerated-hub-casts/
+          retention-days: 7
+          if-no-files-found: warn

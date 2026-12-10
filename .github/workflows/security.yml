@@ -1,0 +1,320 @@
+# Security scanning on every change (READINESS L26; security PLAN section 4 and lane S7).
+#
+# Every job installs its scanner from scripts/ci/security/tools.lock.json (SEC-S0's pins: sha256 of
+# the artifact before extraction and of the binary after; never a scanner's marketplace action),
+# proves that scanner fires on its own seed under scripts/ci/security/selftest/fixtures (and reports
+# nothing it should not) before the scan is trusted, then scans this commit and gates the result
+# against the reviewed baseline: a secret, a Semgrep finding or a high or critical advisory that the
+# baseline does not list blocks the merge. Receipts are kept as artifacts.
+#
+#   workflow-policy   the workflow policy (scripts/ci/workflow-policy), actionlint and zizmor, over
+#                     every workflow and every local action (action.yml) a workflow uses
+#   secrets           gitleaks over this change's commits and over the commit's whole tree
+#   secrets-history   gitleaks over every commit (weekly and by hand; before going public)
+#   dependencies      OSV-Scanner over every tracked dependency lockfile, enumerated from the commit's
+#                     blobs (scripts/ci/security/lockfiles.mjs: by name per ecosystem and, for a pip
+#                     lock, by content under any name); a lock it cannot read, or a file OSV-Scanner's
+#                     own discovery reads that the enumeration missed, fails the job
+#   sast              Semgrep (selected registry security rules + scripts/ci/security/semgrep)
+#   codeql            CodeQL, only when this repository is public (on a private one it needs a
+#                     Code Security licence); Semgrep is the SAST gate either way
+#
+# Reproduce any job on a workstation with the same commands (docs/maintainers/CI-SECURITY.md).
+name: Security scanning
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 2" # Tuesdays 05:23 UTC: history and CodeQL over the default branch
+  workflow_dispatch:
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-policy:
+    name: workflow policy, actionlint and zizmor
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Install the policy's one dependency (yaml 2.9.0, by integrity)
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci
+
+      - name: Install the pinned workflow scanners
+        run: node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --only actionlint,shellcheck,zizmor
+
+      - name: Unit tests of the policy and the scanner kit
+        run: node --test scripts/ci/workflow-policy/*.test.mjs scripts/ci/security/*.test.mjs scripts/ci/publish/*.test.mjs
+
+      - name: Self-test (each seed workflow refused by exactly the expected rules, the controls by none)
+        run: node scripts/ci/security/selftest.mjs --tools "$RUNNER_TEMP/tools" --only workflows --out "$RUNNER_TEMP/receipts/selftest-workflows.json"
+
+      - name: Workflow policy over every workflow and every local action they use
+        run: node scripts/ci/workflow-policy/check.mjs --json "$RUNNER_TEMP/receipts/workflow-policy.json"
+
+      - name: actionlint and zizmor over the same files (the kit's configs; no in-tree ignore is read)
+        run: node scripts/ci/security/workflow-scan.mjs --tools "$RUNNER_TEMP/tools" --out "$RUNNER_TEMP/receipts/workflow-scan.json"
+
+      - name: Keep the receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-workflow-policy
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  secrets:
+    name: gitleaks over this change and this commit's tree
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the range scan reads the change's commits
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Install the kit's one dependency and gitleaks
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci
+          node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --only gitleaks
+          mkdir -p "$RUNNER_TEMP/receipts"
+
+      - name: Self-test (gitleaks reports the seeded key and nothing else under the seeds)
+        run: node scripts/ci/security/selftest.mjs --tools "$RUNNER_TEMP/tools" --only gitleaks --out "$RUNNER_TEMP/receipts/selftest-gitleaks.json"
+
+      - name: Scan this change's commits, then gate
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            mode=(--mode range --base "$BASE_SHA")
+          else
+            mode=(--mode history) # a new branch or a hand run: every commit
+          fi
+          node scripts/ci/security/scan.mjs --tools "$RUNNER_TEMP/tools" --tool gitleaks "${mode[@]}" --out "$RUNNER_TEMP/receipts/gitleaks-change.json"
+          node scripts/ci/security/gate.mjs --findings "$RUNNER_TEMP/receipts/gitleaks-change.json" --out "$RUNNER_TEMP/receipts/gate-gitleaks-change.json"
+
+      - name: Scan this commit's tree, then gate
+        run: |
+          node scripts/ci/security/scan.mjs --tools "$RUNNER_TEMP/tools" --tool gitleaks --mode tree --out "$RUNNER_TEMP/receipts/gitleaks-tree.json"
+          node scripts/ci/security/gate.mjs --findings "$RUNNER_TEMP/receipts/gitleaks-tree.json" --out "$RUNNER_TEMP/receipts/gate-gitleaks-tree.json"
+
+      - name: Keep the receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-secrets
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  secrets-history:
+    name: gitleaks over every commit
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Install the kit's one dependency and gitleaks
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci
+          node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --only gitleaks
+          mkdir -p "$RUNNER_TEMP/receipts"
+
+      - name: Self-test
+        run: node scripts/ci/security/selftest.mjs --tools "$RUNNER_TEMP/tools" --only gitleaks --out "$RUNNER_TEMP/receipts/selftest-gitleaks.json"
+
+      - name: Scan every commit, then gate
+        run: |
+          node scripts/ci/security/scan.mjs --tools "$RUNNER_TEMP/tools" --tool gitleaks --mode history --out "$RUNNER_TEMP/receipts/gitleaks-history.json"
+          node scripts/ci/security/gate.mjs --findings "$RUNNER_TEMP/receipts/gitleaks-history.json" --out "$RUNNER_TEMP/receipts/gate-gitleaks-history.json"
+
+      - name: Keep the receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-secrets-history
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  dependencies:
+    name: OSV-Scanner over every lockfile
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Install the kit's one dependency and OSV-Scanner
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci
+          node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --only osv-scanner
+          mkdir -p "$RUNNER_TEMP/receipts"
+
+      - name: Self-test (the npm and PyPI seeds are reported, under every lockfile name)
+        run: node scripts/ci/security/selftest.mjs --tools "$RUNNER_TEMP/tools" --only osv-scanner --out "$RUNNER_TEMP/receipts/selftest-osv.json"
+
+      - name: Scan, then gate (high and critical block)
+        run: |
+          node scripts/ci/security/scan.mjs --tools "$RUNNER_TEMP/tools" --tool osv-scanner --out "$RUNNER_TEMP/receipts/osv.json"
+          node scripts/ci/security/gate.mjs --findings "$RUNNER_TEMP/receipts/osv.json" --out "$RUNNER_TEMP/receipts/gate-osv.json"
+
+      - name: Keep the receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-dependencies
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  sast:
+    name: Semgrep (the SAST gate)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # The full-tree scan is CPU-bound: about 195 CPU-minutes (36 min wall on 8 vCPU), so at least ~50 min
+    # on this 4-vCPU runner plus setup; 45 cancelled it. 110 is twice that, for headroom.
+    timeout-minutes: 110
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Set up Python (the hashed Semgrep lock is for 3.12)
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the kit's one dependency, Semgrep and the selected rules
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci
+          node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --semgrep
+          mkdir -p "$RUNNER_TEMP/receipts"
+          cp "$RUNNER_TEMP/tools/semgrep-rules-receipt.json" "$RUNNER_TEMP/receipts/"
+
+      - name: Self-test (the SQL-concatenation seeds in JavaScript, TypeScript and Python)
+        run: node scripts/ci/security/selftest.mjs --tools "$RUNNER_TEMP/tools" --only semgrep --out "$RUNNER_TEMP/receipts/selftest-semgrep.json"
+
+      - name: Scan this commit's tree, then gate
+        run: |
+          node scripts/ci/security/scan.mjs --tools "$RUNNER_TEMP/tools" --tool semgrep --out "$RUNNER_TEMP/receipts/semgrep.json"
+          node scripts/ci/security/gate.mjs --findings "$RUNNER_TEMP/receipts/semgrep.json" --out "$RUNNER_TEMP/receipts/gate-semgrep.json"
+
+      - name: Keep the receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: security-sast
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  codeql:
+    name: CodeQL (public repository only)
+    # A schedule event's payload may not carry the repository, so a scheduled run asks GitHub.
+    if: ${{ github.event_name == 'schedule' || github.event.repository.visibility == 'public' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write # uploads the analysis to code scanning
+    timeout-minutes: 60
+    steps:
+      - name: Is this repository public? (CodeQL on a private one needs a Code Security licence)
+        id: visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          visibility=$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)
+          echo "visibility=$visibility"
+          if [ "$visibility" = public ]; then echo "public=true" >> "$GITHUB_OUTPUT"; else echo "public=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Check out repository
+        if: steps.visibility.outputs.public == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the pinned CodeQL bundle and check its sha256 (tools.lock.json publicOnly.codeql)
+        if: steps.visibility.outputs.public == 'true'
+        run: |
+          url=$(jq -r '.publicOnly.codeql.artifact.url' scripts/ci/security/tools.lock.json)
+          sum=$(jq -r '.publicOnly.codeql.artifact.sha256' scripts/ci/security/tools.lock.json)
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/codeql-bundle.tar.gz" "$url"
+          echo "$sum  $RUNNER_TEMP/codeql-bundle.tar.gz" | sha256sum -c -
+
+      - name: Initialize CodeQL
+        if: steps.visibility.outputs.public == 'true'
+        uses: github/codeql-action/init@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        with:
+          tools: ${{ runner.temp }}/codeql-bundle.tar.gz
+          languages: javascript-typescript, python
+          config: |
+            paths-ignore:
+              - scripts/ci/security/selftest/fixtures
+
+      - name: Analyze
+        if: steps.visibility.outputs.public == 'true'
+        uses: github/codeql-action/analyze@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        with:
+          category: omega-oss

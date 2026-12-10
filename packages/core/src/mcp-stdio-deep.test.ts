@@ -1,0 +1,173 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { McpStdioClient } from "./index.js";
+import { MCP_MAX_LIST_PAGES } from "./mcp.js";
+
+/** The stdio MCP client against tiny stand-in servers: failure to start, silence, crash, errors, paging, stderr. */
+
+const PRELUDE = `
+const rl = require("node:readline").createInterface({ input: process.stdin });
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");
+const init = (id) => send({ id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "t", version: "1" } } });
+`;
+
+async function server(body: string): Promise<{ command: string; args: string[] }> {
+  const dir = await mkdtemp(path.join(tmpdir(), "omega-mcp-deep-"));
+  const file = path.join(dir, "s.cjs");
+  await writeFile(file, `${PRELUDE}\nrl.on("line", (line) => { const m = JSON.parse(line); ${body} });`, "utf8");
+  return { command: process.execPath, args: [file] };
+}
+const HANDSHAKE = `if (m.method === "initialize") return init(m.id); if (m.id === undefined) return;`;
+
+describe("McpStdioClient failure modes", () => {
+  it("rejects when the command does not exist, rather than hanging", async () => {
+    const client = new McpStdioClient({ command: "/nonexistent/omega-mcp-server", requestTimeoutMs: 1_000 });
+    await expect(client.listTools()).rejects.toThrow();
+    await client.close();
+  });
+
+  it("times out a request the server never answers, within requestTimeoutMs", async () => {
+    const client = new McpStdioClient({ ...(await server(`${HANDSHAKE} /* silent */`)), requestTimeoutMs: 300 });
+    const started = Date.now();
+    try {
+      await expect(client.listTools()).rejects.toThrow(/time|timed/i);
+      expect(Date.now() - started).toBeLessThan(3_000);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("rejects a pending call when the server exits mid-call, with a message naming the exit", async () => {
+    const client = new McpStdioClient({ ...(await server(`${HANDSHAKE} if (m.method === "tools/call") process.exit(3);`)), requestTimeoutMs: 5_000 });
+    try {
+      await expect(client.callTool("x", {})).rejects.toThrow(/exit|closed|3/i);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("surfaces a JSON-RPC error with its message, and still works for the next call", async () => {
+    const client = new McpStdioClient({
+      ...(await server(`${HANDSHAKE} if (m.method === "tools/call") return m.params.name === "bad" ? send({ id: m.id, error: { code: -32602, message: "no such tool" } }) : send({ id: m.id, result: { content: [{ type: "text", text: "fine" }] } });`)),
+      requestTimeoutMs: 2_000
+    });
+    try {
+      await expect(client.callTool("bad", {})).rejects.toThrow(/no such tool/);
+      expect(await client.callTool("good", {})).toEqual({ content: [{ type: "text", text: "fine" }] });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("follows tools/list pagination across pages in order", async () => {
+    const client = new McpStdioClient({
+      ...(await server(`${HANDSHAKE} if (m.method === "tools/list") { const c = m.params && m.params.cursor; const t = (n) => ({ name: n, inputSchema: { type: "object" } });
+        return send({ id: m.id, result: c === "p3" ? { tools: [t("e")] } : c === "p2" ? { tools: [t("c"), t("d")], nextCursor: "p3" } : { tools: [t("a"), t("b")], nextCursor: "p2" } }); }`)),
+      requestTimeoutMs: 2_000
+    });
+    try {
+      expect((await client.listTools()).map((tool) => tool.name)).toEqual(["a", "b", "c", "d", "e"]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("fails the pending request clearly on a stdout line that is not JSON, and forwards stderr", async () => {
+    const chunks: string[] = [];
+    const client = new McpStdioClient({
+      ...(await server(`process.stderr.write("warming up\\n"); ${HANDSHAKE} if (m.method === "tools/list") { process.stdout.write("not json at all\\n"); }`)),
+      requestTimeoutMs: 2_000,
+      stderr: (chunk) => chunks.push(chunk)
+    });
+    try {
+      await expect(client.listTools()).rejects.toThrow(/Invalid MCP JSON-RPC message/);
+      expect(chunks.join("")).toContain("warming up");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("gives the child only the granted environment, not the parent's secrets", async () => {
+    process.env.OMEGA_DEEP_SECRET = "parent-secret-value";
+    try {
+      const client = new McpStdioClient({
+        ...(await server(`${HANDSHAKE} if (m.method === "tools/call") send({ id: m.id, result: { content: [{ type: "text", text: JSON.stringify([process.env.OMEGA_DEEP_SECRET || null, process.env.GRANTED || null]) }] } });`)),
+        env: { GRANTED: "yes" },
+        requestTimeoutMs: 2_000
+      });
+      try {
+        const result = await client.callTool("env", {});
+        expect(JSON.stringify(result)).toContain("yes");
+        expect(JSON.stringify(result)).not.toContain("parent-secret-value");
+      } finally {
+        await client.close();
+      }
+    } finally {
+      delete process.env.OMEGA_DEEP_SECRET;
+    }
+  });
+
+  it("answers many concurrent calls with the right result each, and close() twice is safe", async () => {
+    const client = new McpStdioClient({
+      ...(await server(`${HANDSHAKE} if (m.method === "tools/call") setTimeout(() => send({ id: m.id, result: { content: [{ type: "text", text: m.params.arguments.n + "" }] } }), (20 - m.params.arguments.n) * 3);`)),
+      requestTimeoutMs: 5_000
+    });
+    try {
+      const results = await Promise.all(Array.from({ length: 20 }, (_, n) => client.callTool("n", { n })));
+      expect(results.map((result) => (result.content as Array<{ text: string }>)[0]!.text)).toEqual(Array.from({ length: 20 }, (_, n) => String(n)));
+    } finally {
+      await client.close();
+      await client.close();
+    }
+  });
+
+  it("restarts the server on the next call after close, and after the server died", async () => {
+    const client = new McpStdioClient({ ...(await server(`${HANDSHAKE} if (m.method === "tools/list") send({ id: m.id, result: { tools: [] } }); if (m.method === "tools/call") process.exit(1);`)), requestTimeoutMs: 2_000 });
+    try {
+      expect(await client.listTools()).toEqual([]);
+      await client.close();
+      expect(await client.listTools()).toEqual([]);
+      await expect(client.callTool("die", {})).rejects.toThrow();
+      expect(await client.listTools()).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+describe("McpStdioClient list loops are bounded", () => {
+  const LISTS: Array<[string, string, (c: McpStdioClient) => Promise<unknown>]> = [
+    ["tools/list", "tools", (c) => c.listTools()],
+    ["resources/list", "resources", (c) => c.listResources()],
+    ["resources/templates/list", "resourceTemplates", (c) => c.listResourceTemplates()],
+    ["prompts/list", "prompts", (c) => c.listPrompts()]
+  ];
+  for (const [method, key, call] of LISTS) {
+    it(`${method}: a server that repeats a cursor is refused after the repeat, not followed forever`, async () => {
+      const client = new McpStdioClient({
+        ...(await server(`${HANDSHAKE} if (m.method === "${method}") send({ id: m.id, result: { ${key}: [], nextCursor: "same" } });`)),
+        requestTimeoutMs: 2_000
+      });
+      try {
+        await expect(call(client)).rejects.toThrow(new RegExp(`repeated cursor for ${method}`));
+      } finally {
+        await client.close();
+      }
+    });
+
+    it(`${method}: a server that never ends (always a new cursor) is cut off at the page cap`, async () => {
+      const client = new McpStdioClient({
+        ...(await server(`${HANDSHAKE} globalThis.n = (globalThis.n || 0) + 1; if (m.method === "${method}") send({ id: m.id, result: { ${key}: [], nextCursor: "c" + globalThis.n } });`)),
+        requestTimeoutMs: 5_000
+      });
+      try {
+        await expect(call(client)).rejects.toThrow(new RegExp(`more than ${MCP_MAX_LIST_PAGES} pages for ${method}`));
+      } finally {
+        await client.close();
+      }
+    }, 30_000);
+  }
+});
+

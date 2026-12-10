@@ -1,0 +1,11 @@
+{
+  "name": "python-async-callable-sample",
+  "entries": [],
+  "bridge": {
+    "command": ["node", "/srv/omega/node_modules/@omega/studio-adapter-bridge/dist/runtimes.js", "agent:answer"],
+    "env": []
+  },
+  "build": {
+    "systemPackages": ["python3"]
+  }
+}

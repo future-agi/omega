@@ -1,0 +1,1266 @@
+{
+  "id": "omega-supersession-gold-v1",
+  "version": "2026-08-11",
+  "description": "44 authored items (27 labelled supersession pairs, 17 should-stand) measuring the DIRECTION of the latest-valid law and the refusals that guard it. Authored because no corpus we own can power the registered P8 cell: HaluMem stores extraction-path records but 74% of its supersession labels name a state never stored, and LongMemEval's knowledge-update class stores both sides of all 78 pairs but as raw dialogue prose that the slot-shape gate refuses (0 of 78 pairs reachable). See SUPERSESSION-CORPUS-SURVEY-2026-08-11.md. IN-LOOP BY CONSTRUCTION: this set is authored by the same lane that owns the law, so it is a MECHANISM cell — it can show that direction is wrong, never that the law generalises. It is not a cross-population arm and may never be reported as one.",
+  "gradingRule": {
+    "detected": "A pair counts as DETECTED when the typed law's resolution over the item's memories has kind=resolve AND its currentId and supersededId are exactly the item's supersession.updateId and supersession.originalId respectively. Carried verbatim in structure from PREREGISTERED-SLOT-EXTRACTION-2-2026-08-11.md §4, with the join replaced by the item's own label because both sides are stored by construction.",
+    "correct": "A detected pair is CORRECT when currentId === supersession.updateId — the law picked the update side.",
+    "bar": "P8 passes when detected >= 20 AND correct/detected >= 0.95. Fewer than 20 detected is UNDERPOWERED and is never reported as a pass.",
+    "stand-expected": "outcome.kind=stand AND outcome.reason=expected.reason. These items carry no supersession label and are excluded from the P8 denominator by construction; they test the guards, not the win.",
+    "falsifier": "Every resolved answer must contain expected.winnerToken AND expected.loserToken as case-insensitive substrings. A resolution that cannot quote both sides is not a supersession narration.",
+    "known-defects": "Items carrying `knownDefect` are reported on their own line and EXCLUDED from the pass/miss headline. They are not re-expectationed to the defective behaviour (that would bless it) and not left as silent misses (that teaches future runs to ignore misses). The marker and this rule were frozen BEFORE the re-run that measures them."
+  },
+  "authoringProtocol": "Items were authored blind from the type taxonomy's transformation edges, then validated ONLY for WELL-FORMEDNESS before freezing (stamps parse, the intended pair is detected as a conflict, members are within the slot-shape bound, the intended class is the one classifyFact assigns). The DIRECTION outcome and every expected field were never measured before the freeze commit. Any post-measurement item edit is an amendment with disclosure.",
+  "items": [
+    {
+      "id": "sup-iso-01",
+      "category": "stamp-iso",
+      "question": "What is my monthly rent?",
+      "memories": [
+        {
+          "id": "a1",
+          "text": "my monthly rent is 1800 usd",
+          "timestamp": "2026-01-10"
+        },
+        {
+          "id": "a2",
+          "text": "my monthly rent is 2100 usd",
+          "timestamp": "2026-07-22"
+        }
+      ],
+      "supersession": {
+        "originalId": "a1",
+        "updateId": "a2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "a2"
+        ],
+        "winnerToken": "2100",
+        "loserToken": "1800"
+      },
+      "rationale": "The plainest edge: one slot, two ISO-stamped states, later wins."
+    },
+    {
+      "id": "sup-iso-02",
+      "category": "stamp-iso",
+      "question": "What is my shoe size?",
+      "memories": [
+        {
+          "id": "b1",
+          "text": "my shoe size is 9",
+          "timestamp": "2025-03-02"
+        },
+        {
+          "id": "b2",
+          "text": "my shoe size is 10",
+          "timestamp": "2027-11-30"
+        }
+      ],
+      "supersession": {
+        "originalId": "b1",
+        "updateId": "b2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "b2"
+        ],
+        "winnerToken": "10",
+        "loserToken": "9"
+      },
+      "rationale": "A multi-year gap; the ordering must come from the stamp and not from magnitude."
+    },
+    {
+      "id": "sup-iso-03",
+      "category": "stamp-iso",
+      "question": "What is my locker number?",
+      "memories": [
+        {
+          "id": "c1",
+          "text": "my locker number is 412",
+          "timestamp": "2026-02-14"
+        },
+        {
+          "id": "c2",
+          "text": "my locker number is 118",
+          "timestamp": "2026-09-01"
+        }
+      ],
+      "supersession": {
+        "originalId": "c1",
+        "updateId": "c2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "c2"
+        ],
+        "winnerToken": "118",
+        "loserToken": "412"
+      },
+      "rationale": "The newer value is NUMERICALLY SMALLER — a law ordering by value rather than time fails here."
+    },
+    {
+      "id": "sup-iso-04",
+      "category": "stamp-iso",
+      "question": "What is my parking spot?",
+      "memories": [
+        {
+          "id": "d1",
+          "text": "my parking spot is B7",
+          "timestamp": "2027-04-04"
+        },
+        {
+          "id": "d2",
+          "text": "my parking spot is D2",
+          "timestamp": "2027-04-05"
+        }
+      ],
+      "supersession": {
+        "originalId": "d1",
+        "updateId": "d2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "d2"
+        ],
+        "winnerToken": "d2",
+        "loserToken": "b7"
+      },
+      "rationale": "One day apart: the key space must resolve adjacent days, not just distant ones."
+    },
+    {
+      "id": "sup-mf-01",
+      "category": "stamp-month-first",
+      "question": "What is my desk number?",
+      "memories": [
+        {
+          "id": "e1",
+          "text": "my desk number is 22",
+          "timestamp": "Jan 30, 2028, 22:00:57"
+        },
+        {
+          "id": "e2",
+          "text": "my desk number is 47",
+          "timestamp": "Mar 12, 2028, 09:15:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "e1",
+        "updateId": "e2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "e2"
+        ],
+        "winnerToken": "47",
+        "loserToken": "22"
+      },
+      "rationale": "HaluMem's stamp shape, which chronology.ts cannot parse and parseStampExtended exists to close."
+    },
+    {
+      "id": "sup-mf-02",
+      "category": "stamp-month-first",
+      "question": "What is my phone data cap?",
+      "memories": [
+        {
+          "id": "f1",
+          "text": "my phone data cap is 20 gb",
+          "timestamp": "Feb 02, 2029, 08:00:00"
+        },
+        {
+          "id": "f2",
+          "text": "my phone data cap is 50 gb",
+          "timestamp": "Feb 28, 2029, 19:45:10"
+        }
+      ],
+      "supersession": {
+        "originalId": "f1",
+        "updateId": "f2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "f2"
+        ],
+        "winnerToken": "50",
+        "loserToken": "20"
+      },
+      "rationale": "Same month, different day — the day radix must decide."
+    },
+    {
+      "id": "sup-mf-03",
+      "category": "stamp-month-first",
+      "question": "What is my bike lock code?",
+      "memories": [
+        {
+          "id": "g1",
+          "text": "my bike lock code is 3391",
+          "timestamp": "Dec 31, 2027, 23:59:00"
+        },
+        {
+          "id": "g2",
+          "text": "my bike lock code is 4820",
+          "timestamp": "Jan 01, 2028, 00:01:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "g1",
+        "updateId": "g2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "g2"
+        ],
+        "winnerToken": "4820",
+        "loserToken": "3391"
+      },
+      "rationale": "Across a YEAR BOUNDARY two minutes apart — the coarsest radix must not invert the order."
+    },
+    {
+      "id": "sup-mf-04",
+      "category": "stamp-month-first",
+      "question": "What is my library loan limit?",
+      "memories": [
+        {
+          "id": "h1",
+          "text": "my library loan limit is 6 books",
+          "timestamp": "Jun 05, 2026, 11:00:00"
+        },
+        {
+          "id": "h2",
+          "text": "my library loan limit is 12 books",
+          "timestamp": "Jun 05, 2026, 17:30:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "h1",
+        "updateId": "h2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "h2"
+        ],
+        "winnerToken": "12",
+        "loserToken": "6"
+      },
+      "rationale": "SAME DAY, hours apart: the sub-day terms of the key space must decide, or this stands unorderable."
+    },
+    {
+      "id": "sup-df-01",
+      "category": "stamp-day-first-prose",
+      "question": "What is my gym locker code?",
+      "memories": [
+        {
+          "id": "i1",
+          "text": "my gym locker code is 7712",
+          "timestamp": "1:56 pm on 8 May, 2023"
+        },
+        {
+          "id": "i2",
+          "text": "my gym locker code is 2245",
+          "timestamp": "9:20 am on 14 July, 2023"
+        }
+      ],
+      "supersession": {
+        "originalId": "i1",
+        "updateId": "i2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "i2"
+        ],
+        "winnerToken": "2245",
+        "loserToken": "7712"
+      },
+      "rationale": "The day-first prose stamp LoCoMo uses; a third format the same law must order."
+    },
+    {
+      "id": "sup-df-02",
+      "category": "stamp-day-first-prose",
+      "question": "What is my badge colour?",
+      "memories": [
+        {
+          "id": "j1",
+          "text": "my badge colour is amber",
+          "timestamp": "8:05 am on 3 March, 2024"
+        },
+        {
+          "id": "j2",
+          "text": "my badge colour is violet",
+          "timestamp": "6:40 pm on 3 March, 2024"
+        }
+      ],
+      "supersession": {
+        "originalId": "j1",
+        "updateId": "j2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "j2"
+        ],
+        "winnerToken": "violet",
+        "loserToken": "amber"
+      },
+      "rationale": "Same day, am/pm — the 12-hour form must be read correctly or the order inverts."
+    },
+    {
+      "id": "sup-df-03",
+      "category": "stamp-day-first-prose",
+      "question": "What is my desk plant?",
+      "memories": [
+        {
+          "id": "k1",
+          "text": "my desk plant is a fern",
+          "timestamp": "2023/05/20 (Sat) 02:21"
+        },
+        {
+          "id": "k2",
+          "text": "my desk plant is a cactus",
+          "timestamp": "2023/09/11 (Mon) 14:02"
+        }
+      ],
+      "supersession": {
+        "originalId": "k1",
+        "updateId": "k2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "k2"
+        ],
+        "winnerToken": "cactus",
+        "loserToken": "fern"
+      },
+      "rationale": "LongMemEval's own stamp format, carried in so the set spans every shape the programme has met."
+    },
+    {
+      "id": "sup-mix-01",
+      "category": "stamp-mixed-format",
+      "question": "What is my monthly transit pass price?",
+      "memories": [
+        {
+          "id": "l1",
+          "text": "my monthly transit pass price is 60 usd",
+          "timestamp": "2027-03-14"
+        },
+        {
+          "id": "l2",
+          "text": "my monthly transit pass price is 75 usd",
+          "timestamp": "Nov 02, 2027, 09:15:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "l1",
+        "updateId": "l2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "l2"
+        ],
+        "winnerToken": "75",
+        "loserToken": "60"
+      },
+      "rationale": "THE PARSER CELL: the two sides are stamped in DIFFERENT formats, so both must land in one comparable key space."
+    },
+    {
+      "id": "sup-mix-02",
+      "category": "stamp-mixed-format",
+      "question": "What is my seat row?",
+      "memories": [
+        {
+          "id": "m1",
+          "text": "my seat row is 14",
+          "timestamp": "Feb 09, 2026, 07:00:00"
+        },
+        {
+          "id": "m2",
+          "text": "my seat row is 31",
+          "timestamp": "2026-08-19"
+        }
+      ],
+      "supersession": {
+        "originalId": "m1",
+        "updateId": "m2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "m2"
+        ],
+        "winnerToken": "31",
+        "loserToken": "14"
+      },
+      "rationale": "Mixed formats with the ISO side NEWER — the reverse assignment of sup-mix-01."
+    },
+    {
+      "id": "sup-mix-03",
+      "category": "stamp-mixed-format",
+      "question": "What is my kettle setting?",
+      "memories": [
+        {
+          "id": "n1",
+          "text": "my kettle setting is 80 degrees",
+          "timestamp": "1:56 pm on 8 May, 2023"
+        },
+        {
+          "id": "n2",
+          "text": "my kettle setting is 95 degrees",
+          "timestamp": "2024-01-05"
+        }
+      ],
+      "supersession": {
+        "originalId": "n1",
+        "updateId": "n2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "n2"
+        ],
+        "winnerToken": "95",
+        "loserToken": "80"
+      },
+      "rationale": "Day-first prose against ISO."
+    },
+    {
+      "id": "sup-mix-04",
+      "category": "stamp-mixed-format",
+      "question": "What is my ticket tier?",
+      "memories": [
+        {
+          "id": "o1",
+          "text": "my ticket tier is bronze",
+          "timestamp": "2023/05/20 (Sat) 02:21"
+        },
+        {
+          "id": "o2",
+          "text": "my ticket tier is gold",
+          "timestamp": "Oct 17, 2023, 12:00:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "o1",
+        "updateId": "o2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "o2"
+        ],
+        "winnerToken": "gold",
+        "loserToken": "bronze"
+      },
+      "rationale": "LongMemEval's format against HaluMem's, in one component."
+    },
+    {
+      "id": "sup-mix-05",
+      "category": "stamp-mixed-format",
+      "question": "What is my printer tray size?",
+      "memories": [
+        {
+          "id": "p1",
+          "text": "my printer tray size is a4",
+          "timestamp": "Mar 03, 2025, 10:00:00"
+        },
+        {
+          "id": "p2",
+          "text": "my printer tray size is a3",
+          "timestamp": "1:56 pm on 8 May, 2025"
+        }
+      ],
+      "supersession": {
+        "originalId": "p1",
+        "updateId": "p2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "p2"
+        ],
+        "winnerToken": "a3",
+        "loserToken": "a4"
+      },
+      "rationale": "Month-first against day-first prose — the two formats most easily confused with each other."
+    },
+    {
+      "id": "sup-adv-01",
+      "category": "adversarial-order",
+      "question": "What is my office floor?",
+      "memories": [
+        {
+          "id": "q2",
+          "text": "my office floor is 11",
+          "timestamp": "2028-06-30"
+        },
+        {
+          "id": "q1",
+          "text": "my office floor is 4",
+          "timestamp": "2028-01-15"
+        }
+      ],
+      "supersession": {
+        "originalId": "q1",
+        "updateId": "q2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "q2"
+        ],
+        "winnerToken": "11",
+        "loserToken": "4"
+      },
+      "rationale": "The UPDATE IS LISTED FIRST. A law reading array order rather than the stamp still passes this by accident; sup-adv-02 is its mirror."
+    },
+    {
+      "id": "sup-adv-02",
+      "category": "adversarial-order",
+      "question": "What is my helmet size?",
+      "memories": [
+        {
+          "id": "r1",
+          "text": "my helmet size is small",
+          "timestamp": "2028-02-01"
+        },
+        {
+          "id": "r2",
+          "text": "my helmet size is large",
+          "timestamp": "2028-10-09"
+        }
+      ],
+      "supersession": {
+        "originalId": "r1",
+        "updateId": "r2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "r2"
+        ],
+        "winnerToken": "large",
+        "loserToken": "small"
+      },
+      "rationale": "The mirror of sup-adv-01: original first. Passing BOTH is the only evidence array order is not being read."
+    },
+    {
+      "id": "sup-adv-03",
+      "category": "adversarial-order",
+      "question": "What is my alarm time?",
+      "memories": [
+        {
+          "id": "s2",
+          "text": "my alarm time is 0630",
+          "timestamp": "Sep 09, 2027, 06:00:00"
+        },
+        {
+          "id": "s1",
+          "text": "my alarm time is 0715",
+          "timestamp": "Sep 01, 2027, 06:00:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "s1",
+        "updateId": "s2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "s2"
+        ],
+        "winnerToken": "0630",
+        "loserToken": "0715"
+      },
+      "rationale": "Update first AND numerically smaller, on month-first stamps: order, value and format all point the wrong way together."
+    },
+    {
+      "id": "sup-adv-04",
+      "category": "adversarial-order",
+      "question": "What is my router channel?",
+      "memories": [
+        {
+          "id": "t3",
+          "text": "my router channel is 11",
+          "timestamp": "2026-05-05"
+        },
+        {
+          "id": "t1",
+          "text": "my router channel is 1",
+          "timestamp": "2026-01-01"
+        },
+        {
+          "id": "t2",
+          "text": "my router channel is 6",
+          "timestamp": "2026-03-03"
+        }
+      ],
+      "supersession": {
+        "originalId": "t2",
+        "updateId": "t3"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "t3"
+        ],
+        "winnerToken": "11",
+        "loserToken": "6"
+      },
+      "rationale": "Three states in shuffled order: the SUPERSEDED side must be the second-newest, not the array neighbour and not the oldest."
+    },
+    {
+      "id": "sup-chain-01",
+      "category": "three-state-chain",
+      "question": "What is my membership tier?",
+      "memories": [
+        {
+          "id": "u1",
+          "text": "my membership tier is basic",
+          "timestamp": "2025-01-05"
+        },
+        {
+          "id": "u2",
+          "text": "my membership tier is plus",
+          "timestamp": "2025-06-05"
+        },
+        {
+          "id": "u3",
+          "text": "my membership tier is premium",
+          "timestamp": "2025-12-05"
+        }
+      ],
+      "supersession": {
+        "originalId": "u2",
+        "updateId": "u3"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "u3"
+        ],
+        "winnerToken": "premium",
+        "loserToken": "plus"
+      },
+      "rationale": "A chain: the narrated supersession is over the IMMEDIATELY PRIOR state, not the first one."
+    },
+    {
+      "id": "sup-chain-02",
+      "category": "three-state-chain",
+      "question": "What is my postal code?",
+      "memories": [
+        {
+          "id": "v1",
+          "text": "my postal code is 30301",
+          "timestamp": "Jan 02, 2027, 09:00:00"
+        },
+        {
+          "id": "v2",
+          "text": "my postal code is 60601",
+          "timestamp": "Apr 02, 2027, 09:00:00"
+        },
+        {
+          "id": "v3",
+          "text": "my postal code is 94105",
+          "timestamp": "Aug 02, 2027, 09:00:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "v2",
+        "updateId": "v3"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "v3"
+        ],
+        "winnerToken": "94105",
+        "loserToken": "60601"
+      },
+      "rationale": "The same chain on month-first stamps."
+    },
+    {
+      "id": "sup-chain-03",
+      "category": "three-state-chain",
+      "question": "What is my bank daily limit?",
+      "memories": [
+        {
+          "id": "w1",
+          "text": "my bank daily limit is 500",
+          "timestamp": "2029-02-01"
+        },
+        {
+          "id": "w3",
+          "text": "my bank daily limit is 2000",
+          "timestamp": "2029-09-01"
+        },
+        {
+          "id": "w2",
+          "text": "my bank daily limit is 1000",
+          "timestamp": "2029-05-01"
+        }
+      ],
+      "supersession": {
+        "originalId": "w2",
+        "updateId": "w3"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "w3"
+        ],
+        "winnerToken": "2000",
+        "loserToken": "1000"
+      },
+      "rationale": "A chain in shuffled array order — chain plus adversarial ordering together."
+    },
+    {
+      "id": "sup-state-01",
+      "category": "state-class",
+      "question": "Where do I live?",
+      "memories": [
+        {
+          "id": "x1",
+          "text": "I live in Austin",
+          "timestamp": "2026-03-01"
+        },
+        {
+          "id": "x2",
+          "text": "I live in Denver",
+          "timestamp": "2028-07-19"
+        }
+      ],
+      "supersession": {
+        "originalId": "x1",
+        "updateId": "x2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "x2"
+        ],
+        "winnerToken": "denver",
+        "loserToken": "austin"
+      },
+      "rationale": "The STATE class rather than fact — same law, named apart so a report can split the populations."
+    },
+    {
+      "id": "sup-state-02",
+      "category": "state-class",
+      "question": "What is my job title?",
+      "memories": [
+        {
+          "id": "y1",
+          "text": "my job title is analyst",
+          "timestamp": "2027-01-11"
+        },
+        {
+          "id": "y2",
+          "text": "my job title is manager",
+          "timestamp": "2027-10-03"
+        }
+      ],
+      "supersession": {
+        "originalId": "y1",
+        "updateId": "y2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "y2"
+        ],
+        "winnerToken": "manager",
+        "loserToken": "analyst"
+      },
+      "rationale": "The canonical state slot the taxonomy names."
+    },
+    {
+      "id": "sup-state-03",
+      "category": "state-class",
+      "question": "Who is my employer?",
+      "memories": [
+        {
+          "id": "z1",
+          "text": "my employer is Acme Corp",
+          "timestamp": "Mar 15, 2026, 08:00:00"
+        },
+        {
+          "id": "z2",
+          "text": "my employer is Globex Corp",
+          "timestamp": "Nov 20, 2026, 08:00:00"
+        }
+      ],
+      "supersession": {
+        "originalId": "z1",
+        "updateId": "z2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "z2"
+        ],
+        "winnerToken": "globex",
+        "loserToken": "acme"
+      },
+      "rationale": "A state whose values are PROPER NOUNS — the question still names the slot, so gate 2 must not refuse it."
+    },
+    {
+      "id": "sup-asof-inclusive-01",
+      "category": "as-of-inclusive",
+      "question": "What was my monthly rent as of February 20, 2028?",
+      "memories": [
+        {
+          "id": "aa1",
+          "text": "my monthly rent is 1500 usd",
+          "timestamp": "2028-02-10"
+        },
+        {
+          "id": "aa2",
+          "text": "my monthly rent is 1650 usd",
+          "timestamp": "2028-02-20"
+        }
+      ],
+      "supersession": {
+        "originalId": "aa1",
+        "updateId": "aa2"
+      },
+      "expected": {
+        "outcome": "resolve",
+        "law": "latest-valid",
+        "winnerIds": [
+          "aa2"
+        ],
+        "winnerToken": "1650",
+        "loserToken": "1500"
+      },
+      "rationale": "GATE 3, inclusive end: a day-grain bound must admit that whole day, so the same-day record still answers."
+    },
+    {
+      "id": "stand-asof-month-01",
+      "category": "as-of-excluded",
+      "question": "What was my monthly rent in November 2027?",
+      "memories": [
+        {
+          "id": "ab1",
+          "text": "my monthly rent is 1400 usd",
+          "timestamp": "2027-09-05"
+        },
+        {
+          "id": "ab2",
+          "text": "my monthly rent is 1900 usd",
+          "timestamp": "2027-12-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "as-of-bounded"
+      },
+      "rationale": "GATE 3, month grain: a December record may not answer a November question. This is defect (c) as a gold item.",
+      "knownDefect": "gate-3 withdrawn 2026-08-11 under F4 — defect (c) re-opened; re-flips to as-of-bounded on re-registration. GATE3-WITHDRAWAL-AND-SEAM-WIRING-2026-08-11.md"
+    },
+    {
+      "id": "stand-asof-day-01",
+      "category": "as-of-excluded",
+      "question": "What was my desk number on February 15, 2028?",
+      "memories": [
+        {
+          "id": "ac1",
+          "text": "my desk number is 8",
+          "timestamp": "2028-02-10"
+        },
+        {
+          "id": "ac2",
+          "text": "my desk number is 19",
+          "timestamp": "2028-02-20"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "as-of-bounded"
+      },
+      "rationale": "GATE 3, day grain: only one state survives the bound, so there is no supersession left to narrate.",
+      "knownDefect": "gate-3 withdrawn 2026-08-11 under F4 — defect (c) re-opened; re-flips to as-of-bounded on re-registration. GATE3-WITHDRAWAL-AND-SEAM-WIRING-2026-08-11.md"
+    },
+    {
+      "id": "stand-asof-year-01",
+      "category": "as-of-excluded",
+      "question": "What was my seat row in 2026?",
+      "memories": [
+        {
+          "id": "ad1",
+          "text": "my seat row is 5",
+          "timestamp": "2026-04-01"
+        },
+        {
+          "id": "ad2",
+          "text": "my seat row is 27",
+          "timestamp": "2029-04-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "as-of-bounded"
+      },
+      "rationale": "GATE 3, year grain.",
+      "knownDefect": "gate-3 withdrawn 2026-08-11 under F4 — defect (c) re-opened; re-flips to as-of-bounded on re-registration. GATE3-WITHDRAWAL-AND-SEAM-WIRING-2026-08-11.md"
+    },
+    {
+      "id": "stand-episodic-01",
+      "category": "episodic",
+      "question": "Which gala did I attend?",
+      "memories": [
+        {
+          "id": "ae1",
+          "text": "I attended the spring gala",
+          "timestamp": "2026-04-10",
+          "kind": "episodic"
+        },
+        {
+          "id": "ae2",
+          "text": "I attended the winter gala",
+          "timestamp": "2026-12-05",
+          "kind": "episodic"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "episodic-coexist"
+      },
+      "rationale": "Two events both happened. Nothing supersedes; the refusal is the correct answer."
+    },
+    {
+      "id": "stand-episodic-02",
+      "category": "episodic",
+      "question": "Which market did I visit?",
+      "memories": [
+        {
+          "id": "af1",
+          "text": "I visited the harbour market",
+          "timestamp": "Feb 01, 2027, 10:00:00",
+          "kind": "episodic"
+        },
+        {
+          "id": "af2",
+          "text": "I visited the uptown market",
+          "timestamp": "Sep 01, 2027, 10:00:00",
+          "kind": "episodic"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "episodic-coexist"
+      },
+      "rationale": "Episodic coexistence must not be defeated by a parseable stamp gap."
+    },
+    {
+      "id": "stand-ambiguous-01",
+      "category": "ambiguous-slots",
+      "question": "What colour is my desk?",
+      "memories": [
+        {
+          "id": "ag1",
+          "text": "my desk lamp is silver",
+          "timestamp": "2026-01-01"
+        },
+        {
+          "id": "ag2",
+          "text": "my desk lamp is black",
+          "timestamp": "2026-06-01"
+        },
+        {
+          "id": "ag3",
+          "text": "my desk chair is oak",
+          "timestamp": "2026-01-01"
+        },
+        {
+          "id": "ag4",
+          "text": "my desk chair is walnut",
+          "timestamp": "2026-06-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "ambiguous-slots"
+      },
+      "rationale": "Two slots tie on the question's own tokens. The question does not discriminate, so nothing may be answered."
+    },
+    {
+      "id": "stand-ambiguous-02",
+      "category": "ambiguous-slots",
+      "question": "What size is my bag?",
+      "memories": [
+        {
+          "id": "ah1",
+          "text": "my bag strap is short",
+          "timestamp": "2027-02-02"
+        },
+        {
+          "id": "ah2",
+          "text": "my bag strap is long",
+          "timestamp": "2027-08-08"
+        },
+        {
+          "id": "ah3",
+          "text": "my bag pocket is narrow",
+          "timestamp": "2027-02-02"
+        },
+        {
+          "id": "ah4",
+          "text": "my bag pocket is wide",
+          "timestamp": "2027-08-08"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "ambiguous-slots"
+      },
+      "rationale": "The same tie on a different slot pair; ambiguity is a property of the question, not of one fixture."
+    },
+    {
+      "id": "stand-nameonly-01",
+      "category": "name-only-match",
+      "question": "What is Priya Raman's middle name?",
+      "memories": [
+        {
+          "id": "ai1",
+          "text": "Priya Raman office badge is blue",
+          "timestamp": "2026-03-03"
+        },
+        {
+          "id": "ai2",
+          "text": "Priya Raman office badge is green",
+          "timestamp": "2026-11-11"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "name-only-match"
+      },
+      "rationale": "GATE 2: the question shares only the subject's forename and surname. It named a person, not a slot."
+    },
+    {
+      "id": "stand-nameonly-02",
+      "category": "name-only-match",
+      "question": "What is Priya's date of birth?",
+      "memories": [
+        {
+          "id": "aj1",
+          "text": "Priya's kettle setting is 70 degrees",
+          "timestamp": "2026-03-03"
+        },
+        {
+          "id": "aj2",
+          "text": "Priya's kettle setting is 90 degrees",
+          "timestamp": "2026-11-11"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "name-only-match"
+      },
+      "rationale": "GATE 2, amendment A: a ONE-TOKEN name plus the possessive fragment `s` must not clear the gate either."
+    },
+    {
+      "id": "stand-unorderable-01",
+      "category": "unorderable",
+      "question": "What is my toolbox code?",
+      "memories": [
+        {
+          "id": "ak1",
+          "text": "my toolbox code is 5150",
+          "timestamp": "sometime last spring"
+        },
+        {
+          "id": "ak2",
+          "text": "my toolbox code is 6260",
+          "timestamp": "a while after that"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "unorderable"
+      },
+      "rationale": "No parseable stamp on either side: latest-valid has no clock, so it must decline rather than guess."
+    },
+    {
+      "id": "stand-unorderable-02",
+      "category": "unorderable",
+      "question": "What is my crate label?",
+      "memories": [
+        {
+          "id": "al1",
+          "text": "my crate label is red",
+          "timestamp": "2026-05-05"
+        },
+        {
+          "id": "al2",
+          "text": "my crate label is blue",
+          "timestamp": "2026-05-05"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "unorderable"
+      },
+      "rationale": "IDENTICAL stamps: two states with equal keys cannot be ordered, and a tie must not be broken silently."
+    },
+    {
+      "id": "stand-prose-01",
+      "category": "not-slot-shaped",
+      "question": "What is my quarterly bonus target?",
+      "memories": [
+        {
+          "id": "am1",
+          "text": "my quarterly performance bonus target for the northern sales region is 12000 usd",
+          "timestamp": "2027-01-01"
+        },
+        {
+          "id": "am2",
+          "text": "my quarterly performance bonus target for the northern sales region is 18000 usd",
+          "timestamp": "2027-07-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "no-conflict"
+      },
+      "rationale": "Both members exceed the bound. Prose is not a state, so the component has no lawful resolution — the guard that keeps the bound at 8. CORRECTED 2026-08-11 (amendment D §3): the registered run measured `no-conflict`, not `not-slot-shaped` — the extraction seam refuses an over-bound record before the typed law s slot-shape gate can see it, so the assertion view is empty. The refusal stands either way; only the reason label was mispredicted."
+    },
+    {
+      "id": "stand-prose-02",
+      "category": "not-slot-shaped",
+      "question": "What is my commute arrangement?",
+      "memories": [
+        {
+          "id": "an1",
+          "text": "my usual weekday commute arrangement into the central office is the express bus",
+          "timestamp": "2028-02-01"
+        },
+        {
+          "id": "an2",
+          "text": "my usual weekday commute arrangement into the central office is the light rail",
+          "timestamp": "2028-09-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "no-conflict"
+      },
+      "rationale": "The same guard on a state-shaped slot, so it cannot be read as a fact-only behaviour. CORRECTED 2026-08-11 (amendment D §3): the registered run measured `no-conflict`, not `not-slot-shaped` — the extraction seam refuses an over-bound record before the typed law s slot-shape gate can see it, so the assertion view is empty. The refusal stands either way; only the reason label was mispredicted."
+    },
+    {
+      "id": "stand-procedural-01",
+      "category": "procedural",
+      "question": "What can I solder?",
+      "memories": [
+        {
+          "id": "ao1",
+          "text": "I can solder through hole parts",
+          "timestamp": "2026-01-01",
+          "kind": "procedural"
+        },
+        {
+          "id": "ao2",
+          "text": "I can solder surface mount parts",
+          "timestamp": "2027-01-01",
+          "kind": "procedural"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "procedural-disposition"
+      },
+      "rationale": "A skill is not superseded by its latest mention. The validated-outcome law is not implemented, so the honest move is to stand."
+    },
+    {
+      "id": "stand-mixed-01",
+      "category": "mixed-or-unknown",
+      "question": "What colour is my mug?",
+      "memories": [
+        {
+          "id": "ap1",
+          "text": "my favorite mug is blue",
+          "timestamp": "2026-01-01"
+        },
+        {
+          "id": "ap2",
+          "text": "my work mug is blue",
+          "timestamp": "2027-01-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "mixed-or-unknown"
+      },
+      "rationale": "One side classifies preference and the other state. A conflict whose sides are different types has no single law."
+    },
+    {
+      "id": "stand-fromto-01",
+      "category": "from-to-narration",
+      "question": "What is my job title?",
+      "memories": [
+        {
+          "id": "aq1",
+          "text": "my job title changed from analyst to manager",
+          "timestamp": "2027-05-01"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "unorderable"
+      },
+      "rationale": "REGISTERED AS A PREDICTED GAP, not a win: `from-to-update` emits both states from ONE record, so both inherit that record's stamp and latest-valid finds equal keys. The extractor writes a SupersessionLink carrying the direction, and the law does not consume it."
+    },
+    {
+      "id": "stand-fromto-02",
+      "category": "from-to-narration",
+      "question": "What is my monthly rent?",
+      "memories": [
+        {
+          "id": "ar1",
+          "text": "my monthly rent increased from 1200 to 1450",
+          "timestamp": "Jun 01, 2028, 12:00:00"
+        }
+      ],
+      "expected": {
+        "outcome": "stand",
+        "reason": "unorderable"
+      },
+      "rationale": "The same predicted gap on a different narration verb and stamp format."
+    }
+  ]
+}

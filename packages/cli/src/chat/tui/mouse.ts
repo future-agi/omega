@@ -1,0 +1,98 @@
+/**
+ * W4-03 — Mouse slice (pure). Terminal mouse reporting is opt-in and must be turned OFF the moment
+ * the overlay that uses it closes: while it is on, the terminal captures the pointer and the user
+ * loses normal drag-to-select-and-copy at the prompt. So this module owns two things and nothing
+ * else — no Ink, no I/O, no timers:
+ *
+ *   1. the enable/disable escape strings (SGR extended mode: button events `1000` + SGR-coordinate
+ *      reporting `1006`, which reports column/row as decimals and so never collides with the
+ *      composer's own byte-range keys the way legacy X10 coordinates could);
+ *   2. a pure parser from a raw mouse escape sequence to a small typed event
+ *      (`wheel-up | wheel-down | click`), tolerant of the leading ESC being stripped — Ink hands the
+ *      sequence to a `useInput` handler with its first `\x1b` removed.
+ *
+ * The App shell writes the strings (gated on an overlay being open); the overlay/panel components
+ * route the parsed events to their own scroll/selection state.
+ */
+
+/** Turn ON SGR mouse reporting: button press/release + wheel, extended (SGR `1006`) coordinates. */
+export const MOUSE_ENABLE = "\x1b[?1000h\x1b[?1006h";
+
+/**
+ * Turn it OFF again — the exact inverse, in LIFO order. This MUST run on every overlay close and on
+ * unmount, or the prompt is left with the pointer captured (no text selection). Kept as a constant so
+ * the enable/disable pair is obviously symmetric at the call site.
+ */
+export const MOUSE_DISABLE = "\x1b[?1006l\x1b[?1000l";
+
+export type MouseButton = "left" | "middle" | "right";
+
+export type MouseEvent =
+  | { readonly kind: "wheel-up" }
+  | { readonly kind: "wheel-down" }
+  | {
+      readonly kind: "click";
+      readonly button: MouseButton;
+      /** 1-based terminal column, exactly as the terminal reported it. */
+      readonly col: number;
+      /** 1-based terminal row, exactly as the terminal reported it. */
+      readonly row: number;
+    };
+
+/**
+ * An SGR mouse report is `ESC [ < btn ; col ; row (M|m)` where `M` is a press and `m` a release. The
+ * leading ESC is optional here because Ink strips one `\x1b` before it reaches `useInput`, so we
+ * accept both the raw sequence and the stripped `[<…` form.
+ */
+const SGR_MOUSE_RE = /^\x1b?\[<(\d+);(\d+);(\d+)([Mm])$/;
+
+const WHEEL_BIT = 0x40; // button-code bit 6 set → this is a wheel event, not a button
+const MOTION_BIT = 0x20; // bit 5 set → drag-motion report (we never request 1002/1003, but stay defensive)
+const BUTTON_MASK = 0x03; // low two bits → which button / wheel direction
+
+/**
+ * Parse one raw mouse escape sequence into a typed event, or `undefined` when it is not a mouse
+ * report (any other key). Wheel direction and click button come out of the button-code bitfield:
+ * bit 6 marks a wheel (low bit 0 = up, 1 = down; tilt wheels 66/67 are ignored); otherwise the low
+ * two bits pick the button. Only a button PRESS is a click — releases and drag-motion never select.
+ */
+export function parseMouseEvent(seq: string | undefined): MouseEvent | undefined {
+  if (seq === undefined) {
+    return undefined;
+  }
+  const m = SGR_MOUSE_RE.exec(seq);
+  if (m === null) {
+    return undefined;
+  }
+  const btn = Number.parseInt(m[1]!, 10);
+  const col = Number.parseInt(m[2]!, 10);
+  const row = Number.parseInt(m[3]!, 10);
+  const isPress = m[4] === "M";
+
+  if ((btn & WHEEL_BIT) !== 0) {
+    const dir = btn & BUTTON_MASK;
+    if (dir === 0) {
+      return { kind: "wheel-up" };
+    }
+    if (dir === 1) {
+      return { kind: "wheel-down" };
+    }
+    return undefined; // horizontal tilt (66/67) — nothing sensible to do with it here
+  }
+
+  // A click is the PRESS of a real button. A release (`m`) is the tail of the same click, and a
+  // drag-motion report is not a discrete selection — both are dropped so a single click fires once.
+  if (!isPress || (btn & MOTION_BIT) !== 0) {
+    return undefined;
+  }
+  const b = btn & BUTTON_MASK;
+  const button: MouseButton = b === 0 ? "left" : b === 1 ? "middle" : "right";
+  return { kind: "click", button, col, row };
+}
+
+/**
+ * How many transcript lines one wheel notch scrolls in the pager — a comfortable step that reads as
+ * "a few lines" without lurching a full page. Lists move one row per notch (arrow-key parity), so
+ * they don't need a constant.
+ */
+export const WHEEL_LINE_STEP = 3;

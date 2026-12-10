@@ -1,0 +1,213 @@
+/* The threads rail (240 px; a 48 px strip when closed), its rows and run trees, its menu, and the delete
+   confirmation. Secondary styling only: the run bar keeps the one primary action. */
+
+.rail {
+  position: relative; width: 240px; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--border);
+}
+.rail-closed { width: 48px; align-items: center; padding-top: 8px; }
+.rail-head { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--border); }
+.rail-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.rail-head .icon-button { margin-left: auto; }
+/* Title with the server's count beneath it; the ⋯ (when shown) takes the free space, so Hide sits beside it. */
+.rail-heading { display: flex; flex-direction: column; min-width: 0; }
+.rail-count { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-menu-wrap { position: relative; margin-left: auto; }
+.rail-menu-wrap .menu { min-width: 220px; }
+.rail-menu-wrap + .rail-hide { margin-left: 0; }
+.rail-prune { margin: 0 8px 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; font-size: 13px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.rail-prune p { margin: 0; }
+.rail-prune-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* An empty result's ways out (Clear search, Clear filters, Clear all): each its own control, spaced like the prune actions. */
+.rail-empty-clears { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.rail-filters { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.rail-search { display: flex; align-items: center; gap: 8px; }
+/* The search field: the page's field look in both themes, never the browser's own grey in dark; a 4 px inset, so its
+   placeholder ("Search conversations") still fits the 240 px rail beside Filter in every engine (P14). */
+.rail-search .rail-field { height: 32px; min-width: 0; flex: 1; padding: 0 4px; }
+.rail-field::placeholder { color: var(--muted); }
+.rail-filter-toggle { font-size: 13px; white-space: nowrap; }
+.rail-filter-fields { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-height: 45vh; overflow-y: auto; }
+.rail-filter { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; font-size: 13px; color: var(--text-2); }
+.rail-filter > span { font-weight: 600; }
+.rail-filter .quiet, .rail-hint { margin: 0; overflow-wrap: anywhere; }
+.rail-filter .rail-field, .rail-filter .select { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 6px; }
+:is(.rail-search, .rail-filter) .rail-field { border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.rail-hint { font-size: 12px; }
+.rail-search-box { position: relative; flex: 1; min-width: 0; display: flex; }
+.rail-search-box .rail-field { padding-right: 24px; }
+.rail-search-clear { position: absolute; right: 2px; top: 2px; width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+.rail-notice { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; margin: 0; padding: 8px 10px; font-size: 13px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); overflow-wrap: anywhere; }
+.rail-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 0; }
+.rail-note { margin: 0; padding: 4px 16px; font-size: 13px; }
+.thread-list { list-style: none; margin: 0; padding: 0; }
+.thread { padding: 2px 4px; }
+.thread-head { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.thread-head .icon-button { width: 28px; height: 28px; flex: none; }
+.thread-name {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; border: 0; background: none; text-align: left; padding: 4px 4px; cursor: pointer;
+  border-radius: 6px; min-height: 36px; justify-content: center; box-sizing: border-box;
+}
+.thread-name:hover, .thread-run:hover { background: var(--surface-2); }
+.thread[data-current="true"] > .thread-head .thread-name { background: var(--primary-soft); }
+.thread-entry { color: var(--text-2); font-size: 12px; }
+.thread-sub { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 32px 2px 38px; }
+.thread-status { min-width: 0; max-width: 100%; }
+.thread-name { min-height: 36px; justify-content: center; box-sizing: border-box; }
+/* The rename box takes exactly the name button's place and size, so the row does not move, and shows the whole text. */
+.thread-rename { flex: 1; min-width: 0; align-self: stretch; min-height: 36px; box-sizing: border-box; padding: 0 8px; font: inherit; font-weight: 600; line-height: 1.3;
+  border: 1px solid var(--primary); border-radius: 6px; background: var(--surface); color: var(--text); }
+.thread-menu-wrap { flex: none; }
+.thread-menu-wrap > .menu { position: fixed; inset: auto; width: max-content; min-width: min(128px, 100%); max-width: 100%; overflow: auto; overscroll-behavior: contain; }
+/* Keep manual copying inside the rail's scroll area, not in a popover wider than the conversation. */
+.thread-link-feedback { margin: 4px 8px 6px 32px; min-width: 0; font-size: 13px; color: var(--text-2); }
+.thread-link-feedback label { display: grid; gap: 6px; min-width: 0; }
+.thread-link-feedback input {
+  box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 8px; font: inherit;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius);
+}
+/* A ⋯ menu: fixed in the window (the top layer, where the browser has it), its top and left set from its ⋯ (menu-place.ts). */
+.menu {
+  position: fixed; inset: 0 auto auto 0; margin: 0; overflow-y: auto; color: inherit; z-index: 15; min-width: 128px; padding: 4px; display: flex; flex-direction: column;
+  background: var(--ds-bg-overlay); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--ds-shadow-overlay);
+}
+.menu-item { flex-shrink: 0; border: 0; background: none; text-align: left; padding: 6px 10px; border-radius: var(--radius); cursor: pointer; font-size: 13px; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--ds-bg-hover); }
+.menu-item[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
+/* Wide enough that a refusal's reason (its own line, theme/studio.css menu-refused) wraps to two lines at most. */
+.menu:has(.refused-note) { min-width: 220px; }
+.thread-field { padding: 0 32px 2px 38px; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-runs { list-style: none; margin: 0 0 4px 28px; padding: 0 0 0 8px; border-left: 1px solid var(--border); }
+.thread-run {
+  width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 3px 6px; border-radius: 6px; cursor: pointer;
+  text-align: left;
+}
+.thread-run[aria-current="page"] { background: var(--primary-soft); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary-ink, var(--primary)); }
+.thread-run .status-mark, .thread-status .status-mark { min-width: 0; white-space: normal; }
+.thread-run .status-word, .thread-status .status-word { min-width: 0; overflow-wrap: anywhere; }
+.thread-run .status-mark > svg, .thread-status .status-mark > svg { flex: none; }
+.thread-run-open { display: inline-block; width: 1em; color: var(--primary-ink, var(--primary)); }
+/* A long turn name ("Replay of Branch 1 from step 1") wraps and gives way first; the status beside it keeps each word
+   whole (its narrowest is its longest word), so it never breaks one letter per line. */
+.thread-run-name { flex: 0 1 auto; min-width: 0; font-size: 13px; white-space: normal; overflow-wrap: break-word; }
+.thread-run .status-mark { flex: 0 1 auto; min-width: min-content; margin-inline-start: auto; }
+.thread-run .status-word { overflow-wrap: normal; }
+.thread-empty { padding: 3px 6px; font-size: 13px; }
+.rail-foot { border-top: 1px solid var(--border); padding: 8px 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rail-stateless { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.button[data-variant="danger"] { border-color: var(--error); color: var(--error); }
+.button[data-variant="danger"]:hover { background: var(--error-soft); }
+.sheet-title { font-size: 15px; font-weight: 600; margin: 0; }
+.sheet-text { margin: 0; color: var(--text-2); }
+/* A purge command is one long token: it wraps inside a narrow sheet rather than widening it. */
+.sheet-text code { overflow-wrap: anywhere; }
+.sheet-check { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+.sheet-actions { display: flex; gap: 12px; }
+/* The scrim behind the open rail where it floats over the page (under 1100 px): it fills the page under the rail, dimmed nearly to
+   opaque so the page's words do not read past the rail's edge; a tap on it closes the rail (ThreadsRail). */
+.rail-scrim { display: none; }
+@media (max-width: 1099px) {
+  .rail:not(.rail-closed) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 12; box-shadow: var(--ds-shadow-drawer); }
+  .rail-scrim { display: block; position: absolute; inset: 0; z-index: 11; background: rgb(9 9 11 / 82%); }
+}
+/* Where the rail is in the page's flow (beside the story, on Home) nothing is under it to dim. */
+.workspace-story > .rail-scrim, .home-history .rail-scrim { display: none; }
+.thread-metadata { margin: 2px 8px 6px 32px; min-width: 0; font-size: 13px; color: var(--text-2); }
+.thread-metadata-lines { margin: 0 0 4px; display: grid; gap: 2px; }
+.thread-metadata-line { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+.thread-metadata-line dt { font-weight: 600; overflow-wrap: anywhere; }
+.thread-metadata-line dd { margin: 0; overflow-wrap: anywhere; }
+.thread-metadata-actions { display: flex; gap: 10px; align-items: center; }
+.rail-metadata-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; }
+/* One Clear control (the page's own ×); the browser's second one is hidden. */
+.rail-search .rail-field::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+
+/* Filters in use: removable chips above the list. */
+.rail-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.rail-chip { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; gap: 2px; padding: 0 2px 0 8px; font-size: 12px; line-height: 22px;
+  border: 1px solid var(--border-strong); border-radius: 11px; background: var(--primary-soft); color: var(--text); }
+.rail-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-chip-remove { flex: none; width: 20px; height: 20px; border: 0; border-radius: 10px; background: none; color: var(--text-2); cursor: pointer; line-height: 1; }
+.rail-chip-remove:hover, .rail-chip-remove:focus-visible { background: var(--surface-2); color: var(--text); }
+.thread-branches { flex: none; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+
+/* Thread history docks beside the graph from 1280 px: a two-column grid, the map head and graph on the left (their own
+   rows, so the head stays above the graph), the history on the right across both rows. */
+.history-turn { display: flex; flex-direction: column; gap: 4px; }
+.history-turn-title { margin: 8px 0 0; }
+/* A saved point is a card of one line (its step, its turn's input, its time) that opens to its actions and details. Words
+   break only where a word is wider than the line: breaking anywhere let a value shrink to a word a line in the dock. */
+.history-point { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow-wrap: break-word; }
+.history-point[aria-current="step"] { background: var(--primary-soft); border-color: var(--primary); }
+.history-point-line { display: flex; align-items: center; min-width: 0; padding: 0 8px; font-size: 13px; list-style: none; }
+.history-point-line::-webkit-details-marker { display: none; }
+.history-point-line::before { content: ""; flex: none; margin-right: 8px; border-left: 5px solid var(--text-2); border-block: 4px solid transparent; }
+details[open] > .history-point-line::before { transform: rotate(90deg); }
+.history-point-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* Open, the line shows its whole name. */
+details[open] > .history-point-line .history-point-title { white-space: normal; }
+.history-point-mark, .history-point-time { flex: none; white-space: pre; }
+.history-point-time { color: var(--text-2); font-size: 12px; }
+/* A fork's edited point carries the map's ◆ Edited mark, in the theme's mark color. */
+.history-point-edited { color: var(--primary); }
+.history-point-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 8px 8px; }
+.history-point-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.history-point-actions [aria-pressed="true"] { background: var(--primary-soft); font-weight: 600; }
+@media (min-width: 600px) { .history-point > .history-edit-sheet { padding: 0 8px 8px; } }
+.history-compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.history-compare-bar > p { margin: 0; }
+/* Keep the heading box stable when the chunk shell gives way to the history drawer. */
+.thread-history-dock > .drawer-head > .panel-title { flex: 1; }
+/* A long value in the dock reads at its width: a changed field's before and after stack, and state fields put each key above its value. */
+.thread-history-dock .field-diff-values, .thread-history-dock .readable-state-fields { grid-template-columns: minmax(0, 1fr); }
+.thread-history-dock .readable-state-fields { gap: 0; }
+.thread-history-dock .readable-state-fields dd { padding: 0 0 6px 8px; overflow-wrap: break-word; }
+@media (min-width: 1280px) {
+  .map-pane:has(> .thread-history-dock) {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 45%, 420px); grid-template-rows: auto minmax(0, 1fr);
+    /* Its room comes partly from the story, which keeps more than its 480 px floor, so the map keeps a usable width beside the
+       compact history and the conversation stays readable. */
+    flex-grow: 64;
+  }
+  .map-pane:has(> .thread-history-dock) > :not(.thread-history-dock) { grid-column: 1; min-width: 0; }
+  .map-pane > .thread-history-dock {
+    grid-column: 2; grid-row: 1 / -1; position: static; width: auto; min-width: 0; min-height: 0; z-index: auto; box-shadow: none; overflow: auto;
+  }
+  .map-pane:has(> .thread-history-dock) > .map-view { overflow: hidden; }
+}
+/* On a phone the open filter takes under a third of the window and scrolls inside itself: the results keep the rest. */
+@media (max-width: 480px) { .rail-filter-fields { max-height: 30vh; } .thread-history-dock { width: 100vw; max-width: 100vw; } }
+/* Every control in the history is a 44 px target, on a phone and with a mouse. */
+.thread-history-dock .text-button, .thread-history-dock .link-button, .thread-history-dock .button { min-height: 44px; min-width: 44px; }
+.thread-history-dock summary { min-height: 44px; box-sizing: border-box; cursor: pointer; }
+.thread-history-dock nav[aria-label="History pages"] { flex-wrap: wrap; }
+.history-copy { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.history-fields { display: grid; grid-template-columns: minmax(72px, 30%) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; font-size: 13px; }
+.history-fields dt { color: var(--text-2); overflow-wrap: anywhere; }
+.history-fields dd { margin: 0; overflow-wrap: anywhere; }
+
+
+/* A conversation's name reads on up to two lines (its start and its tail, thread-words.ts), then when it last changed. */
+.thread-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 18px; }
+.thread-when { color: var(--text-2); font-size: 12px; }
+@media (max-width: 599px) {
+  /* Targets of 44 px on a phone: the row's name, its caret and menu, and the list's own buttons. */
+  .thread-name { min-height: 44px; }
+  .thread-head .icon-button { width: 44px; height: 44px; }
+  .thread-run { min-height: 44px; }
+  .rail button, .rail .link-button { min-height: 44px; min-width: 44px; }
+  .rail .icon-button { min-width: 44px; }
+  .rail input, .rail select { min-height: 44px; }
+}
+.thread-run-edited { display: block; padding: 0 8px 4px; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+/* A state field takes the Details' whole width, its key above its value (where the browser reads relative :has() selectors). */
+@supports selector(:has(+ *)) {
+  .history-fields dt:has(+ dd > :is(.history-value-text, .history-value-fields, .history-value-block)),
+  .history-fields dd:has(> :is(.history-value-text, .history-value-fields, .history-value-block)) { grid-column: 1 / -1; min-width: 0; overflow-wrap: break-word; }
+  .history-fields dt:has(+ dd > :is(.history-value-text, .history-value-fields, .history-value-block)) { margin-top: 4px; color: var(--text); font-weight: 600; }
+}
+/* From 1024 px the history has room for a checkpoint's whole name: it wraps under its step instead of ending in an ellipsis. */
+@media (min-width: 1024px) { .history-point-line .history-point-title { overflow: visible; white-space: normal; } }
+/* Focus the history gives back to its opener ("More for this turn") shows its ring after a click on Close as after Esc. */
+[data-focus-return]:focus { outline: 2px solid var(--focus); outline-offset: 2px; }

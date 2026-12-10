@@ -1,0 +1,18 @@
+/* The link-key question (KeyLinkPrompt.tsx): a modal card over the page; a refusal or signed-in toast in the notices strip under the
+   header (theme/studio.css .notices), in the page's flow. */
+.link-offer-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 40%); }
+.link-offer {
+  width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; border-radius: var(--radius);
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); overflow-wrap: anywhere;
+}
+.link-offer-title { margin: 0 0 8px; font-size: 1.1em; }
+.link-offer-facts { display: grid; gap: 6px; margin: 12px 0; }
+.link-offer-facts > div { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 8px; }
+.link-offer-facts dt { color: var(--text-2); }
+.link-offer-facts dd { margin: 0; }
+.link-offer-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.link-offer .button, .toast-region .button { min-height: 44px; min-width: 44px; height: auto; }
+.toast-region { width: min(360px, 100%); }
+.key-problem p { margin: 4px 0 8px; }
+.toast-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--surface); }
+@media (max-width: 480px) { .link-offer-facts > div { grid-template-columns: 1fr; gap: 0; } }

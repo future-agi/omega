@@ -1,0 +1,266 @@
+{
+  "x-omega-fragment": "ui",
+  "paths": {
+    "/studio/v1/entries/{entryId}/ui": {
+      "get": {
+        "operationId": "listEntryUi",
+        "summary": "The generative UI component bundles the entry's langgraph.json `ui` declares, built, with the components that failed to build. Their code is the project's own and untrusted: it runs only inside a sandboxed frame, never in the Studio page.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bundles and build errors; both lists are empty when the entry declares no `ui`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioEntryUi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/entries/{entryId}/ui/{file}": {
+      "get": {
+        "operationId": "getEntryUiFile",
+        "summary": "One built file of a bundle (`{name}.js` or `{name}.css`), served as a script or style, never as a page.",
+        "tags": [
+          "Entries"
+        ],
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "description": "The entry id from omega.studio.json.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "description": "A bundle's built file: its `name` and `.js`, or `.css` when it has styles.",
+            "schema": {
+              "type": "string",
+              "pattern": "^.+\\.(js|css)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, sent with `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=31536000, immutable`; its ETag is the bundle's content hash.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`public, max-age=31536000, immutable`.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The bundle's content hash.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/css": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No entry has this id, or it has no built file of this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry failed to load; details carry its load error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioUiBundle": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key of the langgraph.json `ui` entry."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project file the entry names, relative to the project root."
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]+$",
+          "description": "Content hash of the built JavaScript and CSS."
+        },
+        "js": {
+          "type": "string",
+          "description": "The built JavaScript, also served as `{name}.js`."
+        },
+        "css": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The built CSS, also served as `{name}.css`, or null when the component has none."
+        }
+      },
+      "required": [
+        "name",
+        "file",
+        "hash",
+        "js",
+        "css"
+      ],
+      "additionalProperties": false
+    },
+    "StudioUiBuildError": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "name",
+        "file",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "StudioEntryUi": {
+      "type": "object",
+      "properties": {
+        "bundles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioUiBundle"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioUiBuildError"
+          }
+        }
+      },
+      "required": [
+        "bundles",
+        "errors"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

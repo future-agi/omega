@@ -1,0 +1,26 @@
+{
+  "name": "omega",
+  "version": "0.0.1",
+  "description": "Agent skills for building with Omega (the core skill, migration skills from LangChain, LangGraph, the OpenAI Agents SDK, Mastra, the AI SDK and Genkit, and the integration-author skill), and the omega-docs MCP server over the docs of this checkout.",
+  "author": {
+    "name": "Future AGI"
+  },
+  "repository": "https://github.com/future-agi/omega",
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "agents",
+    "typescript",
+    "migration",
+    "skills"
+  ],
+  "mcpServers": {
+    "omega-docs": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/docs/mcp/server.mjs",
+        "--auto-build"
+      ]
+    }
+  }
+}

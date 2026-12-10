@@ -1,0 +1,13 @@
+{
+  "providers": [
+    {
+      "id": "team-vllm",
+      "label": "Team vLLM",
+      "kind": "openai-compatible",
+      "baseUrl": "http://127.0.0.1:8000/v1",
+      "apiKeyEnv": "TEAM_VLLM_KEY",
+      "defaultModel": "qwen2.5-coder-32b",
+      "models": ["qwen2.5-coder-32b"]
+    }
+  ]
+}

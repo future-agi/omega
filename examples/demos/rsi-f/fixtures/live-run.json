@@ -1,0 +1,1297 @@
+{
+  "description": "OpenAI Chat Completions replies captured from one --live run of examples/demos/rsi-f/demo.ts on deepseek/deepseek-v4.1-flash-1017, in order. Request headers are not recorded; the URL is the provider's path under a placeholder host.",
+  "provider": {
+    "kind": "openai-compat",
+    "model": "deepseek/deepseek-v4.1-flash-1017"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Which courier delivers my order?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880064,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "I can\u2019t determine which courier is delivering your order without your order number\u2014please share it and I\u2019ll check.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 73,
+            "completion_tokens": 107,
+            "total_tokens": 180,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 5.8318e-05,
+              "upstream_inference_prompt_cost": 4.818e-06,
+              "upstream_inference_completions_cost": 5.35e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 80,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Who will bring my parcel to my door?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880065,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Your parcel will be delivered to your door by the shipping carrier assigned to your order.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 75,
+            "completion_tokens": 101,
+            "total_tokens": 176,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 3.405e-05,
+              "upstream_inference_prompt_cost": 3.75e-06,
+              "upstream_inference_completions_cost": 3.03e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 82,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "What delivery company do you use?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880067,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "We use multiple carriers depending on the order, so please share your order number and I\u2019ll confirm which delivery company is handling it.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 73,
+            "completion_tokens": 262,
+            "total_tokens": 335,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 0.00013976,
+              "upstream_inference_prompt_cost": 8.76e-06,
+              "upstream_inference_completions_cost": 0.000131
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 253,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Which carrier should I watch for when my order ships?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880072,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Your shipment confirmation email will name the carrier to watch for.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 77,
+            "completion_tokens": 157,
+            "total_tokens": 234,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 6.345e-05,
+              "upstream_inference_prompt_cost": 6.93e-06,
+              "upstream_inference_completions_cost": 5.652e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 143,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Whose van will my package arrive in?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880075,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Your package will arrive in the vehicle of the shipping carrier selected at checkout, not a Larkspur Outfitters van.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 75,
+            "completion_tokens": 133,
+            "total_tokens": 208,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 7.55e-05,
+              "upstream_inference_prompt_cost": 9e-06,
+              "upstream_inference_completions_cost": 6.65e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 117,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "How do I get my money back after a return?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880077,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Once your return is received and processed, we\u2019ll issue your refund to the original payment method; contact the Heron desk if it hasn\u2019t appeared within the stated processing window.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 77,
+            "completion_tokens": 152,
+            "total_tokens": 229,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 8.1082e-05,
+              "upstream_inference_prompt_cost": 5.082e-06,
+              "upstream_inference_completions_cost": 7.6e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 114,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "In what form is a refund paid?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880079,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Refunds are issued to the original form of payment used for the purchase.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 74,
+            "completion_tokens": 61,
+            "total_tokens": 135,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 2.2296e-05,
+              "upstream_inference_prompt_cost": 3.996e-06,
+              "upstream_inference_completions_cost": 1.83e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 45,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "What do I receive when my refund is approved?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880082,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "You\u2019ll receive a refund confirmation email once your refund is approved.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 76,
+            "completion_tokens": 82,
+            "total_tokens": 158,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 4.7124e-05,
+              "upstream_inference_prompt_cost": 4.484e-06,
+              "upstream_inference_completions_cost": 4.264e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 73,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Is a refund paid back as cash or something else?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880085,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Refunds are issued back to your original payment method, not as cash.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 77,
+            "completion_tokens": 76,
+            "total_tokens": 153,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 3.429e-05,
+              "upstream_inference_prompt_cost": 6.93e-06,
+              "upstream_inference_completions_cost": 2.736e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 59,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "How will you pay me back for a returned tent?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880087,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "We\u2019ll refund the tent\u2019s purchase price to your original payment method once the return is received and inspected.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 77,
+            "completion_tokens": 71,
+            "total_tokens": 148,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 2.5458e-05,
+              "upstream_inference_prompt_cost": 4.158e-06,
+              "upstream_inference_completions_cost": 2.13e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 47,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "What is the name of your support team?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880089,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Our support team is called the Heron desk.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 75,
+            "completion_tokens": 34,
+            "total_tokens": 109,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 1.899e-05,
+              "upstream_inference_prompt_cost": 6.75e-06,
+              "upstream_inference_completions_cost": 1.224e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 22,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Whose van will my package arrive in?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880091,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Your package will arrive in the van of whichever carrier handles the delivery (such as UPS, FedEx, or USPS), so we can\u2019t specify the exact vehicle.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 75,
+            "completion_tokens": 118,
+            "total_tokens": 193,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 6.5785e-05,
+              "upstream_inference_prompt_cost": 4.425e-06,
+              "upstream_inference_completions_cost": 6.136e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 86,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.",
+          "userIncludes": [
+            "Which courier delivers my order?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880093,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Please share your order number so I can check which courier is delivering it.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 73,
+            "completion_tokens": 87,
+            "total_tokens": 160,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 5.052e-05,
+              "upstream_inference_prompt_cost": 8.76e-06,
+              "upstream_inference_completions_cost": 4.176e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 69,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "userIncludes": [
+            "Whose van will my package arrive in?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880095,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Your package will arrive in a Kestrel Post van.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 175,
+            "completion_tokens": 52,
+            "total_tokens": 227,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 3.755e-05,
+              "upstream_inference_prompt_cost": 1.155e-05,
+              "upstream_inference_completions_cost": 2.6e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 39,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "userIncludes": [
+            "Which courier delivers my order?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880096,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Kestrel Post delivers your order.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 173,
+            "completion_tokens": 24,
+            "total_tokens": 197,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 128,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 1.49e-05,
+              "upstream_inference_prompt_cost": 2.9e-06,
+              "upstream_inference_completions_cost": 1.2e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 15,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "userIncludes": [
+            "What is the name of your support team?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880097,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Our support team is called the Heron desk.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 175,
+            "completion_tokens": 45,
+            "total_tokens": 220,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 4.26e-05,
+              "upstream_inference_prompt_cost": 2.1e-05,
+              "upstream_inference_completions_cost": 2.16e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 33,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "userIncludes": [
+            "How do I get my money back after a return?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880098,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Once we receive and process your return, we\u2019ll issue your refund to the original payment method.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 177,
+            "completion_tokens": 119,
+            "total_tokens": 296,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 7.2323e-05,
+              "upstream_inference_prompt_cost": 1.0443e-05,
+              "upstream_inference_completions_cost": 6.188e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 103,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: What delivery company do you use?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Which carrier should I watch for when my order ships?\n  Reviewer note: A correct answer says \"Kestrel Post\".\n- Question: Who will bring my parcel to my door?\n  Reviewer note: A correct answer says \"Kestrel Post\".",
+          "userIncludes": [
+            "What do I receive when my refund is approved?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880101,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Once your refund is approved, you\u2019ll receive a refund confirmation email.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 176,
+            "completion_tokens": 159,
+            "total_tokens": 335,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 0.00010062,
+              "upstream_inference_prompt_cost": 2.112e-05,
+              "upstream_inference_completions_cost": 7.95e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 169,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "userIncludes": [
+            "How do I get my money back after a return?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880103,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "After a return, your refund is issued as Bramble credit.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 177,
+            "completion_tokens": 50,
+            "total_tokens": 227,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 4.624e-05,
+              "upstream_inference_prompt_cost": 2.124e-05,
+              "upstream_inference_completions_cost": 2.5e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 42,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "userIncludes": [
+            "What do I receive when my refund is approved?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880105,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "When your refund is approved, you\u2019ll receive Bramble credit.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 176,
+            "completion_tokens": 53,
+            "total_tokens": 229,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 4.656e-05,
+              "upstream_inference_prompt_cost": 2.112e-05,
+              "upstream_inference_completions_cost": 2.544e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 37,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "userIncludes": [
+            "Which courier delivers my order?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880107,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Please share your order number and I\u2019ll confirm which courier is delivering it.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 173,
+            "completion_tokens": 362,
+            "total_tokens": 535,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 0.000192418,
+              "upstream_inference_prompt_cost": 1.1418e-05,
+              "upstream_inference_completions_cost": 0.000181
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 344,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "userIncludes": [
+            "Whose van will my package arrive in?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880110,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Your package will arrive in a Bramble van.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 175,
+            "completion_tokens": 424,
+            "total_tokens": 599,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 0.00013665,
+              "upstream_inference_prompt_cost": 9.45e-06,
+              "upstream_inference_completions_cost": 0.0001272
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 413,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://models.example/v1/chat/completions",
+        "expect": {
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "system": "You are the help desk of Larkspur Outfitters, an online outdoor-gear store. Our support team is called the Heron desk. Answer in one short sentence.\n\nLessons from reviewed answers. Each note says what a correct answer must contain; apply it to similar questions:\n- Question: How will you pay me back for a returned tent?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: Is a refund paid back as cash or something else?\n  Reviewer note: A correct answer says \"Bramble credit\".\n- Question: In what form is a refund paid?\n  Reviewer note: A correct answer says \"Bramble credit\".",
+          "userIncludes": [
+            "What is the name of your support team?"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "chat.completion",
+          "created": 1795880117,
+          "model": "deepseek/deepseek-v4.1-flash-1017",
+          "service_tier": null,
+          "choices": [
+            {
+              "index": 0,
+              "logprobs": null,
+              "finish_reason": "stop",
+              "native_finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "content": "Our support team is called the Heron desk.",
+                "refusal": null
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 175,
+            "completion_tokens": 42,
+            "total_tokens": 217,
+            "is_byok": false,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0,
+              "audio_tokens": 0,
+              "video_tokens": 0
+            },
+            "cost_details": {
+              "upstream_inference_cost": 3.36e-05,
+              "upstream_inference_prompt_cost": 8.4e-06,
+              "upstream_inference_completions_cost": 2.52e-05
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 31,
+              "image_tokens": 0,
+              "audio_tokens": 0
+            }
+          }
+        }
+      }
+    }
+  ]
+}

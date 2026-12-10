@@ -1,0 +1,12 @@
+{
+  "kind": "omega-terminal-bench-release-governance/v1",
+  "status": "active",
+  "generation": 1,
+  "keyId": "f1a32dcc1cd81d3dbdb1bf16f0fd82193e9c1ec024c8820c6aab6c78ac9447cd",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEASbebv91kocCpB1fI4wS/8291QFG9UwN8KSbDMO9XZe0=\n-----END PUBLIC KEY-----\n",
+  "rotation": {
+    "activation": "Generation 1 is active; campaign authority must match this committed Ed25519 public key and keyId.",
+    "privateKey": "Private key material must remain outside the repository and campaign receipt.",
+    "replacement": "Every key rotation updates this file and the pinned file SHA-256 in terminal-bench-release-gate.mjs in the same reviewed commit."
+  }
+}

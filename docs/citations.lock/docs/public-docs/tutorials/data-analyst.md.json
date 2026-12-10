@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/tutorials/data-analyst.md": {
+      "packages/core/src/harness-os/deliverables/share.ts:48-50": [{ "text": "export function computeDeliverableId(kind: DeliverableKind, spec: unknown): string {", "sha": "8fd5c9f9fbe1" }],
+      "packages/core/src/harness-os/deliverables/store.ts:205-206": [{ "text": "let canonical: string;", "sha": "5a26c59d59c4" }],
+      "packages/core/src/harness-os/deliverables/store.ts:264-271": [{ "text": "// EDIT-IN-PLACE: a pre-built `spec` is persisted DIRECTLY (no generation) → a new content-addressed", "sha": "6e065c8a647c" }],
+      "packages/core/src/harness-os/deliverables/store.ts:321-345": [{ "text": "async export(id, format): Promise<DeliverableExport> {", "sha": "9431bf616956" }],
+      "packages/core/src/harness-os/deliverables/store.ts:466-468": [{ "text": "export function canonicalizeDoc(kind: DeliverableKind, spec: unknown): string {", "sha": "e83f4de91afc" }],
+      "packages/core/src/harness-os/deliverables/viz/export.ts:43-56": [{ "text": "case \"svg\":", "sha": "7de87bdfdce5" }],
+      "packages/core/src/harness-os/deliverables/viz/generator.ts:43-46": [{ "text": "async generate(input, deps): Promise<{ title: string; spec: VizSpec }> {", "sha": "320a5ce137f4" }],
+      "packages/core/src/harness-os/deliverables/viz/generator.ts:48-49": [{ "text": "render(spec: VizSpec, opts?: { theme?: \"light\" | \"dark\" }): string {", "sha": "26335cafed21" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:22": [{ "text": "'  \"source\": string,                      // a plausible data-source / provenance caption',", "sha": "01ee7055bfe9" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:25": [{ "text": "'  \"charts\": [ Chart ]                     // 2 to 6 charts',", "sha": "b7fbcc4d5260" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:40": [{ "text": "\"- Put REAL numbers in every point. Invent plausible, internally-consistent specifics (a trend that adds up,\",", "sha": "620f2dea5ceb" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:46": [{ "text": "\"- 3-4 KPIs that summarize the headline numbers, each with a real delta (direction + a good/bad flag).\",", "sha": "85ef96b9837d" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:48": [{ "text": "\"- Produce 2-6 charts that answer the brief from complementary angles; make the primary one span:2.\"", "sha": "dd6058b4383d" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:60": [{ "text": "lines.push(`Include up to ${cap} charts plus 3-4 KPIs. Use real, plausible numbers throughout.`);", "sha": "22042b74dbd3" }],
+      "packages/core/src/harness-os/deliverables/viz/prompt.ts:71": [{ "text": "return Math.min(6, Math.max(2, Math.round(maxCharts)));", "sha": "b68100594ca0" }],
+      "packages/core/src/harness-os/deliverables/viz/spec.ts:48-50": [{ "text": "tools: [],", "sha": "8ed58540c8c6" }]
+    }
+  }
+}

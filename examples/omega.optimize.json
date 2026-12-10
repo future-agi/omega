@@ -1,0 +1,50 @@
+{
+  "id": "omega-default-optimization",
+  "metadata": {
+    "purpose": "Local deterministic smoke optimization over the default AgentSpec."
+  },
+  "constraints": {
+    "minScore": 1,
+    "minImprovement": 0.01,
+    "requireAllPassed": true,
+    "maxFailedSuites": 0,
+    "maxFailedScenarios": 0
+  },
+  "evalSuites": ["omega.eval.json"],
+  "simulationScenarios": ["omega.simulation.json"],
+  "candidates": [
+    {
+      "id": "baseline",
+      "spec": "../omega.agent.json"
+    },
+    {
+      "id": "clearer-instructions",
+      "agent": {
+        "id": "omega-default-clearer",
+        "name": "Omega Default Agent - Clearer Instructions",
+        "instructions": "Use tools when needed, preserve useful context, cite durable memory, and learn only from reviewed outcomes.",
+        "model": "echo",
+        "modalities": ["text", "image", "audio", "video", "file", "event"],
+        "tools": ["remember"],
+        "memory": {
+          "enabled": true,
+          "scopes": ["agent", "session", "user", "workspace"],
+          "topK": 8,
+          "writeUserMessages": true,
+          "writeAssistantMessages": true,
+          "tags": ["omega"]
+        },
+        "learning": {
+          "mode": "candidate",
+          "minConfidence": 0.65,
+          "promoteAfter": 2,
+          "scopes": ["agent", "workspace"],
+          "reviewRequiredFor": ["safety", "procedure"]
+        },
+        "sandbox": {
+          "mode": "none"
+        }
+      }
+    }
+  ]
+}

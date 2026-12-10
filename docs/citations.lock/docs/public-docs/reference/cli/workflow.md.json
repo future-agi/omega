@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/cli/workflow.md": {
+      "packages/cli/src/cli-main.ts:11053": [{ "text": "const sub = words[1];", "sha": "db37b37258b2" }],
+      "packages/cli/src/cli-main.ts:1859-1873": [{ "text": "// vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.", "sha": "31d2691ba7d7" }],
+      "packages/cli/src/cli-main.ts:4855-5013": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
+      "packages/cli/src/cli-main.ts:4879-4915": [{ "text": "`Fingerprint: ${input.record.fingerprint}`,", "sha": "6e2bcb66331d" }],
+      "packages/cli/src/cli-main.ts:4925-4926": [{ "text": "created: input.created,", "sha": "6edb764b0bf9" }],
+      "packages/cli/src/cli-main.ts:4944-4996": [{ "text": "input.record.agentId ? `Agent: ${input.record.agentId}` : undefined,", "sha": "139a45d8d3d5" }],
+      "packages/cli/src/cli-main.ts:4997-5012": [{ "text": "// Preserve the first binding when a later occurrence is decided by exact ID.", "sha": "314a671e3500" }],
+      "packages/cli/src/cli-main.ts:5030-5156": [{ "text": "if (!id) {", "sha": "100dbfaf7ff2" }],
+      "packages/cli/src/cli-main.ts:5158-5201": [{ "text": "json: hasFlag(args, \"--json\"),", "sha": "0ffa3948cae6" }],
+      "packages/cli/src/cli-main.ts:9098-9101": [{ "text": "if (comparePath === undefined) {", "sha": "a6c539d581b2" }],
+      "packages/cli/src/run-stores.ts:18-31": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "961dbfcda1f2" }],
+      "packages/cli/src/workflow-run-store-command.ts:28-42": [{ "text": "export async function workflowRunStoreCommand(command: string, args: string[]): Promise<number> {", "sha": "b01fb9a36353" }],
+      "packages/cli/src/workflow-run-store-command.ts:307-316": [{ "text": "function workflowStatusFromArgs(args: string[]): AgentWorkflowRunStatus | undefined {", "sha": "9dc706c31aad" }],
+      "packages/cli/src/workflow-run-store-command.ts:44-53": [{ "text": "async function workflowList(args: string[]): Promise<number> {", "sha": "3ea1e87cb449" }],
+      "packages/cli/src/workflow-run-store-command.ts:55-71": [{ "text": "async function workflowApprovals(args: string[]): Promise<number> {", "sha": "ecb88838ad67" }],
+      "packages/cli/src/workflow-run-store-command.ts:73-93": [{ "text": "async function workflowGet(args: string[]): Promise<number> {", "sha": "e0747ba65c94" }],
+      "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
+      "packages/core/src/workflow-expiry-sweep.ts:46-107": [{ "text": "export async function expireWorkflowRunWaits(store: WorkflowRunStore, now: Date = new Date()): Promise<readonly string[]> {", "sha": "f8b51553dff7" }],
+      "packages/core/src/workflow-runs.ts:553-555": [{ "text": "if (record.status === \"succeeded\") {", "sha": "aaa6244ff46c" }],
+      "packages/core/src/workflow-runs.ts:646-668": [{ "text": "/**", "sha": "4ec5b941e77c" }]
+    }
+  }
+}

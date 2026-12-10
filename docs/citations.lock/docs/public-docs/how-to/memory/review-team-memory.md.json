@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/memory/review-team-memory.md": {
+      "examples/cookbook/33-team-memory-with-review/index.test.mjs:159-160": [{ "text": "assert.equal((await knowledge.list(\"org\")).length, 2);", "sha": "d00096eddec8" }],
+      "packages/memory/src/memory-contradiction-review.ts:118-124": [{ "text": "/**", "sha": "2db0a05721f4" }],
+      "packages/memory/src/memory-contradiction-review.ts:96-97": [{ "text": "/** Overlap floor. Default {@link FINGERPRINT_JACCARD_THRESHOLD}. */", "sha": "e809bfe74c84" }],
+      "packages/memory/src/memory-contradiction-review.ts:98-109": [{ "text": "/**", "sha": "2cf9572d6941" }],
+      "packages/memory/src/memory-promotion-queue.ts:234-253": [{ "text": "const propose = (input: MemoryPromotionCandidateInput): MemoryPromotionCandidate => {", "sha": "0ecb874f37cb" }],
+      "packages/memory/src/memory-promotion-queue.ts:265": [{ "text": "proposedScope: input.proposedScope ?? \"org\",", "sha": "55e276bd4ae6" }],
+      "packages/memory/src/memory-promotion-queue.ts:281-284": [{ "text": "// THE GATE. Before any state changes, before any receipt is minted.", "sha": "51d1a73de905" }],
+      "packages/memory/src/memory-promotion-queue.ts:442-447": [{ "text": "}", "sha": "fc3ad21ded83" }],
+      "packages/memory/src/memory-promotion-queue.ts:467-479": [{ "text": "};", "sha": "135e9d546291" }],
+      "packages/memory/src/memory-review-authority.ts:111-118": [{ "text": "export function assertHumanReviewAuthority(action: string, reviewer: MemoryReviewer, caller: MemoryReviewCaller = {}): MemoryReviewer {", "sha": "67f48624b24e" }],
+      "packages/memory/src/read/packer.ts:114-122": [{ "text": "for (const candidate of survivors) {", "sha": "691b950a1eff" }],
+      "packages/memory/src/service/acl.ts:142-154": [{ "text": "for (const ancestor of tree.ancestors(target.path)) {", "sha": "e39074615170" }],
+      "packages/memory/src/service/service.ts:156": [{ "text": "this.superAdmins = new Set(options.superAdminIds ?? []);", "sha": "bbeb7a53e23b" }],
+      "packages/memory/src/service/service.ts:472-477": [{ "text": "private assertAdmin(actor: PrincipalLike): void {", "sha": "9fb2443e6d5c" }]
+    }
+  }
+}

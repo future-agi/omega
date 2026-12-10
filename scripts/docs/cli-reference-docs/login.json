@@ -1,0 +1,8 @@
+{
+  "flags": {
+    "--key": "The API key itself. Without it, a hidden prompt asks for it.",
+    "--pair": "Pair a machine without a browser, such as an SSH session or CI, by approving it from another Omega install that shares this `OMEGA_HOME`.",
+    "--reuse": "Reuse the login Claude Code already saved, read-only. With `openai`, reuse the Codex login instead."
+  },
+  "description": "`omega login` connects a model. Run with no arguments in a terminal, it offers three choices: a Claude subscription (it reuses the login Claude Code saved, else opens a browser login; this path is opt-in and asks you to acknowledge a terms notice first), an Anthropic API key, or an OpenAI API key.\n\nName a vendor to go straight there. `omega login claude` (or `anthropic`) opens the Claude subscription browser login, `omega login --reuse` copies the login Claude Code saved, and `omega login <vendor> --api-key` stores an API key for any vendor `omega login --help` lists; then run `omega chat --backend <vendor>`. Without `--key`, a hidden prompt asks for the key.\n\nKeys are stored in `~/.omega/connect.json` (mode 0600) and never printed. `omega auth status` shows what is stored, and `omega auth logout` removes a credential."
+}

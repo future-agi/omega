@@ -1,0 +1,15 @@
+{
+  "id": "ticket-summarizer-gate",
+  "name": "Ticket summarizer gate",
+  "judges": [
+    { "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } },
+    { "kind": "trace.max_turns", "params": { "max": 1 } }
+  ],
+  "cases": [
+    {
+      "id": "keeps-the-error",
+      "input": "Ticket 4411: CSV export in Reports fails with error 500.",
+      "judges": [{ "kind": "output.contains", "params": { "all": ["CSV export", "error 500"] } }]
+    }
+  ]
+}

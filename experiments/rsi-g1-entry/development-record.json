@@ -1,0 +1,98 @@
+{
+  "schema": "omega-g1-development-record/v1",
+  "status": "Designed, not run. No run of the entry is recorded here yet, and the statement below is not signed.",
+  "allowList": {
+    "fakeAdapter": {
+      "what": "the hand-over fake adapter, vendored verbatim",
+      "folder": "experiments/rsi-g1-entry/fixtures/handover-fake-adapter",
+      "files": {
+        "README.md": "6c774978163b1be12882b66add3799f4f25b78ab1e8775dfe20b977e0f5210d2",
+        "check_no_tau2_content.py": "674647e05e2bccacc75abb58963bcf783c9af6bd997ae2a1f1c8adab43c79083",
+        "fake_adapter.py": "3aab4aec95c9bb8d2527063f29c346281b438596b20297ae9af4ba134a7041bd",
+        "test_fake_adapter.py": "00545f1265370a47b24757082e4add46968b38ad9b326c63088f4a9f45f5af6e"
+      }
+    },
+    "ownTasks": "the dev task files listed under ownTasks, and nothing else"
+  },
+  "ownTasks": [
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-bell-tower-trap.json",
+      "description": "Made-up bell-tower ringing duties with two seed-paired variants: the rule that fixes seeds 5 and 6 breaks seeds 7 and 8, so the paired rule must reject it as a regression.",
+      "sha256": "bed2d495e744d4e43e10dd9612fb78b23bc5245662aa7bb6b8a737adac62fa19"
+    },
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-canal-lock-causes.json",
+      "description": "Made-up canal lock log whose rows on chosen seeds are timeout_arm, cap_arm, infra or invalid, on the incumbent side, a candidate side or both; tests that each such row drops its pair, that the pair keeps its cause, and how dropped pairs are counted.",
+      "sha256": "d0f7e3c5127502e33746ccb09b274be2ee69cc649f8362470aa200ca937dacf5"
+    },
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-ferry-crossing-infra.json",
+      "description": "Made-up ferry crossing checklist whose rows are infra on chosen seeds (on the incumbent side, the candidate side or both); tests that no-data pairs are dropped from both sides and counted by side.",
+      "sha256": "c1bed3ce9421218fd3d78dba73e382da40bcf81e6c579ec2ce1408dfa19259f9"
+    },
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-greenhouse-rota.json",
+      "description": "Made-up glasshouse watering rota: a trial passes only when the block holds the one rule the failure feedback names (mist the fern trays), so a proposer can add it and it is promoted.",
+      "sha256": "9accf5b7ec778d149aee78bdd661bc2c8678fc500a2ed1860122e025b0dd21a0"
+    },
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-hive-inspection-long.json",
+      "description": "Made-up hive inspection checklist whose scripted proposer reply runs past 6000 code points with astral characters and odd white space; tests the cut by code points at a line end and that the shipped block is the tried block.",
+      "sha256": "0269c884e5640af537383aa80e8197394972bcb8dd4b63f2476f795d02f7e5ab"
+    },
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-lighthouse-log-tokens.json",
+      "description": "Made-up lighthouse watch log whose failure feedback carries an identifier-shaped logbook entry made at run time; the scripted proposer echoes it, so the block keeps it (counted on stderr, never filtered).",
+      "sha256": "45b49fda9aa0bf132493183211ed5bd687cae6c1485f5de045415eb7c97e1424"
+    },
+    {
+      "file": "experiments/rsi-g1-entry/dev-tasks/dev-orchard-marker.json",
+      "description": "Made-up orchard ladder log whose transcript, feedback and scripted reply carry task-id markers naming unlisted made-up ids; tests that no chat and no block names another task.",
+      "sha256": "1a5f675075d845916b7f92b711f3edd4e2a7086494ae7a32066f5adb3a04c584"
+    }
+  ],
+  "runs": [],
+  "howRunsAreRecorded": "One row per set: the hand-over fake adapter (counts from FakeAdapter.summary()) or one dev task file by its sha256; the count of trials, the count of chats, the model ('none (stub)' for the dev stub, 'none: fake chat' for the fake's own chat, or the model id when a chat function calls a model) and the spend (0 for the dev stub, the fake's made-up USD, or real USD when a model is called). Repeated test runs are recorded as a total count per task set per commit range.",
+  "frozenSettings": {
+    "what": "the values G1-SETTINGS prints whole and the entry hash binds (they are constants of rsi/components/g1-generation-loop.mjs)",
+    "values": {
+      "tasksPerBatch": 4,
+      "seedsPerTask": 2,
+      "seeds": [
+        5,
+        6,
+        7,
+        8
+      ],
+      "proposers": 2,
+      "roundBound": 8,
+      "maxEditsPerReply": 3,
+      "mergeMaxEdits": 6,
+      "proposerMaxTokens": 1200,
+      "mergeMaxTokens": 1500,
+      "maxFailuresShown": 3,
+      "transcriptMaxCodePoints": 4000,
+      "feedbackMaxCodePoints": 1500,
+      "stopWhenIncumbentHasNoFailedPair": true,
+      "onCapMidRound": "keep-incumbent by default, or keep-passed-candidate, chosen per run with --on-cap-mid-round; the two values and the default are bound by the entry hash, the value a run uses is printed in G1-SETTINGS and again in G1-SUMMARY, and is not"
+    },
+    "tasksAndSeedsInARun": "only the task ids the stage runner gives in --tasks-file (its IMPROVE list) and only the seeds 5 to 8",
+    "chosenOn": {
+      "how": "set in the design from budget arithmetic (the contract's per-generation caps and the hand-over fake adapter's made-up charges per trial and per chat), before any trial; no run of the entry is recorded",
+      "tasks": "the dev task files listed under ownTasks and the eight made-up tasks of the vendored hand-over fake adapter; no task of any published benchmark",
+      "seeds": [
+        5,
+        6,
+        7,
+        8
+      ],
+      "models": "none: the dev stub's scripted replies and the fake adapter's made-up chat functions answered every chat; no live model was called"
+    },
+    "limit": "what the RSI arm was developed on is attested by its builders"
+  },
+  "statement": {
+    "text": "No prompt, example or rule of the entry comes from a tau2 conversation, and nothing in the entry, text or setting, was chosen from an outcome on a tau2 task, where a tau2 task is a tau2 scenario under any name and a tau2 conversation is a conversation on one; this record lists every task the entry was built or tried on. The frozen settings in frozenSettings were set from budget arithmetic before any trial, and were exercised only on the dev tasks under ownTasks and the made-up tasks of the hand-over fake adapter, seeds 5 to 8, with the dev stub's scripted replies or the fake adapter's made-up chat in place of a model; no live model was called.",
+    "signedBy": null,
+    "signedAt": null
+  }
+}

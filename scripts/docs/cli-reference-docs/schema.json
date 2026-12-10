@@ -1,0 +1,35 @@
+{
+  "subcommands": {
+    "agent-spec": "Write the JSON schema of the agent spec.",
+    "proof-receipt": "Write the JSON schema of a proof receipt.",
+    "artifacts": "List the schemas and their versions.",
+    "migration-plan": "Plan the migration of an artifact to the current schema version.",
+    "stamp": "Stamp an artifact with a schema version.",
+    "bindings": "Generate typed bindings for the schemas.",
+    "sdk-codegen": "Generate SDK clients from an OpenAPI description.",
+    "sdk-conformance-report": "Build an SDK conformance report from the test runners' results.",
+    "agent-interaction-protocol": "Write the JSON schema of the agent-to-agent interaction protocol documents.",
+    "runtime-adapter": "Write the JSON schema of the runtime adapter documents: manifests, readiness checks, lifecycle reviews and invocations."
+  },
+  "subcommandFlags": {
+    "stamp": {
+      "--out": "Write the stamped artifact to this file."
+    }
+  },
+  "flags": {
+    "--out": "Write the schema to this file.",
+    "--kind": "The kind of artifact, such as `agent_spec`.",
+    "--artifact": "The artifact file.",
+    "--source-version": "The schema version the artifact was written for.",
+    "--approved-gates": "The migration gates already approved, comma-separated.",
+    "--check": "Exit 1 when the result is not ready.",
+    "--version": "The schema version to stamp.",
+    "--language": "A language to generate for. Repeat it for more.",
+    "--out-dir": "The directory to write the generated code to.",
+    "--openapi": "The OpenAPI description to generate from.",
+    "--generated-dir": "The directory of generated SDKs to report on.",
+    "--results": "A conformance results file from an SDK test runner. Repeat it for more.",
+    "--quickstart-results": "A quickstart results file from an SDK test runner.",
+    "--result": "A result stated by the caller, as `language:status:count:ref`. It is recorded as stated and cannot make a report pass under `--check`."
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/replay-a-computer-session.md": {
+      "packages/computer-use-provider/src/index.ts:31": [{ "text": "export * from \"./session-replay.js\";", "sha": "bf2e2cd92a11" }],
+      "packages/computer-use-provider/src/session-record.ts:263": [{ "text": "case \"screenshot\":", "sha": "1a2550af3638" }],
+      "packages/computer-use-provider/src/session-replay.ts:127-137": [{ "text": "}", "sha": "3447b0294466" }],
+      "packages/computer-use-provider/src/session-replay.ts:14-44": [{ "text": "/** Options for {@link renderComputerUseReplayHtml}. */", "sha": "c38cf7946eb8" }],
+      "packages/computer-use-provider/src/session-replay.ts:157-173": [{ "text": "remaining: number;", "sha": "882d2b92d51c" }],
+      "packages/computer-use-provider/src/session-replay.ts:204-210": [{ "text": "const finiteSeq = (event: Record<string, unknown> | undefined): boolean => event !== undefined && isNum(event.seq) && Number.isFinite(event.seq);", "sha": "49d3af5a2c4d" }],
+      "packages/computer-use-provider/src/session-replay.ts:213-297": [{ "text": "/** True when default mode hides what the action typed, so the detail (which can echo it) is hidden too. */", "sha": "2df7206e4813" }],
+      "packages/computer-use-provider/src/session-replay.ts:46-49": [{ "text": "", "sha": "a557ee301a97" }],
+      "packages/computer-use-provider/src/session-replay.ts:75-84": [{ "text": "", "sha": "7307012f48d0" }],
+      "packages/computer-use-provider/src/typed-text.ts:19-30": [{ "text": "/** One key token: modifiers plus a key, where the whole token cannot print a character by itself. */", "sha": "13089ca7f6cd" }],
+      "packages/computer-use-provider/src/typed-text.ts:69-86": [{ "text": "/**", "sha": "51c2bb52e8a1" }]
+    }
+  }
+}

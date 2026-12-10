@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "status": "complete",
+  "boundaryDocument": "BOUNDARY.md",
+  "includeRootPackage": true,
+  "workspacePackageRoots": ["packages", "apps"],
+  "packSurface": {
+    "forbiddenPaths": ["**/harness-os/managed/**"]
+  },
+  "packages": [
+    {
+      "path": ".",
+      "name": "@fixture/root",
+      "classification": "managed"
+    },
+    {
+      "path": "packages/framework",
+      "name": "@fixture/framework",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/require-target",
+      "name": "@fixture/require-target",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/dynamic-target",
+      "name": "@fixture/dynamic-target",
+      "classification": "framework"
+    },
+    {
+      "path": "apps/console",
+      "name": "@fixture/console",
+      "classification": "managed"
+    }
+  ]
+}

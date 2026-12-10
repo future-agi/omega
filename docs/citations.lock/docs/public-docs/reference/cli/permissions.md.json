@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/cli/permissions.md": {
+      "packages/cli/src/permissions-command.ts:183-218": [{ "text": "process.stdout.write(`${formatPermissionWatchEvent(permissionEvent)}\\n`);", "sha": "14837a13a55e" }],
+      "packages/cli/src/permissions-command.ts:220-235": [{ "text": "const expiresAt = valueAfter(args, \"--expires-at\");", "sha": "72f77bbba43d" }],
+      "packages/cli/src/permissions-command.ts:237-261": [{ "text": "// A pattern the request cannot satisfy is refused by the core; the message says so in the command's own words.", "sha": "44430018e59c" }],
+      "packages/cli/src/permissions-command.ts:32-64": [{ "text": "", "sha": "1f68c8238cd7" }],
+      "packages/cli/src/permissions-command.ts:321-386": [{ "text": "readonly json: boolean;", "sha": "1e8d7b464a38" }],
+      "packages/cli/src/permissions-command.ts:390-401": [{ "text": "if (rawKeys === undefined && hasFlag(args, \"--match-keys\")) {", "sha": "101df9751fed" }],
+      "packages/cli/src/permissions-command.ts:403-412": [{ "text": "parsed = JSON.parse(raw);", "sha": "e7c371f75883" }],
+      "packages/cli/src/permissions-command.ts:486-488": [{ "text": "}", "sha": "89d7d06d6836" }],
+      "packages/cli/src/permissions-command.ts:53-54": [{ "text": "best = candidate;", "sha": "08d074d01a31" }],
+      "packages/cli/src/permissions-command.ts:66-81": [{ "text": "", "sha": "a63d99040505" }],
+      "packages/cli/src/permissions-command.ts:83-92": [{ "text": "return permissionsRevoke(commandArgs);", "sha": "197ee5b8e8db" }],
+      "packages/cli/src/permissions-command.ts:94-181": [{ "text": "return valueAfter(args, \"--permission-store\") ?? \".omega/tool-permissions.json\";", "sha": "b176ebe51ba1" }],
+      "packages/core/src/permissions.ts:583-589": [{ "text": "const declared = assertDecisionArguments(input); // its argumentScope and arguments as declared; undetermined arguments: refused (PPOLL-GRANTS-b)", "sha": "cc7f4dc092cb" }],
+      "packages/core/src/permissions.ts:627-638": [{ "text": "*/", "sha": "cf7129ae5625" }],
+      "packages/core/src/store-encryption.ts:25-28": [{ "text": "* The key: `OMEGA_STORE_KEY` (32 random bytes as base64 or 64 hex characters) when it is set; otherwise", "sha": "1c88946215f0" }],
+      "packages/core/src/store-encryption.ts:256-266": [{ "text": "/** The operator key from OMEGA_STORE_KEY, else the per-user key file (made when `create` and it is missing). */", "sha": "6a0b7d51c140" }]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "writer",
+  "name": "Release-notes writer",
+  "instructions": "Write release notes from the list of changes.",
+  "model": "echo",
+  "tools": []
+}

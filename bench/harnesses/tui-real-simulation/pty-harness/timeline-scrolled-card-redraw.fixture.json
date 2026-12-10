@@ -1,0 +1,48 @@
+{
+  "cols": 84,
+  "rows": 12,
+  "frames": [
+    [
+      "▌ you",
+      "  Scroll the page twice.",
+      "",
+      "▌ omega",
+      "  ✓ Browser: scroll down · done",
+      "  ✓ Browser: scroll down · done"
+    ],
+    [
+      "▌ omega",
+      "  The page moved."
+    ],
+    [
+      "  ✓ Browser: scroll down 600 pixels · done",
+      "  ✓ Browser: scroll down · done",
+      "",
+      "▌ omega",
+      "  The page moved."
+    ],
+    [
+      "▌ you",
+      "  Scroll the page twice.",
+      "",
+      "▌ omega",
+      "  ✓ Browser: scroll down · done",
+      "  ✓ Browser: scroll down · done",
+      "  ✓ Browser: click Continue · done",
+      "",
+      "▌ omega",
+      "  The page moved."
+    ],
+    [
+      "▌ omega",
+      "  ⠋ Browser: scroll down (0s)"
+    ],
+    [
+      "▌ omega",
+      "  ✓ Browser: scroll down · done",
+      "",
+      "▌ omega",
+      "  The final scroll moved the page."
+    ]
+  ]
+}

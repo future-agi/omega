@@ -1,0 +1,11 @@
+{
+  "activeProvider": "anthropic",
+  "instructions": "Answer concisely. Cite files by path. Ask before deleting anything.",
+  "mcpServers": {
+    "github": {
+      "command": "gh-mcp",
+      "args": ["--stdio"],
+      "env": { "GITHUB_TOKEN": "" }
+    }
+  }
+}

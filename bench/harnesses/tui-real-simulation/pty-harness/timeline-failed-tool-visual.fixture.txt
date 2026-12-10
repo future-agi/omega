@@ -1,0 +1,30 @@
+▌ you
+  /effort xhigh
+╭──────────────────────────────────────────────────────────────────────╮
+│ › Use the governed terminal tool exactly once to run the command.    │
+╰──────────────────────────────────────────────────────────────────────╯
+
+▌ you
+  Use the governed terminal tool exactly once to run: sh -c 'echo intentional-stderr >&2; exit 7'.
+  Do not retry. Then tell me the observed exit code and that the command failed.
+
+▌ omega
+  ⠋ Shell · sh -c echo intentional-stderr >&2; exit 7 (0s)
+
+▌ you
+  Use the governed terminal tool exactly once to run: sh -c 'echo intentional-stderr >&2; exit 7'.
+  Do not retry. Then tell me the observed exit code and that the command failed.
+
+  ╭──────────────────────────────────────────────────────────────────────╮
+  │ ✗ Failed · Shell · sh -c echo intentional-stderr >&2; exit 7 (0.0s) │
+  │                                                                      │
+  │ {                                                                    │
+  │   "exitCode": 7,                                                     │
+  │   "timedOut": false,                                                 │
+  │   "stdout": "",                                                      │
+  │   "stderr": "intentional-stderr\n"                                   │
+  │ }                                                                    │
+  ╰──────────────────────────────────────────────────────────────────────╯
+
+▌ omega
+  Observed exit code: 7. The command failed.

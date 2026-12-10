@@ -1,0 +1,72 @@
+{
+  "name": "@omega/sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The stable public API of Omega: the main functions of @omega/core for building governed agents.",
+  "keywords": [
+    "agent",
+    "agents",
+    "harness",
+    "governed",
+    "sandbox",
+    "sdk"
+  ],
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    },
+    "./langgraph": {
+      "types": "./dist/langgraph/index.d.ts",
+      "import": "./dist/langgraph/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs node scripts/build.mjs",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.type-tests.json",
+    "test": "pnpm run build && node --test scripts/build.test.mjs scripts/dist-import.test.mjs && vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/studio-protocol": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@omega/agent-server": "workspace:*",
+    "@types/react": "^18.3.12",
+    "react": "^18.3.1",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/future-agi/omega.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://github.com/future-agi/omega/tree/main/packages/sdk",
+  "bugs": "https://github.com/future-agi/omega/issues"
+}

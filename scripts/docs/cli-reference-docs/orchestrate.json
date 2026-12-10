@@ -1,0 +1,5 @@
+{
+  "subcommands": {
+    "run": "Run one scheduling cycle of the plan and dispatch its ready work."
+  }
+}

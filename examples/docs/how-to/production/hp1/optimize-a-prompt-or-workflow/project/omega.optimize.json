@@ -1,0 +1,26 @@
+{
+  "id": "billing-desk-instructions",
+  "constraints": { "minScore": 1, "minImprovement": 0.1, "requireAllPassed": true },
+  "evalSuites": ["omega.eval.json"],
+  "candidates": [
+    { "id": "current", "spec": "omega.agent.json" },
+    {
+      "id": "refund-rule",
+      "agent": {
+        "id": "billing-desk",
+        "name": "Billing desk",
+        "instructions": "Answer billing questions. Refunds: within 30 days of purchase.",
+        "model": "openai:gpt-4o-mini"
+      }
+    },
+    {
+      "id": "refund-and-escalation",
+      "agent": {
+        "id": "billing-desk",
+        "name": "Billing desk",
+        "instructions": "Refunds: within 30 days. Escalate to a human when asked for a person.",
+        "model": "openai:gpt-4o-mini"
+      }
+    }
+  ]
+}

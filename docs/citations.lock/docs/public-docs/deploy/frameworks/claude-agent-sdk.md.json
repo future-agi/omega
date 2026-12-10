@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/frameworks/claude-agent-sdk.md": {
+      "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:22-80": [{ "text": "const tools = new Set(['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash']);", "sha": "bf2c3c561551" }],
+      "packages/bridge-runtime-node/src/registry.mjs:87-146": [{ "text": "// A present omega.agents list is authoritative; native find remains unchanged.", "sha": "f4d2e63af826" }],
+      "sdks/python/omega_bridge/bootstrap.py:1439-1460": [{ "text": "threads = {(entry_id, thread_id) for entry_id in entry_ids}", "sha": "add291916013" }],
+      "sdks/python/omega_bridge/bootstrap.py:166-171": [{ "text": "def inject_cancel(run_id, record):", "sha": "b7b77d792e19" }],
+      "sdks/python/omega_bridge/bootstrap.py:405-408": [{ "text": "async def forget(self, thread_id, entry_ids):", "sha": "08eb62093585" }],
+      "sdks/python/omega_bridge/bootstrap.py:850-890": [{ "text": "def cancel(self, *, scoped=False):", "sha": "3722c8441adc" }],
+      "sdks/python/omega_bridge/registry.py:1391-1414": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }]
+    }
+  }
+}

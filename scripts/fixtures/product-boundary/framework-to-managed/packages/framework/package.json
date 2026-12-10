@@ -1,0 +1,9 @@
+{
+  "name": "@fixture/framework",
+  "version": "1.0.0",
+  "type": "module",
+  "files": ["pack"],
+  "dependencies": {
+    "@fixture/managed": "workspace:*"
+  }
+}

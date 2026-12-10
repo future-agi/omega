@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/realtime/livekit-voice.md": {
+      "packages/realtime-room-provider/src/livekit-audio-input.ts:179-227": [{ "text": "export async function* fromLiveKitAudioTrack(", "sha": "42c4314221fd" }],
+      "packages/realtime-room-provider/src/livekit-audio-input.ts:27-39": [{ "text": "/** Thresholds of the energy-based voice-activity detector. */", "sha": "e4ab74c046b0" }],
+      "packages/realtime-room-provider/src/livekit-audio-input.ts:76-82": [{ "text": "export const DEFAULT_LIVEKIT_VOICE_ACTIVITY: Required<LiveKitVoiceActivityOptions> = {", "sha": "b5ca2a95eb6c" }],
+      "packages/realtime-room-provider/src/livekit-audio-output.ts:43-54": [{ "text": "export interface LiveKitSpeakerOptions {", "sha": "3f377da73343" }],
+      "packages/realtime-room-provider/src/livekit-audio-output.ts:82-152": [{ "text": "export async function createLiveKitSpeaker(", "sha": "8a93ce6d783d" }],
+      "packages/realtime-room-provider/src/livekit-audio-output.ts:82-86": [{ "text": "export async function createLiveKitSpeaker(", "sha": "b476b826081a" }],
+      "packages/realtime-room-provider/src/livekit-audio-tracks.ts:71-89": [{ "text": "export interface LiveKitAudioTrackSubscriptionOptions {", "sha": "31f5bc24e171" }],
+      "packages/realtime-room-provider/src/livekit-audio-tracks.ts:99-103": [{ "text": "export function subscribeLiveKitAudioTracks(", "sha": "d27df9965541" }],
+      "packages/realtime-room-provider/src/livekit-audio-tracks.ts:99-208": [{ "text": "export function subscribeLiveKitAudioTracks(", "sha": "bc85e1e7cb77" }],
+      "packages/realtime-room-provider/src/pcm.ts:93-130": [{ "text": "export function decodeSpeechAudio(audio: Uint8Array, contentType: string, pcmSampleRate = 24_000): Pcm16Audio {", "sha": "aaa9418790b8" }]
+    }
+  }
+}

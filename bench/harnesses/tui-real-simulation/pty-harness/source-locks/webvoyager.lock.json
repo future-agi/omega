@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "webvoyager",
+    "dataset": "MinorJerry/WebVoyager",
+    "repository": "https://github.com/MinorJerry/WebVoyager.git",
+    "commit": "5a7896738c10bfb8b9edccce6bb0e0411f8ae569",
+    "checkout": "research/repos/webvoyager",
+    "records": 643,
+    "sites": 15,
+    "files": {
+      "tasks": {
+        "path": "data/WebVoyager_data.jsonl",
+        "sha256": "69b19fd86c23f1a500244a3724e039aa7ca6a1223d03e11eb10e308d4f11c488",
+        "records": 643
+      },
+      "referenceAnswers": {
+        "path": "data/reference_answer.json",
+        "sha256": "5473818408d8a19960c4f820c1e5721d218b87b547499d7281c2a0fc4267b0c4",
+        "sites": 15
+      }
+    },
+    "runtime": "webvoyager-live-web-runtime/v1",
+    "grading": "deterministic normalized fact-token match against the official golden-labelled reference answers (data/reference_answer.json, type=golden); tasks whose reference is type=possible (time-varying) or a non-checkable golden (placeholders, action descriptions, any-N-of alternatives, prose) are runnable:false. The official WebVoyager score is a GPT-4V judge, which this program deliberately does not use (CORPUS-REBUILD Tier 2 decision: deterministic gold-subset match).",
+    "caveat": "WEAKEST-DETERMINISM FAMILY: tasks run against live public websites. Sites drift, flows die, and the golden answers were annotated in early 2024, so a correct live answer can legitimately differ from the pinned reference. Grading is deterministic against the pinned reference, not against today's live truth; treat failures as needing forensics before attributing them to the agent."
+  }
+}

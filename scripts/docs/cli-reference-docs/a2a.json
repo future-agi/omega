@@ -1,0 +1,68 @@
+{
+  "subcommands": {
+    "card-url": "Print the URL of an agent's Agent Card.",
+    "extended-card": "Fetch an agent's authenticated extended Agent Card.",
+    "auth-profile": "Show the authentication an Agent Card declares and whether your credentials satisfy it.",
+    "verify-card": "Check an Agent Card's signature against trusted keys.",
+    "send": "Send a message to an agent and print its reply.",
+    "task": "Get, cancel or follow a task on a remote agent.",
+    "task get": "Get a task's status and history.",
+    "task cancel": "Cancel a task.",
+    "task resubscribe": "Follow a running task's updates again.",
+    "push": "Manage push notifications for a task.",
+    "push set": "Ask the agent to send a task's updates to your callback URL.",
+    "push get": "Show a task's push notification config.",
+    "push list": "List a task's push notification configs.",
+    "push delete": "Remove a task's push notification config.",
+    "push verify-payload": "Check a push notification you received."
+  },
+  "subcommandFlags": {
+    "extended-card": {
+      "--out": "Write the extended Agent Card to this file."
+    }
+  },
+  "flags": {
+    "--card": "The URL of the agent's Agent Card. `--agent-card` is the same flag. Giving both, or either beside `--card-file`, is a usage error (exit 2).",
+    "--card-file": "A local Agent Card file, instead of `--card`. `--agent-card-file` is the same flag. Giving both, or either beside `--card`, is a usage error (exit 2).",
+    "--endpoint": "The agent's endpoint, when you use `--card-file`. With `--endpoint` and no `--card` or `--card-file` no card is named, so a signature flag is a usage error, except under `--signature-policy off` and in `extended-card`, which checks the extended card the agent returns and, given a key or key set, first the card at the endpoint's `/.well-known/agent-card.json`. `--url` is the same flag, and giving both is a usage error (exit 2).",
+    "--header": "A header for every call to the agent, as `Name=value`. It goes with the Agent Card fetch only when the endpoint is on the card's origin. Repeat it for more.",
+    "--card-header": "A header for the Agent Card fetch only, as `Name=value`. Repeat it for more.",
+    "--auth-policy": "`inspect` adds an auth report; `enforce` fails before sending when the card's declared security is not met.",
+    "--binding": "The protocol binding to use. `--mode` is the same flag, and giving both is a usage error (exit 2).",
+    "--tenant": "The tenant to request the card for.",
+    "--input": "The message to send.",
+    "--stream": "Stream the reply as it arrives.",
+    "--trace-out": "Write the exchange as trace events to this file.",
+    "--history-length": "How many history messages to include.",
+    "--config-id": "The push notification config's id. In `push set`, a usage error beside `--config-json`, which is the whole config. `--push-config-id` is the same flag, and giving both is a usage error (exit 2).",
+    "--callback-url": "The URL the agent sends task updates to. In `push set`, a usage error beside `--config-json`, which is the whole config. `--webhook-url` is the same flag, and giving both is a usage error (exit 2).",
+    "--token": "A token the agent sends with each notification, so you can check it. In `push set`, a usage error beside `--config-json`, which is the whole config.",
+    "--payload-file": "The notification you received, as a JSON file.",
+    "--task-id": "The task the notification should be for. `--id` is the same flag, and giving both is a usage error (exit 2).",
+    "--auth-scheme": "The authentication scheme the notification should use, such as `Bearer`. In `push set`, a usage error beside `--config-json`, which is the whole config.",
+    "--auth-credentials": "The credentials the notification should carry, checked with `--auth-scheme`. Without `--auth-scheme` it is a usage error. In `push set`, a usage error beside `--config-json`, which is the whole config.",
+    "--allow-unauthenticated": "Lift only the refusal of a notification with nothing to check it against (you give neither `--token` nor `--auth-scheme` with `--auth-credentials`); it is reported as not authenticated. Without this flag such a notification is refused (exit 1). Every other check still applies, so wrong credentials, and a missing or wrong token where the config checks one, are refused either way. With `--auth-credentials` the credentials are checked and a `--token` is not.",
+    "--signature-key": "A trusted public key, as `kid=public.pem`. It verifies its family: RS256 and PS256 for an RSA key, PS256 for an RSA-PSS key, ES256 for a P-256 key. A file that holds any other public key, such as an Ed25519 or P-384 key, or no PEM public key at all, exits before any request. With a trusted key or key set and no `--signature-policy`, the commands that call the agent (`send`, `task`, `push set`, `get`, `list` and `delete`, `extended-card`) and `auth-profile`, which only fetches the card, refuse a card that does not verify before they send anything (`enforce`), as the library does; `--signature-policy inspect` reports the check and sends anyway. Repeat it for more.",
+    "--signature-jwks-url": "A trusted key set at a URL, as `id=https://...`. Repeat it for more.",
+    "--signature-trust-provider": "The same as `--signature-jwks-url`: a trusted key set at a URL, as `id=https://...`. Repeat it for more. Given beside `--signature-jwks-url`, both key sets are used.",
+    "--signature-jwks-file": "A trusted key set in a file, as `id=file.jwks.json`. Repeat it for more.",
+    "--signature-min-active-keys": "The fewest active trusted keys there must be.",
+    "--signature-renewal-window-ms": "Warn when a trusted key expires within this many milliseconds.",
+    "--signature-rotation-history": "Save key rotation readiness snapshots to this file.",
+    "--signature-rotation-alert-plan": "Write a plan for key rotation alerts to this file.",
+    "--signature-rotation-alert-sink": "Where key rotation alerts go, such as `file:alerts.jsonl`.",
+    "--signature-rotation-alert-dispatch": "Send the planned key rotation alerts. `--signature-rotation-alert-send` is the same flag.",
+    "--allowed-signature-alg": "A signature algorithm to accept, such as `RS256`. Repeat it for more.",
+    "--signature-secret": "A trusted HS256 shared secret, as `kid=value`, at least 32 bytes (RFC 7518 section 3.2): a shorter one exits before any request. A `--signature-key` never verifies HS256; an `oct` key in a `--signature-jwks-url` or `--signature-jwks-file` key set does, and one under 32 bytes is skipped. The secret is the value's UTF-8 bytes; PEM or JWK text given here exits before any request. Repeat it for more.",
+    "--signature-key-alg": "Pin one `--signature-key` or `--signature-secret` key to one algorithm, as `kid=RS256`. A pin outside the key's family, such as `ES256` on an RSA key, is refused before any request. Repeat it for more keys.",
+    "--signature-alg": "Pin every `--signature-key` and `--signature-secret` key without a `--signature-key-alg` of its own to this algorithm, such as `RS256`. Keys from a key set (`--signature-jwks-url`, `--signature-jwks-file`) are not pinned by it: each verifies its own `alg` (nothing when that `alg` is outside its family), or its family without one, and `--signature-trust-alg` narrows which of them load. `--allowed-signature-alg` limits every signature. On a key it can never pin it is a usage error that names the key: a value other than `HS256` beside a `--signature-secret`, `HS256` beside a `--signature-key`, or an algorithm outside an RSA, RSA-PSS or P-256 `--signature-key`'s family, such as `ES256` beside an RSA key; give that key its own `--signature-key-alg`.",
+    "--signature-trust-alg": "An algorithm a key from a `--signature-jwks-url` or `--signature-jwks-file` key set may name in its `alg`, such as `RS256`. A key whose `alg` it does not name is not loaded (`trust_provider_algorithm_not_allowed`); a key with no `alg` is kept and verifies its family. A key set fetched only because a signature's `jku` names it is not narrowed by it. Without a `--signature-jwks-url`, `--signature-trust-provider` or `--signature-jwks-file` key set it would narrow nothing, so it is a usage error. Repeat it for more.",
+    "--signature-trust-kid": "A key id a key from a `--signature-jwks-url`, `--signature-trust-provider` or `--signature-jwks-file` key set may have, such as `fx-2027`: `--signature-trust-kid fx-2027` refuses a key from those key sets whose kid it does not name (`trust_provider_key_not_allowed`), so a signature that names it finds no key. Without it, a key set loads the key of any kid a signature names. A key set fetched only because a signature's `jku` names it is not narrowed by it. Without a `--signature-jwks-url`, `--signature-trust-provider` or `--signature-jwks-file` key set it would narrow nothing, so it is a usage error. Repeat it for more.",
+    "--allow-signature-jku": "Also fetch the key set a signature's `jku` names, when it is on a `--signature-jwks-url` or `--signature-trust-provider` origin or an `--allowed-signature-jku-origin`. With neither an `--allowed-signature-jku-origin` nor a `--signature-jwks-url` it would fetch nothing, so it is a usage error.",
+    "--allowed-signature-jku-origin": "An origin a signature's `jku` may name, such as `https://keys.example.com`, for `--allow-signature-jku`; without that flag it would allow nothing, so it is a usage error. Repeat it for more."
+  },
+  "arguments": {
+    "https://agent.example": "The agent's base URL.",
+    "taskId": "The task's id."
+  }
+}

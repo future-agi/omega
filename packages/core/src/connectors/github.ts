@@ -1,0 +1,754 @@
+/**
+ * Native GitHub connector: tools that read and write GitHub through the REST API (v3), on github.com or
+ * on a GitHub Enterprise Server (`baseUrl`).
+ *
+ * Read tools (`readOnly`, `risk: "low"`): get a repository, list issues and pull requests, search issues
+ * and pull requests, get an issue or pull request with its comments, get a file or directory, and search
+ * code. Write tools (`destructive`, `risk: "high"`, so the runtime asks `approveTool` before each call):
+ * create an issue, comment on an issue or pull request, create or update a file on a branch, and open a
+ * pull request.
+ *
+ * The credential (a token, or a `getToken` callback) goes only into the `Authorization` header. Errors
+ * are {@link GitHubApiError}s that carry the HTTP status and GitHub's error code, never the response
+ * body, the request or the credential. Each call is one request (two for an issue or pull request with
+ * its comments); lists return one page, capped by `maxPerPage` and {@link GITHUB_MAX_PAGE}.
+ */
+
+import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
+import type { JsonObject, JsonValue, ToolAnnotations, ToolAuthRequirement, ToolDefinition, ToolExecutionContext } from "../types.js";
+
+/** The response surface the connector reads from `fetch`. The global `fetch` response satisfies it. */
+export interface GitHubFetchResponse {
+  /** `true` for a 2xx status. */
+  readonly ok: boolean;
+  /** The HTTP status. */
+  readonly status: number;
+  /** Response headers; the connector reads `link` to report whether another page exists. */
+  readonly headers?: { get(name: string): string | null };
+  /** The parsed JSON body. */
+  json(): Promise<unknown>;
+}
+
+/**
+ * The `fetch` the connector calls: a URL and a request with a method, headers, an optional JSON body
+ * and an abort signal. The global `fetch` satisfies it; tests pass a stand-in.
+ */
+export type GitHubFetch = (
+  url: string,
+  init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }
+) => Promise<GitHubFetchResponse>;
+
+/** Options for {@link createGitHubTools}. Every field is optional. */
+export interface GitHubToolsOptions {
+  /**
+   * A GitHub token (a fine-grained or classic personal access token, or an app installation token),
+   * sent as `Authorization: Bearer <token>`. Give this or `getToken`, not both. Without either, the
+   * tools call GitHub anonymously: public data only, at GitHub's lower anonymous rate limit.
+   */
+  readonly token?: string | undefined;
+  /**
+   * Returns the token for each request, for a token that rotates or lives in a secret store. A throw
+   * or an empty answer fails the call with code `credential_unavailable`; the thrown error is dropped.
+   */
+  readonly getToken?: (() => string | Promise<string>) | undefined;
+  /**
+   * The REST API root. Default `https://api.github.com`; for GitHub Enterprise Server,
+   * `https://<host>/api/v3`. It must be `https` (or `http` to `localhost`) and carry no credentials.
+   */
+  readonly baseUrl?: string;
+  /** The `fetch` to call. Default `globalThis.fetch`. */
+  readonly fetch?: GitHubFetch;
+  /** How long one request may take, in milliseconds, before it fails with code `timeout`. Default 30000. */
+  readonly timeoutMs?: number;
+  /** The most items a list or search call returns, and the page size it asks for. Default 30, at most 100. */
+  readonly maxPerPage?: number;
+  /** The most comments `github_get_issue` and `github_get_pull_request` return. Default 30, at most 100. */
+  readonly maxComments?: number;
+  /** The most characters of an issue, pull request or comment body a result keeps. Default 4000. */
+  readonly maxBodyChars?: number;
+  /** The most bytes of a file `github_get_file` returns; a longer file is cut and marked `truncated`. Default 100000. */
+  readonly maxFileBytes?: number;
+  /** The `User-Agent` header GitHub requires. Default `omega-github-connector`. */
+  readonly userAgent?: string;
+}
+
+/**
+ * A failed GitHub call. `status` is the HTTP status (0 when no response arrived). `code` is GitHub's
+ * error code when it sent a plain one (such as `missing_field` or `already_exists`), or the connector's
+ * own: `timeout`, `aborted`, `network_error`, `credential_unavailable` or `invalid_response`. The
+ * message names only these two; the response body, the request and the credential are never kept.
+ */
+export class GitHubApiError extends Error {
+  /** The HTTP status, or 0 when no response arrived. */
+  readonly status: number;
+  /** GitHub's error code or the connector's own; `undefined` when there is neither. */
+  readonly code: string | undefined;
+
+  /** Builds the error from a status and an optional code. */
+  constructor(status: number, code?: string) {
+    super(status === 0
+      ? `GitHub request failed${code === undefined ? "" : ` (${code})`}.`
+      : `GitHub request failed with HTTP ${status}${code === undefined ? "" : ` (${code})`}.`);
+    this.name = "GitHubApiError";
+    this.status = status;
+    this.code = code;
+  }
+
+  /** The status and code only. */
+  toJSON(): JsonObject {
+    return { name: this.name, status: this.status, ...(this.code === undefined ? {} : { code: this.code }) };
+  }
+}
+
+/** The highest `page` a list or search call accepts. GitHub search returns at most the first 1000 results. */
+export const GITHUB_MAX_PAGE = 10;
+
+const DEFAULT_BASE_URL = "https://api.github.com";
+const DEFAULT_TIMEOUT_MS = 30_000;
+const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
+const TYPE_QUALIFIER = /(?:^|\s)(?:is:(?:issue|pr|pull-request)|type:(?:issue|pr))(?:\s|$)/i;
+const VENDOR_CODE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+const AUTH: ToolAuthRequirement[] = [{
+  type: "http",
+  scheme: "bearer",
+  name: "github",
+  description: "A GitHub token with the repository scopes the tool needs; optional for public reads."
+}];
+
+function readAnnotations(dataClasses?: string[]): ToolAnnotations {
+  return {
+    readOnly: true, idempotent: true, openWorld: true, risk: "low", auth: AUTH,
+    ...(dataClasses === undefined ? {} : { dataClasses })
+  };
+}
+
+function writeAnnotations(dataClasses?: string[]): ToolAnnotations {
+  return {
+    destructive: true, openWorld: true, risk: "high", auth: AUTH,
+    ...(dataClasses === undefined ? {} : { dataClasses })
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Option and input reads (own properties only)
+// ---------------------------------------------------------------------------
+
+function positiveInt(value: unknown, name: string, fallback: number, max: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw new TypeError(`createGitHubTools: ${name} must be a positive integer.`);
+  return Math.min(value, max);
+}
+
+function resolveBaseUrl(value: unknown): string {
+  if (value === undefined) return DEFAULT_BASE_URL;
+  if (typeof value !== "string") throw new TypeError("createGitHubTools: baseUrl must be a string.");
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new TypeError("createGitHubTools: baseUrl must be an absolute URL.");
+  }
+  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new TypeError("createGitHubTools: baseUrl must use https (http only to localhost).");
+  }
+  if (url.username !== "" || url.password !== "") throw new TypeError("createGitHubTools: baseUrl must not carry credentials.");
+  if (url.search !== "" || url.hash !== "") throw new TypeError("createGitHubTools: baseUrl must not carry a query or fragment.");
+  return `${url.origin}${regExpReplace(url.pathname, /\/+$/, "")}`;
+}
+
+function input(value: JsonObject, key: string): JsonValue | undefined {
+  return ownField(value, key) as JsonValue | undefined;
+}
+
+function requiredString(value: JsonObject, key: string): string {
+  const found = input(value, key);
+  if (typeof found !== "string" || found.trim() === "") throw new TypeError(`${key} is required and must be a non-empty string.`);
+  return found;
+}
+
+function optionalString(value: JsonObject, key: string): string | undefined {
+  const found = input(value, key);
+  if (found === undefined || found === null) return undefined;
+  if (typeof found !== "string") throw new TypeError(`${key} must be a string.`);
+  return found;
+}
+
+function optionalBoolean(value: JsonObject, key: string): boolean | undefined {
+  const found = input(value, key);
+  if (found === undefined || found === null) return undefined;
+  if (typeof found !== "boolean") throw new TypeError(`${key} must be a boolean.`);
+  return found;
+}
+
+function stringList(value: JsonObject, key: string): string[] | undefined {
+  const found = input(value, key);
+  if (found === undefined || found === null) return undefined;
+  if (!Array.isArray(found) || found.some((item) => typeof item !== "string")) throw new TypeError(`${key} must be a list of strings.`);
+  return found as string[];
+}
+
+function name(value: JsonObject, key: "owner" | "repo"): string {
+  const found = requiredString(value, key);
+  if (!regExpTest(NAME_PATTERN, found) || found === "." || found === "..") throw new TypeError(`${key} must be a GitHub ${key} name (letters, digits, '-', '_' and '.').`);
+  return found;
+}
+
+function issueNumber(value: JsonObject): number {
+  const found = input(value, "number");
+  if (typeof found !== "number" || !Number.isInteger(found) || found < 1) throw new TypeError("number must be a positive integer.");
+  return found;
+}
+
+function pageInput(value: JsonObject, maxPerPage: number): { page: number; perPage: number } {
+  const page = input(value, "page");
+  const perPage = input(value, "perPage");
+  if (page !== undefined && (typeof page !== "number" || !Number.isInteger(page) || page < 1 || page > GITHUB_MAX_PAGE)) {
+    throw new TypeError(`page must be an integer from 1 to ${GITHUB_MAX_PAGE}.`);
+  }
+  if (perPage !== undefined && (typeof perPage !== "number" || !Number.isInteger(perPage) || perPage < 1)) {
+    throw new TypeError("perPage must be a positive integer.");
+  }
+  return { page: page ?? 1, perPage: Math.min(perPage ?? maxPerPage, maxPerPage) };
+}
+
+/** A repository path, each segment percent-encoded; `.`, `..` and empty segments are refused. */
+function repoPath(value: JsonObject, required: boolean): string {
+  const found = required ? requiredString(value, "path") : optionalString(value, "path") ?? "";
+  const trimmed = regExpReplace(found, /^\/+|\/+$/g, "");
+  if (trimmed === "") {
+    if (required) throw new TypeError("path is required and must be a non-empty string.");
+    return "";
+  }
+  const segments = trimmed.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    throw new TypeError("path must be a path inside the repository, with no '.', '..' or empty segments.");
+  }
+  return segments.map((segment) => encodeURIComponent(segment)).join("/");
+}
+
+// ---------------------------------------------------------------------------
+// Response reads (own properties only; GitHub's JSON is untrusted)
+// ---------------------------------------------------------------------------
+
+function record(value: unknown): object | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+}
+
+function field(value: unknown, key: string): unknown {
+  const holder = record(value);
+  return holder === undefined ? undefined : ownField(holder, key);
+}
+
+function text(value: unknown, key: string): string | null {
+  const found = field(value, key);
+  return typeof found === "string" ? found : null;
+}
+
+function count(value: unknown, key: string): number | null {
+  const found = field(value, key);
+  return typeof found === "number" && Number.isFinite(found) ? found : null;
+}
+
+function flag(value: unknown, key: string): boolean | null {
+  const found = field(value, key);
+  return typeof found === "boolean" ? found : null;
+}
+
+function list(value: unknown, key?: string): unknown[] {
+  const found = key === undefined ? value : field(value, key);
+  return Array.isArray(found) ? found : [];
+}
+
+function login(value: unknown, key: string): string | null {
+  return text(field(value, key), "login");
+}
+
+function capped(body: string | null, maxChars: number): JsonObject {
+  if (body === null) return { body: null };
+  return body.length > maxChars ? { body: body.slice(0, maxChars), bodyTruncated: true } : { body };
+}
+
+function labelNames(value: unknown): string[] {
+  return list(value, "labels").flatMap((label) => {
+    if (typeof label === "string") return [label];
+    const labelName = text(label, "name");
+    return labelName === null ? [] : [labelName];
+  });
+}
+
+function issueSummary(value: unknown): JsonObject {
+  return {
+    number: count(value, "number"),
+    title: text(value, "title"),
+    state: text(value, "state"),
+    author: login(value, "user"),
+    labels: labelNames(value),
+    assignees: list(value, "assignees").flatMap((assignee) => { const who = text(assignee, "login"); return who === null ? [] : [who]; }),
+    comments: count(value, "comments"),
+    createdAt: text(value, "created_at"),
+    updatedAt: text(value, "updated_at"),
+    closedAt: text(value, "closed_at"),
+    url: text(value, "html_url"),
+    isPullRequest: field(value, "pull_request") !== undefined
+  };
+}
+
+function pullSummary(value: unknown): JsonObject {
+  return {
+    number: count(value, "number"),
+    title: text(value, "title"),
+    state: text(value, "state"),
+    draft: flag(value, "draft") ?? false,
+    merged: flag(value, "merged") ?? text(value, "merged_at") !== null,
+    author: login(value, "user"),
+    head: text(field(value, "head"), "ref"),
+    base: text(field(value, "base"), "ref"),
+    createdAt: text(value, "created_at"),
+    updatedAt: text(value, "updated_at"),
+    url: text(value, "html_url")
+  };
+}
+
+function commentProjection(value: unknown, maxBodyChars: number): JsonObject {
+  return {
+    id: count(value, "id"),
+    author: login(value, "user"),
+    ...capped(text(value, "body"), maxBodyChars),
+    createdAt: text(value, "created_at"),
+    url: text(value, "html_url")
+  };
+}
+
+function hasNextPage(response: GitHubFetchResponse): boolean {
+  const link = response.headers?.get("link") ?? null;
+  return link !== null && regExpTest(/<[^>]*>;\s*rel="next"/, link);
+}
+
+function decodeFile(value: unknown, maxFileBytes: number): JsonObject {
+  const base = { type: "file", path: text(value, "path"), sha: text(value, "sha"), size: count(value, "size") };
+  const content = text(value, "content");
+  if (content === null || text(value, "encoding") !== "base64") return { ...base, contentUnavailable: true };
+  const bytes = Buffer.from(regExpReplace(content, /\s+/g, ""), "base64");
+  if (bytes.subarray(0, Math.min(bytes.length, 8000)).includes(0)) return { ...base, binary: true };
+  if (bytes.length <= maxFileBytes) return { ...base, content: bytes.toString("utf8") };
+  // Cut on a character boundary: drop UTF-8 continuation bytes at the cut.
+  let end = maxFileBytes;
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end -= 1;
+  return { ...base, content: bytes.subarray(0, end).toString("utf8"), truncated: true };
+}
+
+// ---------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------
+
+interface GitHubCall {
+  readonly method: "GET" | "POST" | "PUT";
+  readonly path: string;
+  readonly query?: Record<string, string>;
+  readonly body?: JsonObject;
+}
+
+function vendorCode(body: unknown): string | undefined {
+  const first = list(body, "errors")[0];
+  const code = text(first, "code");
+  return code !== null && regExpTest(VENDOR_CODE_PATTERN, code) ? code : undefined;
+}
+
+function withSignals(timeoutMs: number, runSignal: AbortSignal | undefined): { signal: AbortSignal; reason: () => "timeout" | "aborted"; done: () => void } {
+  const controller = new AbortController();
+  let reason: "timeout" | "aborted" = "aborted";
+  const timer = setTimeout(() => { reason = "timeout"; controller.abort(); }, timeoutMs);
+  const onAbort = (): void => { reason = "aborted"; controller.abort(); };
+  if (runSignal?.aborted === true) onAbort();
+  else runSignal?.addEventListener("abort", onAbort, { once: true });
+  return {
+    signal: controller.signal,
+    reason: () => reason,
+    done: () => { clearTimeout(timer); runSignal?.removeEventListener("abort", onAbort); }
+  };
+}
+
+/**
+ * Builds the GitHub tools. Each returned tool is a {@link ToolDefinition} to register in a tool
+ * registry or list on an agent; write tools need approval unless the caller's `approveTool` grants it.
+ *
+ * @param options - Credential, API root, `fetch`, timeout and result caps; see {@link GitHubToolsOptions}.
+ * @returns The read tools, then the write tools.
+ * @throws TypeError when both `token` and `getToken` are given, or an option has the wrong shape.
+ */
+export function createGitHubTools(options: GitHubToolsOptions = {}): ToolDefinition[] {
+  const token = ownField(options, "token");
+  const getToken = ownField(options, "getToken");
+  if (token !== undefined && getToken !== undefined) throw new TypeError("createGitHubTools: give a token or getToken, not both.");
+  if (token !== undefined && (typeof token !== "string" || token.trim() === "")) throw new TypeError("createGitHubTools: token must be a non-empty string.");
+  if (getToken !== undefined && typeof getToken !== "function") throw new TypeError("createGitHubTools: getToken must be a function.");
+  const baseUrl = resolveBaseUrl(ownField(options, "baseUrl"));
+  const fetchOption = ownField(options, "fetch");
+  if (fetchOption !== undefined && typeof fetchOption !== "function") throw new TypeError("createGitHubTools: fetch must be a function.");
+  const timeoutMs = positiveInt(ownField(options, "timeoutMs"), "timeoutMs", DEFAULT_TIMEOUT_MS, 600_000);
+  const maxPerPage = positiveInt(ownField(options, "maxPerPage"), "maxPerPage", 30, 100);
+  const maxComments = positiveInt(ownField(options, "maxComments"), "maxComments", 30, 100);
+  const maxBodyChars = positiveInt(ownField(options, "maxBodyChars"), "maxBodyChars", 4000, 1_000_000);
+  const maxFileBytes = positiveInt(ownField(options, "maxFileBytes"), "maxFileBytes", 100_000, 1_000_000);
+  const userAgentOption = ownField(options, "userAgent");
+  if (userAgentOption !== undefined && (typeof userAgentOption !== "string" || userAgentOption.trim() === "")) {
+    throw new TypeError("createGitHubTools: userAgent must be a non-empty string.");
+  }
+  const userAgent = userAgentOption ?? "omega-github-connector";
+
+  async function credential(): Promise<string | undefined> {
+    if (getToken === undefined) return token;
+    let found: unknown;
+    try {
+      found = await getToken();
+    } catch {
+      throw new GitHubApiError(0, "credential_unavailable");
+    }
+    if (typeof found !== "string" || found.trim() === "") throw new GitHubApiError(0, "credential_unavailable");
+    return found;
+  }
+
+  async function request(call: GitHubCall, context: ToolExecutionContext): Promise<{ body: unknown; response: GitHubFetchResponse }> {
+    const fetchImpl = (fetchOption ?? (globalThis.fetch as unknown as GitHubFetch)) as GitHubFetch;
+    // One deadline and one cancellation for the whole call: the credential, the request and the body.
+    const signals = withSignals(timeoutMs, ownField(context, "signal"));
+    const stopped = new Promise<never>((_resolve, reject) => {
+      signals.signal.addEventListener("abort", () => reject(new GitHubApiError(0, signals.reason())), { once: true });
+    });
+    stopped.catch(() => undefined);
+    const guard = <T>(work: Promise<T>): Promise<T> => Promise.race([work, stopped]);
+    try {
+      if (signals.signal.aborted) throw new GitHubApiError(0, signals.reason());
+      const secret = await guard(credential());
+      const headers: Record<string, string> = {
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": userAgent
+      };
+      if (secret !== undefined) headers.authorization = `Bearer ${secret}`;
+      if (call.body !== undefined) headers["content-type"] = "application/json";
+      const query = call.query === undefined ? "" : `?${new URLSearchParams(call.query).toString()}`;
+      let response: GitHubFetchResponse;
+      try {
+        response = await guard(fetchImpl(`${baseUrl}${call.path}${query}`, {
+          method: call.method,
+          headers,
+          ...(call.body === undefined ? {} : { body: JSON.stringify(call.body) }),
+          signal: signals.signal
+        }));
+      } catch (error) {
+        if (error instanceof GitHubApiError) throw error;
+        // The thrown error may quote the request; only its kind is kept.
+        throw new GitHubApiError(0, signals.signal.aborted ? signals.reason() : "network_error");
+      }
+      let body: unknown;
+      try {
+        body = await guard(response.json());
+      } catch (error) {
+        if (error instanceof GitHubApiError) throw error;
+        if (signals.signal.aborted) throw new GitHubApiError(0, signals.reason());
+        if (response.ok) throw new GitHubApiError(response.status, "invalid_response");
+        body = undefined;
+      }
+      if (!response.ok) throw new GitHubApiError(response.status, vendorCode(body));
+      return { body, response };
+    } finally {
+      signals.done();
+    }
+  }
+
+  function repoBase(value: JsonObject): string {
+    return `/repos/${name(value, "owner")}/${name(value, "repo")}`;
+  }
+
+  async function comments(base: string, number: number, context: ToolExecutionContext): Promise<JsonObject[]> {
+    const { body } = await request({ method: "GET", path: `${base}/issues/${number}/comments`, query: { per_page: String(maxComments), page: "1" } }, context);
+    return list(body).slice(0, maxComments).map((comment) => commentProjection(comment, maxBodyChars));
+  }
+
+  const ownerRepo = {
+    owner: { type: "string", description: "The repository owner (user or organisation)." },
+    repo: { type: "string", description: "The repository name." }
+  } satisfies JsonObject;
+  const paging = {
+    perPage: { type: "integer", minimum: 1, maximum: 100, description: `Items per page; capped at ${maxPerPage}.` },
+    page: { type: "integer", minimum: 1, maximum: GITHUB_MAX_PAGE, description: `The page to return, 1 to ${GITHUB_MAX_PAGE}.` }
+  } satisfies JsonObject;
+  const schema = (properties: JsonObject, required: string[]): JsonObject => ({ type: "object", properties, required, additionalProperties: false });
+
+  const getRepo: ToolDefinition = {
+    name: "github_get_repo",
+    description: "Get a GitHub repository: description, default branch, visibility, stars, forks, open issues and topics.",
+    inputSchema: schema(ownerRepo, ["owner", "repo"]),
+    annotations: readAnnotations(),
+    async execute(args, context) {
+      const { body } = await request({ method: "GET", path: repoBase(args) }, context);
+      return {
+        fullName: text(body, "full_name"), description: text(body, "description"), private: flag(body, "private"),
+        defaultBranch: text(body, "default_branch"), stars: count(body, "stargazers_count"), forks: count(body, "forks_count"),
+        openIssues: count(body, "open_issues_count"), language: text(body, "language"),
+        topics: list(body, "topics").filter((topic): topic is string => typeof topic === "string"),
+        archived: flag(body, "archived"), url: text(body, "html_url"), pushedAt: text(body, "pushed_at")
+      };
+    }
+  };
+
+  const listIssues: ToolDefinition = {
+    name: "github_list_issues",
+    description: "List a repository's issues (GitHub also returns pull requests here, marked isPullRequest), newest first, one page at a time.",
+    inputSchema: schema({
+      ...ownerRepo,
+      state: { type: "string", enum: ["open", "closed", "all"], description: "Default open." },
+      labels: { type: "array", items: { type: "string" }, description: "Only issues with every one of these labels." },
+      ...paging
+    }, ["owner", "repo"]),
+    annotations: readAnnotations(),
+    async execute(args, context) {
+      const { page, perPage } = pageInput(args, maxPerPage);
+      const labels = stringList(args, "labels");
+      const query: Record<string, string> = { state: optionalString(args, "state") ?? "open" };
+      if (labels !== undefined && labels.length > 0) query.labels = labels.join(",");
+      query.per_page = String(perPage);
+      query.page = String(page);
+      const { body, response } = await request({ method: "GET", path: `${repoBase(args)}/issues`, query }, context);
+      return { items: list(body).slice(0, perPage).map(issueSummary), page, perPage, hasMore: hasNextPage(response) };
+    }
+  };
+
+  const listPulls: ToolDefinition = {
+    name: "github_list_pull_requests",
+    description: "List a repository's pull requests, filtered by state and by base or head branch, one page at a time.",
+    inputSchema: schema({
+      ...ownerRepo,
+      state: { type: "string", enum: ["open", "closed", "all"], description: "Default open." },
+      base: { type: "string", description: "Only pull requests into this branch." },
+      head: { type: "string", description: "Only pull requests from this branch, as user:branch." },
+      ...paging
+    }, ["owner", "repo"]),
+    annotations: readAnnotations(),
+    async execute(args, context) {
+      const { page, perPage } = pageInput(args, maxPerPage);
+      const query: Record<string, string> = { state: optionalString(args, "state") ?? "open" };
+      const base = optionalString(args, "base");
+      const head = optionalString(args, "head");
+      if (base !== undefined) query.base = base;
+      if (head !== undefined) query.head = head;
+      query.per_page = String(perPage);
+      query.page = String(page);
+      const { body, response } = await request({ method: "GET", path: `${repoBase(args)}/pulls`, query }, context);
+      return { items: list(body).slice(0, perPage).map(pullSummary), page, perPage, hasMore: hasNextPage(response) };
+    }
+  };
+
+  const searchIssues: ToolDefinition = {
+    name: "github_search_issues",
+    description: "Search issues or pull requests with GitHub search syntax, such as 'repo:owner/name is:open label:bug crash'. kind picks issues (default) or pull requests.",
+    inputSchema: schema({
+      query: { type: "string", description: "GitHub issue search query." },
+      kind: { type: "string", enum: ["issue", "pr"], description: "Search issues or pull requests. Default issue; ignored when the query has its own is: or type: qualifier." },
+      ...paging
+    }, ["query"]),
+    annotations: readAnnotations(),
+    async execute(args, context) {
+      const { page, perPage } = pageInput(args, maxPerPage);
+      const kind = optionalString(args, "kind") ?? "issue";
+      if (kind !== "issue" && kind !== "pr") throw new TypeError("kind must be issue or pr.");
+      const query = requiredString(args, "query");
+      // GitHub's issue search needs an is:issue or is:pr qualifier; add one unless the query has its own.
+      const q = regExpTest(TYPE_QUALIFIER, query) ? query : `${query} is:${kind}`;
+      const { body, response } = await request({ method: "GET", path: "/search/issues", query: { q, per_page: String(perPage), page: String(page) } }, context);
+      return {
+        totalCount: count(body, "total_count"), incompleteResults: flag(body, "incomplete_results"),
+        items: list(body, "items").slice(0, perPage).map(issueSummary), page, perPage, hasMore: hasNextPage(response)
+      };
+    }
+  };
+
+  const getIssue: ToolDefinition = {
+    name: "github_get_issue",
+    description: "Get one issue with its body and, unless includeComments is false, its first comments.",
+    inputSchema: schema({
+      ...ownerRepo,
+      number: { type: "integer", minimum: 1, description: "The issue number." },
+      includeComments: { type: "boolean", description: "Default true." }
+    }, ["owner", "repo", "number"]),
+    annotations: readAnnotations(),
+    async execute(args, context) {
+      const base = repoBase(args);
+      const number = issueNumber(args);
+      const { body } = await request({ method: "GET", path: `${base}/issues/${number}` }, context);
+      const issue = { ...issueSummary(body), ...capped(text(body, "body"), maxBodyChars) };
+      if (optionalBoolean(args, "includeComments") === false) return issue;
+      return { ...issue, commentList: await comments(base, number, context) };
+    }
+  };
+
+  const getPull: ToolDefinition = {
+    name: "github_get_pull_request",
+    description: "Get one pull request: branches, merge state, size, body and its first conversation comments.",
+    inputSchema: schema({
+      ...ownerRepo,
+      number: { type: "integer", minimum: 1, description: "The pull request number." },
+      includeComments: { type: "boolean", description: "Default true." }
+    }, ["owner", "repo", "number"]),
+    annotations: readAnnotations(),
+    async execute(args, context) {
+      const base = repoBase(args);
+      const number = issueNumber(args);
+      const { body } = await request({ method: "GET", path: `${base}/pulls/${number}` }, context);
+      const pull: JsonObject = {
+        ...pullSummary(body), headSha: text(field(body, "head"), "sha"),
+        ...capped(text(body, "body"), maxBodyChars),
+        additions: count(body, "additions"), deletions: count(body, "deletions"), changedFiles: count(body, "changed_files")
+      };
+      if (optionalBoolean(args, "includeComments") === false) return pull;
+      return { ...pull, commentList: await comments(base, number, context) };
+    }
+  };
+
+  const getFile: ToolDefinition = {
+    name: "github_get_file",
+    description: `Get a file's text, or a directory's entries, at a branch, tag or commit. Files over ${maxFileBytes} bytes are cut; binary files return no content.`,
+    inputSchema: schema({
+      ...ownerRepo,
+      path: { type: "string", description: "Path inside the repository; empty for the root directory." },
+      ref: { type: "string", description: "Branch, tag or commit SHA. Default the default branch." }
+    }, ["owner", "repo", "path"]),
+    annotations: readAnnotations(["source-code"]),
+    async execute(args, context) {
+      const base = repoBase(args);
+      const path = repoPath(args, false);
+      const ref = optionalString(args, "ref");
+      const { body } = await request({ method: "GET", path: `${base}/contents/${path}`, ...(ref === undefined ? {} : { query: { ref } }) }, context);
+      if (Array.isArray(body)) {
+        return {
+          type: "dir",
+          path: path === "" ? "" : decodeURIComponent(path),
+          entries: body.slice(0, 1000).map((entry) => ({ name: text(entry, "name"), path: text(entry, "path"), type: text(entry, "type"), size: count(entry, "size") }))
+        };
+      }
+      if (text(body, "type") !== "file") return { type: text(body, "type"), path: text(body, "path"), sha: text(body, "sha"), contentUnavailable: true };
+      return decodeFile(body, maxFileBytes);
+    }
+  };
+
+  const searchCode: ToolDefinition = {
+    name: "github_search_code",
+    description: "Search code with GitHub code search syntax, such as 'createApp repo:owner/name language:ts'. Returns matching file paths.",
+    inputSchema: schema({ query: { type: "string", description: "GitHub code search query." }, ...paging }, ["query"]),
+    annotations: readAnnotations(["source-code"]),
+    async execute(args, context) {
+      const { page, perPage } = pageInput(args, maxPerPage);
+      const { body, response } = await request({
+        method: "GET", path: "/search/code", query: { q: requiredString(args, "query"), per_page: String(perPage), page: String(page) }
+      }, context);
+      return {
+        totalCount: count(body, "total_count"), incompleteResults: flag(body, "incomplete_results"), page, perPage, hasMore: hasNextPage(response),
+        items: list(body, "items").slice(0, perPage).map((item) => ({
+          path: text(item, "path"), repository: text(field(item, "repository"), "full_name"), sha: text(item, "sha"), url: text(item, "html_url")
+        }))
+      };
+    }
+  };
+
+  const createIssue: ToolDefinition = {
+    name: "github_create_issue",
+    description: "Create an issue in a repository. Needs approval.",
+    inputSchema: schema({
+      ...ownerRepo,
+      title: { type: "string", description: "The issue title." },
+      body: { type: "string", description: "The issue body, in Markdown." },
+      labels: { type: "array", items: { type: "string" }, description: "Labels to add." },
+      assignees: { type: "array", items: { type: "string" }, description: "Logins to assign." }
+    }, ["owner", "repo", "title"]),
+    annotations: writeAnnotations(),
+    async execute(args, context) {
+      const payload: JsonObject = { title: requiredString(args, "title") };
+      const body = optionalString(args, "body");
+      const labels = stringList(args, "labels");
+      const assignees = stringList(args, "assignees");
+      if (body !== undefined) payload.body = body;
+      if (labels !== undefined) payload.labels = labels;
+      if (assignees !== undefined) payload.assignees = assignees;
+      const { body: created } = await request({ method: "POST", path: `${repoBase(args)}/issues`, body: payload }, context);
+      return { number: count(created, "number"), title: text(created, "title"), state: text(created, "state"), url: text(created, "html_url") };
+    }
+  };
+
+  const comment: ToolDefinition = {
+    name: "github_comment",
+    description: "Comment on an issue or pull request. Needs approval.",
+    inputSchema: schema({
+      ...ownerRepo,
+      number: { type: "integer", minimum: 1, description: "The issue or pull request number." },
+      body: { type: "string", description: "The comment, in Markdown." }
+    }, ["owner", "repo", "number", "body"]),
+    annotations: writeAnnotations(),
+    async execute(args, context) {
+      const path = `${repoBase(args)}/issues/${issueNumber(args)}/comments`;
+      const { body } = await request({ method: "POST", path, body: { body: requiredString(args, "body") } }, context);
+      return { id: count(body, "id"), url: text(body, "html_url") };
+    }
+  };
+
+  const putFile: ToolDefinition = {
+    name: "github_put_file",
+    description: "Create or update a file on a branch as one commit. Updating needs the file's current sha. Needs approval.",
+    inputSchema: schema({
+      ...ownerRepo,
+      path: { type: "string", description: "Path inside the repository." },
+      content: { type: "string", description: "The new file content, as text." },
+      branch: { type: "string", description: "The branch to commit to." },
+      message: { type: "string", description: "The commit message." },
+      sha: { type: "string", description: "The current blob sha, required to update an existing file." }
+    }, ["owner", "repo", "path", "content", "branch", "message"]),
+    annotations: writeAnnotations(["source-code"]),
+    async execute(args, context) {
+      const base = repoBase(args);
+      const path = repoPath(args, true);
+      const content = input(args, "content");
+      if (typeof content !== "string") throw new TypeError("content is required and must be a string.");
+      const branch = requiredString(args, "branch");
+      const message = requiredString(args, "message");
+      const sha = optionalString(args, "sha");
+      const payload: JsonObject = { message, content: Buffer.from(content, "utf8").toString("base64"), branch };
+      if (sha !== undefined) payload.sha = sha;
+      const { body, response } = await request({ method: "PUT", path: `${base}/contents/${path}`, body: payload }, context);
+      const commit = field(body, "commit");
+      return {
+        path: text(field(body, "content"), "path"), sha: text(field(body, "content"), "sha"),
+        commitSha: text(commit, "sha"), commitUrl: text(commit, "html_url"), created: response.status === 201
+      };
+    }
+  };
+
+  const createPull: ToolDefinition = {
+    name: "github_create_pull_request",
+    description: "Open a pull request from a head branch into a base branch. Needs approval.",
+    inputSchema: schema({
+      ...ownerRepo,
+      title: { type: "string", description: "The pull request title." },
+      head: { type: "string", description: "The branch with the changes (user:branch for a fork)." },
+      base: { type: "string", description: "The branch to merge into." },
+      body: { type: "string", description: "The description, in Markdown." },
+      draft: { type: "boolean", description: "Open as a draft. Default false." }
+    }, ["owner", "repo", "title", "head", "base"]),
+    annotations: writeAnnotations(),
+    async execute(args, context) {
+      const payload: JsonObject = { title: requiredString(args, "title"), head: requiredString(args, "head"), base: requiredString(args, "base") };
+      const body = optionalString(args, "body");
+      const draft = optionalBoolean(args, "draft");
+      if (body !== undefined) payload.body = body;
+      if (draft !== undefined) payload.draft = draft;
+      const { body: created } = await request({ method: "POST", path: `${repoBase(args)}/pulls`, body: payload }, context);
+      return {
+        number: count(created, "number"), state: text(created, "state"), draft: flag(created, "draft") ?? false,
+        head: text(field(created, "head"), "ref"), base: text(field(created, "base"), "ref"), url: text(created, "html_url")
+      };
+    }
+  };
+
+  return [getRepo, listIssues, listPulls, searchIssues, getIssue, getPull, getFile, searchCode, createIssue, comment, putFile, createPull];
+}

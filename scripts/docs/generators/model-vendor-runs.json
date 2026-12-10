@@ -1,0 +1,19 @@
+{
+  "_comment": "Recorded real runs, by page slug. `short` is the directory table's status; `text` is the page's status line. A vendor with no entry reads key pending (hosted) or keyless only (local).",
+  "llama-cpp": {
+    "short": "Live (Docker, CPU)",
+    "text": "live. On 2026-10-08 the live test ran against llama.cpp `llama-server` 0.6.0-dev (build 11459, commit f498f864f, image `ghcr.io/ggml-org/llama.cpp:server`, Docker on CPU) serving `Qwen/Qwen2.5-0.5B-Instruct-GGUF` started with `-hf Qwen/Qwen2.5-0.5B-Instruct-GGUF --jinja`. The model called `add` and answered `The sum of 27 and 15 is 42.` (the run's total usage was 190 input and 16 output tokens on the first run and 430 and 43 on a second verification run; counts vary with the template and turns). The container and image were removed afterwards."
+  },
+  "together": {
+    "short": "Live, key",
+    "text": "live. On 2026-10-08 the live test ran with an owner key through `liveModelMatrix`: model `togetherai:meta-llama/Llama-3.3-70B-Instruct-Turbo` called the tool and answered `The sum of 27 and 15 is 42.` (317 input, 41 output, 358 total tokens)."
+  },
+  "fireworks": {
+    "short": "Live, key",
+    "text": "live. On 2026-10-08 the live test ran with an owner key: `fireworks-ai:accounts/fireworks/models/gpt-oss-120b` answered `The sum of 27 and 15 is 42.` (337 input, 143 output tokens). The docs example `llama-v3p1-8b-instruct` and `gpt-oss-20b` returned 404 for this account, so they are not listed."
+  },
+  "localai": {
+    "short": "Live (Docker, CPU)",
+    "text": "live. On 2026-10-08 a review run started `docker run -p 8080:8080 localai/localai:latest run qwen3-0.6b` (Docker on CPU), and the page's `chatCompletionsModel` agent called the tool and answered `The sum of 27 and 15 is 42.` (610 total tokens). The container and image were removed afterwards. The command with `qwen2.5-0.5b-instruct` did not work: that name is not in the gallery."
+  }
+}

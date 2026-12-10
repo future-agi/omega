@@ -1,0 +1,743 @@
+# Sandbox
+<!-- page: type=core-component status=ready applies-to=sdk,cli -->
+
+A sandbox routes tool commands and file operations, deciding where they run and what they touch. Read [Tools](tools.md) first; compare the [four sandbox concepts](../integrations/tools/sandboxes.md#which-sandbox-do-you-mean).
+
+<!-- glance -->
+- **Import:** `import { LocalSandbox, createSandbox } from "@omega/core"`
+- **Package:** `@omega/core`
+- **Evidence:** `LocalSandbox` is tested in CI; `DockerSandbox` starts no container in CI
+- **Run it:** `node scripts/docs/run-snippets.mjs --only components/sandbox`
+- **Errors:** [Sandbox and shell](../help/troubleshooting/sandbox-and-shell.md)
+<!-- /glance -->
+
+## When to use
+
+- **Tools run commands or write files.** Confine them to a root ([smallest example](#smallest-working-example), [Give an agent a sandbox](#give-an-agent-a-sandbox)).
+- **A model writes shell lines.** Guard them ([The shell-line guard](#the-shell-line-guard)).
+- **Untrusted code.** Run it in a container ([DockerSandbox](#dockersandbox), [Run commands in a sandbox](../how-to/tools/run-commands-in-a-sandbox.md)).
+- **A coding agent edits a repository.** Pick a posture ([Choosing a posture](#choosing-a-posture), [Coding agent](../tutorials/coding-agent.md)).
+
+<details><summary>Source</summary>
+
+Each linked example has a keyless test in CI; `LocalSandbox` runs real commands in them. Two more tests run outside CI. `examples/docs/components/sandbox/sandbox.live.test.ts` runs [Give an agent a sandbox](#give-an-agent-a-sandbox) on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/components/sandbox/sandbox.live.test.ts`. Its last run, on Gemini 3.5 Flash through Vertex AI: `save_note` failed with "Sandbox path escapes root: ../shopping.txt", then saved `notes/shopping.txt`. `examples/docs/components/sandbox/docker-sandbox.docker.test.ts` runs `DockerSandbox` on your Docker daemon: `OMEGA_DOCS_DOCKER=1 node --import tsx --test examples/docs/components/sandbox/docker-sandbox.docker.test.ts`. A recorded run on Colima with `alpine:3`: the container read the file the host wrote, ran as the host uid (`id -u` 501), could not `touch /etc/omega` ("Read-only file system") or resolve `example.com`, and its write to `/workspace/out.txt` reached the host. With `OMEGA_DOCS_LIVE=1` as well, an agent's shell tool ran the model's `cat /etc/os-release` in the container, and the model answered "The container runs Alpine Linux version 3.24.2."
+
+</details>
+
+## When not to use
+
+- **Tools that only call APIs.** A sandbox confines files and commands, not HTTP; use [approvals](approvals-and-hitl.md).
+- **Hostile code with `local` mode.** It is not OS isolation; use [DockerSandbox](#dockersandbox) or a [harness sandbox provider](#harness-sandbox-providers).
+- **A browser task.** Use [browser sessions](../integrations/tools/browser-sessions.md).
+
+## Smallest working example
+
+A `LocalSandbox` rooted at a fresh workspace. It writes a file, runs a command there, and refuses a path outside the root and a denylisted program:
+
+<!-- include: examples/docs/components/sandbox/smallest-example.ts#L3-L37 -->
+```ts
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LocalSandbox } from "@omega/core";
+
+export async function main() {
+  const root = await mkdtemp(join(tmpdir(), "omega-sandbox-"));
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root, // (1)
+    inheritEnv: false, // (2)
+    commandDenylist: ["rm"] // (3)
+  });
+  const lines: string[] = [];
+  try {
+    await sandbox.writeFile("notes/todo.md", "- ship the docs\n");
+    const listing = await sandbox.run({ command: "ls", args: ["notes"] });
+    lines.push(`ls notes: ${listing.stdout.trim()} (exit ${listing.exitCode})`);
+
+    for (const attempt of [
+      () => sandbox.writeFile("../outside.txt", "x"),
+      () => sandbox.run({ command: "bash", args: ["-lc", "ls && rm notes/todo.md"] })
+    ]) {
+      try {
+        await attempt();
+      } catch (error) {
+        lines.push(`refused: ${(error as Error).message}`);
+      }
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+  for (const line of lines) console.log(line);
+  return lines;
+}
+```
+
+<!-- annotations -->
+1. File paths and the command's working directory resolve inside `root`.
+2. Commands start from `PATH`, `HOME` and the temp-directory variables, not the whole parent environment.
+3. `rm` is refused wherever the command line runs it, here after `&&` inside `bash -lc`.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/smallest-example.ts -->
+```text
+ls notes: todo.md (exit 0)
+refused: Sandbox path escapes root: ../outside.txt
+refused: Sandbox command is denied by policy: rm
+```
+
+The write and the `ls` ran inside the root. The escape and the `rm` were refused before anything touched the disk: each refusal is a thrown `Error` whose message the sandbox chose. Inside an agent, a tool's thrown error becomes a failed tool result that the model reads.
+
+## Options
+
+A sandbox is configured by one policy object. `SandboxPolicy` is the part an agent spec can carry; `LocalSandboxPolicy` and `DockerSandboxPolicy` add the fields you pass when you build the sandbox in code. [Sandbox options](sandbox-options.md) lists every field with its default and a tested example.
+
+| Type | What it configures | Fields |
+| --- | --- | --- |
+| [`SandboxPolicy`](sandbox-options.md#sandboxpolicy) | Mode, root, environment, command lists, timeout, output cap, container image and network | 14 |
+| [`LocalSandboxPolicy`](sandbox-options.md#localsandboxpolicy) | `SandboxPolicy` plus protected paths, command approval, kernel confinement and temp directory | 22 |
+| [`SandboxAntiLeakPolicy`](sandbox-options.md#sandboxantileakpolicy) | The `antiLeak` field: paths the sandbox cannot touch (`forbiddenPaths`), paths the sandbox cannot write to (`readOnlyPaths`), forbidden command tokens (`forbiddenCommandTokens`) | 6 |
+| [`OmegaWorkerCommandApprovalPolicy`](sandbox-options.md#omegaworkercommandapprovalpolicy) | The `commandApproval` field: deny, approval and allow rules on top of the risk grade `classifyOmegaCommandRisk` gives; `createOmegaWorkerCommandApproval` returns the same decision without running anything | 5 |
+| [`DockerSandboxPolicy`](sandbox-options.md#dockersandboxpolicy) | `LocalSandboxPolicy` plus the Docker CLI to trust, and memory and CPU limits | 25 |
+| [Harness provider options](sandbox-options.md#harness-sandbox-options) | `HarnessOsSandboxOptions`, `SandboxExecInput` and `ContainerSandboxOptions` for the governed runtime's providers | 27 |
+
+<details><summary>Source</summary>
+
+`LocalSandbox` grades each line with `createOmegaWorkerCommandApproval` (`packages/core/src/sandbox.ts:1633`), which applies the policy to the grade from `classifyOmegaCommandRisk` (`packages/core/src/worker-command-approval.ts:74`, `packages/core/src/worker-command-approval.ts:186-194`).
+
+</details>
+
+## Give an agent a sandbox
+
+The runtime builds one sandbox per run and passes it to every tool as `context.sandbox`. Pass `sandboxFactory` to build it yourself, which is the only way to use the `LocalSandboxPolicy` fields:
+
+<!-- include: examples/docs/components/sandbox/agent-sandbox.ts#L8-L39 -->
+```ts
+export async function main() {
+  const root = await mkdtemp(join(tmpdir(), "omega-notes-"));
+  const saveNote = tool({
+    name: "save_note",
+    description: "Save a note to a file in the workspace.",
+    inputSchema: { path: "string", text: "string" },
+    execute: async ({ path, text }: { path: string; text: string }, context) => {
+      await context.sandbox.writeFile(path, text); // (1)
+      return { saved: path };
+    }
+  });
+
+  try {
+    const result = await runAgent(
+      {
+        name: "Note taker",
+        instructions: "Save the note where the user asks. If that fails, save it under notes/.",
+        model: "openai:gpt-4o-mini",
+        tools: [saveNote]
+      },
+      "Save 'buy milk' to ../shopping.txt.",
+      { sandboxFactory: () => new LocalSandbox({ mode: "local", root, inheritEnv: false }) } // (2)
+    );
+    for (const call of result.toolResults) {
+      console.log(`${call.name} ${call.ok ? "ok" : `failed: ${call.error}`}`);
+    }
+    console.log(`notes/shopping.txt: ${await readFile(join(root, "notes/shopping.txt"), "utf8")}`);
+    return result;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+```
+
+<!-- annotations -->
+1. The tool writes through `context.sandbox`, so the root applies to it. A tool that calls `node:fs` directly is outside the sandbox.
+2. `sandboxFactory(agent, input, context)` runs once per run. `runAgent`, `createOmega` and `OmegaRuntime` all accept it.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/agent-sandbox-no-key.ts -->
+```text
+save_note failed: Sandbox path escapes root: ../shopping.txt
+save_note ok
+notes/shopping.txt: buy milk
+```
+
+The first call asked for `../shopping.txt`. The write threw inside the tool, the model received the message as a failed tool result, and its second call saved inside the root. The built-in file and shell tools of [the toolkit](../integrations/tools/built-in-toolkit.md) do all their work through `context.sandbox`.
+
+The sandbox is not the approval gate. [Approvals](approvals-and-hitl.md) decide whether a call may run at all; the sandbox then limits what an approved call can do.
+
+<details><summary>Source</summary>
+
+`OmegaRuntime` builds the sandbox with `sandboxFactory`, or with `createSandbox(agent.sandbox)` when there is none (`packages/core/src/runtime.ts:2382-2386`, `packages/core/src/runtime.ts:1733-1737`). A tool's thrown error becomes a failed result (`packages/core/src/types.ts:2114-2118`).
+
+</details>
+
+## The sandbox interface
+
+`context.sandbox` is typed `Sandbox`, an interface. `LocalSandbox`, `DockerSandbox` and `NoopSandbox` implement it, and so can an object you write:
+
+| Member | Required | What it does |
+| --- | --- | --- |
+| `mode` | Yes | `"none"`, `"local"`, `"docker"` or `"remote"` |
+| `run(command)` | Yes | Runs one command and resolves with its exit code and output ([`SandboxRunCommand`](sandbox-options.md#sandboxruncommand)) |
+| `readFile(path)`, `writeFile(path, content)` | Yes | Reads or writes a UTF-8 text file; a write creates parent directories |
+| `listFiles(path)` | Yes | The names in a directory |
+| `inspectCommand(command)` | No | What `run` would do, decided without spawning ([the shell-line guard](#the-shell-line-guard)) |
+| `deleteFile(path)` | No | Deletes one file |
+| `readFileBytes(path, maxBytes)` | No | Raw bytes, at most `maxBytes` of them, so a binary file survives |
+| `realPath(path)` | No | The canonical path, so edits of one file through two names queue |
+| `listEntries(path, options)`, `listEntriesBounded(path, options)` | No | Entries with kind, size and modification time; the bounded form returns at most `maxEntries` entries (the lexical first N) and can stop enumerating at a deadline |
+| `moveFile(from, to, options)`, `copyFile(from, to, options)` | No | Moves or copies a file, keeping its bytes; `{ overwrite: true }` replaces an existing target |
+| `deleteDirectory(path, options)` | No | Removes a directory, a non-empty one only with `{ recursive: true }`, not the root |
+| `beginExecutedVerificationAttempt(options)` | No | A disposable copy of the workspace for the `executed_spec` verifier |
+| `dispose()` | No | Releases what the sandbox holds; the runtime calls it after each run when `disposeSandboxAfterRun` is on |
+
+`LocalSandbox` implements every optional member except the last two; `DockerSandbox` every one except `dispose`. [File operation options](sandbox-options.md#file-operation-options) documents the options these members take. A tool that needs an optional member should check for it and report it missing. Return your own object from `sandboxFactory` to change what a run's tools can do. This one refuses every write and command:
+
+<!-- include: examples/docs/components/sandbox/custom-sandbox.ts#L24-L58 -->
+```ts
+function readOnly(inner: Sandbox): Sandbox {
+  const refuse = async (): Promise<never> => {
+    throw new Error("This workspace is read-only.");
+  };
+  return {
+    mode: inner.mode, // (1)
+    run: refuse, // (2)
+    readFile: (path) => inner.readFile(path),
+    listFiles: (path) => inner.listFiles(path),
+    writeFile: refuse
+  };
+}
+
+export async function main() {
+  const root = await mkdtemp(join(tmpdir(), "omega-readonly-"));
+  await writeFile(join(root, "notes.md"), "buy milk\n");
+  try {
+    const result = await runAgent(
+      {
+        name: "Notes",
+        instructions: "Read the notes, then add eggs to them.",
+        model: "openai:gpt-4o-mini",
+        tools: [readNote, saveNote]
+      },
+      "Add eggs to my notes.",
+      { sandboxFactory: () => readOnly(new LocalSandbox({ mode: "local", root })) } // (3)
+    );
+    for (const call of result.toolResults) {
+      console.log(`${call.name} ${call.ok ? JSON.stringify(call.content) : `failed: ${call.error}`}`);
+    }
+    return result;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+```
+
+<!-- annotations -->
+1. Keep the inner sandbox's mode; a tool reads it as `context.sandbox.mode`.
+2. Refuse commands as well: a command could write the files that `writeFile` protects.
+3. The runtime calls the factory once per run and gives the result to every tool.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/custom-sandbox-no-key.ts -->
+```text
+read_note {"text":"buy milk\n"}
+save_note failed: This workspace is read-only.
+```
+
+The read reached the `LocalSandbox`, so its root and protected paths still applied. The refused write came back to the model as a failed tool result.
+
+<details><summary>Source</summary>
+
+The interface (`packages/core/src/types.ts:2413-2490`). Which members each class implements (`packages/core/src/sandbox.ts:495-523`, `packages/core/src/sandbox.ts:821`, `packages/core/src/sandbox.ts:1248-1552`, `packages/core/src/sandbox.ts:2353-2435`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9444-9470`).
+
+</details>
+
+## Modes
+
+Without `sandboxFactory`, the runtime builds the sandbox from the agent's `sandbox` policy with `createSandbox(policy)`. The `mode` field picks the class:
+
+| `mode` | Class | What it isolates |
+| --- | --- | --- |
+| `none`, or no policy | `NoopSandbox` | Everything: every command and file operation throws |
+| `local` | `LocalSandbox` | File paths and the working directory, in-process; shell writes by the kernel where the host has a mechanism |
+| `docker` | `DockerSandbox` | Each command in a fresh container with its own filesystem, processes and network; needs `image` and `root` |
+| `remote` | `RemoteSandbox` | A provider-managed machine (E2B or Daytona) named by `provider`, created on first use and deleted when the run ends |
+
+An agent built with `agent()` and no `sandbox` gets `{ mode: "none" }`, so a tool that uses `context.sandbox` fails unless you give it one:
+
+<!-- include: examples/docs/components/sandbox/spec-sandbox.ts#L27-L36 -->
+```ts
+  try {
+    const task = "Save 'buy milk' to notes/shopping.txt.";
+    const withoutSandbox = await runAgent(noteTaker, task); // (1)
+    const withSandbox = await runAgent(
+      { ...noteTaker, sandbox: { mode: "local", root, inheritEnv: false } }, // (2)
+      task
+    );
+    for (const [label, run] of [["no sandbox", withoutSandbox], ["local", withSandbox]] as const) {
+      const call = run.toolResults[0]!;
+      console.log(`${label}: ${call.ok ? "saved" : `failed: ${call.error}`}`);
+```
+
+<!-- annotations -->
+1. No `sandbox`: the write throws `Sandbox file writes are disabled for this agent.`
+2. A `local` policy on the agent: the runtime calls `createSandbox` with it for each run.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/spec-sandbox-no-key.ts -->
+```text
+no sandbox: failed: Sandbox file writes are disabled for this agent.
+local: saved
+file: buy milk
+```
+
+`omega init --sandbox <mode>` writes this block into a new project's spec; [Project structure](../get-started/project-structure.md#sandbox-modes) lists what each mode writes.
+
+<details><summary>Source</summary>
+
+`createSandbox` (`packages/core/src/sandbox.ts:6222-6252`); `NoopSandbox` (`packages/core/src/sandbox.ts:491-523`); the `mode` values (`packages/core/src/types.ts:1340-1347`); the `agent()` default (`packages/core/src/framework.ts:7600`).
+
+</details>
+
+## File tools and the shell do not share a boundary
+
+In a `LocalSandbox` the root means two different things:
+
+- **The file tools** (`readFile`, `writeFile`, `listFiles`, `deleteFile`) are confined to the root in-process, lexically and through a realpath check, so a symlink out of the root is refused too.
+- **A spawned command** is an ordinary process of your OS user. Without `confineShell` it can read and write anywhere you can. With `confineShell: "auto"` on macOS, the kernel confines its writes to the root and its own temp directory. Its reads are not confined to the workspace, because the interpreters and toolchains it runs live outside it.
+
+`describeConfinement()` returns what this sandbox enforces on this host, computed from the same object that enforces it. Print it instead of saying that something "runs in a sandbox":
+
+<!-- include: examples/docs/components/sandbox/describe-confinement.ts#L8-L22 -->
+```ts
+export async function main() {
+  const root = await mkdtemp(join(tmpdir(), "omega-report-"));
+  try {
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off" });
+    const report = sandbox.describeConfinement(); // (1)
+    const lines = [
+      `protocol:                 ${report.protocol}`,
+      `file tools:               ${report.fileTools.pathConfinement}`,
+      `shell writes:             ${report.shell.writeConfinement}`,
+      `shell reads:              ${report.shell.readConfinement}`,
+      `protected paths, denylist: ${report.shell.policyEnforcement}`,
+      `warnings:                 ${report.shell.warnings.length}`
+    ];
+    for (const line of lines) console.log(line);
+    return report;
+```
+
+<!-- annotations -->
+1. The report for this host, computed from the same object that enforces it.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/describe-confinement.ts -->
+```text
+protocol:                 omega-sandbox-confinement/v1
+file tools:               enforced
+shell writes:             unenforced
+shell reads:              unenforced
+protected paths, denylist: text-guard-only
+warnings:                 3
+```
+
+The report carries `writableRoots`, the kernel rules when they apply, a `reason` when the shell is not confined, and a one-line `summary`.
+
+<details><summary>Source</summary>
+
+The contract is the module header of `packages/core/src/sandbox.ts:1-58`. The report type is `SandboxConfinementReport` (`packages/core/src/sandbox-shell-confinement.ts:274-321`), and `LocalSandbox.describeConfinement` builds it from the resolved confinement (`packages/core/src/sandbox.ts:661-675`).
+
+</details>
+
+## The shell-line guard
+
+The built-in `shell` tool runs `bash -lc <line>` by default, so the program a sandbox is asked to spawn is `bash`. Before it spawns any command, `LocalSandbox` passes the exact argv, working directory and environment to one check, the shell-line guard. `inspectCommand` runs the same check without spawning:
+
+<!-- include: examples/docs/components/sandbox/shell-line-guard.ts#L9-L43 -->
+```ts
+const LINES = [
+  "echo done && rm notes.txt",
+  "ls | xargs rm",
+  "find . -name '*.log' -delete",
+  "true | sudo ls",
+  "cat .en?",
+  "cat '.e''nv'",
+  "cat $PWD/.env",
+  "cd sub && cat ../.env",
+  'eval "$CMD"',
+  "grep -rn TODO src",
+  `python3 -c "open('.e'+'nv')"`
+];
+
+export async function main() {
+  const root = await mkdtemp(join(tmpdir(), "omega-guard-"));
+  await writeFile(join(root, ".env"), "TOKEN=example\n");
+  await mkdir(join(root, "sub"));
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root,
+    commandDenylist: ["rm", "sudo"], // (1)
+    antiLeak: { forbiddenPaths: [".env"] } // (2)
+  });
+  const verdicts: string[] = [];
+  try {
+    for (const line of LINES) {
+      const command = { command: "bash", args: ["-lc", line] };
+      const inspection = await sandbox.inspectCommand(command); // (3)
+      const asks = [...new Set(inspection.unresolved.map((item) => item.factor))];
+      const verdict = inspection.refusal !== undefined
+        ? `refused: ${inspection.refusal}`
+        : asks.length > 0 ? `runs, a gate must ask: ${asks.join(", ")}` : "runs";
+      verdicts.push(`${line.padEnd(30)} ${verdict}`);
+    }
+```
+
+<!-- annotations -->
+1. Checked against every program the line starts: after `&&`, `||`, `;`, `|` and `&`, inside subshells and `$(…)`, and through wrappers such as `env`, `xargs`, `sudo`, `timeout` and `find -exec`.
+2. Checked against every word and redirect target after brace, tilde and parameter expansion, with globs expanded as bash would and relative paths followed through `cd`.
+3. `inspectCommand` returns the refusal `run` would throw, or what the guard could not decide.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/shell-line-guard.ts -->
+```text
+echo done && rm notes.txt      refused: Sandbox command is denied by policy: rm
+ls | xargs rm                  refused: Sandbox command is denied by policy: rm
+find . -name '*.log' -delete   refused: Sandbox command is denied by policy: rm (find -delete)
+true | sudo ls                 refused: Sandbox command is denied by policy: sudo
+cat .en?                       refused: Sandbox anti-leak policy forbids command referencing protected path: .env
+cat '.e''nv'                   refused: Sandbox anti-leak policy forbids command referencing protected path: .env
+cat $PWD/.env                  refused: Sandbox anti-leak policy forbids command referencing protected path: .env
+cd sub && cat ../.env          refused: Sandbox anti-leak policy forbids command referencing protected path: .env
+eval "$CMD"                    runs, a gate must ask: unresolvable_shell_construct, unresolvable_path_shape
+grep -rn TODO src              runs
+python3 -c "open('.e'+'nv')"   runs
+```
+
+What the guard cannot decide before bash runs (`eval`, `source`, command and process substitution it cannot read, a variable it cannot follow) comes back in `unresolved`. A bare `LocalSandbox` has no one to ask, so it runs such a line; an approval gate must call `inspectCommand` and ask first.
+
+The guard reads names. It cannot see a name that another program builds at run time, as the last line shows: `python3 -c` would read `.env`. Where the shell is kernel-confined, the [kernel rules](#kernel-rules-what-no-spawned-program-can-do) cover that case for secret paths. Elsewhere the guard is the only check.
+
+`commandAllowlist` is checked by the guard too: `bash -c 'node --version'` needs `bash` and `node` on it, and a line it cannot read is refused (so is a login shell).
+
+<details><summary>Source</summary>
+
+What the guard walks, the wrappers it looks through and what it returns as unresolved (`packages/core/src/shell-line-guard.ts:1-35`). `LocalSandbox` runs it inside the same preflight as `run` (`packages/core/src/sandbox.ts:830-895`). The `shell` tool's `-lc` flag (`packages/core/src/baseline-bash-tools.ts:202`).
+
+</details>
+
+## Kernel rules: what no spawned program can do
+
+With `confineShell: "auto"` or `"required"` on macOS, the sandbox runs each command under `sandbox-exec` with a profile derived from the same policy the guard enforces. The kernel then refuses these operations whatever program asks, including one the guard did not see:
+
+<!-- include: examples/docs/components/sandbox/kernel-rules.ts#L7-L29 -->
+```ts
+export async function main(root = "/work/app") {
+  const forbiddenPaths = [".ssh", "creds", ".env", "apps/web/.env", "secrets", ".git", ".omega"];
+  const commandDenylist = ["rm", "dd", "sudo", "shutdown", "mkfs*"];
+  const lines: string[] = [];
+  for (const entry of forbiddenPaths) {
+    lines.push(`${entry.padEnd(14)} ${classifyProtectedPath(entry, root)}`); // (1)
+  }
+  const rules = deriveSandboxKernelRules({
+    root,
+    protectedPaths: forbiddenPaths,
+    commandDenylist,
+    skipTrackedSecretProbe: true // (2)
+  });
+  const names = (paths: readonly string[]) =>
+    [...new Set(paths.map((p) => relative(root, p) || "(the root)"))].join(", ");
+  lines.push(`no read or write: ${names(rules.secretPaths)}`);
+  lines.push(`no write:         ${names([...rules.toolchainConfigPaths, ...rules.statePaths])}`);
+  lines.push(`no move:          ${names(rules.anchoredPaths)}`);
+  lines.push(`no exec:          ${rules.execDeniedPrograms.join(", ")}`);
+  lines.push(`text guard only:  ${rules.textGuardOnlyPrograms.map((p) => p.program).join(", ")}`);
+  for (const line of lines) console.log(line);
+  return { lines, rules };
+}
+```
+
+<!-- annotations -->
+1. Every `antiLeak.forbiddenPaths` entry gets one of three kernel classes.
+2. With a `.git` present, the sandbox also asks `git` which secret files it tracks and restores their reads. This example skips that probe.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/kernel-rules.ts -->
+```text
+.ssh           secret
+creds          secret
+.env           toolchain-config
+apps/web/.env  secret
+secrets        toolchain-config
+.git           history-state
+.omega         history-state
+no read or write: .ssh, apps/web/.env, creds
+no write:         .env, secrets, .git, .omega
+no move:          (the root), apps, apps/web
+no exec:          mkfs, shutdown, sudo
+text guard only:  rm, dd
+```
+
+| Class | Which entries | The kernel |
+| --- | --- | --- |
+| secret | Every entry not named below, custom names included (`.ssh`, `creds`, `apps/web/.env`) | Denies reading contents and any write |
+| toolchain config | Exactly `<root>/.env` and `<root>/secrets` | Denies any write; any program can read them |
+| history and state | `.git`, `.omega`, `.hg`, `.svn`, `.jj` | Denies any write; reads work, so `git status` and `git diff` run |
+| read-only | `antiLeak.readOnlyPaths` inside the root | Denies any write, rename or removal |
+| anchors | The root and every writable directory that holds a protected path | Denies renaming or deleting the directory itself |
+| system control | `sudo`, `su`, `doas`, `pkexec`, `shutdown`, `reboot`, `halt`, `poweroff`, `mkfs*`, `newfs*` on the denylist | Denies exec by name, anywhere on disk |
+
+A denylisted program that is not system control, such as `rm` or `dd`, is left to the guard: builds and package scripts run `rm -rf dist`, writes are already confined, and `.git` cannot be written.
+
+Secret paths deny reading contents, not metadata, so `ls -la` still works. A tree walk such as `grep -r` over an unreadable secret prints `Operation not permitted` and exits non-zero. A secret file that git tracks keeps its reads, because its contents are in `.git/objects` anyway; `kernelReadableProtectedPaths` restores the reads of an untracked one.
+
+Asserted by the core seatbelt tests, which run on macOS and are skipped on other hosts, CI included:
+
+| Command, under the sandbox | Result |
+| --- | --- |
+| `git -c alias.x='!cat .ssh/id_ed25519' x`, and the same read from `python3` or `node` | Fails with `Operation not permitted`; nothing printed |
+| `echo X=1 >> .env`, `mv .env moved.env`, `ln .env via-hardlink` | Fails with `Operation not permitted`; `.env` not modified |
+| `node --env-file=.env …` with an untracked `.env` | Exit 0: the loader reads it |
+| `git commit -am x` | Fails with `Operation not permitted`; `HEAD` not moved |
+| `git -c alias.x='!sudo -n true' x` | Fails with `Operation not permitted` |
+| `mv` or `rmdir` of the workspace root | Fails with `Operation not permitted` |
+| `git status`, `ls -la`, `node -v`, `npm run clean` with `rm -rf dist` | Exit 0 |
+
+<details><summary>Source</summary>
+
+The classes and why each exists (`packages/core/src/sandbox-kernel-rules.ts:1-28`, `packages/core/src/sandbox-kernel-rules.ts:56-89`). The rules are derived, not hard-coded (`packages/core/src/sandbox-kernel-rules.ts:192-278`), and secrets deny `file-read-data`, not metadata (`packages/core/src/sandbox-seatbelt-profile.ts:33-40`). The measured rows are asserted in `packages/core/src/sandbox-seatbelt-profile.test.ts:266-282`, `packages/core/src/sandbox-seatbelt-profile.test.ts:323-357`, `packages/core/src/sandbox-seatbelt-profile.test.ts:368-396` and `packages/core/src/sandbox-kernel-rules.test.ts:196-205`, the `.env` rows from `packages/core/src/sandbox-kernel-toolchain-config.test.ts:116-145`. The read-only class: `packages/core/src/sandbox-kernel-rules.ts:215-224`.
+
+</details>
+
+### Toolchain config: what the text guard does not stop
+
+`.env` and `secrets/` stay readable by programs because vite, vitest, Next.js, dotenv and `node --env-file` load them at startup. The guard refuses a line that names them, and only that. A command that reads the tree without naming them reads them and can print them into the transcript: `grep -r TOKEN= .`, `find . -exec cat {} +`, `tar cf - .`, or a script the model wrote. Keep a value that must stay out of the transcript outside the workspace.
+
+<details><summary>Source</summary>
+
+The trade-off is stated in `packages/core/src/sandbox-kernel-rules.ts:9-18`, and `packages/core/src/sandbox-kernel-toolchain-config.test.ts:170-218` asserts the reads that name nothing.
+
+</details>
+
+## What omega chat configures
+
+`omega chat` runs its tools in a `LocalSandbox` whose `confineShell` comes from the `OMEGA_SHELL_CONFINEMENT` variable ([Environment variables](../reference/env.md)); the rest of its policy is part of the chat interface. The code worker and `omega web` default to `auto` too (`--confine-shell`).
+
+<details><summary>Source</summary>
+
+`chatSandboxPolicy` (`packages/cli/src/chat/sandbox-policy.ts:111-138`).
+
+</details>
+
+<!-- evidence: unit -->
+## DockerSandbox
+
+`DockerSandbox` runs each command in a new container, with the root mounted at `/workspace` (or `containerWorkspaceRoot`). File operations run on the host, with `LocalSandbox`'s checks. The container gets:
+
+- `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--pids-limit 256`, a 256 MB `/tmp` tmpfs, and your host uid and gid;
+- `--memory` and `--cpus` only when the policy sets `memory` (for example `"512m"`) or `cpus` (for example `1.5`); unset means no limit, and a value Docker would not accept is refused when the sandbox is built;
+- `--network none` only when `network` is `"none"`; any other value, or none, gives `bridge`;
+- read-only mounts of the existing `antiLeak.readOnlyPaths`;
+- `HOME=/tmp`, the variables in `env`, the names in `secretEnv`, and the whole host environment only when `inheritEnv` is `true`.
+
+The container runtime must share `root` with its VM, or the first command throws before it starts ([When the runtime does not share root](#when-the-runtime-does-not-share-root)). `dockerExecutable` may be a symlink, as Homebrew's `docker` is; the sandbox resolves it to the real file ([Sandbox options](sandbox-options.md#dockersandboxpolicy)).
+
+`commandDenylist` runs through the shell-line guard, as in `local` mode, so `commandDenylist: ["rm"]` also stops `sh -c 'rm f'` and `env rm f`; paths in the line are judged on the host workspace the container mounts. `commandAllowlist` is checked the same way, against every program the line starts. The container is still the boundary, not the lists. The file-side behaviour is tested in CI ([example](sandbox-options.md#dockersandboxpolicy)). CI also runs commands in real containers: a command with `network: "none"`, the `memory` and `cpus` limits read back from the container's cgroup, and a command run through a symlink to the Docker CLI (`OMEGA_SANDBOX_DOCKER_LIVE=1`), and the `live-containers` job's container sandbox suites on the runner's Docker.
+
+<details><summary>Source</summary>
+
+The container flags (`packages/core/src/sandbox.ts:1979-2024`); the network and environment projection (`packages/core/src/sandbox.ts:6655-6684`); the command checks in `run` (`packages/core/src/sandbox.ts:1929-1946`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6310-6414`); the file operations (`packages/core/src/sandbox.ts:2353-2376`, `packages/core/src/sandbox.ts:2613-2619`).
+
+</details>
+
+### When the runtime does not share root
+
+Each container bind-mounts `root`, and the container runtime must share that folder with the virtual machine it runs in. Colima shares only your home folder by default, Docker Desktop `/Users`, `/Volumes`, `/private`, `/tmp` and `/var/folders`, and native Linux Docker every folder. Before its first command starts, `DockerSandbox` writes a probe file in `root` and reads it back from the created container. If the container cannot see it, the sandbox removes the container and throws, naming `root` and how to share it, instead of running on an empty folder whose writes do not reach the host.
+
+<!-- include: examples/docs/integrations/tools/it2/sandboxes/docker-unshared-root.ts#L10-L31 -->
+```ts
+export async function main(dockerExecutable = "/usr/bin/docker", image = "alpine:3.19") {
+  await mkdir(join(process.cwd(), ".omega", "tmp"), { recursive: true });
+  const parents = [
+    ["under .omega/tmp", join(process.cwd(), ".omega", "tmp")], // (1)
+    ["under the temp folder", tmpdir()] // (2)
+  ] as const;
+  const lines: string[] = [];
+  for (const [label, parent] of parents) {
+    const root = await mkdtemp(join(parent, "omega-docker-share-"));
+    try {
+      const sandbox = new DockerSandbox({ mode: "docker", image, root, network: "none", inheritEnv: false, dockerExecutable });
+      await sandbox.run({ command: "true" }); // (3)
+      lines.push(`${label}: the container sees root`);
+    } catch (error) {
+      lines.push(`${label}: ${(error as Error).message.replace(root, "<root>")}`); // (4)
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
+  for (const line of lines) console.log(line);
+  return lines;
+}
+```
+
+<!-- annotations -->
+1. Inside the repository, under your home folder, which Colima shares.
+2. The system temporary folder, under `/var/folders` on macOS, which Colima does not share.
+3. The first command checks the mount before it starts. A sandbox stops checking after the first check that passes.
+4. The message names the folder; the example swaps it for `<root>`.
+
+```text title="Captured on 2026-10-08 (Colima on macOS, alpine:3.19)"
+under .omega/tmp: the container sees root
+under the temp folder: DockerSandbox root <root> is not shared with the Docker runtime: a file written there on the host is missing at /workspace inside the container, so commands would run on an empty folder and their writes would not reach the host. Share the folder, or move root under one the runtime already shares. Colima shares only your home folder by default: run `colima stop`, then `colima start --edit`, and list the folder under `mounts` with `writable: true`, next to your home folder. Docker Desktop: add it in Settings > Resources > File sharing.
+```
+
+On native Linux Docker both lines should read `the container sees root`; the capture is from Colima. `node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/tools/it2/sandboxes/docker.docker.test.ts` checks either outcome where a runtime answers. A core live test checks the refusal on Colima with `OMEGA_SANDBOX_DOCKER_LIVE=1 OMEGA_SANDBOX_DOCKER_UNSHARED_PARENT=$TMPDIR`; CI's Linux Docker shares every folder, so it skips that test. A `root` your user cannot write is not checked, nor are executed-verifier containers, which mount a copy of `root`.
+
+<details><summary>Source</summary>
+
+The check runs after `docker create` and before the container starts (`packages/core/src/sandbox.ts:2153-2165`, `packages/core/src/sandbox.ts:2253-2324`). The probe and its error (`packages/core/src/sandbox-docker-preflight.ts:134-170`, `packages/core/src/sandbox-docker-preflight.ts:173-182`).
+
+</details>
+
+<!-- evidence: unit -->
+## Harness sandbox providers
+
+The governed runtime that `defineHarness` starts uses a different sandbox: a `SandboxProvider`, which creates a workspace, runs commands in it (`exec`), collects artifacts and destroys it. The contract types are exported from `@omega/core/harness-os-sandbox` and `@omega/sdk`.
+
+- `sandbox: "local"` (the default) is `createLocalSandboxProvider`: a temp workspace on the host with a scrubbed environment. It is not OS-level isolation.
+- `sandbox: "container"` is `ContainerSandboxProvider`: each command runs in a container with no network, capped memory, CPU and processes, a read-only root, and every capability dropped.
+- Any object that implements the contract can be passed instead.
+
+`createWorkspace(spec)` takes an optional `label`, a directory-name `prefix`, `files` to seed (text or bytes, by relative path), a `baseDir`, and an `ownershipScope`. The scope names the owner that a provider started after a restart must give to adopt the saved workspace ([`SandboxWorkspaceSpec`](sandbox-options.md#sandboxworkspacespec)). `exec(workspace, input, onOutput)` runs one command ([`SandboxExecInput`](sandbox-options.md#sandboxexecinput)). Its optional `onOutput` receives `{ stream, data }` chunks while the command runs, and the result is the same with or without it:
+
+<!-- include: examples/docs/components/sandbox/provider-workspace.ts#L10-L33 -->
+```ts
+export async function main() {
+  const baseDir = await mkdtemp(join(tmpdir(), "omega-provider-"));
+  const provider = createLocalSandboxProvider({ baseDir });
+  const workspace = await provider.createWorkspace({
+    label: "build-42", // (1)
+    prefix: "build-", // (2)
+    files: { "src/app.js": APP } // (3)
+  });
+  try {
+    const chunks: SandboxOutputChunk[] = [];
+    const result = await provider.exec(
+      workspace,
+      { command: "node", args: ["src/app.js"] },
+      (chunk) => chunks.push(chunk) // (4)
+    );
+    console.log(`workspace: ${workspace.label}, ${basename(workspace.rootDir).slice(0, 6)}...`);
+    for (const chunk of chunks) console.log(`${chunk.stream}: ${chunk.data.trim()}`);
+    console.log(`result: exit ${result.exitCode}, stdout ${JSON.stringify(result.stdout)}`);
+    return { workspace, chunks, result };
+  } finally {
+    await provider.destroyWorkspace(workspace); // (5)
+    await rm(baseDir, { recursive: true, force: true });
+  }
+}
+```
+
+<!-- annotations -->
+1. Kept on the workspace handle.
+2. The workspace directory's name starts with it.
+3. Written into the workspace before it is returned.
+4. Output as it arrives, one stream at a time; a throw here is ignored.
+5. Deletes the workspace directory.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/sandbox/provider-workspace.ts -->
+```text
+workspace: build-42, build-...
+stdout: built
+stderr: warning: slow disk
+result: exit 0, stdout "built\n"
+```
+
+The options of each provider are on [Sandbox options](sandbox-options.md#harness-sandbox-options). The container provider's defaults are checked by unit tests, and the `live-containers` CI job runs its container tests against the runner's Docker, failing when they skip.
+
+<details><summary>Source</summary>
+
+The contract (`packages/core/src/harness-os/sandbox/types.ts:394-417`), the workspace spec (`packages/core/src/harness-os/sandbox/types.ts:17-30`) and the output observer (`packages/core/src/harness-os/sandbox/types.ts:338-352`); the local provider's `createWorkspace` (`packages/core/src/harness-os/sandbox/local-provider.ts:144-175`); the local provider's threat model (`packages/core/src/harness-os/sandbox/local-provider.ts:1-8`); the container defaults (`packages/core/src/harness-os/sandbox-docker/provider.ts:291-349`); the `HarnessConfig` fields (`packages/core/src/harness-os/sdk/types.ts:139-160`).
+
+</details>
+
+## Choosing a posture
+
+| You want | Set |
+| --- | --- |
+| An agent that cannot touch the machine | No `sandbox`, or `mode: "none"` |
+| Host toolchains with contained writes and kernel-enforced protected paths (macOS) | `LocalSandbox` with `confineShell: "auto"`, `inheritEnv: false`, `commandApproval: {}`, a `commandDenylist` and `antiLeak.forbiddenPaths` |
+| Contained writes or no run at all | `confineShell: "required"` |
+| No stray credentials in commands | `inheritEnv: false`, plus `secretEnv` for what a command needs |
+| A process and network boundary | `mode: "docker"` with `image`, `root` and `network: "none"` |
+| A person on every shell line | An `approveTool` handler on the shell tools ([Approvals](approvals-and-hitl.md)) |
+
+## Coming from LangChain
+
+LangChain's shell tool takes an execution policy, and Deep Agents runs code through a sandbox backend. The closest Omega pieces:
+
+| LangChain | In Omega |
+| --- | --- |
+| HostExecutionPolicy | `LocalSandbox`: commands run on the host inside `root`, checked by the allow and deny lists and the [shell-line guard](#the-shell-line-guard). It sets no CPU or memory limit; `timeoutMs` stops a long command. |
+| DockerExecutionPolicy | `DockerSandbox`: a new container for each command, with no network when `network` is `"none"` ([DockerSandbox](#dockersandbox)). It caps processes at 256, and caps memory and CPU only when the policy sets `memory` or `cpus`. |
+| CodexSandboxExecutionPolicy | `confineShell: "auto"` or `"required"` on macOS: the kernel keeps a command's writes inside the root ([Kernel rules](#kernel-rules-what-no-spawned-program-can-do)). No equivalent on Linux. |
+| workspace_root | `root` |
+| The persistent shell session, startup_commands and shutdown_commands | No equivalent: each `run` spawns a new process, so a `cd` or an exported variable does not reach the next command. Set variables for every command with `env`. |
+| redaction_rules | `redactToolResultSecrets` on the runtime (on by default) redacts secret-named fields and secret-shaped strings in every tool's output before the model reads it; there are no per-command rules. See [Screen tool output for secrets](tools-runtime-controls.md#screen-tool-output-for-secrets). |
+| Deep Agents sandbox backends | Implement the `Sandbox` interface for your provider and return it from `sandboxFactory` ([The sandbox interface](#the-sandbox-interface)). For the governed runtime, implement a `SandboxProvider` ([Harness sandbox providers](#harness-sandbox-providers)). |
+
+<details><summary>Source</summary>
+
+Confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:374-386`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:5987-5992`); the container flags are listed under [DockerSandbox](#dockersandbox).
+
+</details>
+
+## How it behaves under failure
+
+A refusal is thrown inside the tool body, so the call returns `ok: false` with the message as `error`, and the model can adjust. Nothing is retried.
+
+| Situation | What you get |
+| --- | --- |
+| A path outside the root | `Sandbox path escapes root: <path>`, or `… through symlink: <path>` |
+| A denied program anywhere in the line (Docker: the command only) | `Sandbox command is denied by policy: <program>`, with `(find -delete)` when that is the `rm` |
+| A program not on the allowlist | `Sandbox command is not in commandAllowlist: <command>` |
+| A line `commandApproval` does not allow | `Sandbox command-approval <decision> (risk <level>): <line> — <reasons>` |
+| A protected path | `Sandbox anti-leak policy forbids <operation> of protected path: <path>`, or `… forbids command referencing protected path: <path>` |
+| A read-only path written, or used as a command's working directory | `Sandbox anti-leak policy forbids <operation> of read-only path: <path>` |
+| A protected path a command changed, with no kernel rule or mount | `Sandbox anti-leak policy detected command mutation of protected path: <path> (the command ran and exited <code>; reverted to its contents before the command)`, a `SandboxProtectedPathMutationError`; a forbidden path's ends `its changes stay)` |
+| A `network` a local host cannot hold | `Sandbox network '<value>' cannot be enforced for a local command on this host, so the command was refused: <why>` |
+| A host outside a local `egressAllowlist` | HTTP `403`: `egress refused by the Omega sandbox: <host> is not in egressAllowlist` |
+| A `git` subcommand that writes a protected `.git` | `Sandbox command is denied by policy: git (git <subcommand> writes .git, which this sandbox protects)`, before it runs. A command aimed at another repository (`git -C <dir>` or `cd <dir> && git …` where `<dir>` has its own `.git`, `--git-dir` or `GIT_DIR` elsewhere, `git init <dir>`) is not refused |
+| `confineShell: "required"` with no mechanism | `Sandbox shell confinement is required but unavailable, so the command was refused: <reason>` |
+| A line the guard cannot resolve | No refusal: `run` spawns it; `inspectCommand` lists it in `unresolved` |
+| A kernel rule inside the running command | The command's own error, such as `Operation not permitted`, and a non-zero exit code |
+| A command that runs too long | A result with `timedOut: true` |
+| `mode: "none"` | `Sandbox execution is disabled for this agent.` |
+
+<details><summary>Source</summary>
+
+The messages are thrown in `packages/core/src/sandbox.ts:1554-1571`, `packages/core/src/sandbox.ts:1587-1611`, `packages/core/src/sandbox.ts:1637-1651`, `packages/core/src/sandbox.ts:6764-6809`, `packages/core/src/sandbox.ts:6396-6410` and `packages/core/src/sandbox-shell-confinement.ts:688-695`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:77-111`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:113-182`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - `LocalSandbox` confines shell reads only of secrets, and shell writes, only on macOS. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos).
+> - Off macOS, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
+> - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
+> - `.env` and `secrets/` are readable by a command that does not name them.
+> - `inheritEnv: true` passes the whole host environment, API keys included; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
+> - Locally, `network: "egress"` holds on macOS only. See [Known issues](../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
+> - Without a `commandApprover`, a line `commandApproval` grades `requires_approval` is refused unless `ask: "approveTool"` is set.
+> - Off macOS, a write to a protected path is reported after the command: a read-only path is put back.
+> - With `.git` protected, a `git` subcommand that writes it (`add`, `commit`, `checkout`, `fetch`, a `config` write and the like) is refused before it runs instead; an alias, a hook, `git restore <path>` refreshing the index, or `git push` updating remote-tracking refs is still only caught after the fact. A writing command aimed at a nested repository or another git directory runs; the root's `.git` is still fingerprinted around it.
+> - Docker refuses `network: "egress"`.
+
+## Related
+
+<!-- cards -->
+- [Run commands in a sandbox](../how-to/tools/run-commands-in-a-sandbox.md): a how-to for a sandboxed shell.
+- [Let an agent edit code safely](../how-to/tools/let-an-agent-edit-code-safely.md): write access with approvals.
+- [Cookbook 17](../../../examples/cookbook/17-sandboxed-coding-helper/README.md): a coding helper with `LocalSandbox`, `inheritEnv`, `commandApproval` and `confineShell`.
+- [Security](../production/security.md): the threat model the sandbox is part of.
+<!-- /cards -->
+
+## Next steps
+
+<!-- cards -->
+- [Sandbox options](sandbox-options.md): every policy field, with a tested example.
+- [Approvals and human in the loop](approvals-and-hitl.md): decide whether a call runs at all.
+- [Runtime and context](runtime-and-context.md): what else a tool receives with `context.sandbox`.
+<!-- /cards -->

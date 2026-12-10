@@ -1,0 +1,51 @@
+{
+  "id": "omega-default-conversation",
+  "name": "Omega default scripted conversation",
+  "description": "Small deterministic multi-turn simulation for the default AgentSpec.",
+  "persona": {
+    "id": "skeptical-builder",
+    "name": "Skeptical Builder",
+    "traits": ["skeptical", "technical"],
+    "goals": ["Check whether the agent can explain its capabilities across turns."]
+  },
+  "judges": [
+    {
+      "kind": "trace.excludes",
+      "params": {
+        "kinds": ["run.failed"]
+      }
+    },
+    {
+      "kind": "trace.max_turns",
+      "params": {
+        "max": 1
+      }
+    }
+  ],
+  "turns": [
+    {
+      "id": "ask-capabilities",
+      "input": "What can Omega help me build?",
+      "judges": [
+        {
+          "kind": "output.contains",
+          "params": {
+            "text": "Echo:"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ask-learning",
+      "input": "Can it keep learning from reviewed outcomes?",
+      "judges": [
+        {
+          "kind": "output.contains",
+          "params": {
+            "text": "Echo:"
+          }
+        }
+      ]
+    }
+  ]
+}

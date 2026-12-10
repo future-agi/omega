@@ -1,0 +1,97 @@
+/* Tests (local datasets and test runs, W16; STUDIO-10X §6.15): a quiet link in the step view, a sheet like the settings
+   sheet. Tokens come from the theme; nothing under 12 px; no filled button (the bar keeps its one primary action). */
+
+.dataset-add { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 13px; }
+.dataset-add-form { padding-top: 12px; border-top: 1px solid var(--border); }
+.dataset-add-label { color: var(--text-2); }
+.dataset-name { width: 180px; height: 30px; }
+/* The Tests' one-line fields (a test set's name, a check's words): the page's field look in both themes. */
+.dataset-name, .experiment-judge-text {
+  padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text);
+}
+.dataset-add-note { flex-basis: 100%; margin: 0; font-size: 12px; }
+
+.datasets-link { display: inline-flex; flex-shrink: 0; align-items: center; gap: 12px; font-size: 13px; white-space: nowrap; }
+.experiment-chip { display: inline-flex; align-items: center; }
+.experiment-chip-button { text-decoration: none; color: inherit; }
+.experiment-chip-button:hover .status-word { text-decoration: underline; }
+
+.datasets-sheet { width: min(860px, calc(100% - 32px)); }
+.dataset-view { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dataset-file { margin: 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-all; }
+.dataset-view > .link-button { align-self: flex-start; }
+.dataset-rows, .experiment-results, .experiment-list-items {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px;
+}
+.dataset-row, .experiment-result {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px;
+}
+/* What a test sends and was answered, in words: wrapped, never cut with "…" (calm rule 15). */
+.dataset-row-cell, .experiment-result-input { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; min-width: 0; }
+.experiment-approvals { margin: 0; font-size: 12px; }
+/* Every link in the sheet is at least 24 × 24 px to hit (calm rule 10). */
+.datasets-sheet .link-button { min-height: 24px; display: inline-flex; align-items: center; }
+.dataset-row-source { grid-column: 1 / 3; font-size: 12px; }
+.dataset-row-confirm { display: inline-flex; gap: 8px; align-items: center; }
+/* A test being edited: its input and reference output in the JSON editor, under the row, across it. */
+.dataset-row-editor { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dataset-add-editor { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.test-row-editor { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.test-row-editor > .field-label, .test-row-editor > .quiet { margin: 0; font-size: 12px; }
+
+.experiment-form { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.experiment-judges { flex-direction: column; flex-wrap: nowrap; }
+.experiment-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; }
+.experiment-number { width: 6em; }
+.dataset-row-split { grid-column: 1 / 3; font-size: 12px; }
+.dataset-import { display: flex; flex-direction: column; gap: 6px; }
+/* A test's repetitions together under the mean of them. */
+.experiment-row-group {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px;
+}
+.experiment-row-group > .experiment-results { grid-column: 1 / -1; }
+.experiment-judge { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.experiment-judge-text { width: 240px; height: 30px; }
+.experiment-list { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.experiment { display: flex; flex-direction: column; gap: 10px; }
+.experiment-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0; font-size: 13px; }
+.experiment-progress { font-weight: 600; }
+.experiment-result { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
+.experiment-result-index { color: var(--muted); }
+.experiment-result-score { white-space: nowrap; }
+.experiment-run-link { color: var(--primary); white-space: nowrap; }
+.experiment-judge-reasons { grid-column: 2 / -1; list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.experiment-result-error { grid-column: 2 / -1; margin: 0; font-size: 12px; }
+.experiment-result-values { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; min-width: 0; font-size: 12px; }
+.experiment-result.compare-row .compare-values { grid-column: 1 / -1; }
+.experiment-value { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 899px) {
+  .dataset-row, .experiment-result { grid-template-columns: minmax(0, 1fr); }
+  .dataset-row-source, .experiment-judge-reasons, .experiment-result-error, .experiment-result-values { grid-column: auto; }
+}
+
+.experiment-compare { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.experiment-compare-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.experiment-comparison { display: flex; flex-direction: column; gap: 8px; }
+.compare-verdict, .compare-other, .compare-noise-note { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.compare-noise-badge { display: inline-block; margin-left: 8px; padding: 1px 7px; font-size: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-2); }
+.compare-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
+.compare-metric dt, .compare-metric dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dataset-version-bar, .dataset-version-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.dataset-version-banner { font-size: 12px; }
+.compare-checks { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.experiment-result.compare-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.compare-side { font-size: 12px; white-space: nowrap; }
+/* Compare stacks on a narrow window (§6.3: below 1024 px): what a test sends, then before → after on one line under it. */
+@media (max-width: 1023px) {
+  .experiment-result.compare-row { grid-template-columns: auto minmax(0, 1fr); }
+  .experiment-result.compare-row .experiment-result-input { grid-column: 1 / -1; }
+  .experiment-compare-choice .preset-select { max-width: 100%; min-width: 0; }
+}
+/* A control the caller's list refuses (caller-controls.ts): greyed with a not-allowed cursor, never a live-looking link or button,
+   and its reason in words on its own line under it. */
+:is(.dataset-view, .dataset-add) [data-refused]:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; opacity: 1; }
+:is(.dataset-view, .dataset-add) .refused-line { display: block; margin-top: 4px; }

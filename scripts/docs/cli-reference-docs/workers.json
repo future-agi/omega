@@ -1,0 +1,34 @@
+{
+  "subcommands": {
+    "recovery-plan": "Plan how to restart stalled worker sessions, without changing anything.",
+    "apply-recovery": "Carry out a recovery plan: restart stalled sessions and deliver their unfinished work once."
+  },
+  "subcommandFlags": {
+    "recovery-plan": {
+      "--out": "Write the plan to this file."
+    },
+    "apply-recovery": {
+      "--out": "Write the execution receipt to this file.",
+      "--plan": "The recovery plan to carry out."
+    }
+  },
+  "flags": {
+    "--sessions": "Build the plan from the worker sessions in this delegated-work store.",
+    "--plan": "Read an existing recovery plan instead of building one.",
+    "--at": "The time to plan for, as an ISO 8601 time.",
+    "--now": "The time to plan for, as an ISO 8601 time. Same as `--at`.",
+    "--stale-after-ms": {
+      "summary": "How long an active session may be idle before it is treated as stalled and restarted.",
+      "default": "300000"
+    },
+    "--plan-id": "The id to give the plan.",
+    "--mailbox-store": "The agent mailbox store.",
+    "--session-store": "The worker session store.",
+    "--check": "Exit 1 when the plan is blocked.",
+    "--server": "Plan or apply through this Omega server instead of local stores.",
+    "--session-id": "Plan only for this session.",
+    "--limit": "The most sessions to read from the server.",
+    "--save-record": "Save the execution receipt as delegated-work evidence.",
+    "--record-id": "The id to save the receipt under."
+  }
+}

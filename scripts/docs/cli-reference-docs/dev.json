@@ -1,0 +1,6 @@
+{
+  "flags": {
+    "--project": "The project to serve: a directory or its `omega.studio.json`. The default is this directory.",
+    "--workflow": "Serve one workflow module instead of a project."
+  }
+}

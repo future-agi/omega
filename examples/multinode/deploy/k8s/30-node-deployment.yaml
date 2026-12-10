@@ -1,0 +1,227 @@
+# =================================================================================================
+# THREE REPLICAS OF THE REFERENCE NODE. One shared lease store, disjoint tenants.
+#
+# There is exactly ONE line in this file that the whole fencing model depends on, and it is the
+# downward-API `OMEGA_NODE_ID`:
+#
+#     - name: OMEGA_NODE_ID
+#       valueFrom: { fieldRef: { fieldPath: metadata.name } }
+#
+# Two LIVE nodes sharing an ownerId is the one failure this plane cannot defend against: the store
+# would consider them the same owner, hand both the same authority, and let both write under the
+# same fencing token. The docker lane had to spell out three separate services to give three
+# replicas three identities. A Deployment cannot do that - every replica gets the same PodSpec - so
+# the identity must come from something Kubernetes guarantees is unique. `metadata.name` is exactly
+# that: the API server will not admit two pods with the same name in a namespace, at ANY replica
+# count. `kubectl scale --replicas=5` is therefore safe by construction, not by convention.
+#
+# The second decision is `emptyDir` for the state root. A node's claims ledger is ITS OWN
+# bookkeeping about what IT believes it owns, keyed to its node id. Under a Deployment a replacement
+# pod has a NEW name and therefore a NEW node id, so it has nothing to resume and must not inherit
+# anyone else's ledger - `node.mjs` refuses a ledger written by a different ownerId, and emptyDir
+# means it never even sees one. (A container restarted IN PLACE keeps the same pod name and the same
+# emptyDir, so THAT path does resume - which is how the fenced-out leg of the proof is run.)
+#
+# NOT the hosted product's os-daemon. See examples/multinode/deploy/k8s/README.md.
+# =================================================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: omega-node-config
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+data:
+  # Short on purpose. The TTL is a liveness GUESS - how long you are willing to leave a crashed
+  # node's tenants unserved. The fencing token is the safety. A 30 s TTL would make the crash leg of
+  # the proof a 30 s stare at a terminal and would prove nothing extra.
+  OMEGA_LEASE_TTL_MS: "6000"
+  OMEGA_LEASE_RENEW_MS: "2000"
+  OMEGA_PORT: "8080"
+  # A Service or a kubelet probe reaches the pod on its pod IP, not on loopback. A node bound to
+  # 127.0.0.1 inside its own netns would refuse every one of those connections.
+  OMEGA_BIND_HOST: "0.0.0.0"
+  OMEGA_STATE_DIR: "/var/lib/omega-node"
+---
+# A HEADLESS service, so `omega-node-<n>.omega-node.omega-multinode.svc` style per-pod addressing
+# and plain pod-IP addressing both work. Ownership routing needs to address a SPECIFIC replica; a
+# virtual IP that load-balances is the wrong tool for that and is provided separately below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: omega-node
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app.kubernetes.io/name: omega-node
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# The load-balanced Service, provided for /healthz and for endpoint discovery.
+#
+# READ THIS BEFORE PUTTING TRAFFIC THROUGH IT: a ClusterIP Service round-robins, so a write for
+# tenant T sent here lands on a NON-owner two times in three and comes back
+# `409 {"error":"lease_held","currentOwnerId":"..."}`. That is not a bug in the Service, it is the
+# ownership model working: the 409 NAMES the owner, so a client (or a router) follows it. Tenant ->
+# replica placement and redirect-following are `placement.ts` and a router respectively, and neither
+# is built. See the PRD's "not built" list.
+apiVersion: v1
+kind: Service
+metadata:
+  name: omega-node-lb
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: omega-node
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-node
+  namespace: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omega-node
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # A rolling deploy is safe here because SIGTERM releases every lease in ~40 ms - the successor
+      # takes the tenant in a fraction of the TTL rather than waiting it out.
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: omega-node
+        omega.multinode.demo: "1"
+        app.kubernetes.io/part-of: omega-multinode
+    spec:
+      # SIGTERM -> release every lease -> exit, measured at ~40 ms. This ceiling only matters if
+      # something wedges; it is not the expected shutdown time.
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        # The image runs as USER node (uid 1000) and pre-chowns /var/lib/omega-node, but a volume
+        # mounted there SHADOWS that directory and its ownership comes from Kubernetes instead.
+        fsGroup: 1000
+      affinity:
+        podAntiAffinity:
+          # PREFERRED, not required: on a single-node kind cluster a hard rule would leave two of
+          # three replicas Pending forever. On a real multi-node cluster this spreads them.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: omega-node
+      initContainers:
+        # The replicas must NOT race `CREATE TABLE IF NOT EXISTS` - see 20-lease-schema-job.yaml.
+        # This blocks until the schema Job has landed the tables, and is BOUNDED so a broken Job
+        # surfaces as a failed rollout instead of a permanent Init:0/1.
+        - name: wait-for-lease-schema
+          image: omega-multinode-node:k8s
+          imagePullPolicy: Never
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              for i in $(seq 1 90); do
+                if psql --no-psqlrc --set ON_ERROR_STOP=1 --quiet \
+                     --dbname "$OMEGA_LEASE_PG" \
+                     --command 'SELECT 1 FROM public.omega_tenant_leases LIMIT 0' >/dev/null 2>&1; then
+                  echo "lease schema present after ${i} probe(s)"
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "lease schema never appeared - is the omega-lease-schema Job failing?" >&2
+              exit 1
+          envFrom:
+            - secretRef:
+                name: omega-lease-postgres
+      containers:
+        - name: node
+          # Built from examples/multinode/deploy/Dockerfile and side-loaded with `kind load docker-image`.
+          # `Never` is deliberate: a typo in the tag must fail as ErrImageNeverPull immediately,
+          # not silently reach out to Docker Hub for something that is not there.
+          image: omega-multinode-node:k8s
+          imagePullPolicy: Never
+          env:
+            # ------------------------------------------------------------------------------------
+            # THE LINE THE WHOLE MODEL RESTS ON. Unique per pod, guaranteed by the API server, at
+            # any replica count. Everything else in this spec is identical across replicas; this is
+            # the only thing that is not, and it is the only thing that must not be.
+            # ------------------------------------------------------------------------------------
+            - name: OMEGA_NODE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # The bind host is 0.0.0.0, so the node REFUSES TO START without a bearer token. It comes
+            # from a Secret the prover generates per run (synthetic); nothing committed holds it.
+            # For your own cluster: `kubectl -n omega-multinode create secret generic omega-node-auth
+            # --from-literal=OMEGA_NODE_TOKEN="$(openssl rand -hex 32)"`.
+            - name: OMEGA_NODE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: omega-node-auth
+                  key: OMEGA_NODE_TOKEN
+            # Surfaced for operators reading logs; not used for ownership.
+            - name: OMEGA_POD_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          envFrom:
+            - configMapRef:
+                name: omega-node-config
+            - secretRef:
+                name: omega-lease-postgres
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            # /healthz never touches the store, so a healthy replica means "this process is
+            # serving", not "the control plane is reachable". Conflating them would make a database
+            # blip restart all three replicas at once - which is how you turn a blip into an outage.
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/omega-node
+      volumes:
+        # Per-pod, dies with the pod. See the header: a replacement pod is a DIFFERENT node, and
+        # inheriting another identity's claims ledger would be impersonation, not recovery.
+        - name: state
+          emptyDir: {}

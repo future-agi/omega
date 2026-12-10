@@ -1,0 +1,10 @@
+{
+  "//": "Type-checks the part-f demo and its test against the built @omega/core types: tsc -p examples/demos/rsi-f",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["*.ts"]
+}

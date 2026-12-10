@@ -1,0 +1,73 @@
+{
+  "schema": "p4b-langgraph-fixture-provenance/1",
+  "execution_status": "UNRUN",
+  "portable_root": ".",
+  "project": {
+    "path": "project/quickstart.py",
+    "sha256": "b400f434fb27949dfa7d99d910dd19f8835c078d36691e872fc7b97826d683fb",
+    "origin": "Official complete LangGraph Python quickstart snippet",
+    "upstream_docs_commit": "ed49c697d8c55604b6de035a9022aaf7218f4db4",
+    "source_artifact_label": "docs-ed49c697/quickstart-graph-py.mdx",
+    "source_artifact_sha256": "ec1f0a27296fcf0413b7a26ca44fa729cad17c35c7ec64626412299175ad6edc",
+    "source_lines_inclusive": [2, 152],
+    "extraction_sha256_verified_as_data": true,
+    "modifications": "None. Only the enclosing Markdown fences are excluded.",
+    "project_directory_contents": ["quickstart.py"],
+    "license": "MIT",
+    "license_file": "LICENSE.upstream.txt",
+    "license_sha256": "98af1351ea856e008c835bc89a312905960a318072f950732bf346c741027c7d",
+    "import_side_effects": "The original module calls agent.invoke and message.pretty_print unguarded. The fixture preserves those bytes and execution, installs the model-init seam before import, and suppresses child stdout/stderr. Import is NOT side-effect-free. Adapter find itself must not build or invoke the graph/model."
+  },
+  "requirements": {
+    "path": "requirements.txt",
+    "sha256": "a32726a915eec88a886c66e9af029d2d6b6dee868cefbd9bbbb5cc4bdba30395",
+    "direct_pins": {
+      "langgraph": "1.2.22",
+      "langchain": "1.5.0",
+      "langchain-core": "1.8.0",
+      "langgraph-checkpoint": "4.3.1",
+      "langgraph-checkpoint-sqlite": "3.1.3"
+    },
+    "transitive_resolution": "Cloud kit must provision and retain the resolved dependency environment for BASE and candidate. Runtime results record aiosqlite, langsmith and pydantic versions; this source-only packet does not claim a transitive lock."
+  },
+  "abi": {
+    "r1_sha256": "47b2930b506755507e9a80f5e067cfab22d548d7937a87059b7add0df997c93d",
+    "r2_sha256": "52869226c5a1b4f82bfc4de19904bbf031b797039a58a4d4257755f3f1efc684",
+    "p3_r1_base": "8cbbd89a63f9a3f156529d18ccbd199c4ed154dc",
+    "module": "omega_bridge.adapters.langgraph",
+    "adapter_id": "langgraph",
+    "import_roots": ["langgraph"],
+    "r2_consumer_proven": false
+  },
+  "fixture": {
+    "helpers": ["model_standin.py", "runtime_child.py", "tests/test_langgraph.py"],
+    "runtime_dependency_on_prior_fixture": false,
+    "reused_design": "P5.1 actual-child architecture, with pre-case SetupFailure classification independent of control/unit/runtime layer.",
+    "only_replacement": "langchain.chat_models.init_chat_model",
+    "model": "Fresh stateless actual BaseChatModel subclass using actual HumanMessage, AIMessage, AIMessageChunk, ChatGeneration, ChatGenerationChunk and ChatResult. BaseChatModel converts incoming native message dicts to HumanMessages. Replies hash the first HumanMessage and count actual incoming HumanMessages. No global conversation cache, manual history or replay.",
+    "model_methods": ["_generate", "_stream", "bind_tools", "_llm_type"],
+    "real_execution": "Unmodified quickstart StateGraph/CompiledStateGraph/Pregel routing and reducers; real AsyncSqliteSaver/aiosqlite. No graph.invoke/astream, registry, server, client or checkpointer replacements.",
+    "native_design": "Actual graph.copy with the SDK saver and a private dict(agent.channels) mapping; one fixed SQLite filename inside already-scoped dataDir; SDK thread_id is caller threadId, or runId for an unthreaded run, never a raw filesystem path. Existing saver and explicit False are refused, never replaced. Terminal frames follow stream/saver cleanup; unit assertions inspect original channel identities and connection closure at first final, not only after exhaustion.",
+    "streaming": "Actual graph.astream with messages/updates/values, version=v1 and durability=sync. Final is JSON-compatible native state, not Studio values mapping.",
+    "tracing": "Explicit LANGSMITH_TRACING, LANGSMITH_TRACING_V2, LANGCHAIN_TRACING and LANGCHAIN_TRACING_V2=false; no provider keys copied into children.",
+    "network_guard": "Python audit hook denies external connect/sendto and non-loopback DNS. Loopback is retained for the real local bridge. This is NOT an OS sandbox or comprehensive egress certification.",
+    "child": "Actual built P3 bootstrap, Python -I -B, cwd=project, sys.argv=[bootstrap], runpy.run_path(bootstrap, run_name='__main__'); no positional target.",
+    "child_token": "Ephemeral locally constructed bridge token, never printed or persisted in proof output.",
+    "output_policy": "Only fixed case IDs/status/reasons, known version names and file hashes; raw frames, nonces and exception text stay unprinted. All SSE frames consumed through EOF and exactly one terminal required. Cleanup in finally; process terminate/wait before restart."
+  },
+  "pinned_api_source_data": [
+    {"label": "langgraph-1.2.22/pregel-main.py.txt", "sha256": "8f5bf1363b9185639a13a890a00a756a4cecbae5668b5d0dc34d13919fd4b5ba", "relevant_lines": [[1000, 1009], [3180, 3249]]},
+    {"label": "langgraph-1.2.22/state.py.txt", "sha256": "585ce15294bd2c54501392095574ebcef764aefb45716fddb02780ba303b1a54", "relevant_lines": [[1404, 1442]]},
+    {"label": "checkpoint-sqlite-3.1.3/aio.py.txt", "sha256": "5e0c67d2eca2a5dd44fe6b4668c75f5d1134f8ec0bdc5cdfebc3f336f7368c36", "relevant_lines": [[137, 150], [367, 414], [524, 616]]},
+    {"label": "langchain-core-1.8.0/language_models_chat_models.py.txt", "sha256": "6b37dd84a34a49b932983ec92e5dc826fefdd1a047424a014a251a0ed0e2d507", "relevant_lines": [[590, 626], [1935, 2044], [2252, 2426]]},
+    {"label": "langchain-core-1.8.0/messages_ai.py.txt", "sha256": "6aa23c2e260d8c3c1a78ce75852219c145ce74afca3c970c0ac2eb41610574f1", "relevant_lines": [[418, 435]]},
+    {"label": "langchain-core-1.8.0/messages_human.py.txt", "sha256": "5c2abfb7b9b2deab88dd0390e5c423f4ebf45be007db950286faad983ee7cee6", "relevant_lines": [[9, 60]]},
+    {"label": "langchain-core-1.8.0/outputs_chat_generation.py.txt", "sha256": "f2dee0345bd812265e418a95be59ff3cc8004c9e78f81a10a57591bac07ed740", "relevant_lines": [[17, 88]]},
+    {"label": "langchain-core-1.8.0/outputs_chat_result.py.txt", "sha256": "42094550d8eee8332185972684ff0c6062cd0e1536db45f7f22cb777ad6e8904", "relevant_lines": [[10, 39]]}
+  ],
+  "case_count": 12,
+  "expected_base_control_pass_count": 2,
+  "expected_base_product_red_count": 10,
+  "observed_results": null,
+  "not_claimed": ["Studio", "ordinary CLI activation", "no-manifest activation", "deployment", "C4-C8", "cancellation", "forget", "r2 consumer forwarding", "provider HTTP", "tool execution", "durable resume", "import-side-effect-free", "OS sandbox", "transitive lock", "production"]
+}

@@ -1,0 +1,262 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+.vite/
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Reference repositories are cloned for research and should not be vendored.
+research/repos/
+
+# CLI test-run state stores (runtime output, not source).
+packages/cli/.omega/
+packages/agent-server/.omega/
+packages/cli/scripts/tui-e2e/.omega/
+# Default durable-dispatch queue files of society runs, under whatever working directory a run or test used.
+**/.omega/societies/
+
+# Local benchmark/head-to-head scratch (venvs, cloned external benchmarks, run artifacts).
+# Not source; reusable harnesses get promoted into packages/bench deliberately.
+bench-headtohead/
+
+# Downloaded benchmark datasets and generated runs. Keep harnesses, source locks,
+# manifests and deliberately authored test fixtures in Git.
+/data/
+/datasets/
+/benchmark-data/
+/bench/data/
+/bench/datasets/
+/bench/cache/
+/bench/runs/
+/bench/results/
+/bench/artifacts/
+/bench/workspaces/
+/bench/.private/
+/bench/harnesses/tui-real-simulation/pty-harness/corpus-release-200.json
+
+# Python bytecode, caches, virtual environments, and agent worktrees (never source).
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.pyre/
+.pytype/
+.ruff_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+env/
+ENV/
+.claude/worktrees/
+examples/rsi/state/
+
+# ── Local runtime/benchmark scratch (not source) — keeps `git status` clean ──
+# Root .omega run-state (experiments, proofs, brain, and sessions).
+/.omega/
+# Forge/tool self-test scratch.
+.tool_selftest/
+.tool_self_test/
+.tool_*selftest*
+# RSI benchmark job outputs + scratch work dirs (root-anchored so docs/research is untouched).
+/jobs/
+/jobs-test/
+/jobs-failtest/
+/research/
+/filings/
+/_omega_work/
+# Extracted paper-source dirs (scratch for benchmark tasks).
+/src_*/
+/extracted_src/
+/2003.12748_src/
+/2103.07786_src/
+# Root-level scratch runner scripts.
+/.omega-*.mjs
+# Loose benchmark task artifacts dumped at repo ROOT only (won't touch docs/ or packages/).
+/*.pdf
+/*.csv
+/*.htm
+/*.html
+/*.xlsx
+/*.xls
+/*.mp3
+/*.wav
+/*.pdb
+/*.tar.gz
+/*_text.txt
+/*.png
+/*.jpg
+/*.jpeg
+/*.xml
+/*.bin
+/*.bib
+/*.bst
+/*.cls
+/*.dat
+/*.pkl
+# Root-level loose benchmark task data (txt/json/jsonl). Build-critical root
+# manifests are force-included below so a fresh clone can install and build;
+# everything else (loose task data, sample specs like omega.agent.json) stays
+# ignored — use `git add -f` for a one-off.
+/*.txt
+/*.json
+!/package.json
+!/tsconfig.base.json
+!/product-boundary.json
+# The example agent spec is referenced by the Dockerfile, docker-compose.yml, and the README
+# quickstart — it MUST ship in a clone/image or `omega serve --spec omega.agent.json` fails.
+!/omega.agent.json
+/*.jsonl
+
+# Editor/backup scratch files.
+*.bak
+*.bak-*
+*.tmpbak
+*.orig
+
+# Data files anywhere in the tree (ledgers/datasets, parquet, pickles, checkpoints).
+# Genuine tracked fixtures stay tracked; this just stops NEW data from being added.
+*.jsonl
+*.ndjson
+*.parquet
+*.pkl
+*.pickle
+*.ckpt
+*.checkpoint
+
+# Benchmark recordings and reproduction reports are not repository inputs.
+*locomo-conv*
+LME-REPRO-*
+*.npy
+*.npz
+*.db
+*.db3
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+*.pt
+*.pth
+*.safetensors
+*.h5
+*.hdf5
+*.arrow
+*.feather
+
+# More root-level benchmark scratch dirs (extracted papers, figures, latex, logs).
+/extracted/
+/extracted_*/
+/extracted_source/
+/figures/
+/flavors/
+/images/
+/logs/
+/latex_orig_candidate/
+/paper*/
+/source*/
+/src2_dir/
+/src*_dir/
+# Root-level benchmark media/data files.
+/*.py
+/*.fasta
+/*.bbl
+/*.tex
+/*.vtt
+/*.mp4
+/*.mov
+/*.dna
+
+# Local caches / benchmark state.
+.benchmarks/
+.cache/
+.playwright-mcp/
+
+# Generated RSI runtime state. Keep runnable sources under rsi/runtime tracked.
+/rsi/runtime/omega-brain/
+/rsi/runtime/omega-org.ledger.jsonl
+/rsi/runtime/omega-org.audit.jsonl
+/rsi/runtime/omega-org.recall.jsonl
+/rsi/runtime/omega-org.mesh.json
+/rsi/runtime/governance-feedback.md
+
+# Generated benchmark workspaces and outputs; regenerate locally when needed.
+/app/
+/run-isolated/
+
+# Generated example runs and aggregate benchmark output stay local.
+/examples/*/runs/
+/examples/self-improvement-benchmark/results.json
+# Unwired executable drafts are experiment output until intentionally promoted.
+/examples/**/*.draft.*
+
+# Experiment output belongs under .omega/experiments/<id>, never beside its harness.
+/experiments/*/output/
+/experiments/*/outputs/
+/experiments/*/results/
+/experiments/*/runs/
+/experiments/*/artifacts/
+/experiments/*/reports/
+/experiments/*/checkpoints/
+/experiments/*/data/
+/experiments/*/playwright-report/
+/experiments/*/test-results/
+
+# The model-isolation canary scratch tree. It is created beside the harness (mkdtempSync in
+# model-isolation.mjs) because the probe must test THAT directory's own mount and permissions,
+# and it is removed as soon as the probe finishes. It is ignored because "transient" is not the
+# same as "never observed": during a multi-day campaign a shard is almost always mid-probe, so
+# an unignored canary makes `git status` dirty and `check:repository-hygiene` fail at a moment
+# that has nothing to do with the change being checked.
+bench/harnesses/tui-real-simulation/pty-harness/.model-isolation-canary-*/
+
+# The Studio export-rules suite's scratch projects (mkdtemp beside the package, so the built dependency
+# closure resolves). They hold absolute paths of the machine that ran the suite and are never source.
+packages/studio/.g1-export-rules-*/
+
+# ── Multi-session analysis scratch (agent worktrees, probe output, generated reports) ──
+# Whole-tree clones and probe/h2h output dirs kept beside the repo for analysis; never source.
+/comparisons/
+/trees/
+/memory-eval-out/
+/typedconf-out/
+/b4-probe-scratch.ts
+/publish-h2h-analysis.md
+
+# Transient agent worktrees — never source.
+
+# Build staging trees: a package compiles into one, then publishes it file by file (OMEGA-QA-022).
+.dist-staging-*
+
+# ── Internal working records never belong in the public tree. scripts/check-repository-hygiene.mjs
+#    enforces the same boundary on tracked paths (internal-material) and checks that these rules cover it.
+/archive/
+/docs/consolidation/
+/docs/context-reports/
+/docs/papers/
+/docs/research/
+/docs/testing/
+/docs/programs/*
+!/docs/programs/memory-eval/
+!/docs/programs/memory-representation/
+!/docs/programs/memory-vs-cognee-deep.md
+
+# Harness run evidence (content-addressed blobs, sqlite sidecars) and agent-session scratch.
+*.sqlite.evidence/
+**/pty-harness/evidence/
+**/scratchpad/
+
+# Scratch directories the studio tests create inside the package; never tracked (no-tracked-scratch.test.ts).
+packages/studio/.g1-*/
+packages/studio/.ki09-*/

@@ -1,0 +1,236 @@
+{
+  "schemaVersion": "omega-oss-scanners/v1",
+  "pinnedOn": "2026-10-20",
+  "minAgeDays": 14,
+  "note": "The OSS repository scanner pins (READINESS L26, security PLAN section 4 and S7). Every entry is SEC-S0s pin (FA scanners.lock.json at 8fdee531c, the source of truth), copied with its sha256 values and re-verified on 2026-10-20 by downloading each darwin-arm64 artifact and hashing it. install.mjs hashes each artifact against `sha256` before anything is extracted and each binary against `binarySha256`, into a private tools directory, never PATH. A release must be at least minAgeDays old on pinnedOn (scanner-kit.test.mjs).",
+  "tools": {
+    "gitleaks": {
+      "version": "8.30.1",
+      "released": "2026-03-21",
+      "release": "https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1",
+      "license": "MIT",
+      "class": "secret scanning",
+      "reuses": "the cloud runner versions.env GITLEAKS_VERSION/GITLEAKS_SHA256 artifact (the same one SEC-S0 pinned)",
+      "checksums": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt",
+        "sha256": "061476c21adaf5441516f96f185c1a4706a83cd6329b9b38762271b3d4a52fae"
+      },
+      "artifacts": {
+        "linux-x64": {
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+          "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+          "archive": "tar.gz",
+          "binaries": {
+            "gitleaks": "gitleaks"
+          },
+          "binarySha256": {
+            "gitleaks": "88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509"
+          }
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz",
+          "sha256": "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+          "archive": "tar.gz",
+          "binaries": {
+            "gitleaks": "gitleaks"
+          },
+          "binarySha256": {
+            "gitleaks": "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f"
+          }
+        }
+      },
+      "reusedFrom": "SEC-S0 8fdee531c (FA scripts/omega-local/security/scanners.lock.json)"
+    },
+    "osv-scanner": {
+      "version": "2.6.0",
+      "released": "2026-09-14",
+      "release": "https://github.com/google/osv-scanner/releases/tag/v2.6.0",
+      "license": "Apache-2.0",
+      "class": "SCA (the gate; Dependabot is advisory and cannot fail CI)",
+      "checksums": {
+        "url": "https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_SHA256SUMS",
+        "sha256": "29f6fbc8bdd02d977df4b0987705d046233c36b70469a7021c623e8c155c9ddc"
+      },
+      "artifacts": {
+        "linux-x64": {
+          "files": {
+            "osv-scanner": {
+              "url": "https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_linux_amd64",
+              "sha256": "ca69b3d3cd08f889a49dc0a383122f71cc528b83803671df5fd874d97485b108"
+            }
+          }
+        },
+        "darwin-arm64": {
+          "files": {
+            "osv-scanner": {
+              "url": "https://github.com/google/osv-scanner/releases/download/v2.6.0/osv-scanner_darwin_arm64",
+              "sha256": "98c460dcd37de25819babd757d04542045b6243113e209edcd4d89fedb0256b4"
+            }
+          }
+        }
+      },
+      "reusedFrom": "SEC-S0 8fdee531c (FA scripts/omega-local/security/scanners.lock.json)"
+    },
+    "actionlint": {
+      "version": "1.7.12",
+      "released": "2026-03-30",
+      "release": "https://github.com/rhysd/actionlint/releases/tag/v1.7.12",
+      "license": "MIT",
+      "class": "CI/CD workflow lint (untrusted expressions in run, syntax)",
+      "checksums": {
+        "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt",
+        "sha256": "433028cf0ba3c42163ea1a668dedce30fcdbe84fe912b1a5e288c006eab8a4f5"
+      },
+      "artifacts": {
+        "linux-x64": {
+          "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+          "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+          "archive": "tar.gz",
+          "binaries": {
+            "actionlint": "actionlint"
+          },
+          "binarySha256": {
+            "actionlint": "c872d6db8c6bf83a8eaa704fc93999f027d55dffbc63b8a6abdccb47df5f4cd4"
+          }
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz",
+          "sha256": "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f",
+          "archive": "tar.gz",
+          "binaries": {
+            "actionlint": "actionlint"
+          },
+          "binarySha256": {
+            "actionlint": "8db11704dc296f096216db4db65d86cd7f0ebfdf4c38453a1da276b137b88388"
+          }
+        }
+      },
+      "reusedFrom": "SEC-S0 8fdee531c (FA scripts/omega-local/security/scanners.lock.json)"
+    },
+    "shellcheck": {
+      "version": "0.11.0",
+      "released": "2025-08-04",
+      "release": "https://github.com/koalaman/shellcheck/releases/tag/v0.11.0",
+      "license": "GPL-3.0",
+      "class": "shell lint inside workflow run scripts, run by actionlint (-shellcheck <this binary>); fix round 2: actionlint took shellcheck from PATH, so its findings depended on the host (a Mac with Homebrew shellcheck 0.10.0 reported 21 that the rig VM did not)",
+      "checksums": {
+        "note": "no checksums file is published; the GitHub release asset digests matched the downloads on 2026-10-20"
+      },
+      "artifacts": {
+        "linux-x64": {
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz",
+          "sha256": "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6",
+          "archive": "tar.gz",
+          "binaries": {
+            "shellcheck": "shellcheck-v0.11.0/shellcheck"
+          },
+          "binarySha256": {
+            "shellcheck": "4da528ddb3a4d1b7b24a59d4e16eb2f5fd960f4bd9a3708a15baddbdf1d5a55b"
+          }
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.gz",
+          "sha256": "339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f",
+          "archive": "tar.gz",
+          "binaries": {
+            "shellcheck": "shellcheck-v0.11.0/shellcheck"
+          },
+          "binarySha256": {
+            "shellcheck": "61c17246d69f012cd458ae82f244c46023dac75d1b69733ca1cc7d28fb270fd7"
+          }
+        }
+      },
+      "reusedFrom": "SEC-S0 8fdee531c (FA scripts/omega-local/security/scanners.lock.json)"
+    },
+    "zizmor": {
+      "version": "1.30.1",
+      "released": "2026-09-09",
+      "release": "https://github.com/zizmorcore/zizmor/releases/tag/v1.30.1",
+      "license": "MIT",
+      "class": "CI/CD workflow policy (mutable action refs, template injection, dangerous triggers, token permissions)",
+      "immutableRelease": true,
+      "checksums": {
+        "note": "no checksums file is published; immutable release, API digest matched the download"
+      },
+      "artifacts": {
+        "linux-x64": {
+          "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.30.1/zizmor-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "e65324f4430c2717591937edcec90ccbefaf14c174f8ec9415e03ca875b46e1a",
+          "archive": "tar.gz",
+          "binaries": {
+            "zizmor": "zizmor"
+          },
+          "binarySha256": {
+            "zizmor": "d39db5594fd89d57fdadd744079e1b3a405f24ff312714904f8bd708c69f322f"
+          }
+        },
+        "darwin-arm64": {
+          "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.30.1/zizmor-aarch64-apple-darwin.tar.gz",
+          "sha256": "e28d22b087f9ebb8d99da6e740d348c930f559961c7c3f12badda54f882195a2",
+          "archive": "tar.gz",
+          "binaries": {
+            "zizmor": "zizmor"
+          },
+          "binarySha256": {
+            "zizmor": "0cd1e69b329cdbc2ded5cd3b5161f21ffd89652eab6563153e4af5a69344c64d"
+          }
+        }
+      },
+      "reusedFrom": "SEC-S0 8fdee531c (FA scripts/omega-local/security/scanners.lock.json)"
+    }
+  },
+  "python": {
+    "lockFile": "python-requirements.lock",
+    "sha256": "c876374e2867822afae250410b4a85cf06e4444b0a2228f4800a81c43525f497",
+    "python": "3.12",
+    "pinnedOn": "2026-11-30",
+    "excludeNewer": "2026-11-16T00:00:00Z",
+    "packages": {
+      "semgrep": {
+        "version": "1.185.0",
+        "released": "2026-11-10",
+        "release": "https://github.com/semgrep/semgrep/releases/tag/v1.185.0",
+        "license": "LGPL-2.1",
+        "class": "SAST (JS/TS and Python)"
+      },
+      "bandit": {
+        "version": "1.9.4",
+        "released": "2026-02-25",
+        "release": "https://github.com/PyCQA/bandit/releases/tag/1.9.4",
+        "license": "Apache-2.0",
+        "class": "SAST (Python)",
+        "note": "installed because the hashed lock is SEC-S0s verbatim; this kit does not run it"
+      }
+    },
+    "reusedFrom": "SEC-S0 8fdee531c"
+  },
+  "rules": {
+    "semgrep-rules": {
+      "commit": "a84ff9cc2453ca91d581380de4b8b3f272f6f4be",
+      "released": "2026-09-22",
+      "url": "https://codeload.github.com/semgrep/semgrep-rules/tar.gz/a84ff9cc2453ca91d581380de4b8b3f272f6f4be",
+      "sha256": "b227c2d234ffd9c84c4dbd6619a5897a7192637c141baeace3bfc37b0715a887",
+      "license": "Semgrep Rules License v1.0 (internal use; fetched at scan time, never vendored into this repository)",
+      "selection": "semgrep/select-rules.py (SEC-S0s, verbatim): rules under javascript/, typescript/, python/ and dockerfile/ whose metadata.category is security and whose subcategory includes vuln or whose confidence is MEDIUM or HIGH; plus semgrep/omega-rules.yaml",
+      "reusedFrom": "SEC-S0 8fdee531c"
+    }
+  },
+  "publicOnly": {
+    "codeql": {
+      "version": "2.27.1",
+      "released": "2026-09-22",
+      "release": "https://github.com/github/codeql-action/releases/tag/codeql-bundle-v2.27.1",
+      "license": "GitHub CodeQL Terms and Conditions: analysis of a private repository's code needs a GitHub Code Security (Advanced Security) license",
+      "gate": "CodeQL analysis of a private repositorys code needs a GitHub Code Security licence (disabled on the Future AGI private repositories, SEC-S0 2026-10-19); on a public repository it is free. security.yml runs the codeql job only when github.event.repository.private is false, with this bundle as its tools input, and Semgrep is the SAST gate either way.",
+      "artifact": {
+        "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.1/codeql-bundle-linux64.tar.gz",
+        "sha256": "1d380f79896ededc654c7b21fafb3360136f1aeb678ad4df4df9af3910c6b815",
+        "checksumFile": {
+          "url": "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.1/codeql-bundle-linux64.tar.gz.checksum.txt",
+          "sha256": "1719c97f8e6075def3e278febcbca4e3cad2cc8f624900dc7444153a1c5f4f6c"
+        }
+      },
+      "reusedFrom": "SEC-S0 8fdee531c"
+    }
+  }
+}

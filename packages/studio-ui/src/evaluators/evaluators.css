@@ -1,0 +1,39 @@
+/* The list and detail scroll inside the same frame as the loading state. */
+.evaluators-sheet { width: min(860px, calc(100% - 32px)); height: min(560px, 80dvh); }
+.evaluators-sheet .preset-sheet-head { justify-content: space-between; }
+.evaluators-content { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.evaluators-action-row { flex: none; min-height: 24px; display: grid; align-items: start; justify-items: start; }
+.evaluators-action-row > * { grid-area: 1 / 1; }
+.evaluators-action-row > p { margin: 0; }
+.evaluators-action-row > p[aria-hidden] { visibility: hidden; }
+.evaluators-content > .preset-sheet-body { min-height: 200px; flex: 1; }
+.evaluators-sheet .preset-row { overflow-wrap: anywhere; }
+.evaluators-sheet .link-button { min-height: 24px; align-self: flex-start; }
+.evaluator-spec-editor { min-width: 0; margin: 0; padding: 0; border: 0; }
+.evaluator-spec-editor legend { padding: 0 0 8px; font-size: 13px; }
+/* One scrolling body wherever the shared preset grid stacks (presets.css, 899px). */
+@media (max-width: 899px) {
+  .evaluators-content > .preset-sheet-body { flex: none; }
+  .evaluators-sheet :is(.preset-sheet-body, .preset-list, .preset-main) { overflow: visible; }
+}
+/* Placeholder rows while the list is read: a loaded row's box and lines, with a bar in each line. */
+.evaluator-skeleton .preset-row, .evaluator-skeleton .preset-row:hover { cursor: default; background: none; }
+.evaluator-skeleton-bar {
+  display: inline-block; width: 120px; color: transparent; border-radius: 4px;
+  background: linear-gradient(var(--surface-2), var(--surface-2)) 0 50% / 100% 0.8em no-repeat;
+}
+.evaluator-skeleton .preset-row-detail .evaluator-skeleton-bar { width: 96px; }
+.evaluator-skeleton .preset-row-detail:last-child .evaluator-skeleton-bar { width: 64px; }
+/* Below 900 px the list wraps its rows; a placeholder takes a whole line, as a loaded row does. */
+@media (max-width: 899px) {
+  .preset-list > .evaluator-skeleton { flex: 1 0 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .evaluator-skeleton-bar { animation: evaluator-skeleton-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes evaluator-skeleton-pulse { 50% { opacity: 0.5; } }
+/* A control the caller's list refuses (caller-controls.ts): greyed with a not-allowed cursor, never a live-looking link, and its
+   reason in words on its own line under it. */
+.evaluators-sheet .refused-control { display: flex; flex-direction: column; align-items: flex-start; }
+.evaluators-sheet [data-refused]:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; opacity: 1; }
+.evaluators-sheet .refused-line { display: block; margin-top: 4px; }

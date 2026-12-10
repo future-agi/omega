@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/cohere.md": {
+      "examples/docs/integrations/models/im3/cohere-embedder.test.ts:1-24": [{ "text": "// integrations/models/cohere, Embeddings: the example against a stand-in for Cohere's Embed API.", "sha": "6645cd883f76" }],
+      "packages/core/src/cohere-chat-stream.ts:189-203": [{ "text": "/**", "sha": "ec6d69bec999" }],
+      "packages/core/src/cohere-chat-stream.ts:43-59": [{ "text": "/**", "sha": "910ae26298dc" }],
+      "packages/core/src/cohere-chat-stream.ts:96-127": [{ "text": "accept(event: JsonObject): ModelStreamEvent[] {", "sha": "15fa1fbde3f6" }],
+      "packages/core/src/cohere-chat.ts:127-134": [{ "text": "export class CohereChatProvider implements ModelProvider {", "sha": "5666b1543912" }],
+      "packages/core/src/cohere-chat.ts:217-226": [{ "text": "private body(request: ModelRequest, stream: boolean, names: NativeToolNames): JsonObject {", "sha": "5668c265411e" }],
+      "packages/core/src/cohere-chat.ts:217-248": [{ "text": "private body(request: ModelRequest, stream: boolean, names: NativeToolNames): JsonObject {", "sha": "31fce509a83e" }],
+      "packages/core/src/cohere-chat.ts:250-255": [{ "text": "private thinkingField(request: ModelRequest): JsonObject | undefined {", "sha": "af48456c394e" }],
+      "packages/core/src/cohere-chat.ts:263-282": [{ "text": "/**", "sha": "9c78ed601b01" }, { "text": "/**", "sha": "9c78ed601b01" }],
+      "packages/core/src/cohere-chat.ts:284-322": [{ "text": "/** One Omega message as a Cohere v2 message. */", "sha": "77fcfbcf3b0b" }],
+      "packages/core/src/cohere-chat.ts:285-300": [{ "text": "function cohereMessage(message: Message, names: NativeToolNames): JsonObject {", "sha": "867552cb62db" }],
+      "packages/core/src/cohere-chat.ts:65-120": [{ "text": "export interface CohereChatProviderOptions {", "sha": "674077388fb5" }],
+      "packages/core/src/cohere-embedder.test.ts:1-143": [{ "text": "import { inspect } from \"node:util\";", "sha": "465b4a224d9d" }],
+      "packages/core/src/cohere-embedder.ts:105-148": [{ "text": "export function createCohereEmbedder(options: CohereEmbedderOptions): BatchMemoryEmbedder {", "sha": "fca2e456fab5" }],
+      "packages/core/src/cohere-embedder.ts:121-137": [{ "text": "async function request(texts: readonly string[], kind: MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<ReadonlyArray<readonly number[]>> {", "sha": "71a56b7d71ba" }],
+      "packages/core/src/cohere-embedder.ts:30-41": [{ "text": "const KNOWN_DIMENSIONS: Readonly<Record<string, number>> = {", "sha": "06cdf7b6242b" }],
+      "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
+      "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],
+      "packages/core/src/models.ts:6971-6980": [{ "text": "* `anthropic:`/`claude:` (API key), `google:`, `groq:`, `mistral:` and the other prefixes, the models.dev", "sha": "398b297ce954" }],
+      "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
+      "packages/core/src/native-provider-support.ts:22-27": [{ "text": "export function nativeRequestSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | undefined): AbortSignal | undefined {", "sha": "93df48bba1d3" }],
+      "packages/core/src/native-provider-support.ts:40-66": [{ "text": "export function sanitizeNativeToolName(name: string): string {", "sha": "83fcdd19f2e2" }],
+      "packages/core/src/native-provider-support.ts:80-83": [{ "text": "/** The error a native provider throws for a non-2xx answer; `status` lets `isTransientModelError` read it. */", "sha": "2bc1beb5a0c7" }]
+    }
+  }
+}

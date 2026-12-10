@@ -1,0 +1,13 @@
+apiVersion: v2
+name: omega-multinode-node
+description: >-
+  The Omega multi-node REFERENCE NODE over harness-os/tenant-lease. N replicas, one shared Postgres
+  lease store, a disjoint set of tenants per replica. NOT the hosted product's os-daemon - see README.md.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - omega
+  - tenant-lease
+  - fencing-token
+  - reference

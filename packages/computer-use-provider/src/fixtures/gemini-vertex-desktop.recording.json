@@ -1,0 +1,385 @@
+[
+  {
+    "request": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Click inside the terminal window, type exactly `echo omega-native > /home/omega/native.txt` and press Enter. Then say you are done."
+            },
+            {
+              "inlineData": {
+                "mimeType": "image/png",
+                "data": "<png>"
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "computer_use": {
+            "environment": "ENVIRONMENT_DESKTOP",
+            "excluded_predefined_functions": [
+              "mouse_down",
+              "mouse_up",
+              "key_down",
+              "key_up"
+            ]
+          }
+        }
+      ]
+    },
+    "status": 200,
+    "response": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "name": "click",
+                  "args": {
+                    "x": 200,
+                    "y": 200,
+                    "intent": "Click inside the terminal window to focus it."
+                  },
+                  "id": "call_94450"
+                },
+                "thoughtSignature": "AY89a18lf6zMm4LKrr8DHFYmugQOO8P8DM0Ro32Ewhm5QQ5lyK7yE7mlt95mAiblBEDabmMLD/BfyPMLvkTxYWzp1mqWVQl+Bm19bRdCP76lOPHs5tk2eOqFAKmQJxEel4WNtNSjKn2vT9vePh6b3K+PiEzT4tCSikSR9LAedqLVn2D7+roipfixmEVYxTzkP+D0MkhFmDsPGlrilUEmpHvS4NdObTmgDNQs+CDf1IWEBgd5CTsnhF9y38Px3ebtP5n9lfY+Qj8r6XCjwXnb7ulmzHBlYgw6L8TQ83Q7sRWkN6tA/glkASMf1diG3zzpH7Cublp9ZPHCfU0yck2GWhsTRfbzJXgoCmyNs2cAszT8CmItDuNcDPtpy6cki401IjMQJ/lDYK4AXThc6478nsSBqETi4eOOR7Vwe1ZM3ju0il+U71aey2pAAZmDvZkKAoDoWpvEtawqvLX4TH2D/v+DaOYvQOqlU1iX6VUoPgOdKv1Gz+rUGH0oiEE4jAXaopQKuLNxQlG2cfn3FxnPlgTb4l2A6RwCywYbYzHPyno2keqJPPMrtgHH45nw6VEgBuFKKuuNFEGuQw2OSJH67CUFRSQx+TETBXVMR3EQ4I5cUYXJu+Z32kamcQYPzlqKH7PmEwY0i8O+sRG4+n4A2vBGx/QlTo2cnT4WRxCxUQUR0YJSeuI4R9zEcXMlwuMhUb26h1cAp5B4EVr09sAsuctHSySVKgazRrxXPBkNtvNlSxtUpEz78s2Au+xPipfa"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 3106,
+        "candidatesTokenCount": 36,
+        "totalTokenCount": 3298,
+        "trafficType": "ON_DEMAND",
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 2014
+          },
+          {
+            "modality": "IMAGE",
+            "tokenCount": 1092
+          }
+        ],
+        "candidatesTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 36
+          }
+        ],
+        "thoughtsTokenCount": 156
+      },
+      "modelVersion": "gemini-3.5-flash",
+      "createTime": "2026-10-08T13:32:15.534173Z",
+      "responseId": "X5vHap3NIMWV9LsP98qEMA"
+    }
+  },
+  {
+    "request": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Click inside the terminal window, type exactly `echo omega-native > /home/omega/native.txt` and press Enter. Then say you are done."
+            },
+            {
+              "inlineData": {
+                "mimeType": "image/png",
+                "data": "<png>"
+              }
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "functionCall": {
+                "name": "click",
+                "args": {
+                  "x": 200,
+                  "y": 200,
+                  "intent": "Click inside the terminal window to focus it."
+                },
+                "id": "call_94450"
+              },
+              "thoughtSignature": "AY89a18lf6zMm4LKrr8DHFYmugQOO8P8DM0Ro32Ewhm5QQ5lyK7yE7mlt95mAiblBEDabmMLD/BfyPMLvkTxYWzp1mqWVQl+Bm19bRdCP76lOPHs5tk2eOqFAKmQJxEel4WNtNSjKn2vT9vePh6b3K+PiEzT4tCSikSR9LAedqLVn2D7+roipfixmEVYxTzkP+D0MkhFmDsPGlrilUEmpHvS4NdObTmgDNQs+CDf1IWEBgd5CTsnhF9y38Px3ebtP5n9lfY+Qj8r6XCjwXnb7ulmzHBlYgw6L8TQ83Q7sRWkN6tA/glkASMf1diG3zzpH7Cublp9ZPHCfU0yck2GWhsTRfbzJXgoCmyNs2cAszT8CmItDuNcDPtpy6cki401IjMQJ/lDYK4AXThc6478nsSBqETi4eOOR7Vwe1ZM3ju0il+U71aey2pAAZmDvZkKAoDoWpvEtawqvLX4TH2D/v+DaOYvQOqlU1iX6VUoPgOdKv1Gz+rUGH0oiEE4jAXaopQKuLNxQlG2cfn3FxnPlgTb4l2A6RwCywYbYzHPyno2keqJPPMrtgHH45nw6VEgBuFKKuuNFEGuQw2OSJH67CUFRSQx+TETBXVMR3EQ4I5cUYXJu+Z32kamcQYPzlqKH7PmEwY0i8O+sRG4+n4A2vBGx/QlTo2cnT4WRxCxUQUR0YJSeuI4R9zEcXMlwuMhUb26h1cAp5B4EVr09sAsuctHSySVKgazRrxXPBkNtvNlSxtUpEz78s2Au+xPipfa"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "functionResponse": {
+                "id": "call_94450",
+                "name": "click",
+                "response": {
+                  "status": "ok"
+                },
+                "parts": [
+                  {
+                    "inlineData": {
+                      "mimeType": "image/png",
+                      "data": "<png>"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "computer_use": {
+            "environment": "ENVIRONMENT_DESKTOP",
+            "excluded_predefined_functions": [
+              "mouse_down",
+              "mouse_up",
+              "key_down",
+              "key_up"
+            ]
+          }
+        }
+      ]
+    },
+    "status": 200,
+    "response": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "name": "type",
+                  "args": {
+                    "press_enter": true,
+                    "intent": "Type the specified command to write 'omega-native' to a file.",
+                    "text": "echo omega-native > /home/omega/native.txt"
+                  },
+                  "id": "call_40132"
+                },
+                "thoughtSignature": "AY89a19gVuO87FRFHroBi1PiX7Ly9dLUsEmV/wWNiXAuJ9hxKuAFCSFJS5AqgF/2qm3RbZN02LLvDqzaxs1n2Ti5R8spODndTNMH1nYcFwa6eNQ+HTQCtDfDV6o0wIJFX+hesV7DapEUrviYaIs94eYFsj1d+AuvgzNsiOnaNCeobidFs/n5KyvbTl0OqtXX5q0lbnKnr+nfkND+sW6daLIw1jUd"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 4384,
+        "candidatesTokenCount": 52,
+        "totalTokenCount": 4460,
+        "cachedContentTokenCount": 3128,
+        "trafficType": "ON_DEMAND",
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 2200
+          },
+          {
+            "modality": "IMAGE",
+            "tokenCount": 2184
+          }
+        ],
+        "cacheTokensDetails": [
+          {
+            "modality": "IMAGE",
+            "tokenCount": 1558
+          },
+          {
+            "modality": "TEXT",
+            "tokenCount": 1570
+          }
+        ],
+        "candidatesTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 52
+          }
+        ],
+        "thoughtsTokenCount": 24
+      },
+      "modelVersion": "gemini-3.5-flash",
+      "createTime": "2026-10-08T13:32:19.179303Z",
+      "responseId": "Y5vHauf4Cs2V9LsPv-rRoAc"
+    }
+  },
+  {
+    "request": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Click inside the terminal window, type exactly `echo omega-native > /home/omega/native.txt` and press Enter. Then say you are done."
+            },
+            {
+              "inlineData": {
+                "mimeType": "image/png",
+                "data": "<png>"
+              }
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "functionCall": {
+                "name": "click",
+                "args": {
+                  "x": 200,
+                  "y": 200,
+                  "intent": "Click inside the terminal window to focus it."
+                },
+                "id": "call_94450"
+              },
+              "thoughtSignature": "AY89a18lf6zMm4LKrr8DHFYmugQOO8P8DM0Ro32Ewhm5QQ5lyK7yE7mlt95mAiblBEDabmMLD/BfyPMLvkTxYWzp1mqWVQl+Bm19bRdCP76lOPHs5tk2eOqFAKmQJxEel4WNtNSjKn2vT9vePh6b3K+PiEzT4tCSikSR9LAedqLVn2D7+roipfixmEVYxTzkP+D0MkhFmDsPGlrilUEmpHvS4NdObTmgDNQs+CDf1IWEBgd5CTsnhF9y38Px3ebtP5n9lfY+Qj8r6XCjwXnb7ulmzHBlYgw6L8TQ83Q7sRWkN6tA/glkASMf1diG3zzpH7Cublp9ZPHCfU0yck2GWhsTRfbzJXgoCmyNs2cAszT8CmItDuNcDPtpy6cki401IjMQJ/lDYK4AXThc6478nsSBqETi4eOOR7Vwe1ZM3ju0il+U71aey2pAAZmDvZkKAoDoWpvEtawqvLX4TH2D/v+DaOYvQOqlU1iX6VUoPgOdKv1Gz+rUGH0oiEE4jAXaopQKuLNxQlG2cfn3FxnPlgTb4l2A6RwCywYbYzHPyno2keqJPPMrtgHH45nw6VEgBuFKKuuNFEGuQw2OSJH67CUFRSQx+TETBXVMR3EQ4I5cUYXJu+Z32kamcQYPzlqKH7PmEwY0i8O+sRG4+n4A2vBGx/QlTo2cnT4WRxCxUQUR0YJSeuI4R9zEcXMlwuMhUb26h1cAp5B4EVr09sAsuctHSySVKgazRrxXPBkNtvNlSxtUpEz78s2Au+xPipfa"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "functionResponse": {
+                "id": "call_94450",
+                "name": "click",
+                "response": {
+                  "status": "ok"
+                },
+                "parts": [
+                  {
+                    "inlineData": {
+                      "mimeType": "image/png",
+                      "data": "<png>"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "functionCall": {
+                "name": "type",
+                "args": {
+                  "press_enter": true,
+                  "intent": "Type the specified command to write 'omega-native' to a file.",
+                  "text": "echo omega-native > /home/omega/native.txt"
+                },
+                "id": "call_40132"
+              },
+              "thoughtSignature": "AY89a19gVuO87FRFHroBi1PiX7Ly9dLUsEmV/wWNiXAuJ9hxKuAFCSFJS5AqgF/2qm3RbZN02LLvDqzaxs1n2Ti5R8spODndTNMH1nYcFwa6eNQ+HTQCtDfDV6o0wIJFX+hesV7DapEUrviYaIs94eYFsj1d+AuvgzNsiOnaNCeobidFs/n5KyvbTl0OqtXX5q0lbnKnr+nfkND+sW6daLIw1jUd"
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "functionResponse": {
+                "id": "call_40132",
+                "name": "type",
+                "response": {
+                  "status": "ok"
+                },
+                "parts": [
+                  {
+                    "inlineData": {
+                      "mimeType": "image/png",
+                      "data": "<png>"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "computer_use": {
+            "environment": "ENVIRONMENT_DESKTOP",
+            "excluded_predefined_functions": [
+              "mouse_down",
+              "mouse_up",
+              "key_down",
+              "key_up"
+            ]
+          }
+        }
+      ]
+    },
+    "status": 200,
+    "response": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "I have successfully clicked inside the terminal, typed the command `echo omega-native > /home/omega/native.txt`, and executed it by pressing Enter. I am done!",
+                "thoughtSignature": "AY89a1/Si3p7v/YatFKB+oUe13Coz3YZm2+YP2igAgefIdztB4BqX3cKgEtV8UehK5qT3ytNjrDMmAIm79hYV292I1eF0mQO3DmUAtL/aRABZKTiQZwE/wlFr2OqDr0ZdALlcwNn1n/I3eQRNTRuJ47GWbm2bavDCK/8Vubd5bi+YFk3MUPS0aJhcQyHBf6BBIe/wh6zLj0Y+sWc1cMKAMOKTsPYxgcZWtLsqqK+oBwTo7vY"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 5546,
+        "candidatesTokenCount": 37,
+        "totalTokenCount": 5608,
+        "cachedContentTokenCount": 3276,
+        "trafficType": "ON_DEMAND",
+        "promptTokensDetails": [
+          {
+            "modality": "IMAGE",
+            "tokenCount": 3276
+          },
+          {
+            "modality": "TEXT",
+            "tokenCount": 2270
+          }
+        ],
+        "cacheTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 1341
+          },
+          {
+            "modality": "IMAGE",
+            "tokenCount": 1935
+          }
+        ],
+        "candidatesTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 37
+          }
+        ],
+        "thoughtsTokenCount": 25
+      },
+      "modelVersion": "gemini-3.5-flash",
+      "createTime": "2026-10-08T13:32:22.487914Z",
+      "responseId": "ZpvHaurjHeaR9LsPz4ih0A4"
+    }
+  }
+]

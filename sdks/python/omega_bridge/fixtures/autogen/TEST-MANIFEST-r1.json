@@ -1,0 +1,111 @@
+{
+  "schema": "p53-autogen-test-manifest/1",
+  "status": "SOURCE_ONLY_NOT_EXECUTED",
+  "revision": "tmpfs-infra-r3",
+  "infrastructureAmendment": "Main approved exactly one infrastructure-only rerun after j-20261115t1522-57239d failed before collection due to user-namespace-remapped evidence-bind permissions. Product and all fifteen assertions stay unchanged; P53_OUTPUT/HOME use the existing non-root container tmpfs, and proof is collected from stdout. Any other failure stops further attempts.",
+  "amendment": "Main approved one inherited-provider subclass rejection case, preserving all fourteen existing cases, and a post-suite full fixture/manifest hash recheck; no second review or extra cloud run.",
+  "fixtureRoot": "sdks/python/omega_bridge/fixtures/autogen",
+  "coreDestination": "sdks/python/omega_bridge/fixtures/autogen/",
+  "frozenP3Base": "8931ad2dc7dfa849b7bbeacfc20de456cadca2e8",
+  "frozenBridgeHashes": {
+    "registry": "3f30a0166b2b34013777686c9f140fe9d34e1040e8af5628ff5d45d262c98be9",
+    "bootstrap": "a5347627eecda111da7129d95bd0b626082cb3ef6cf9b41dd7fa3e4a5a11be46"
+  },
+  "sdkPins": {
+    "autogen-agentchat": "0.7.5",
+    "autogen-core": "0.7.5",
+    "autogen-ext[openai]": "0.7.5"
+  },
+  "floor": "AgentChat 0.7.5 quickstart agent definition (notebook 8cef0320, cell 4), unchanged lines; invocation line omitted",
+  "files": [
+    {"relativePath": "project/quickstart.py", "sha256": "257875b2f304da2e7c982125f58195a0c94f2ab64fb52c592e464a060b66a58d"},
+    {"relativePath": "licenses/LICENSE", "sha256": "7e7170e3cebf88a9f60c7b8421418323c09304da1af4d5e90f4da1dc1c8a2661"},
+    {"relativePath": "licenses/LICENSE-CODE", "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"},
+    {"relativePath": "model_seam.py", "sha256": "68a61138f01823e6d0c8639f73bf1829417088e96b3a1c333170bd786b6deb2f"},
+    {"relativePath": "preloader.py", "sha256": "61ec6cc5c0391abef6fbe6cda33f069204f2c13aebb3a387325cf8c2c1e4fddc"},
+    {"relativePath": "test_agentchat.py", "sha256": "d6bac591a3e30b6621be01fb3825c3225727189e7fc72f24e7065094768b3285"},
+    {"relativePath": "driver.py", "sha256": "b2871c2fc1a8db6a0f93530fa4bcdb18bcf63ba45fbcc51c65d4054fff8d6321"},
+    {"relativePath": "requirements.txt", "sha256": "e26efaa90a0e4f84d8f1e3ec32f8000ecbd99b81a563195b4caee94f421b5b34"},
+    {"relativePath": "Dockerfile", "sha256": "23d1564a4c8fe994d4bdb18b89a5dbcb31f3b91d7bc778972462a3b8de4af0cd"},
+    {"relativePath": "cloud-entry.sh", "sha256": "6148ed7ea8080f7024a8ae6d70f512b4cab9ede872168251a63b6e4218f8b80d"},
+    {"relativePath": "CORE-CMDS.txt", "sha256": "c60b8f4a65b074e8588bb25b7af757b2e558ba1925b8311bae628ea5d9b51635"},
+    {"relativePath": "PROVENANCE.json", "sha256": "a9d1756458bec381d870b41b28e506e018bad476594788d1e64b8553c356c6da"}
+  ],
+  "manifestHashRule": "The manifest intentionally does not hash itself. Its SHA256 is returned separately and printed by the cloud driver; all listed artifact bytes must match in both arms.",
+  "expectedRedIds": [
+    "test_agentchat.AdapterTests.test_r01_metadata_without_sdk_import",
+    "test_agentchat.AdapterTests.test_r02_native_identity_alias_and_distinct",
+    "test_agentchat.AdapterTests.test_r03_id_refusal_is_registry_owned",
+    "test_agentchat.AdapterTests.test_r04_direct_async_generator_exact_native_save",
+    "test_agentchat.AdapterTests.test_r05_child_targetless_discovery_and_readiness",
+    "test_agentchat.AdapterTests.test_r06_caller_save_restart_and_negative_controls",
+    "test_agentchat.AdapterTests.test_r07_stream_reaches_wire_before_model_terminal",
+    "test_agentchat.AdapterTests.test_r08_content_lane_false_no_text_side_channel",
+    "test_agentchat.AdapterTests.test_r09_fresh_request_loops_and_model_cleanup",
+    "test_agentchat.AdapterTests.test_r10_nonnull_resume_is_400",
+    "test_agentchat.AdapterTests.test_r11_inherited_provider_subclass_is_rejected"
+  ],
+  "neighborIds": [
+    "test_agentchat.NeighborTests.test_n01_source_and_sdk_pins",
+    "test_agentchat.NeighborTests.test_n02_native_tool_state_and_component_oracle",
+    "test_agentchat.NeighborTests.test_n03_unused_cancel_and_empty_thread_forget",
+    "test_agentchat.NeighborTests.test_n04_registry_rejects_invalid_id"
+  ],
+  "expectedCounts": {
+    "base": {"tests": 15, "failures": 11, "errors": 0, "skipped": 0, "passes": 4, "testExit": 1},
+    "final": {"tests": 15, "failures": 0, "errors": 0, "skipped": 0, "passes": 15, "testExit": 0}
+  },
+  "commands": [
+    "CLOUD ONLY, from the composed Core checkout: CORE_CMDS=\"$PWD/sdks/python/omega_bridge/fixtures/autogen/CORE-CMDS.txt\" CORE_BASE=\"$CORE_BASE_TESTS_ONLY\" bash \"$SHIPPED_RUN_CORE\"",
+    "The unchanged CORE_CMDS line, executed by that existing kit in each arm: bash \"$PWD/sdks/python/omega_bridge/fixtures/autogen/cloud-entry.sh\"",
+    "Container test command supplied by Dockerfile ENTRYPOINT: python -I -B /fixture/driver.py"
+  ],
+  "kit": {
+    "sourcePath": "run-core.sh",
+    "sourceSha256": "1d8189bfc7fffefe9ed6a74a2b05e23d690c7b75ed9e0778bec5cafa8036c98a",
+    "invocations": 1,
+    "requirements": [
+      "Parent owns commits and the single cloud dispatch after frozen writer and review inputs; this packet performs neither.",
+      "SHIPPED_RUN_CORE is the absolute cloud path of that unchanged existing kit. Do not run the proposed commands on the Mac.",
+      "CORE_BASE_TESTS_ONLY must be a shipped tests-only commit on frozen P3 with this exact complete fixture tree and no AutoGen adapter. Raw P3 without tests is not a valid RED arm.",
+      "FINAL must contain exactly the same fixture and manifest bytes plus the adapter. The driver hashes fixture artifacts and the unchanged installed P3 registry/bootstrap before collection.",
+      "Ship every needed base reference under the existing kit's dispatch rules; do not add a runner or second kit run.",
+      "Docker must be available in the kit VM. Dependency downloads occur only in docker build. Each test container is non-root, read-only, cap-drop ALL, no-new-privileges, network none, with container-owned tmpfs evidence and no writable host bind.",
+      "Image creation installs the real checked-out omega_bridge package bytes into site-packages. Preloader locates that installed bootstrap and runs it via runpy; it never imports a project bootstrap replacement.",
+      "Resolved Python image ID and complete pip freeze are printed. Compare installed dependency inventories across arms; the identical pre-bridge install layers are cacheable, but transitives are not a complete lockfile.",
+      "The kit's vitest ID normalizer ignores these unittest IDs. Read P53_TEST and P53_RESULTS from core-out/cmd-fix-N.log and core-out/cmd-base-N.log; do not interpret kit exit 0 as test PASS.",
+      "Require exact by-name failures and count on BASE, no ERROR/SKIP, all four neighbors PASS, and expectationMatched=true. Require all fifteen PASS, test exit 0, fixtureUnchangedAfter=true and expectationMatched=true on FINAL. Compare manifestSha256 and postHashes between arms.",
+      "Each arm writes ephemeral results, inventory, audit, wire and child logs to /tmp/p53-evidence in the container tmpfs. P53_WIRE, P53_AUDIT, P53_DESCRIBE, P53_INSTALLED, P53_POST_HASHES and P53_RESULTS go to stdout, captured in cwd/p53-autogen-out/container.log and the existing kit logs; do not request vanished container-local files as landed artifacts."
+    ]
+  },
+  "coverage": {
+    "C1_child_only": "Real installed bootstrap, -I -B, no positional target, project cwd; actual registry/AST discovery must find quickstart.agent; health transport alone does not establish entry readiness.",
+    "C2_save_only": "Actual first wire final.save equals profiled native save_state; child exits and a new PID starts with the same data root. Caller passes exactly that save as previous and history=[]. Native load_state is observed; history-conditioned second answer and exact native continuation state are required. previous=null on same and unrelated threads must not recall the marker.",
+    "C3_child_only": "Actual SSE first message must arrive before a gated model completes. Exact concatenated text/final/save, two chunks, one terminal and no late frames; contentLane=false suppresses messages and content-bearing custom/update frames.",
+    "native_identity": "Native identity, alias dedup to smallest public name, distinct objects, impostor rejection, no model work during find, metadata with SDK imports blocked; ID length refusal is exercised in the real registry.",
+    "lifecycle": "Sequential real HTTP requests use separate asyncio.run scopes. Used model clients must be closed; a seam fails on cross-loop or closed-client reuse. This measures model-boundary observables, not real provider cancellation."
+  },
+  "adapterRequirements": [
+    "Expose ADAPTER_ID, IMPORT_ROOTS containing autogen_agentchat, find(ModuleType)->tuple[Found,...], and an actual async-generator run(agent,input,thread_state). Adapter metadata must import without any AutoGen SDK import.",
+    "Recognize real AgentChat 0.7.5 AssistantAgent identity/subtypes, not AG2 or class-name duck typing. Deduplicate aliases by smallest public export; preserve distinct objects. find performs no client construction/inference/close. Registry owns invalid-ID refusal; do not truncate IDs.",
+    "Discover module variable agent as quickstart.agent, keep native name weather_agent and the untouched tools, system message, reflect_on_tool_use=True and model_client_stream=True. Entry framework is autogen-agentchat, state save, streams includes message, interrupts false.",
+    "Accept textual input directly as the native new task. final.output is the native final assistant text string; final.save is the unwrapped JSON-native AssistantAgent.save_state result, not a custom envelope or replay transcript.",
+    "Use native save_state/load_state. Every run must start with isolated clean native context; when previous is non-null load exactly it, otherwise reset or create a fresh agent. Do not inject history, retain another durable conversation, mutate thread_state or claim native disk persistence.",
+    "Native AssistantAgent.dump_component/load_component is supported by the seam, including its actual FunctionTool/workbench and roundtrip model-only component. Resolve provider model_seam.HistoryModelClient via the preloader's fixture path, not a fake autogen package. Do not call the constructor's original OpenAI implementation.",
+    "Forward native ModelClientStreamingChunkEvent content as message frames as it arrives. Do not repeat final TextMessage or TaskResult text, user text or tool-result text as duplicate message frames. Yield exactly one final then exhaust, with no late frames.",
+    "With contentLane=false, do not move suppressed assistant/tool content into custom/update frames; the real bootstrap suppresses message frames. Keep final output/save exact.",
+    "Own per-request model lifecycle in try/finally, including generator closure. AutoGen BaseChatAgent.close is a no-op in this pinned source; it is not evidence that the model client closed. Close used native model-client handles in their owning event loop and do not reuse the closed module-global client in another asyncio.run scope. Unused pristine template clients are not counted as active resources.",
+    "Retain interrupts=false/non-null resume HTTP400, cancellation501 and native forget404. Do not implement or claim C4-C8 in this packet."
+  ],
+  "limits": [
+    "SOURCE ONLY. No runtime, compiler, import, lint or build proof was executed locally or remotely by this writer. All runtime outcomes, including the four neighbor passes, remain unverified expectations.",
+    "Only new fixture-owned files were written. No production adapter, registry, bootstrap, package init, documentation, git write, settings or permissions changes were made.",
+    "This is the exact narrowed notebook agent-definition floor, not an unchanged executable notebook or unchanged upstream invocation. Only terminal await main() was removed from source cell 4.",
+    "Model inference is a deterministic history-conditioned stand-in. Actual SDK agent/tool/state/serialization and child transport are required; no keys, outbound network or paid model calls are involved.",
+    "SAVE is caller-mediated. Audit/wire files are proof artifacts never consumed as history by the model or adapter, not a second persistence mechanism or proof of native disk durability.",
+    "Deploy-level Studio C1-C3 and no-manifest activation belong to main's combined proof, not this explicit child-bootstrap fixture. No C4-C8, concurrent-thread safety, provider cancellation or native deletion claim.",
+    "Model close observations do not certify real OpenAI HTTP resource cleanup, workbench teardown or provider cancellation. The native APIs and model seam still require the single cloud compatibility run.",
+    "SDK versions are exact, but Python base image tag and transitive dependency set are not digest-locked. Record actual image ID and installed inventory and compare between arms; package availability and native component serialization are unchecked until cloud execution.",
+    "Parent must map only this tree into sdks/python/omega_bridge/fixtures/autogen/, keep identical BASE/FINAL test bytes, apply existing publication/dispatch guards and collect the single kit result. No second kit run or new cloud runner is requested."
+  ]
+}

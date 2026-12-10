@@ -1,0 +1,58 @@
+# Self-hosting check, network and alternatives
+<!-- page: type=reference status=ready applies-to=cli,sdk -->
+
+## When not to use
+
+- **A managed server with accounts.** Future AGI operates this service ([Use Omega with the Future AGI platform](managed-offering.md)).
+- **Services ask questions over HTTP.** Embed the agent ([Embed an agent in a Node server](embed-in-a-node-server.md)).
+- **Tenants across nodes.** See [Run several nodes](multinode.md).
+
+## Check that it works
+
+The check writes the spec, queues then drains a run through one worker, lists remaining state, and starts tokenless `omega serve`:
+
+<!-- verified-by: examples/docs/deploy/self-hosting/host-check.test.ts -->
+```bash
+node --import tsx examples/docs/deploy/self-hosting/host-check.ts
+```
+
+<!-- output-of: node --import tsx examples/docs/deploy/self-hosting/host-check.ts -->
+```console
+$ omega run --spec omega.agent.json --input "Digest for today" --durable --queued --run-store .omega/runs.sqlite
+
+Durable run: durable_run_1
+Run store: .omega/runs.sqlite
+
+$ omega worker --run-store .omega/runs.sqlite --worker-id host-1 --max-runs 1
+Worker: host-1
+Provider: echo
+Run store: .omega/runs.sqlite
+Dispatched: 1
+Stopped: max-runs
+Trace events: 8
+
+- durable_run_1: succeeded
+
+Exit 0: Drained 1 run; none failed.
+
+$ find .omega -type f
+.omega/runs.sqlite
+
+$ omega serve
+omega serve needs a bearer token. Give it with --token-file <path> (or --token-file <path> --create-token-file to make one) or the OMEGA_SERVE_TOKEN variable. A token is 32 random bytes in base64url, for example: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+(exit status 1)
+```
+
+The file listing shows only the run store. The `omega serve` command serves a Studio project and requires a token.
+
+## Network: what Omega contacts on its own
+
+Beyond configured model endpoints, tools and collectors, `omega chat` automatically checks for updates and fetches the models.dev catalog. Neither request runs for `omega run`, `omega worker`, `omega web` or `omega gateway`. Set `OMEGA_NO_UPDATE_CHECK=1` and `OMEGA_OFFLINE=1` on servers anyway; see [Installation](../get-started/installation.md#what-omega-contacts-on-its-own). Setting both `FI_API_KEY` and `FI_SECRET_KEY` opts every run into [Future AGI tracing](../integrations/observability/futureagi.md); without them, nothing goes there.
+
+Outside git checkouts, including Docker images, `omega update` uses a valid `OMEGA_RELEASE_BASE_URL` first, then `releaseBaseUrl` in the user config (`~/.omega/config.json` by default), then an installer-recorded release source when the install ownership check accepts it. There is no default release server. If none supplies a valid URL, it prints `no release server is configured, so there is nothing to check (no network request was made)` and exits 1.
+
+<details><summary>Source</summary>
+
+The CLI's list of its automatic requests and their opt-outs is `packages/cli/src/chat/privacy-surface.ts:30-46`. The update check starts from `omega chat` only (`packages/cli/src/chat-command.ts:530`, `packages/cli/src/chat-command/update-notice.ts:4-17`) and stops at a non-empty `OMEGA_NO_UPDATE_CHECK` (`packages/cli/src/update/update-command.ts:651-653`). The full-screen chat loads the catalog (`packages/cli/src/chat/tui/App.tsx:1145-1149`), which stays off the network with `OMEGA_OFFLINE=1` (`packages/cli/src/connect/models-dev.ts:176-177`). The release server is resolved from the environment, then the persisted config, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:335-379`). The update command first applies the installer-recorded fallback, subject to the install ownership check (`packages/cli/src/update/installer-release-source.ts:54-88`, `packages/cli/src/update/update-command.ts:356-359`). With no source, a user-invoked update prints the explanation and exits 1 (`packages/cli/src/update/update-command.ts:296-298`, `packages/cli/src/update/update-command.ts:360-363`).
+
+</details>

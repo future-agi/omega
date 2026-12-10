@@ -1,0 +1,29 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_INTERRUPTS_SERVER and OMEGA_INTERRUPTS_TOKEN_FILE together, or give neither to use the active profile's server and token file."
+  },
+  "arguments": {
+    "interruptId": "The id of the interrupt. `omega interrupts list` shows the ids."
+  },
+  "subcommandFlags": {
+    "list": {
+      "--status": "List only interrupts with this status: pending, resolved, withdrawn or all; the server applies the filter.",
+      "--thread": "List only interrupts of this thread; the server applies the filter.",
+      "--run": "List only interrupts of this run; the server applies the filter.",
+      "--limit": "Show at most this many interrupts after the offset, a whole number from 1 to 1000; every remaining interrupt is shown if omitted.",
+      "--offset": {
+        "summary": "Skip this many interrupts of the server's list before showing any.",
+        "default": 0
+      }
+    },
+    "resolve": {
+      "--approve": "Decide the interrupt with `approve`.",
+      "--reject": "Decide the interrupt with `reject`; it needs --reason.",
+      "--continue": "Decide the interrupt with `continue`.",
+      "--answer": "Decide the interrupt with `answer`, sending this JSON value as the answer.",
+      "--answer-file": "Decide the interrupt with `answer`, sending the JSON in this file (a regular file of at most 1 MiB) as the answer.",
+      "--reason": "Why, sent with the decision; at most 2000 characters, and required with --reject, whose reason the server keeps on the receipt."
+    }
+  }
+}

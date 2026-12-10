@@ -1,0 +1,20 @@
+▌ you
+  Check the local storefront twice.
+
+▌ omega
+  ⠋ Shell · curl -fsS http://localhost:7780/missing (0s)
+
+▌ omega
+  ✓ Shell curl -fsS http://localhost:7780/missing · exit 22 · curl: (22) 404
+
+▌ omega
+  │ ✗ Shell · curl -fsS http://localhost:7780/missing (0.1s) │
+
+▌ omega
+  ⠋ Shell · curl -fsS http://localhost:7780/missing (0s)
+
+▌ omega
+  ✓ Shell curl -fsS http://localhost:7780/missing · exit 22 · curl: (22) 404
+
+▌ omega
+  Both attempts returned HTTP 404.

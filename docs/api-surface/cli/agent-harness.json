@@ -1,0 +1,3 @@
+[
+  {"id":"cli:agent-harness/index/agent-harness","kind":"command","signature":"f7c58243ce8272f8","doc":"e3b0c44298fc1c14","documented":true,"deprecated":false,"edition":"oss","importPaths":["agent-harness"]}
+]

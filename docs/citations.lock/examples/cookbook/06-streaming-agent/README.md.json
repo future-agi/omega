@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/06-streaming-agent/README.md": {
+      "packages/core/src/framework.ts:1901-1906": [{ "text": "input: RunInput,", "sha": "b01ce73214b9" }],
+      "packages/core/src/framework.ts:2853-2860": [{ "text": "export function createOmega(options: OmegaAppOptions = {}): OmegaApp {", "sha": "4a12ee4189f9" }],
+      "packages/core/src/framework.ts:645-651": [{ "text": "extends Omit<RunInput, \"input\">, Pick<OmegaRuntimeRunOptions, Exclude<OmegaAppForwardedRunOptionKey, \"onModelStreamEvent\">>, HandoffApprovalRunOptions {", "sha": "f90867ccaa24" }],
+      "packages/core/src/runtime.ts:1097-1106": [{ "text": "* provider events. After checks and answer projection, the sink gets `started`, one whole", "sha": "38ee2fffc7e8" }],
+      "packages/core/src/runtime.ts:9639-9641": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
+      "packages/core/src/runtime.ts:9806-9813": [{ "text": "} finally {", "sha": "48c1ee70e567" }],
+      "packages/core/src/streaming.ts:242-251": [{ "text": "/**", "sha": "d8e210864a73" }],
+      "packages/core/src/streaming.ts:263-265": [{ "text": "for await (const event of iterateWithAbort(events, options.signal)) {", "sha": "dcc5117cf6c0" }],
+      "packages/core/src/streaming.ts:45-58": [{ "text": "/**", "sha": "e9c220e03c52" }],
+      "packages/core/src/types.ts:1674-1700": [{ "text": "export interface RuntimeContext {", "sha": "86ddbfdfac86" }],
+      "packages/core/src/types.ts:721-745": [{ "text": "export type ModelStreamEventKind =", "sha": "387547c9e3b3" }],
+      "packages/core/src/vertex-gemini-stream.ts:1-8": [{ "text": "/**", "sha": "8ff76b12a5cf" }],
+      "packages/core/src/vertex-gemini-stream.ts:109-118": [{ "text": "/**", "sha": "943817260489" }],
+      "packages/core/src/vertex-gemini-stream.ts:249": [{ "text": "this.reasoningEffort = options.reasoningEffort ?? \"high\";", "sha": "d281ad620369" }],
+      "packages/core/src/vertex-gemini-stream.ts:295": [{ "text": "const response = await call.fetch(`${this.baseUrl}:streamGenerateContent?alt=sse`, {", "sha": "9648ca4fd979" }],
+      "packages/core/src/vertex-gemini-stream.ts:319-323": [{ "text": "yield { kind: \"model.stream.raw\", raw: withoutCodeExecutionText(chunk), metadata: { providerId: this.id, api: \"vertex.gemini.native\" } };", "sha": "490580a4ce44" }],
+      "packages/core/src/vertex-gemini-stream.ts:408-411": [{ "text": "const { reasoningEffort, thinkingBudget } = readRequestReasoning(request);", "sha": "3d2f16bab1eb" }, { "text": "const { reasoningEffort, thinkingBudget } = readRequestReasoning(request);", "sha": "3d2f16bab1eb" }],
+      "packages/core/src/vertex-gemini-stream.ts:720-726": [{ "text": "if (text.length > 0) {", "sha": "432d1c056fad" }],
+      "packages/core/src/vertex-gemini-stream.ts:814-823": [{ "text": "* under-sum the total, which downstream accounting correctly reads as a broken usage report.", "sha": "a90f457b8f9b" }]
+    }
+  }
+}

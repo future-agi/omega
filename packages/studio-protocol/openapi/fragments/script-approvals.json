@@ -1,0 +1,643 @@
+{
+  "x-omega-fragment": "script-approvals",
+  "paths": {
+    "/studio/v1/script-approvals": {
+      "post": {
+        "operationId": "registerScriptApproval",
+        "summary": "Registers a chat's orchestration script that waits for a person as a pending approval (kind orchestration-script, id osa-...), so it shows in GET /studio/v1/approvals and the stream. The record carries the masked text and the sha256 of the exact script bytes. The registering identity is the record's owner: only the owner may approve, any other permitted caller may deny. The server keeps the hash of the session nonce, not the nonce. The server keeps at most 1000 records; past that the oldest final one goes, and a store full of waiting records, or a caller with 50 waiting, refuses with 400 rate_limited.",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptApprovalRegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The approval record as its owner reads it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptApprovalRegistered"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON, a field is unknown or outside its bounds, text is over 16384 UTF-8 bytes, the store holds the most waiting records it keeps or this caller has 50 waiting (rate_limited), or text is present and its sha256 differs from subjectSha256 (field subject.text); details.field names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/script-approvals/{approvalId}/wait": {
+      "post": {
+        "operationId": "awaitScriptApproval",
+        "summary": "Waits up to waitMs (0 to 25000) for the approval to leave pending, and answers as soon as it does, with the id, nonce and sha the chat checks before it accepts the decision. Only the registering identity with the matching nonce; any other caller reads approval_not_found.",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptApprovalWaitRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "description": "The script approval id: osa- and 16 lowercase base32 characters, from the register answer.",
+            "schema": {
+              "type": "string",
+              "pattern": "^osa-[a-z2-7]{16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approval's standing, after the wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptApprovalWaitResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON or a field is unknown or outside its bounds; details.field names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "approval_not_found: no approval of this caller has this id and nonce (an unknown id and a wrong nonce read the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "approval_subject_changed: subjectSha256 differs from the record's (APPROVAL_SUBJECT_CHANGED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/script-approvals/{approvalId}/decide": {
+      "post": {
+        "operationId": "decideScriptApproval",
+        "summary": "The chat's terminal card deciding through the server's first-wins decision (surface terminal). Only the registering identity with the matching nonce. The same decision again answers the record with duplicate true; a different decision on a decided approval is 409.",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptApprovalDecideRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "description": "The script approval id: osa- and 16 lowercase base32 characters, from the register answer.",
+            "schema": {
+              "type": "string",
+              "pattern": "^osa-[a-z2-7]{16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approval as decided (or the same decision was already taken: duplicate true).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptApprovalDecided"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON, a field is unknown or outside its bounds, or a deny has no reason (APPROVAL_REASON_REQUIRED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "approval_not_found: no approval of this caller has this id and nonce (an unknown id and a wrong nonce read the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "approval_already_decided (a different decision was taken first, or the chat withdrew the approval: details carry the decision, surface and actor), approval_subject_changed (the sha differs) or approval_expired (past times.expiresAt; the approval is withdrawn).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/script-approvals/{approvalId}/withdraw": {
+      "post": {
+        "operationId": "withdrawScriptApproval",
+        "summary": "Takes the approval back (chat_ended, cancelled or disconnected). A pending approval becomes withdrawn and stays withdrawn: a later decide is 409. An approval already final answers 200 with the record as it is. Only the registering identity with the matching nonce.",
+        "tags": [
+          "Decisions"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptApprovalWithdrawRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "approvalId",
+            "in": "path",
+            "required": true,
+            "description": "The script approval id: osa- and 16 lowercase base32 characters, from the register answer.",
+            "schema": {
+              "type": "string",
+              "pattern": "^osa-[a-z2-7]{16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approval as it stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptApprovalWithdrawn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON or a field is unknown or outside its bounds; details.field names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "approval_not_found: no approval of this caller has this id and nonce (an unknown id and a wrong nonce read the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ScriptApprovalSubject": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The terminal card's head line: Orchestration script · <bytes> bytes · <n> line|lines."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "description": "The masked script text the sha covers, at most 16384 UTF-8 bytes. Exactly one of text and textWithheld."
+        },
+        "textWithheld": {
+          "enum": [
+            "too_large",
+            "unmaskable"
+          ],
+          "description": "Set in place of text when it cannot be shown; the record then does not offer approve."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "label",
+        "bytes",
+        "lines"
+      ],
+      "additionalProperties": false,
+      "description": "What the record shows of the script."
+    },
+    "ScriptApprovalRegisterRequest": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "sessionNonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{32,128}$",
+          "description": "The session nonce the chat registered the approval with (32 to 128 base64url characters); the server keeps only its hash."
+        },
+        "subjectSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex sha256 of the exact script bytes."
+        },
+        "ttlMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 86400000,
+          "description": "How long the approval waits: the terminal card's own timeout."
+        },
+        "subject": {
+          "$ref": "#/components/schemas/ScriptApprovalSubject"
+        },
+        "threadId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "sessionId",
+        "sessionNonce",
+        "subjectSha256",
+        "ttlMs",
+        "subject"
+      ],
+      "additionalProperties": false,
+      "description": "A script that waits for approval, as the chat registers it."
+    },
+    "ScriptApprovalRegistered": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "$ref": "#/components/schemas/ApprovalRecordV1"
+        }
+      },
+      "required": [
+        "approval"
+      ],
+      "additionalProperties": false,
+      "description": "The registered approval, as its owner reads it."
+    },
+    "ScriptApprovalWaitRequest": {
+      "type": "object",
+      "properties": {
+        "sessionNonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{32,128}$",
+          "description": "The session nonce the chat registered the approval with (32 to 128 base64url characters); the server keeps only its hash."
+        },
+        "subjectSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex sha256 of the exact script bytes."
+        },
+        "waitMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 25000
+        }
+      },
+      "required": [
+        "sessionNonce",
+        "subjectSha256",
+        "waitMs"
+      ],
+      "additionalProperties": false,
+      "description": "How long the chat waits for the decision on a registered script."
+    },
+    "ScriptApprovalWaitResult": {
+      "type": "object",
+      "properties": {
+        "approvalId": {
+          "type": "string",
+          "pattern": "^osa-[a-z2-7]{16}$"
+        },
+        "sessionNonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{32,128}$",
+          "description": "The session nonce the chat registered the approval with (32 to 128 base64url characters); the server keeps only its hash."
+        },
+        "subjectSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex sha256 of the exact script bytes."
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "resolved",
+            "withdrawn",
+            "expired"
+          ]
+        },
+        "resolution": {
+          "$ref": "#/components/schemas/ApprovalResolution"
+        },
+        "withdrawn": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "enum": [
+                "chat_ended",
+                "cancelled",
+                "disconnected",
+                "expired",
+                "replaced"
+              ]
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "approvalId",
+        "sessionNonce",
+        "subjectSha256",
+        "status"
+      ],
+      "additionalProperties": false,
+      "description": "The approval's standing, with the id, nonce and sha the chat checks before it accepts a decision."
+    },
+    "ScriptApprovalDecideRequest": {
+      "type": "object",
+      "properties": {
+        "sessionNonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{32,128}$",
+          "description": "The session nonce the chat registered the approval with (32 to 128 base64url characters); the server keeps only its hash."
+        },
+        "subjectSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex sha256 of the exact script bytes."
+        },
+        "decision": {
+          "enum": [
+            "approve",
+            "deny"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Required for deny (not blank)."
+        }
+      },
+      "required": [
+        "sessionNonce",
+        "subjectSha256",
+        "decision"
+      ],
+      "additionalProperties": false,
+      "description": "The chat's terminal card deciding through the server."
+    },
+    "ScriptApprovalDecided": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "$ref": "#/components/schemas/ApprovalRecordV1"
+        },
+        "duplicate": {
+          "const": true
+        }
+      },
+      "required": [
+        "approval"
+      ],
+      "additionalProperties": false,
+      "description": "The approval as decided; duplicate when the same decision was already taken."
+    },
+    "ScriptApprovalWithdrawRequest": {
+      "type": "object",
+      "properties": {
+        "sessionNonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{32,128}$",
+          "description": "The session nonce the chat registered the approval with (32 to 128 base64url characters); the server keeps only its hash."
+        },
+        "reason": {
+          "enum": [
+            "chat_ended",
+            "cancelled",
+            "disconnected"
+          ]
+        }
+      },
+      "required": [
+        "sessionNonce",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "The chat taking its script approval back."
+    },
+    "ScriptApprovalWithdrawn": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "$ref": "#/components/schemas/ApprovalRecordV1"
+        }
+      },
+      "required": [
+        "approval"
+      ],
+      "additionalProperties": false,
+      "description": "The approval as it stands after the withdraw."
+    }
+  }
+}

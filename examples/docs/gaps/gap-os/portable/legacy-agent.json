@@ -1,0 +1,7 @@
+{
+  "id": "support-bot",
+  "name": "Support bot",
+  "instructions": "Answer billing questions. Hand refunds to a person.",
+  "model": "echo",
+  "tools": []
+}

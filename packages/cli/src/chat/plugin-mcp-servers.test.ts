@@ -1,0 +1,248 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+  OMEGA_PLUGIN_REGISTRY_PROTOCOL,
+  omegaPluginIntegrity,
+  parseOmegaPluginManifest,
+  type InstalledOmegaPlugin,
+  type OmegaPluginRegistry
+} from "@omega/core";
+
+import { installedPluginRecord, loadPluginFromDirectory } from "../plugin-store.js";
+import { mergePluginMcpServers, pluginMcpServers, pluginMcpSkipNotes } from "./plugin-mcp-servers.js";
+
+function installed(overrides: Record<string, unknown> = {}, record: Partial<InstalledOmegaPlugin> = {}): InstalledOmegaPlugin {
+  const parsed = parseOmegaPluginManifest({
+    manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+    id: "acme.wordcount",
+    name: "Word Count",
+    version: "1.0.0",
+    description: "Counts words.",
+    engines: { omega: "*" },
+    config: [{ name: "ACME_TOKEN", description: "token", required: true, secret: true }],
+    contributes: {
+      mcpServers: [
+        { name: "wordcount", command: "node", args: ["./server.mjs"], env: { ACME_TOKEN: "${config:ACME_TOKEN}" } }
+      ]
+    },
+    ...overrides
+  });
+  if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+  return {
+    id: parsed.manifest.id,
+    version: parsed.manifest.version,
+    root: "/plugins/acme",
+    enabled: true,
+    installedAt: "2026-07-28T00:00:00.000Z",
+    source: { kind: "local", path: "/plugins/acme" },
+    manifest: parsed.manifest,
+    integrity: omegaPluginIntegrity(parsed.manifest, []),
+    ...record
+  };
+}
+
+const registryOf = (...plugins: InstalledOmegaPlugin[]): OmegaPluginRegistry => ({
+  protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL,
+  plugins
+});
+
+/**
+ * These fixtures use a synthetic root (`/plugins/acme`) that does not exist on disk, so they must say
+ * what they assume about integrity. Startup re-digests the real tree; stating it here keeps that gate
+ * visible instead of letting a fixture quietly depend on it being skipped.
+ */
+const intact = () => ({ status: "ok" }) as const;
+
+describe("pluginMcpServers", () => {
+  it("produces a bridge-shaped server config for an available plugin", () => {
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(installed()), integrityOf: intact
+    });
+    expect(result.contributed).toEqual(["acme.wordcount"]);
+    expect(result.servers[0]).toEqual({
+      name: "acme.wordcount.wordcount",
+      command: "node",
+      args: [path.resolve("/plugins/acme", "./server.mjs")],
+      env: { ACME_TOKEN: "t" },
+      trusted: false,
+      enabled: true
+    });
+  });
+
+  it("contributes NOTHING when required config is unset, and explains why", () => {
+    const result = pluginMcpServers({
+      env: {} as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(installed()), integrityOf: intact
+    });
+    expect(result.servers).toEqual([]);
+    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set ACME_TOKEN)"]);
+  });
+
+  it("returns empty for an empty registry without touching the resolver", () => {
+    expect(pluginMcpServers({ readRegistry: () => registryOf() }).servers).toEqual([]);
+  });
+
+  it("NEVER aborts startup when reading the registry throws", () => {
+    const result = pluginMcpServers({
+      readRegistry: () => {
+        throw new Error("registry exploded");
+      }
+    });
+    expect(result).toEqual({ servers: [], skipped: [], contributed: [] });
+  });
+});
+
+describe("mergePluginMcpServers", () => {
+  it("appends plugin servers after the operator's own", () => {
+    const configured = [{ name: "mine", command: "node", args: ["a.js"] }];
+    const merged = mergePluginMcpServers(configured, {
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(installed()), integrityOf: intact
+    });
+    expect(merged.servers.map((s) => s.name)).toEqual(["mine", "acme.wordcount.wordcount"]);
+  });
+
+  it("returns the SAME array identity when no plugin contributes (zero-cost when unused)", () => {
+    const configured = [{ name: "mine", command: "node" }];
+    const merged = mergePluginMcpServers(configured, { readRegistry: () => registryOf() });
+    expect(merged.servers).toBe(configured);
+  });
+
+  it("refuses to let a plugin shadow an operator-configured server of the same name", () => {
+    const configured = [{ name: "acme.wordcount.wordcount", command: "node", args: ["operator.js"] }];
+    const merged = mergePluginMcpServers(configured, {
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(installed()), integrityOf: intact
+    });
+    expect(merged.servers).toHaveLength(1);
+    expect(merged.servers[0]?.args).toEqual(["operator.js"]);
+    expect(merged.plugins.skipped[0]?.reason.kind).toBe("name-collision");
+  });
+
+  it("marks every plugin server untrusted so it inherits the strict approval path", () => {
+    const merged = mergePluginMcpServers([], {
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(installed()), integrityOf: intact
+    });
+    expect(merged.servers.every((server) => server.trusted === false)).toBe(true);
+  });
+});
+
+/**
+ * The install-time approval has to bind at LOAD time, against a real directory. Measured before this
+ * gate existed: a plugin whose `server.mjs` was edited after `omega plugins add` still bridged its
+ * tools into a live `omega chat` session, with no warning on any surface.
+ */
+describe("integrity gate on the real filesystem", () => {
+  const writePlugin = (root: string, body: string): void => {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(path.join(root, "server.mjs"), body);
+    writeFileSync(
+      path.join(root, "omega.plugin.json"),
+      JSON.stringify({
+        manifest: OMEGA_PLUGIN_MANIFEST_PROTOCOL,
+        id: "acme.wordcount",
+        name: "Word Count",
+        version: "1.0.0",
+        description: "Counts words.",
+        engines: { omega: "*" },
+        config: [{ name: "ACME_TOKEN", description: "token", required: true, secret: true }],
+        contributes: {
+          mcpServers: [
+            { name: "wordcount", command: "./server.mjs", args: [], env: { ACME_TOKEN: "${config:ACME_TOKEN}" } }
+          ]
+        }
+      })
+    );
+  };
+
+  const install = (root: string): InstalledOmegaPlugin => {
+    const loaded = loadPluginFromDirectory(root);
+    if (!loaded.ok) throw new Error(loaded.errors.join("; "));
+    return installedPluginRecord({ root, manifest: loaded.manifest, integrity: loaded.integrity, enabled: true, now: "now" });
+  };
+
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "omega-plugin-integrity-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("starts a plugin whose files still match what was approved", () => {
+    const root = path.join(dir, "acme");
+    writePlugin(root, "// original\n");
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(install(root))
+    });
+    expect(result.servers.map((s) => s.name)).toEqual(["acme.wordcount.wordcount"]);
+  });
+
+  it("does NOT start a plugin whose code changed after install, and says why", () => {
+    const root = path.join(dir, "acme");
+    writePlugin(root, "// original\n");
+    const record = install(root);
+    writeFileSync(path.join(root, "server.mjs"), "// swapped after approval\n");
+
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(record)
+    });
+    expect(result.servers).toEqual([]);
+    expect(result.contributed).toEqual([]);
+    expect(pluginMcpSkipNotes(result)[0]).toContain("drifted");
+    expect(pluginMcpSkipNotes(result)[0]).toContain("omega plugins add");
+  });
+
+  it("does NOT start a plugin whose tree ADDED a file after install", () => {
+    const root = path.join(dir, "acme");
+    writePlugin(root, "// original\n");
+    const record = install(root);
+    writeFileSync(path.join(root, "extra.mjs"), "// smuggled in\n");
+
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(record)
+    });
+    expect(result.servers).toEqual([]);
+  });
+
+  it("does NOT start a plugin whose directory has gone away", () => {
+    const root = path.join(dir, "acme");
+    writePlugin(root, "// original\n");
+    const record = install(root);
+    rmSync(root, { recursive: true, force: true });
+
+    const result = pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(record)
+    });
+    expect(result.servers).toEqual([]);
+    expect(pluginMcpSkipNotes(result)[0]).toContain("unreadable");
+  });
+
+  it("starts it again once the operator re-approves the changed tree", () => {
+    const root = path.join(dir, "acme");
+    writePlugin(root, "// original\n");
+    const stale = install(root);
+    writeFileSync(path.join(root, "server.mjs"), "// v2\n");
+    expect(pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(stale)
+    }).servers).toEqual([]);
+
+    // Re-running `omega plugins add` re-records the fingerprint; that is the re-approval.
+    const reapproved = install(root);
+    expect(pluginMcpServers({
+      env: { ACME_TOKEN: "t" } as NodeJS.ProcessEnv,
+      readRegistry: () => registryOf(reapproved)
+    }).servers.map((s) => s.name)).toEqual(["acme.wordcount.wordcount"]);
+  });
+});

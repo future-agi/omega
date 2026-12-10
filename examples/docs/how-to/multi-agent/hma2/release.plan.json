@@ -1,0 +1,42 @@
+{
+  "planId": "release-2-4-0",
+  "createdAt": "2026-09-25T09:00:00.000Z",
+  "objective": "Ship the 2.4.0 release notes.",
+  "participants": [
+    {
+      "endpoint": { "id": "agent:lead", "kind": "human", "name": "Release lead" },
+      "role": "operator",
+      "required": true
+    },
+    {
+      "endpoint": { "id": "agent:writer", "kind": "agent", "agentId": "writer", "name": "Writer" },
+      "role": "owner",
+      "required": true
+    },
+    {
+      "endpoint": { "id": "agent:editor", "kind": "agent", "agentId": "editor", "name": "Editor" },
+      "role": "reviewer",
+      "required": true
+    }
+  ],
+  "workItems": [
+    {
+      "id": "draft",
+      "title": "Draft the notes",
+      "objective": "Draft the 2.4.0 release notes.",
+      "ownerId": "agent:writer",
+      "reviewerId": "agent:editor",
+      "expectedEvidence": ["notes/2.4.0.md"]
+    },
+    {
+      "id": "announce",
+      "title": "Write the announcement",
+      "objective": "Write the announcement post for 2.4.0.",
+      "ownerId": "agent:writer",
+      "reviewerId": "agent:lead",
+      "dependsOn": ["draft"],
+      "expectedEvidence": ["blog/2.4.0.md"]
+    }
+  ],
+  "learningLoop": { "mode": "off" }
+}

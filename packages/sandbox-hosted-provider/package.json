@@ -1,0 +1,27 @@
+{
+  "name": "@omega/sandbox-hosted-provider",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hosted sandbox providers (Daytona, E2B) that implement Omega's SandboxProvider and Sandbox contracts over each service's REST API.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*"
+  },
+  "devDependencies": {},
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,30 @@
+.memory-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 110px); gap: 10px; }
+.memory-controls-search { grid-template-columns: minmax(0, 1fr) minmax(0, 108px) minmax(0, 104px); }
+.memory-controls label { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--text-2); font-size: 12px; font-weight: 500; }
+.memory-controls :is(input, select), .memory-edit :is(input, textarea, select) {
+  width: 100%; min-width: 0; box-sizing: border-box; min-height: 32px; padding: 6px 10px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background-color: var(--surface); color: var(--text); font-size: 13px;
+}
+.memory-controls :is(input, select):focus, .memory-edit :is(input, textarea, select):focus { outline: none; border-color: var(--ds-border-focus); box-shadow: var(--ds-shadow-focus-input); }
+:is([data-testid="memory-drawer"], [data-testid="keyed-store-sheet"]) button:not(.icon-button, .link-button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  font-size: 13px; font-weight: 500; cursor: pointer; transition: background var(--ds-duration-fast), border-color var(--ds-duration-fast);
+}
+:is([data-testid="memory-drawer"], [data-testid="keyed-store-sheet"]) button:not(.icon-button, .link-button):hover:not(:disabled) { background: var(--ds-bg-hover); }
+:is([data-testid="memory-drawer"], [data-testid="keyed-store-sheet"]) button:not(.icon-button, .link-button):disabled { color: var(--muted); border-color: var(--border); cursor: not-allowed; }
+.memory-drawer :is(button, input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.memory-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+.memory-open, .memory-quick-edit { display: inline-block; margin-top: 0; }
+.memory-inline-edit { margin-top: 4px; }
+.memory-inline-actions { display: flex; gap: 8px; }
+.memory-score { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.memory-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.memory-detail-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.memory-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.memory-content { margin: 0; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
+.memory-edit label { display: grid; gap: 4px; margin-bottom: 12px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.memory-edit textarea { min-height: 96px; resize: vertical; }
+.memory-store-namespaces { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.memory-store .memory-controls { align-items: end; margin-bottom: 12px; }
+.memory-store-namespaces .link-button { overflow-wrap: anywhere; }

@@ -1,0 +1,7 @@
+/**
+ * Compatibility shim / public import path for the agent browser session provider.
+ * The module lives in `./harness-os/agent-browser/`; this file preserves a stable
+ * top-level import path (`@omega/core` -> harness-os-agent-browser). See
+ * `./harness-os/agent-browser/index.ts` for the component map.
+ */
+export * from "./harness-os/agent-browser/index.js";

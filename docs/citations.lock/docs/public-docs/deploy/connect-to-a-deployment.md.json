@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/connect-to-a-deployment.md": {
+      "packages/agent-server/src/serve/auth/credential-refusal.ts:18-43": [{ "text": "/** The `WWW-Authenticate` challenge of a presented credential the server does not accept (RFC 6750 §3.1). */", "sha": "e7606c461eb0" }],
+      "packages/agent-server/src/serve/front-server.ts:449-454": [{ "text": "if (access === \"token\" && principal === undefined) {", "sha": "e11e3554d572" }],
+      "packages/agent-server/src/serve/revision-control.ts:9-16": [{ "text": "export function createDeploymentTokenCheck(tokenDigest: string): (header: string | undefined) => boolean {", "sha": "b2de57f2e3c9" }],
+      "packages/sdk/src/remote/client.ts:1400-1404": [{ "text": "}", "sha": "8be73a1f85f7" }],
+      "packages/sdk/src/remote/client.ts:2141-2145": [{ "text": "}", "sha": "0599da1621ff" }],
+      "packages/sdk/src/remote/types.ts:2310-2315": [{ "text": "*/", "sha": "f856fb4ea110" }],
+      "packages/studio-protocol/src/auth.ts:49-54": [{ "text": "/** The token a `Authorization: Bearer <token>` header carries, or undefined. */", "sha": "a8f597f84734" }],
+      "packages/studio/src/stream/run-stream.ts:28-61": [{ "text": "export async function serveRunStream(context: StudioRouteContext, runId: string): Promise<void> {", "sha": "29f6a08ead30" }]
+    }
+  }
+}

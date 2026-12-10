@@ -1,0 +1,209 @@
+# SDK release rehearsal: a manual packaging dry run that cannot publish.
+#
+# It runs only by hand (workflow_dispatch, confirmed with "dry-run"). Each of its three jobs holds contents:
+# read and no other scope, and none has a publish step (scripts/release/release-workflow.test.mjs keeps
+# it so):
+#   - package-dry-run installs, builds the engine and the SDK facade, tests the TypeScript SDK,
+#     and packs and lints its package without registry access.
+#   - install-proof builds the release under the published names in release/distribution.json (the npm
+#     `@omega/*` names are held by unrelated third parties), applied at pack time
+#     by scripts/release/ (see scripts/release/README.md), and installs it from a private registry on the
+#     runner (stage, pack, SBOM, install test).
+#   - runtime-image-dry-run builds the omega serve runtime image for linux/amd64 and linux/arm64 into an
+#     OCI archive on the runner, with its SBOM and an unsigned statement. It logs in nowhere and pushes nothing.
+#
+# Publishing is .github/workflows/publish.yml: a hand dispatch on a release tag, gated by
+# the npm-publish protected environment and the owner's approval, using npm trusted publishing.
+
+name: SDK release (manual dry-run skeleton)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "dry-run" to rehearse packaging. No publish step exists or runs.'
+        required: true
+        default: "dry-run"
+
+concurrency:
+  group: sdk-release
+  cancel-in-progress: false
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+jobs:
+  package-dry-run:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'dry-run' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build engine + SDK facade
+        run: pnpm --filter @omega/core build && pnpm --filter @omega/sdk build
+
+      - name: Test TypeScript SDK
+        run: pnpm --filter @omega/sdk test
+
+      - name: Pack TypeScript SDK (pnpm rewrites the workspace:* dependency)
+        run: pnpm --filter @omega/sdk pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Lint the packed TypeScript manifest
+        run: npx --yes publint@0.3.24 packages/sdk
+
+  # The L16 install test, in CI (the system of record for receipts): build the release under the names in
+  # release/distribution.json, write the SBOMs and the unsigned provenance statement, publish to a private
+  # Verdaccio on this runner (loopback, no uplinks, decoys under the third-party-held @omega/* names), and
+  # install into an empty project on this Linux runner and in a Linux container: omega --help, omega update,
+  # omega init (its project installs, starts and type-checks; its public dev dependencies come from the
+  # public npm registry), the quickstart, three cookbooks, omega dev. install.sh's bundle is proved to keep
+  # updating itself from a release server: it refuses a download whose sha256 does not match or that is
+  # the wrong artifact, then swaps itself to a newer version it is offered (installer-update-proof.mjs).
+  # A stranger's package planted under every @omega/* name in the user's tree never runs
+  # (hostile-tree-proof.mjs), and the bundle build refuses any run-time load of such a name.
+  # It requests no token and cannot publish anywhere else:
+  # scripts/release/publish-local.mjs refuses every public registry. Signing and the public publish are
+  # publish.yml's.
+  install-proof:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'dry-run' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Release unit tests (coordinates, rewrite, staging, SBOM, publish guard, kit)
+        run: pnpm test:release
+
+      - name: Build the CLI closure and the bundle
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter '@omega/cli...' --sort build && node packages/cli/scripts/bundle.mjs
+
+      - name: install.sh's bundle updates itself (no server, up to date, rollback, bad sha256 or wrong artifact refused, swap to a newer version, uninstall)
+        run: node scripts/release/installer-update-proof.mjs --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/installer-proof" --receipt "$RUNNER_TEMP/installer-update-proof.json"
+
+      - name: Stage, pack, SBOM and provenance (nothing is published)
+        run: node scripts/release/build-release.mjs --out "$RUNNER_TEMP/release"
+
+      - name: Hostile tree (a stranger's package under every @omega/* name in the project, the global prefix and above; none may run)
+        run: node scripts/release/hostile-tree-proof.mjs --release "$RUNNER_TEMP/release/npm" --work "$RUNNER_TEMP/hostile-tree" --receipt "$RUNNER_TEMP/release/hostile-tree-proof.json"
+
+      - name: Studio e2e kit (CLI bundle + fixture, sha256 MANIFEST) and its consumer check
+        run: |
+          node scripts/pack-studio-e2e-kit.mjs --release "$RUNNER_TEMP/release/npm" --out "$RUNNER_TEMP/studio-kit"
+          node scripts/pack-studio-e2e-kit.mjs --check "$RUNNER_TEMP/studio-kit"
+          node scripts/publish-studio-ui.mjs --release "$RUNNER_TEMP/release/npm"
+
+      - name: Private-registry install proof (runner and Linux container)
+        run: node scripts/release/registry-proof.mjs --release "$RUNNER_TEMP/release/npm" --work "$RUNNER_TEMP/proof" --receipt "$RUNNER_TEMP/release/registry-proof.json"
+
+      - name: Keep the release artifacts and receipts of this run
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-install-proof
+          path: |
+            ${{ runner.temp }}/release/npm/
+            ${{ runner.temp }}/release/registry-proof.json
+            ${{ runner.temp }}/release/hostile-tree-proof.json
+            ${{ runner.temp }}/release/release-server/install.sh
+            ${{ runner.temp }}/installer-update-proof.json
+            ${{ runner.temp }}/studio-kit/MANIFEST.json
+          if-no-files-found: ignore
+
+  # The omega serve runtime image, rehearsed: scripts/release/runtime-image.mjs stages the build context a local
+  # deploy builds (the same Dockerfile and contract label), refuses native addons in it, builds linux/amd64 and
+  # linux/arm64 (under QEMU) into an OCI archive, loads an amd64 build to check its contract label, and writes the
+  # CycloneDX SBOM and an unsigned in-toto statement over the index digest. Every command it runs passes
+  # assertNothingLeavesHost first: no login, no push. Signing is proved by hand on a throwaway host
+  # (--local-registry: a loopback registry:2 and a throwaway key); publishing would be a publish.yml job.
+  runtime-image-dry-run:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.confirm == 'dry-run' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Runtime image script tests
+        run: node --test scripts/release/runtime-image.test.mjs scripts/release/release-workflow.test.mjs
+
+      - name: Build the CLI closure
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter '@omega/cli...' --sort build
+
+      - name: Build linux/amd64 and linux/arm64 into an OCI archive (nothing is pushed)
+        run: node scripts/release/runtime-image.mjs --dry-run --out "$RUNNER_TEMP/runtime-image"
+
+      - name: The OCI archive holds the two-architecture image index
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/runtime-image/runtime.oci.tar"
+          tar -xOf "$archive" index.json
+          digest=$(tar -xOf "$archive" index.json | jq -r '.manifests[0].digest | sub("^sha256:"; "")')
+          { tar -xOf "$archive" index.json; tar -xOf "$archive" "blobs/sha256/$digest"; } |
+            jq -s -e '[.[].manifests[]?.platform | select(.) | "\(.os)/\(.architecture)"] as $found | (["linux/amd64", "linux/arm64"] - $found) == []'
+
+      - name: Keep the SBOM, statement and receipt of this run
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: runtime-image-dry-run
+          path: |
+            ${{ runner.temp }}/runtime-image/runtime-image.sbom.cdx.json
+            ${{ runner.temp }}/runtime-image/runtime-image.intoto.json
+            ${{ runner.temp }}/runtime-image/runtime-image.json
+          if-no-files-found: ignore

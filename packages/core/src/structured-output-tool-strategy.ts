@@ -1,0 +1,130 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { OmegaStructuredOutputSpec, OmegaStructuredRawRunResult, OmegaStructuredRunResult, OmegaStructuredValidationResult } from "./framework.js";
+import type { OmegaRuntime, OmegaRuntimeRunOptions } from "./runtime.js";
+import type { AgentSpec, JsonObject, JsonValue, ModelResponse, ToolDefinition } from "./types.js";
+import { NO_SERVER_TOOLS, offersNoServerTools } from "./agent-tool-allowlist.js";
+import { runWithScopedTools } from "./tool-scope.js";
+import { validateWithStandardSchema, type OmegaStandardSchemaResult } from "./standard-schema.js";
+import { modelResponseOutputTruncation } from "./model-finish-reason-output-cap.js";
+import { OmegaStructuredOutputError } from "./structured-output-repair.js";
+import { structuredToolPartialStream } from "./structured-output-partial.js";
+
+const TERMINAL_TOOL = "final_answer";
+interface ToolStrategyScope {
+  readonly runtime: OmegaRuntime;
+  readonly agent: AgentSpec;
+  readonly schema: JsonObject;
+  readonly validate: (value: JsonValue, schema: JsonObject) => OmegaStructuredValidationResult;
+  readonly maxRepairs: number;
+  readonly standardSchema: OmegaStructuredOutputSpec<unknown>["standardSchema"];
+  standardResult: OmegaStandardSchemaResult<unknown>;
+  answer: string | undefined;
+  repairs: number;
+  accepted: boolean;
+  error: string;
+}
+const scopes = new AsyncLocalStorage<ToolStrategyScope>();
+export function structuredOutputToolScope(runtime: OmegaRuntime, agent: AgentSpec): ToolStrategyScope | undefined {
+  const scope = scopes.getStore();
+  // Array identity survives run-local spec copies, but excludes unrelated nested runs.
+  return scope?.runtime === runtime && scope.agent.tools === agent.tools ? scope : undefined;
+}
+
+/** One run's synthetic tool; never registered globally or executed on success. The run streams only
+ * when `onPartial` is set: the terminal tool's argument deltas feed it, and nothing else is published.
+ */
+export async function runWithStructuredOutputTool<T>(
+  runtime: OmegaRuntime,
+  agent: AgentSpec,
+  output: OmegaStructuredOutputSpec<T>,
+  options: OmegaRuntimeRunOptions,
+  maxRepairs: number,
+  validate: ToolStrategyScope["validate"],
+  includeRaw: boolean,
+  run: (agent: AgentSpec, checkedOutput: OmegaStructuredOutputSpec<T>, repairs: () => number, options: OmegaRuntimeRunOptions) => Promise<OmegaStructuredRunResult<T> | OmegaStructuredRawRunResult<T>>,
+  onPartial?: (partial: { readonly value: unknown; readonly complete: false }) => void
+): Promise<OmegaStructuredRunResult<T> | OmegaStructuredRawRunResult<T>> {
+  if ((runtime.streaming !== "off" && onPartial === undefined) || options.onModelStreamEvent !== undefined) {
+    throw new TypeError('Structured output tool strategy does not support streaming; set streaming: "off" and omit onModelStreamEvent, or stream partials with onStructuredPartial.');
+  }
+  if (output.schema === undefined) throw new TypeError("Structured output tool strategy requires an output schema.");
+  if (runtime.tools.get(TERMINAL_TOOL) !== undefined || agent.tools?.includes(TERMINAL_TOOL)) {
+    throw new TypeError(`The reserved structured output tool name ${TERMINAL_TOOL} collides with a user tool; rename it.`);
+  }
+  const { toolAccess: _all, ...base } = agent;
+  const prepared: AgentSpec = {
+    ...base,
+    instructions: `${agent.instructions}\n\nFinish by calling ${TERMINAL_TOOL} with the structured answer. Call it alone, not with other tools.`,
+    tools: [...(agent.tools ?? runtime.tools.list().map((tool) => tool.name)), TERMINAL_TOOL],
+    // The terminal tool makes the list non-empty: an agent that offered no server tool still offers none.
+    ...(offersNoServerTools(agent) ? { [NO_SERVER_TOOLS]: true } : {})
+  };
+  const scope: ToolStrategyScope = {
+    runtime, agent: prepared, schema: output.schema, validate, maxRepairs, repairs: 0, accepted: false, error: "",
+    standardSchema: output.standardSchema, standardResult: { value: undefined }, answer: undefined
+  };
+  const terminal: ToolDefinition = {
+    name: TERMINAL_TOOL,
+    description: output.description ?? "Return the final structured answer and end the run.",
+    inputSchema: output.schema,
+    annotations: { readOnly: true, idempotent: true },
+    // Invalid calls take the normal failed-tool-result path, even if validateToolInput is disabled.
+    execute() { throw new Error(scope.error || "Invalid structured output terminal call."); }
+  };
+  return scopes.run(scope, () => runWithScopedTools(runtime.tools, [terminal], async () => {
+    // Replay the validation result, not the user's transform. Exhaustion finishes the runtime first,
+    // so the normal structured-output error retains the completed run, usage and validation issues.
+    const result = await run(prepared, { ...output, standardSchema: { "~standard": {
+      version: 1, vendor: "omega", validate: () => scope.standardResult as OmegaStandardSchemaResult<T>
+    } } }, () => scope.repairs, onPartial === undefined ? options : {
+      ...options, onModelStreamEvent: structuredToolPartialStream(onPartial, TERMINAL_TOOL)
+    }).catch((error: unknown) => {
+      // Raw-mode validation accounts for terminal repairs at the source; preserve other thrown errors unchanged.
+      if (!includeRaw && error instanceof OmegaStructuredOutputError) throw error.withRepairs(error.repairs + scope.repairs, error.usage);
+      throw error;
+    });
+    if (!scope.accepted) throw new Error(`Structured output tool strategy requires a ${TERMINAL_TOOL} call.`);
+    if ("raw" in result && result.parsingError !== null) return result;
+    const completed = "raw" in result ? result.raw : result.run;
+    if (completed.content !== scope.answer) throw new Error("Structured output terminal answer changed after validation.");
+    return "raw" in result ? result : { ...result, repairs: result.repairs + scope.repairs };
+  }));
+}
+
+/** Called after model middleware, before any tool effects; normal final-answer checks still run. */
+export async function structuredOutputToolResponse(runtime: OmegaRuntime, agent: AgentSpec, response: ModelResponse): Promise<ModelResponse> {
+  const scope = structuredOutputToolScope(runtime, agent);
+  if (scope === undefined) return response;
+  scope.accepted = false;
+  scope.error = "";
+  if (response.decline !== undefined || modelResponseOutputTruncation(response) !== undefined) return response;
+  const calls = response.toolCalls ?? [];
+  const terminal = calls.find((call) => call.name === TERMINAL_TOOL);
+  if (terminal === undefined) {
+    if (calls.length === 0) throw new Error(`Structured output tool strategy requires a ${TERMINAL_TOOL} call.`);
+    return response;
+  }
+  if (calls.length !== 1 || response.handoff !== undefined) {
+    throw new Error(`${TERMINAL_TOOL} must be the only tool call, with no handoff.`);
+  }
+  // The same validator as runJson must reject candidates before the terminal turn is consumed.
+  const validation = scope.validate(terminal.arguments, scope.schema);
+  scope.standardResult = terminal.argumentsError === undefined ? { value: terminal.arguments } : { issues: [{ message: terminal.argumentsError }] };
+  const standard = validation.passed && terminal.argumentsError === undefined && scope.standardSchema !== undefined
+    ? await validateWithStandardSchema({ "~standard": { ...scope.standardSchema["~standard"], validate: async (value) => {
+        scope.standardResult = await scope.standardSchema!["~standard"].validate(value);
+        return scope.standardResult;
+      } } }, terminal.arguments) : undefined;
+  const error = terminal.argumentsError ?? (!validation.passed ? validation.errors.join("; ") : standard?.ok === false ? standard.errors.join("; ") : undefined);
+  if (error !== undefined) {
+    scope.error = `Invalid input for ${TERMINAL_TOOL}: ${error}. Fix the arguments and call the tool again.`;
+    if (scope.repairs < scope.maxRepairs) {
+      scope.repairs += 1;
+      return response;
+    }
+  }
+  scope.accepted = true;
+  const { toolCalls: _calls, ...answer } = response;
+  scope.answer = JSON.stringify(terminal.arguments);
+  return { ...answer, content: scope.answer };
+}

@@ -1,0 +1,7 @@
+/mode auto-edit
+/task-tree run Add a CONTRIBUTING.md that tells contributors how to run the tests --route elastic --wait-ms 2000 --max-steps 6
+/tasks
+/merge-task bg-2
+/task-tree drive --wait-ms 2000 --max-steps 6
+/task-tree
+/diff

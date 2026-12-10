@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/protocols/workflow-runtime-providers.md": {
+      "packages/cli/src/runtime-adapter-command.ts:200-233": [{ "text": "async function admitRuntimeAdapterProviderKit(args: readonly string[], io: RuntimeAdapterCommandIo): Promise<number> {", "sha": "f0653d18652d" }],
+      "packages/workflow-graph-provider/src/approvals.ts:189-268": [{ "text": "/**", "sha": "ede2ab0b12a7" }],
+      "packages/workflow-graph-provider/src/index.ts:1089-1137": [{ "text": "function workflowResultToProviderResponse(", "sha": "378e2cbf4547" }],
+      "packages/workflow-graph-provider/src/index.ts:1187-1307": [{ "text": "async function resolvePreviousGraphRun(", "sha": "d7833c61f751" }],
+      "packages/workflow-graph-provider/src/index.ts:221-236": [{ "text": "export async function startOmegaGraphWorkflowRuntimeProvider(", "sha": "e16e9de520fb" }],
+      "packages/workflow-graph-provider/src/index.ts:310-546": [{ "text": "/**", "sha": "e9fb8aba7866" }],
+      "packages/workflow-graph-provider/src/index.ts:399-404": [{ "text": "const namedApproval = approvalStepNamedByWorkflowResumes(config.workflow, request.metadata);", "sha": "391362269629" }],
+      "packages/workflow-graph-provider/src/index.ts:523-539": [{ "text": "} catch (error) {", "sha": "9dfb2e931edf" }],
+      "packages/workflow-graph-provider/src/index.ts:784-878": [{ "text": "export async function runOmegaGraphWorkflowRuntimeProviderKit(", "sha": "f56167bd743c" }],
+      "packages/workflow-local-provider/src/index.ts:167-240": [{ "text": "export async function startOmegaLocalWorkflowRuntimeProvider(", "sha": "d8c79341a05f" }],
+      "packages/workflow-local-provider/src/index.ts:185-195": [{ "text": "const server = createServer((request, response) => {", "sha": "c08da36933a0" }],
+      "packages/workflow-local-provider/src/index.ts:333-385": [{ "text": "export async function runOmegaLocalWorkflowRuntimeProviderKit(", "sha": "47d7ed3f5ae0" }],
+      "packages/workflow-local-provider/src/index.ts:397-451": [{ "text": "async function handleRequest(", "sha": "2d42f9504f7c" }],
+      "packages/workflow-local-provider/src/index.ts:460-595": [{ "text": "async function answerInvocation(", "sha": "ee90bcd8aebc" }],
+      "packages/workflow-local-provider/src/index.ts:473-483": [{ "text": "if (isJsonObject(invocation.metadata) && Object.hasOwn(invocation.metadata, \"workflowApprovals\")) {", "sha": "fe65ccfdbd43" }],
+      "packages/workflow-local-provider/src/index.ts:500-513": [{ "text": "let result: OmegaLocalWorkflowRuntimeInvocationResponse;", "sha": "40eb2b659fa0" }],
+      "packages/workflow-local-provider/src/index.ts:602-613": [{ "text": "function parseJsonBody(raw: string): JsonObject {", "sha": "b8c4edb823eb" }],
+      "packages/workflow-local-provider/src/request-boundary.ts:32-203": [{ "text": "/**", "sha": "054835fd927c" }],
+      "packages/workflow-local-provider/src/request-boundary.ts:61-203": [{ "text": "export function resolveProviderRequestBoundary(config: ProviderRequestBoundaryConfig): ProviderRequestBoundary {", "sha": "5a4d1d2449cf" }],
+      "packages/workflow-runtime-adapter/package.json:9-11": [{ "text": "\"bin\": {", "sha": "e7c6bef288de" }],
+      "packages/workflow-runtime-adapter/src/cli.ts:43-146": [{ "text": "export async function workflowRuntimeProviderKitCli(", "sha": "4b3744151160" }],
+      "packages/workflow-runtime-adapter/src/index.ts:1395-1405": [{ "text": "function conformanceStatus(", "sha": "2f508688ef3b" }],
+      "packages/workflow-runtime-adapter/src/index.ts:317": [{ "text": "export const OMEGA_WORKFLOW_RUNTIME_PROVIDER_CONFORMANCE_KIT_PROTOCOL = \"omega-workflow-runtime-provider-conformance-kit/v0\" as const;", "sha": "abf6c65a99a2" }],
+      "packages/workflow-runtime-adapter/src/index.ts:417-899": [{ "text": "export async function runOmegaWorkflowRuntimeAdapterConformance(", "sha": "cabc22436525" }],
+      "packages/workflow-runtime-adapter/src/index.ts:959-1047": [{ "text": "export async function runOmegaWorkflowRuntimeProviderConformanceKit(", "sha": "f583dd5c24ef" }],
+      "packages/workflow-runtime-adapter/src/metadata-approvals-gate.ts:34-139": [{ "text": "export async function metadataApprovalsGate(", "sha": "c99c3bcbcf91" }],
+      "packages/workflow-runtime-adapter/src/request-boundary-gates.ts:42-182": [{ "text": "/**", "sha": "ad47528bc457" }, { "text": "/**", "sha": "ad47528bc457" }]
+    }
+  }
+}

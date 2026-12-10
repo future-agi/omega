@@ -1,0 +1,1267 @@
+{
+  "x-omega-fragment": "fork",
+  "paths": {
+    "/studio/v1/runs/{runId}/fork": {
+      "post": {
+        "operationId": "forkRun",
+        "summary": "Start a NEW run on the run's thread from one of its checkpoints. An empty or absent patch replays it. Native bridge checkpoints are replay-only: nonempty edits return HTTP 409 (checkpoint_not_forkable). For workflow checkpoints, node edits use JSON Pointers in the outputs of nodes that finished in that step and route again. State contributions apply through channel reducers in order; a state-only fork resumes without rerouting. The parent run never changes. The new run keeps only decisions made at or before the checkpoint; a later one asks again.",
+        "tags": [
+          "Runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioForkRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "dryRun",
+            "in": "query",
+            "required": false,
+            "description": "`1`: answer the plan only; nothing is created and no receipt is written.",
+            "schema": {
+              "enum": [
+                "1",
+                "true"
+              ]
+            }
+          },
+          {
+            "name": "Prefer",
+            "in": "header",
+            "required": false,
+            "description": "`respond-async` answers 202 at the new run's first event; otherwise the call waits for it and answers 201.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replaying the same key (for 24 hours) returns the same resource and creates nothing; another request with it gets 422.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The plan (dryRun=1): what would run, what is kept, what asks again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioForkPreview"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new run as it ended (or paused, or waits), and the plan it ran.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioForkResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Started (a background run): the new run as of its first event, and its plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioForkResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid fork request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Can't fork from this checkpoint (checkpoint_not_forkable: a node it relies on no longer exists), the code changed and acknowledgeDrift was not set (drift_not_acknowledged), the workflow graph changed since the checkpoint and allowGraphChange was not true, the entry cannot run, or a request with this Idempotency-Key is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The checkpoint or patch does not fit the run: checkpoint_not_found, checkpoint_not_replayable, patch_requires_after_step_checkpoint, patch_unknown_node, patch_forbidden_node_kind, patch_out_of_scope, patch_invalid_pointer, fork_child_level (each names the step or node to use instead when there is one), or an Idempotency-Key used for another request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/threads/{threadId}/checkpoints/{checkpointId}/subgraphs": {
+      "get": {
+        "operationId": "listThreadSubgraphCheckpoints",
+        "summary": "The declared subgraphs' own checkpoints that belong to this root checkpoint's step (Python LangGraph bridge entries with a `checkpointer=True` subgraph), newest first, at most 64 (then `truncated`). Fork one with `checkpointId` and `checkpointNs` on the fork request. Reads never block a run.",
+        "tags": [
+          "Threads"
+        ],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "The thread id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "checkpointId",
+            "in": "path",
+            "required": true,
+            "description": "A ROOT checkpoint id from the thread's history.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subgraph checkpoints, without values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSubgraphCheckpoints"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thread, or the checkpoint is not on this thread (checkpoint_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A write holds the thread (thread_busy), or the entry cannot replay subgraph checkpoints (subgraph_replay_unsupported).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/threads/{threadId}/copy": {
+      "post": {
+        "operationId": "copyThread",
+        "summary": "Copy a thread and every run on it (records, events, checkpoints, lineage) under new ids: the copy and the original are independent from then on. With checkpointId (a bridge agent that describes threadFork only) the new thread holds only the runs on that checkpoint's ancestry, its last run ending at the checkpoint, each copied run related as copy and the last one naming the checkpoint as parentCheckpointId; a thread that cannot fork natively is refused (checkpoint_not_forkable), and nothing is written.",
+        "tags": [
+          "Threads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioThreadCopyRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "The thread id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new thread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid copy request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No thread has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run on the thread is executing (thread_busy).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "checkpointId is not a checkpoint of one of the thread's own runs (checkpoint_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/threads/{threadId}/state": {
+      "post": {
+        "operationId": "updateThreadState",
+        "summary": "Write values as a node's output (asNode; default: the one node that finished there) at a checkpoint of the thread's newest run (default: its newest after-step checkpoint with a next step). The write is a NEW paused run on the thread that executes nothing; Continue runs on from it. A state update is seen by GET state, history and Continue; a new turn with fresh input starts from the conversation session, not the edited checkpoint. Leave values out and name asNode (with no checkpointNs) to write that node's own output back as a new checkpoint.",
+        "tags": [
+          "Threads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioThreadStateUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "The thread id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new paused run, the fork plan it holds and its state (the values; next: what Continue runs).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioThreadStateUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a valid state update.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No thread has this id, or checkpoint lookup finds no matching checkpointId (in checkpointNs if given) or no writable checkpoint in the named native namespace when checkpointId is omitted (checkpoint_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A non-bridge thread has no run (thread_has_no_state), a run on the thread executes or waits to start (thread_busy), its entry's threads are append-only or cannot run here (checkpoint_not_forkable, entry_unavailable), the code changed and acknowledgeDrift was not set, or the workflow graph changed since the checkpoint and allowGraphChange was not true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "On a fresh state-editable LangGraph bridge thread, checkpointId is supplied (checkpoint_not_found) or both checkpointId and asNode are omitted (as_node_required). Otherwise no checkpoint fits when none is named, a bridge checkpoint lacks a mapped root (checkpoint_not_found), several nodes finished there (as_node_required), an edit to projected agent messages targets a checkpoint before the answer (agent_messages_before_answer), or the values do not fit the node's output (patch_unknown_node, patch_forbidden_node_kind, patch_out_of_scope, patch_invalid_pointer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/threads/{threadId}/seed": {
+      "post": {
+        "operationId": "seedThread",
+        "summary": "Seed a Python LangGraph bridge thread's first native state before any run (LangGraph's threads.create supersteps): one native checkpoint per superstep, each superstep's updates applied in order. No node executes and no run is created.",
+        "tags": [
+          "Threads"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioThreadSeedRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "The thread id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thread, still with no run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not valid JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No thread has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The thread's entry cannot seed natively (checkpoint_not_forkable), the thread has a run or native state already (invalid_run), or it is busy (thread_busy).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is larger than the Studio request body limit (the maxRequestBodyBytes server option, 200000 bytes by default); the route reads its body with that limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The body is not a valid seed, or the bridge refused it (undeclared state keys, node or command); nothing was seeded (invalid_request).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The seed did not complete; the bridge thread's checkpoints were deleted or the delete was not confirmed (run_failed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioForkPatchOperation": {
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "enum": [
+            "replace",
+            "add",
+            "remove"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "nodeId",
+        "op",
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkStatePatchOperation": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string"
+        },
+        "update": {}
+      },
+      "required": [
+        "channel",
+        "update"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkPatch": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioForkPatchOperation"
+          },
+          "maxItems": 100
+        },
+        "state": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioForkStatePatchOperation"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "At most 100 operations total across nodes and state."
+    },
+    "StudioForkRequest": {
+      "type": "object",
+      "properties": {
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "patch": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/StudioForkPatchOperation"
+              },
+              "maxItems": 100
+            },
+            {
+              "$ref": "#/components/schemas/StudioForkPatch"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "acknowledgeDrift": {
+          "type": "boolean"
+        },
+        "allowGraphChange": {
+          "type": "boolean"
+        },
+        "allowUnfingerprintedCheckpoint": {
+          "type": "boolean"
+        },
+        "ns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "preset": {
+          "$ref": "#/components/schemas/StudioPresetRef"
+        },
+        "asNode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointNs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "required": [
+        "checkpointId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSubgraphCheckpoint": {
+      "type": "object",
+      "properties": {
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointNs": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "next": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "checkpointId",
+        "checkpointNs",
+        "ns",
+        "group",
+        "nodeId",
+        "createdAt",
+        "next"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSubgraphCheckpoints": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioSubgraphCheckpoint"
+          },
+          "maxItems": 64
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "truncated"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkSettings": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunPreset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "was": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunPreset"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changedNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "preset",
+        "was",
+        "changedNodeIds"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkPlan": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "fork",
+            "replay"
+          ]
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0 = replay from the workflow input (the pre-execution boundary)"
+        },
+        "editedNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "inheritedNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reroute": {
+          "type": "object",
+          "properties": {
+            "removedEdgeIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "addedEdgeIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "removedEdgeIds",
+            "addedEdgeIds"
+          ],
+          "additionalProperties": false
+        },
+        "frontier": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "wasFrontier": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "willRun": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "nowUnreachable": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "inheritedDecisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bag": {
+                "enum": [
+                  "workflowApprovals",
+                  "workflowResumes"
+                ]
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "nodeId",
+              "bag",
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "droppedDecisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bag": {
+                "enum": [
+                  "workflowApprovals",
+                  "workflowResumes"
+                ]
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "nodeId",
+              "bag",
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "drift": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "warn"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nodeIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "acknowledged": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "status",
+            "reason",
+            "nodeIds",
+            "acknowledged"
+          ],
+          "additionalProperties": false
+        },
+        "notRewound": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "settings": {
+          "$ref": "#/components/schemas/StudioForkSettings"
+        },
+        "loops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioForkLoopPlan"
+          }
+        },
+        "graphChange": {
+          "type": "object",
+          "properties": {
+            "warning": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "warning"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "runId",
+        "checkpointId",
+        "step",
+        "editedNodeIds",
+        "inheritedNodeIds",
+        "reroute",
+        "frontier",
+        "wasFrontier",
+        "willRun",
+        "nowUnreachable",
+        "inheritedDecisions",
+        "droppedDecisions",
+        "drift",
+        "notRewound"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkPreview": {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "$ref": "#/components/schemas/StudioForkPlan"
+        }
+      },
+      "required": [
+        "plan"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkResult": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/components/schemas/StudioRunView"
+        },
+        "plan": {
+          "$ref": "#/components/schemas/StudioForkPlan"
+        }
+      },
+      "required": [
+        "run",
+        "plan"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunLineage": {
+      "type": "object",
+      "properties": {
+        "relation": {
+          "enum": [
+            "fork",
+            "replay",
+            "copy"
+          ]
+        },
+        "parentRunId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parentCheckpointId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parentStep": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "0 = replay from the workflow input (the pre-execution boundary)"
+        },
+        "rootRunId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "editedNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "inheritedNodeIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "relation",
+        "parentRunId",
+        "parentCheckpointId",
+        "parentStep",
+        "rootRunId",
+        "editedNodeIds",
+        "inheritedNodeIds",
+        "reason",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "StudioThreadCopyRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[\\x20-\\x7e]+$"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioThreadStateUpdate": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "object"
+        },
+        "asNode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpointNs": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "reason": {
+          "type": "string"
+        },
+        "acknowledgeDrift": {
+          "type": "boolean"
+        },
+        "allowGraphChange": {
+          "type": "boolean"
+        },
+        "allowUnfingerprintedCheckpoint": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioThreadSeedUpdate": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "object"
+        },
+        "command": {
+          "type": "object"
+        },
+        "asNode": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "asNode"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "values"
+          ]
+        },
+        {
+          "required": [
+            "command"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "StudioThreadSeedSuperstep": {
+      "type": "object",
+      "properties": {
+        "updates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioThreadSeedUpdate"
+          },
+          "minItems": 1,
+          "maxItems": 128
+        }
+      },
+      "required": [
+        "updates"
+      ],
+      "additionalProperties": false
+    },
+    "StudioThreadSeedRequest": {
+      "type": "object",
+      "properties": {
+        "supersteps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioThreadSeedSuperstep"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        }
+      },
+      "required": [
+        "supersteps"
+      ],
+      "additionalProperties": false
+    },
+    "StudioThreadStateUpdateResult": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/components/schemas/StudioRunView"
+        },
+        "plan": {
+          "$ref": "#/components/schemas/StudioForkPlan"
+        },
+        "state": {
+          "$ref": "#/components/schemas/StudioRunState"
+        }
+      },
+      "required": [
+        "run",
+        "plan",
+        "state"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

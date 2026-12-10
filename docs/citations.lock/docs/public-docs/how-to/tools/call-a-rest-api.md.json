@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/call-a-rest-api.md": {
+      "packages/core/src/openapi.ts:1135-1137": [{ "text": "if (!ref.startsWith(\"#/\")) {", "sha": "6c07f32f2cad" }],
+      "packages/core/src/openapi.ts:136-167": [{ "text": "export interface OpenApiRetryPolicy {", "sha": "1e67e1ce8187" }],
+      "packages/core/src/openapi.ts:18-111": [{ "text": "export interface OpenApiImportOptions {", "sha": "e1cb46642dba" }],
+      "packages/core/src/openapi.ts:1994-1996": [{ "text": "function globalEnv(): Readonly<Record<string, string | undefined>> {", "sha": "3efb5e54fbd8" }],
+      "packages/core/src/openapi.ts:2003-2013": [{ "text": "function normalizeRetryPolicy(policy: OpenApiRetryPolicy | undefined): NormalizedOpenApiRetryPolicy {", "sha": "81113e747800" }],
+      "packages/core/src/openapi.ts:2015-2023": [{ "text": "function paginationPolicyForOperation(", "sha": "24c2c9fada1d" }],
+      "packages/core/src/openapi.ts:2065-2067": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "975693e437e7" }],
+      "packages/core/src/openapi.ts:2065-2091": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "767677f52c1e" }],
+      "packages/core/src/openapi.ts:306": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "2da7729dfbe5" }],
+      "packages/core/src/openapi.ts:306-360": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "3563501a01df" }],
+      "packages/core/src/openapi.ts:317": [{ "text": "env: options.env ?? globalEnv(),", "sha": "8b67d1865667" }],
+      "packages/core/src/openapi.ts:321": [{ "text": "timeoutMs: positiveInteger(options.timeoutMs) ?? 30_000,", "sha": "a8d24127e2b4" }],
+      "packages/core/src/openapi.ts:384-385": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "bb30cc4ce104" }],
+      "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
+      "packages/core/src/openapi.ts:466-504": [{ "text": "function inputSchema(parameters: ParameterInfo[], requestBody: RequestBodyInfo | undefined): JsonObject {", "sha": "b42db47ee294" }],
+      "packages/core/src/openapi.ts:53-58": [{ "text": "/**", "sha": "c96e20eaf244" }],
+      "packages/core/src/openapi.ts:606-615": [{ "text": "return {", "sha": "934ce9d51c18" }],
+      "packages/core/src/openapi.ts:876-920": [{ "text": "): void {", "sha": "55e38aff2d1d" }],
+      "packages/core/src/openapi.ts:967-986": [{ "text": "function credentialValue(", "sha": "34a6dd024fbe" }]
+    }
+  }
+}

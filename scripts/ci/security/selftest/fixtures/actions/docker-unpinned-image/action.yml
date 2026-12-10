@@ -1,0 +1,8 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): exactly one defect, a Docker action whose image is a tag, not a digest.
+# Only the self-test seeds reference it, so GitHub never runs it. Every other rule of the workflow
+# policy and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-docker-unpinned-image
+description: A Docker action that runs whatever the tag points at today.
+runs:
+  using: docker
+  image: docker://alpine:3.20

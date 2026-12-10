@@ -1,0 +1,203 @@
+# Inspect a workflow run
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/workflows/hw1/inspect/history.test.ts evidence=ci applies-to=cli,sdk -->
+
+List the workflow runs a run store holds, read what each step of one run did, and follow the approvals and resumes that continued it.
+
+## When to use
+
+- **A run did something unexpected** and you need to see each step ([steps](#steps)).
+- **You follow approvals and resumes** that continued a run ([Follow the lineage from code](#follow-the-lineage-from-code)).
+- **Support asks what happened to a request** ([List the runs](#list-the-runs)).
+
+## When not to use
+
+- **You want traces in an observability tool** ([Export traces to OTLP](../production/export-traces-to-otlp.md)).
+- **You need a tamper-evident record** of tool calls ([Audit every tool call](../tools/audit-every-tool-call.md)).
+
+## Before you start
+
+- A built checkout: [Installation](../../get-started/installation.md).
+- A store with runs. `omega workflow run` saves to `.omega/workflow-runs.json` by default, and [Pause for human approval](pause-for-human-approval.md) saves one from code.
+- Read [Run stores](../../orchestration/workflows-execution.md#run-stores) first.
+
+## Steps
+
+<!-- steps -->
+### List the runs
+
+Run the built CLI in the directory that holds `.omega/`:
+
+<!-- verified-by: examples/docs/how-to/workflows/hw1/inspect/history.test.ts -->
+```bash
+node packages/cli/dist/index.js workflow list
+node packages/cli/dist/index.js workflow list --status waiting
+```
+
+Each line is one run, oldest first: its id, status and workflow, then its counts of steps, checkpoints and stream events. A waiting run past its wait or approval deadline shows as `expired` in `list`, `get` and `evidence`, whether or not a read has marked it, and `--status waiting` still lists it. The `--status` flag keeps `succeeded`, `failed` or `waiting` runs. The `--run-store <path>` flag reads another store, and a path ending in `.sqlite`, `.sqlite3` or `.db` opens SQLite.
+
+### Read one run
+
+<!-- verified-by: examples/docs/how-to/workflows/hw1/inspect/history.test.ts -->
+```bash
+node packages/cli/dist/index.js workflow get <runId>
+node packages/cli/dist/index.js workflow get <runId> --json
+```
+
+The text shows the status, the counts, the output, and a failed step with its error. `--json` adds the graph, the input, every checkpoint with its state, and the metadata, which holds the lineage.
+
+### See what each step did
+
+<!-- verified-by: examples/docs/how-to/workflows/hw1/inspect/history.test.ts -->
+```bash
+node packages/cli/dist/index.js workflow evidence <runId>
+node packages/cli/dist/index.js workflow evidence <runId> --json
+```
+
+One line per step record, in order: its superstep, input and output. A step that waited for approval and was then decided appears twice. `--json` adds every checkpoint and the run's stream events.
+
+<details><summary>Source</summary>
+
+The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:93-107`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:361-365`). Store selection: `packages/cli/src/run-stores.ts:18-30`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
+
+</details>
+
+### Follow the lineage from code
+
+An approval or resume saved in place keeps the run's id, and `continueWorkflowRunRecord` adds it to `workflowRunLineage` (`WORKFLOW_RUN_LINEAGE_METADATA_KEY`):
+
+<!-- include: examples/docs/how-to/workflows/hw1/inspect/history.ts#L3-L21 -->
+```ts
+import {
+  FileWorkflowRunStore,
+  summarizeWorkflowRunLineage,
+  workflowRunContinuations,
+  workflowRunEvidence,
+  workflowRunLineageRunIds
+} from "@omega/core";
+
+// Step 4: read one run's steps and lineage from code.
+export async function history(runId: string, storePath = ".omega/workflow-runs.json") {
+  const record = await new FileWorkflowRunStore(storePath).get(runId);
+  if (record === undefined) throw new Error(`No workflow run ${runId} in ${storePath}`);
+  const steps = workflowRunEvidence(record).steps.map( // (1)
+    (step) => `${step.superstep} ${step.nodeId} ${step.status}`);
+  const lineage = summarizeWorkflowRunLineage(record); // (2)
+  const continuations = workflowRunContinuations(record).map( // (3)
+    (item) => `${item.source} from ${item.checkpointId} -> ${item.status}`);
+  return { steps, lineage, continuations, runIds: workflowRunLineageRunIds(record) }; // (4)
+}
+```
+
+<!-- annotations -->
+1. The view `evidence` prints: every step record, with the checkpoints that name it.
+2. Status, the number of continuations, their run ids, and the latest one.
+3. Each continuation's run id, starting checkpoint, status, and the command that made it (`source`).
+4. Every run id this stored run has executed under, oldest first.
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:705-747`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
+
+</details>
+
+## Check that it works
+
+This script runs the release-notes workflow twice with the CLI's keyless `echo` provider, approves the first run, then runs the commands above and the code of the last step. Ids are replaced and long lines cut:
+
+<!-- verified-by: examples/docs/how-to/workflows/hw1/inspect/check.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/workflows/hw1/inspect/check.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/workflows/hw1/inspect/check.ts -->
+```text
+$ omega workflow list
+Workflow run store: .omega/workflow-runs.json
+Runs: 2
+
+- <approved> succeeded workflow=release-notes steps=5 checkpoints=6 events=25
+- <waiting> waiting workflow=release-notes steps=3 checkpoints=3 events=14
+
+$ omega workflow get <approved>
+Workflow run: <approved>
+Store: .omega/workflow-runs.json
+Workflow: release-notes
+Trace: <trace>
+Status: succeeded
+Steps: 5
+Checkpoints: 6
+Stream events: 25
+
+Output: {"notes":"Echo: Faster cold start","approved":true}
+
+$ omega workflow evidence <approved>
+Workflow evidence: <approved>
+Store: .omega/workflow-runs.json
+Workflow: release-notes
+Status: succeeded
+Stream events: 25
+Agent runs: 1 (child workflows included)
+Output: {"notes":"Echo: Faster cold start","approved":true}
+
+- input succeeded step=0 input=Faster cold start output=Faster cold start
+- draft succeeded step=1 input=Faster cold start output={"id":"<run>","agentId":"writer","sessionId":"<sess...
+- sign-off waiting step=2 input=Echo: Faster cold start output={"waiting":{"kind":"approval","nodeId":"sign...
+- sign-off succeeded step=3 input=Echo: Faster cold start output={"kind":"approval","nodeId":"sign-off","ap...
+- final succeeded step=4 input={"notes":"Echo: Faster cold start","approved":true} output={"notes":"Echo: F...
+
+history.ts:
+steps: 0 input succeeded | 1 draft succeeded | 2 sign-off waiting | 3 sign-off succeeded | 4 final succeeded
+lineage: succeeded, 1 continuation
+continuation: omega-cli-approval from <workflow_checkpoint> -> succeeded
+run ids: <approved>, <workflow_run>
+```
+
+The approved run has five step records: `sign-off` waited in superstep 2 and was decided in 3. Its lineage holds one continuation, made by `omega workflow approve` under its own run id.
+
+## Variations
+
+- **Query the store from your own code.** `list --json` prints `summarizeWorkflowRunRecord` of each `store.list(status)` record, plus `expiry` (`workflowRunExpiryMark`) while the run is marked expired; a run past its deadline reads `expired` without the mark; `await SqliteWorkflowRunStore.open(path)` opens a SQLite store.
+- **Read a run with child workflows.** A child is its own run, so its steps are not in the parent's record. The evidence lists each `workflow` or `map` step's `childRuns` (run id, status, `agentRuns`), and its `agentRuns` total counts every child's agent runs once, as the eval judge `workflow.max_agent_runs` does.
+- **Look at the agent inside a step.** An agent step's record holds its run's trace id, `runtimeTraceId`, which [Observability](../../production/observability.md) shows how to read.
+- **Go back to an earlier point.** Resume any checkpoint you found here: [Fork a run from a checkpoint](fork-a-run-from-a-checkpoint.md).
+
+<details><summary>Source</summary>
+
+`list --json` prints `summarizeWorkflowRunRecord` for each run, plus `expiry` from `workflowRunExpiryMark` while the run is marked: `packages/cli/src/workflow-run-store-command.ts:125-129`. The SQLite store: `packages/core/src/sqlite.ts:1721-1728`. A step's `runtimeTraceId`: `packages/core/src/workflow.ts:386`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - A resume or approval saved in place replaces the stored result. The lineage keeps each continuation's run id, trace id, checkpoint and status, not its earlier output.
+> - Runs leave a store only per thread, through a store's optional `deleteByThread` (every run of a thread) or `pruneThread` (trims what each run keeps); otherwise a store file grows with every run.
+> - SQLite stores keep inputs and outputs unencrypted. [Known issue](../../help/known-issues.md#plain-text-run-stores).
+
+<details><summary>Source</summary>
+
+A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:237-275`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1811-1857`.
+
+</details>
+
+## If something goes wrong
+
+- `Workflow run not found: <runId>`: the id is not in this store. Check `--run-store`, and that you are in the directory whose `.omega/` holds the run. More in [Workflows and durable runs](../../help/troubleshooting/workflows-and-durable-runs.md).
+- `Runs: 0`: the run was not saved. `omega workflow run` saves a run only when it returns, and `--no-run-store` turns saving off.
+
+<details><summary>Source</summary>
+
+`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:1944-1953`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
+
+</details>
+
+## Related
+
+<!-- cards -->
+- [Workflows](../../orchestration/workflows-execution.md#omega-workflow): every `omega workflow` command.
+- [Pause for human approval](pause-for-human-approval.md): where continuations come from.
+- [Stored run options](../../orchestration/workflows-options.md#workflowruncontinuationinput): every field of `WorkflowRunContinuationInput`.
+- [CLI reference](../../reference/cli.md#omega-workflow): every flag of `omega workflow`.
+<!-- /cards -->

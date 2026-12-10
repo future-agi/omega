@@ -1,0 +1,238 @@
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { execGit } from "./git-exec.js";
+import { boundIdentifier, createIdentifierSuffix } from "../identifiers.js";
+
+/**
+ * P1 — every git call here runs OFF the event loop with a deadline (`execGit`). These functions are
+ * reached from `/background coder …`, `/cancel-task`, lane settlement and `/merge-task`, all on the
+ * thread that renders the TUI; the old `execFileSync` calls froze the screen for the length of a full
+ * checkout, and a held lock or a blocking post-checkout hook hung it indefinitely.
+ */
+const GIT_METADATA_TIMEOUT_MS = 15_000;
+const GIT_WORKTREE_ADD_TIMEOUT_MS = 120_000;
+const GIT_WORKTREE_REMOVE_TIMEOUT_MS = 60_000;
+const GIT_DIFF_TIMEOUT_MS = 30_000;
+const GIT_DIFF_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+
+export interface ChatBackgroundWorktree {
+  readonly path: string;
+  readonly branch: string;
+  readonly baseRef: string;
+  readonly createdAt: string;
+  readonly status?: string;
+  readonly diffStat?: string;
+  readonly diffSummary?: string;
+  /**
+   * F-TREE-08 — the dependency work this checkout started from (e.g. `bg-1 (draft)`), when it was added
+   * from a commit of that work rather than from `HEAD`. Its diff is then this lane's change on top of it.
+   */
+  readonly baseFrom?: string;
+}
+
+export type ChatBackgroundWorktreeResult =
+  | { readonly ok: true; readonly worktree: ChatBackgroundWorktree }
+  | { readonly ok: false; readonly reason: string };
+
+export async function prepareBackgroundWorktree(input: {
+  readonly workspaceRoot: string;
+  readonly sessionId: string;
+  readonly taskId: string;
+  /** Deadline for `git worktree add` (checkout + hooks). Defaults to 120 s. */
+  readonly timeoutMs?: number;
+  /**
+   * F-TREE-08 — add the checkout from this commit (a dependent lane's base, from
+   * `commitTaskTreeLaneBase`) instead of `HEAD`; `from` names the work it holds.
+   */
+  readonly base?: { readonly commit: string; readonly from: string };
+}): Promise<ChatBackgroundWorktreeResult> {
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) {
+    return { ok: false, reason: "not_git_workspace" };
+  }
+  const startPoint = input.base?.commit ?? "HEAD";
+  const baseRef = (await gitOutput(topLevel, ["rev-parse", "--short", startPoint])) ?? startPoint;
+  const safeSession = sanitizeRefPart(input.sessionId);
+  const branch = `omega/chat/${safeSession}/${input.taskId}-${createIdentifierSuffix()}`;
+  const root = path.join(
+    tmpdir(),
+    "omega-chat-worktrees",
+    hashPath(topLevel),
+    safeSession,
+    input.taskId
+  );
+  if (existsSync(root)) {
+    return { ok: false, reason: "worktree_path_exists" };
+  }
+  try {
+    await mkdir(path.dirname(root), { recursive: true });
+    await execGit(["-C", topLevel, "worktree", "add", "-b", branch, root, startPoint], {
+      cwd: topLevel,
+      timeoutMs: input.timeoutMs ?? GIT_WORKTREE_ADD_TIMEOUT_MS
+    });
+  } catch (error) {
+    // A failed or timed-out add can leave a half-made checkout and its branch behind; release both
+    // so the lane degrades cleanly and a retry is not refused with `worktree_path_exists`.
+    await removeBackgroundWorktree({ workspaceRoot: topLevel, worktree: { path: root, branch } }).catch(() => false);
+    return { ok: false, reason: errorSummary(error) };
+  }
+  return {
+    ok: true,
+    worktree: {
+      path: root,
+      branch,
+      baseRef,
+      createdAt: new Date().toISOString(),
+      ...(input.base !== undefined ? { baseFrom: input.base.from } : {})
+    }
+  };
+}
+
+/**
+ * Removes a background worktree checkout + its `omega/chat/*` branch. Best-effort and fail-soft:
+ * `git worktree remove --force` first (unregisters it), then a plain `rm -rf` fallback so a broken
+ * registration can't strand 136MB on disk, then `git worktree prune` to drop stale metadata.
+ * Every checkout this module creates MUST eventually pass through here (merge, cancel, or the
+ * age sweep below) — the missing removal path is exactly what filled a 926GB disk with leaked
+ * checkouts before this existed.
+ */
+export async function removeBackgroundWorktree(input: {
+  readonly workspaceRoot: string;
+  readonly worktree: Pick<ChatBackgroundWorktree, "path" | "branch">;
+}): Promise<boolean> {
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) {
+    return false;
+  }
+  let removed = false;
+  try {
+    await execGit(["-C", topLevel, "worktree", "remove", "--force", input.worktree.path], {
+      cwd: topLevel,
+      timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS
+    });
+    removed = true;
+  } catch {
+    // Unregistered or half-deleted → fall through to the filesystem removal.
+  }
+  if (existsSync(input.worktree.path)) {
+    try {
+      await rm(input.worktree.path, { recursive: true, force: true });
+      removed = true;
+    } catch {
+      // Still in use (e.g. a live process cwd) — the sweep gets another chance later.
+    }
+  }
+  if (input.worktree.branch.startsWith("omega/chat/")) {
+    await gitOutput(topLevel, ["branch", "-D", input.worktree.branch]);
+  }
+  await gitOutput(topLevel, ["worktree", "prune"]);
+  return removed;
+}
+
+/**
+ * Reclaims ABANDONED background worktrees for this repo (crashed sessions, interrupted tests,
+ * never-merged lanes): removes every sibling under this repo's tmpdir bucket older than
+ * `maxAgeMs` (default 24h). Runs at background-runtime startup; returns how many were removed.
+ */
+export async function sweepStaleBackgroundWorktrees(input: {
+  readonly workspaceRoot: string;
+  readonly maxAgeMs?: number;
+}): Promise<number> {
+  const topLevel = await gitOutput(input.workspaceRoot, ["rev-parse", "--show-toplevel"]);
+  if (topLevel === undefined) {
+    return 0;
+  }
+  const bucket = path.join(tmpdir(), "omega-chat-worktrees", hashPath(topLevel));
+  if (!existsSync(bucket)) {
+    return 0;
+  }
+  const cutoff = Date.now() - (input.maxAgeMs ?? 24 * 60 * 60 * 1000);
+  let removedCount = 0;
+  let entries: readonly string[];
+  try {
+    entries = await readdir(bucket);
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    const candidate = path.join(bucket, entry);
+    try {
+      if ((await stat(candidate)).mtimeMs >= cutoff) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    try {
+      await execGit(["-C", topLevel, "worktree", "remove", "--force", candidate], {
+        cwd: topLevel,
+        timeoutMs: GIT_WORKTREE_REMOVE_TIMEOUT_MS
+      });
+    } catch {
+      // Session buckets nest task dirs (not worktree roots themselves) — plain removal handles both.
+    }
+    try {
+      await rm(candidate, { recursive: true, force: true });
+      removedCount += 1;
+    } catch {
+      // Busy — next sweep.
+    }
+  }
+  await gitOutput(topLevel, ["worktree", "prune"]);
+  return removedCount;
+}
+
+export async function summarizeBackgroundWorktree(worktree: ChatBackgroundWorktree): Promise<ChatBackgroundWorktree> {
+  const [status, diffStat, diff] = await Promise.all([
+    gitOutput(worktree.path, ["status", "--short", "--untracked-files=normal"]),
+    gitOutput(worktree.path, ["diff", "--stat", "HEAD"], GIT_DIFF_TIMEOUT_MS),
+    gitOutput(worktree.path, ["diff", "--color=never", "HEAD"], GIT_DIFF_TIMEOUT_MS)
+  ]);
+  return {
+    ...worktree,
+    status: status ?? "",
+    diffStat: diffStat ?? "",
+    diffSummary: truncate(diff ?? "", 6000)
+  };
+}
+
+async function gitOutput(
+  cwd: string,
+  args: readonly string[],
+  timeoutMs: number = GIT_METADATA_TIMEOUT_MS
+): Promise<string | undefined> {
+  try {
+    return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs, maxBufferBytes: GIT_DIFF_MAX_BUFFER_BYTES })).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeRefPart(value: string): string {
+  const safe = value
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const readable = safe.length > 0 ? safe : "session";
+  // Keep a deterministic digest at the end. Truncating only the readable prefix made distinct
+  // UUID-backed sessions share one checkout path (and branch) once their ids exceeded 48 chars.
+  return boundIdentifier(readable, 48);
+}
+
+function hashPath(value: string): string {
+  return createHash("sha1").update(path.resolve(value)).digest("hex").slice(0, 12);
+}
+
+function truncate(value: string, maxChars: number): string {
+  return value.length <= maxChars ? value : `${value.slice(0, maxChars)}\n... truncated ...`;
+}
+
+function errorSummary(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message.slice(0, 160);
+  }
+  return String(error).slice(0, 160);
+}

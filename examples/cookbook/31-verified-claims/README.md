@@ -1,0 +1,349 @@
+# 31 · Verified claims: memory that has to be proven first
+<!-- page: type=recipe status=ready evidence=ci backed-by=examples/cookbook/31-verified-claims/index.test.mjs applies-to=sdk -->
+
+Demonstrates: [Truth and promotion](../../../docs/public-docs/memory/truth-and-promotion.md) · [Event log](../../../docs/public-docs/memory/event-log.md) · [Governed processes](../../../docs/public-docs/orchestration/governed-processes.md) · [Store only verified claims](../../../docs/public-docs/how-to/memory/store-only-verified-claims.md)
+
+An agent turns an out-of-date runbook into claims about a billing service, and only the claims that a check proves against the real config file reach the next session. When the file changes, a re-check takes a fact back.
+
+The recipe is a config auditor in four stages:
+
+1. The agent records three claims. Each starts `unverified`, and the memory view a later session reads does not show it.
+2. A check per claim runs against the config file. Two claims pass and are promoted to `durable`. The region claim fails, stays hidden, and its [receipt](../../../docs/public-docs/reference/glossary.md#receipt) says why.
+3. The config file changes. The re-check of `retries` fails, and the recipe rolls that promotion back.
+4. Everything is on disk, so a restarted process derives the same tiers.
+
+## When to use
+
+- **Agents write facts that may be wrong, and only checked facts should be reused.** See [4. Verify, decide, promote](#4-verify-decide-promote).
+- **A check can read the source of truth, such as a config file.** See [3. The check reads the file as it is now](#3-the-check-reads-the-file-as-it-is-now).
+- **A fact must be withdrawn when its source changes.** See [6. Take a fact back when the file changes](#6-take-a-fact-back-when-the-file-changes).
+
+## When not to use
+
+- **No code can check the facts, and a person must decide.** Use [33 · Team memory with review](../33-team-memory-with-review/README.md).
+- **Facts go stale on a known date.** Let them expire: [32 · Time travel and expiring lessons](../32-time-travel-and-expiring-lessons/README.md).
+
+## Run it
+
+Run it from your checkout, after `pnpm install && pnpm build` at the repository root ([Installation](../../../docs/public-docs/get-started/installation.md)).
+
+<!-- tabs sync=run -->
+<!-- tab: No API key -->
+<!-- verified-by: examples/cookbook/31-verified-claims/index.test.mjs -->
+```bash
+node examples/cookbook/31-verified-claims/index.mjs
+```
+
+<!-- output-of: node examples/cookbook/31-verified-claims/index.mjs -->
+```text
+agent: Recorded 3 claims from the runbook. None is verified yet.
+visible before verification: 0
+passed -> promote -> durable: The billing service retries a failed charge 3 times.
+failed -> reject -> unverified: The billing service runs in us-east-1.  (nonzero_exit: exit 1 (exited): region is eu-west-1, not us-east-1)
+passed -> promote -> durable: The billing service gives up on a charge after 30000 ms.
+next session is told:
+  - The billing service retries a failed charge 3 times.
+  - The billing service gives up on a charge after 30000 ms.
+config changed, rolled back -> unverified: The billing service retries a failed charge 3 times.  (nonzero_exit: exit 1 (exited): retries is 5, not 3)
+next session is told:
+  - The billing service gives up on a charge after 30000 ms.
+```
+<!-- tab: Your provider -->
+> [!CAUTION]
+> This calls the model you name and bills that vendor's account.
+
+Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
+
+Not run by CI:
+
+```text
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/31-verified-claims/index.mjs
+OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/31-verified-claims/index.mjs
+```
+
+The auditor usually makes two model calls: one turn to record claims and one to answer. If the model asks for a tool on the answer turn, the runtime refuses the call and allows one more turn without tools, so a run makes three calls at most. A live model writes its own claim text, but the checks still decide every verdict against the file, and they never call a model.
+<!-- /tabs -->
+
+<details><summary>Source</summary>
+
+The answer-turn retry is at `packages/core/src/runtime.ts:6076-6088`. The recipe caps the live model at three calls (`examples/cookbook/31-verified-claims/index.mjs:76`) and runs the agent with `maxTurns: 1` (`examples/cookbook/31-verified-claims/index.mjs:92`).
+
+</details>
+
+## How it works
+
+Claims live on the [memory event log](../../../docs/public-docs/reference/glossary.md#memory-event-log) of the [governed runtime](../../../docs/public-docs/reference/glossary.md#governed-runtime). `harness.os` holds that log (`os.memory`), the verifier that runs checks (`os.reality`), and the promotion kernel with its ledger (`os.promotion`).
+
+### 1. Start the governed runtime
+
+<details><summary>Imports</summary>
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L14-L19 -->
+```js
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runAgent, tool } from "@omega/core";
+import { defineHarness } from "../../../packages/sdk/dist/index.js";
+import { isMain, tempDir } from "../_shared/fixtures.mjs";
+import { liveOrScripted, toolOutputs } from "@omega/core/testing";
+```
+
+</details>
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L21-L33 -->
+```js
+// The service the claims are about. In production the config file already exists; here the recipe
+// writes it to a temp dir. The runbook is out of date about the region.
+export const SERVICE_CONFIG = { retries: 3, region: "eu-west-1", timeoutMs: 30000 };
+export const RUNBOOK =
+  "Billing service runbook (last edited 2025): it retries failed charges 3 times, runs in us-east-1, " +
+  "and gives up on a charge after 30000 ms.";
+export const SCOPE = { id: "workspace:acme", scope: "workspace", workspaceId: "acme" };
+
+// 1. A file-backed harness. `rootDir` holds the memory event log (memory/events.jsonl) and the promotion
+//    ledger (promotion/decisions.jsonl), where promotion decisions are recorded.
+export async function startHarness(rootDir) {
+  return defineHarness({ name: "config-auditor", rootDir }).start();
+}
+```
+
+With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`. The recipe imports the built `@omega/sdk` by relative path. In your app, import `defineHarness` from `@omega/sdk`; `@omega/core` exports the same function.
+
+<details><summary>Source</summary>
+
+`defineHarness` is defined at `packages/core/src/harness-os/sdk/define-harness.ts:75` and exported by `@omega/sdk` at `packages/sdk/src/index.ts:28`. The ledger path is set at `packages/core/src/harness-os/runtime/create-harness-os.ts:443` and the event log path at `packages/core/src/harness-os/runtime/create-harness-os.ts:465`.
+
+</details>
+
+### 2. The agent writes claims, and claims start unverified
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L35-L56 -->
+```js
+// 2. The agent's only tool writes a `claim` event. A claim is unverified until promoted, and a memory
+//    view hides unverified claims, so nothing the agent writes here is trusted yet.
+export function createNoteClaimTool(harness) {
+  return tool({
+    name: "note_claim",
+    description: "Record one claim about the billing service's config. Claims are checked before anyone relies on them.",
+    inputSchema: {
+      setting: { type: "string", enum: Object.keys(SERVICE_CONFIG) },
+      value: { type: "string" },
+      text: { type: "string" }
+    },
+    execute: ({ setting, value, text }) => {
+      const event = harness.os.memory.append({
+        kind: "claim",
+        scope: SCOPE,
+        producer: { id: "config-auditor", source: "tool" },
+        content: { text, data: { setting, value } }
+      });
+      return { claimId: event.id, tier: harness.os.memory.effectiveTier(event.id) };
+    }
+  });
+}
+```
+
+The event log is append-only and hash-chained, with two truth tiers: `unverified` and `durable`. `effectiveTier` returns `durable` only while a `promote` event for the claim carries a decision that allows promotion and is still in force in the ledger. So every new claim is `unverified`.
+
+The claim keeps the setting and the value in `content.data`, so the check can be rebuilt from the event alone. Two rules apply to every append:
+
+- `producer.source` must be one of the log's fixed sources, such as `runtime`, `tool` or `user`. Any other value, such as `agent`, throws `MEV_INVALID_PRODUCER`.
+- The governed runtime screens content events for secrets before they reach the log. A claim that holds, say, an AWS access key is refused with `MEV_WRITE_GUARD_BLOCKED`.
+
+<details><summary>Source</summary>
+
+The tiers are declared at `packages/memory/src/event-log/types.ts:34`. `effectiveTier` is at `packages/memory/src/event-log/event-log.ts:368-374`, and the promotion it looks for at `packages/memory/src/event-log/event-log.ts:530-544`. The producer check is at `packages/memory/src/event-log/validation.ts:21-23`. The write gate is at `packages/core/src/harness-os/runtime/guarded-memory.ts:42-46`.
+
+</details>
+
+### 3. The check reads the file as it is now
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L96-L106 -->
+```js
+// 4. The check. It runs as its own process and reads the file as it is NOW, so a claim is judged by
+//    the config, not by the agent or by this process. Exit 0 means the claim is true.
+const CHECK_PROGRAM = [
+  "const [file, setting, value] = process.argv.slice(1);",
+  "const actual = String(JSON.parse(require('node:fs').readFileSync(file, 'utf8'))[setting]);",
+  "if (actual !== value) { console.error(`${setting} is ${actual}, not ${value}`); process.exit(1); }"
+].join("\n");
+
+export function checkCommand(configFile, { setting, value }) {
+  return [process.execPath, "-e", CHECK_PROGRAM, configFile, setting, value];
+}
+```
+
+A check is a command. Every governed runtime registers a command oracle, `harness-os-command-oracle`, which reads the argv from `subject.metadata.command`, spawns it with no shell, and passes when it exits 0. The model picks the setting from an enum and writes the value. Your code builds the argv, so the value reaches the check as one argument, never as shell text.
+
+<details><summary>Source</summary>
+
+The oracle is registered at `packages/core/src/harness-os/runtime/create-harness-os.ts:389-391` and reads its argv at `packages/core/src/harness-os/runtime/command-routes.ts:49-62`. Without a sandbox route it spawns with no shell at `packages/core/src/harness-os/reality/command-oracle.ts:211`.
+
+</details>
+
+### 4. Verify, decide, promote
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L108-L151 -->
+```js
+// 5. Verify every unverified claim: the reality harness runs the check under a ground-truth contract
+//    and returns a receipt; the promotion kernel decides over the receipt (and records the decision in
+//    the ledger); only a `promote` decision can be appended as a `promote` event.
+export async function verifyClaims(harness, configFile) {
+  const { os } = harness;
+  const contract = os.contracts.createGroundTruthContract({
+    subjectKind: "memory",
+    requiredTrustTier: "strong",
+    allowedOracleKinds: ["execution"]
+  });
+  const outcomes = [];
+  for (const event of os.memory.list()) {
+    if (event.kind !== "claim" || os.memory.effectiveTier(event.id) !== "unverified") continue;
+    const receipt = await os.reality.verify({
+      subject: { kind: "memory", id: event.id, metadata: { command: checkCommand(configFile, event.content.data) } },
+      contract
+    });
+    const decision = os.promotion.decide({
+      subject: { kind: "memory", id: event.id },
+      producer: { id: event.producer.id },
+      receipts: [receipt],
+      contract
+    });
+    if (decision.decision === "promote") {
+      os.memory.append({
+        kind: "promote",
+        scope: event.scope,
+        producer: { id: "config-verifier", source: "runtime" },
+        targetEventId: event.id,
+        promotionDecision: decision,
+        groundTruthReceiptRef: receipt.id
+      });
+    }
+    outcomes.push({
+      claimId: event.id,
+      claim: event.content.text,
+      receipt: receipt.status,
+      why: receipt.checks[0]?.summary,
+      decision: decision.decision,
+      tier: os.memory.effectiveTier(event.id)
+    });
+  }
+  return outcomes;
+}
+```
+
+Three pieces, each with one job:
+
+- **The contract** says what counts as proof: a receipt about a `memory` subject, from an `execution` oracle, at trust tier `strong`.
+- **`os.reality.verify`** runs the check and returns a receipt: `passed` or `failed`, with a one-line `summary` that ends with the check's stderr.
+- **`os.promotion.decide`** applies the promotion rules to the receipts and records the decision in the ledger, refusals included. A failed receipt gives `reject` with code `failed_receipt`, no receipt gives `needs_human` (`no_receipt`), and a producer that graded its own work gives `reject` (`self_authored_grader`).
+
+Only a `promote` decision is appended as a `promote` event, and the log checks it again. It refuses a decision that does not allow promotion (`MEV_DECISION_NOT_PROMOTING`). Inside a governed runtime it also refuses a `promote` decision that the ledger did not record (`MEV_DECISION_NOT_EFFECTIVE`), so a decision minted outside the harness cannot promote anything.
+
+`harness.os.promoteMemoryVerified({ eventId, producer, verifyCommand })` does the three steps in one call. It always runs the check itself, and it throws `MemoryPromotionRefusedError` when the decision is not `promote`.
+
+<details><summary>Source</summary>
+
+The receipt rules are at `packages/core/src/harness-os/promotion/rules.ts:147` (`no_receipt`), `packages/core/src/harness-os/promotion/rules.ts:178` (`failed_receipt`) and `packages/core/src/harness-os/promotion/rules.ts:346` (`self_authored_grader`). The log's two refusals are at `packages/memory/src/event-log/event-log.ts:595` and `packages/memory/src/event-log/event-log.ts:599`, and the harness resolves effectiveness against its ledger at `packages/core/src/harness-os/runtime/create-harness-os.ts:470-473`. `promoteMemoryVerified` is at `packages/core/src/harness-os/runtime/verified-memory-promotion.ts:142`, with its input at `packages/core/src/harness-os/runtime/verified-memory-promotion.ts:79-100`.
+
+</details>
+
+### 5. What the next session sees
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L153-L157 -->
+```js
+// 6. What the next session is told: a memory view over the scope. Views hide unverified claims by
+//    default (includeUnverified: false), so only promoted facts appear.
+export function verifiedFacts(harness) {
+  return harness.defineMemoryView({ id: "billing-facts", scope: SCOPE }).entries();
+}
+```
+
+A memory view is what a later session reads. `includeUnverified` defaults to `false`, and the view skips a `claim` that is still `unverified`. Each entry carries its `tier`, its `promotionDecisionId` and the claim text, which is what you render into the next agent's instructions.
+
+<details><summary>Source</summary>
+
+The default is at `packages/core/src/harness-os/sdk/define-memory-view.ts:79`, and the skip at `packages/memory/src/event-log/translator.ts:143-147`.
+
+</details>
+
+### 6. Take a fact back when the file changes
+
+<!-- include: examples/cookbook/31-verified-claims/index.mjs#L159-L180 -->
+```js
+// 7. Re-check durable facts when the config changes. A fact whose check now fails has its promotion
+//    rolled back in the ledger, and the memory log derives `unverified` again at once.
+export async function revalidate(harness, configFile) {
+  const { os } = harness;
+  const contract = os.contracts.createGroundTruthContract({
+    subjectKind: "memory",
+    requiredTrustTier: "strong",
+    allowedOracleKinds: ["execution"]
+  });
+  const rolledBack = [];
+  for (const fact of verifiedFacts(harness)) {
+    const event = os.memory.getEvent(fact.eventId);
+    const receipt = await os.reality.verify({
+      subject: { kind: "memory", id: event.id, metadata: { command: checkCommand(configFile, event.content.data) } },
+      contract
+    });
+    if (receipt.status === "passed") continue;
+    os.promotion.rollback(fact.promotionDecisionId, { reason: `re-check failed: ${receipt.checks[0]?.summary}`, actor: "config-verifier" });
+    rolledBack.push({ claim: fact.text, why: receipt.checks[0]?.summary, tier: os.memory.effectiveTier(event.id) });
+  }
+  return rolledBack;
+}
+```
+
+A promotion is a statement about the file at the moment the check ran. `revalidate` re-runs the check for every durable fact and calls `os.promotion.rollback` for each one that now fails. The rollback is a new ledger entry: a `reject` decision whose `rollbackRef` names the decision it undoes.
+
+The log asks the ledger on every read whether a decision is still in force, so the fact is `unverified` again at once. Nothing is deleted: the claim, its `promote` event and both decisions stay on the hash chain.
+
+<details><summary>Source</summary>
+
+`rollback` is at `packages/core/src/harness-os/runtime/promotion-rollback.ts:132-174`. The log re-checks effectiveness on every tier lookup at `packages/memory/src/event-log/event-log.ts:530-544`.
+
+</details>
+
+## What the test proves
+
+[`index.test.mjs`](index.test.mjs) runs the recipe with no API key and asserts that:
+
+- the model made two calls, was offered only `note_claim`, and the second call had tools switched off;
+- the three tool calls wrote three `claim` events with the right text, data, scope and producer, each `unverified`, and the view showed none of them;
+- verification gave `passed/promote/durable`, `failed/reject/unverified` and `passed/promote/durable`, the ledger holds all three decisions, and each `promote` event cites its receipt;
+- the log refused the rejected decision, and a `promote` decision minted outside the ledger, and the claim stayed `unverified`;
+- after the config changed, only the retries fact was rolled back, the rollback names the original decision, and the chain still verifies;
+- a fresh harness over the same `rootDir` derives the same tiers, and the chain verifies over all 5 events;
+- `promoteMemoryVerified` promotes on a passing check, refuses a failing one with `memory_promotion_refused`, and records both decisions.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - A check proves only what its command tests. The oracle passes on exit code 0, so a command that always exits 0 promotes every claim.
+> - The check is a local process with no shell and no sandbox. It inherits the harness process's environment and times out after 120 seconds by default. Build the argv in your code, and never run a command a model wrote.
+> - Nothing re-checks a fact by itself. Until your code calls `revalidate` or `os.promotion.rollback`, for example from a deploy hook, a durable fact can be stale.
+> - `os.promotion.decide` decides over the receipts you pass, including an old one. `promoteMemoryVerified` always runs a fresh check.
+> - A memory view hides only `claim` events. An `observe` or `lesson` event is shown with `tier: "unverified"`, so write anything that must be proven first as a `claim`.
+> - Truth tiers exist only on the governed runtime's event log. The record stores, such as `InMemoryMemoryStore` and `FileMemoryStore`, have none.
+
+<details><summary>Source</summary>
+
+The default command timeout is at `packages/core/src/harness-os/reality/internal.ts:24`. The child process gets the parent's environment, with any variables the check sets merged on top (`packages/core/src/harness-os/reality/command-oracle.ts:237-242`). A view filters only `claim` events at `packages/memory/src/event-log/translator.ts:143-147`.
+
+</details>
+
+## Try this
+
+- Make the check always pass: change `process.exit(1)` to `process.exit(0)` in `CHECK_PROGRAM`. The region claim is promoted and reaches the briefing, and four tests go red.
+- Replace the loop body of `verifyClaims` with one call to `harness.os.promoteMemoryVerified`, passing `checkCommand(configFile, event.content.data)` as `verifyCommand`. Catch `MemoryPromotionRefusedError` for the region claim.
+- Record the runbook as `observe` events instead of `claim` events. The view now shows all three, each with `tier: "unverified"`.
+
+## Next
+
+<!-- cards -->
+- [Store only verified claims](../../../docs/public-docs/how-to/memory/store-only-verified-claims.md): the same flow as numbered steps.
+- [Truth and promotion](../../../docs/public-docs/memory/truth-and-promotion.md): tiers, receipts, contracts and decisions in full.
+- [32 · Time travel and expiring lessons](../32-time-travel-and-expiring-lessons/README.md): ask what memory said on a past date, and let lessons expire.
+- [33 · Team memory with review](../33-team-memory-with-review/README.md): a person, not a check, approves what the team keeps.
+<!-- /cards -->

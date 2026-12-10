@@ -1,0 +1,12 @@
+{
+  "name": "pydantic-ai-sample",
+  "entries": [],
+  "bridge": {
+    "command": ["/opt/sample/bin/python", "-I", "-B", "server.py", "agent"],
+    "env": ["ANTHROPIC_API_KEY"]
+  },
+  "build": {
+    "systemPackages": ["python3", "python3-venv"],
+    "dockerfileLines": ["RUN python3 -m venv /opt/sample && /opt/sample/bin/pip install --no-cache-dir 'pydantic-ai-slim[anthropic]==2.63.0'"]
+  }
+}

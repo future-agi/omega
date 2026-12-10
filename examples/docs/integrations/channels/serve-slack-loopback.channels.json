@@ -1,0 +1,17 @@
+{
+  "slack": [
+    {
+      "deploymentId": "slack-loopback",
+      "entryId": "desk",
+      "teamId": "TLOOPBACK",
+      "appId": "ALOOPBACK",
+      "botUserId": "ULOOPBOT",
+      "allowedChannels": ["CLOOPBACK"],
+      "allowedUsers": ["ULOOPADA"],
+      "indicators": false,
+      "format": "plain",
+      "signingSecretRef": { "env": "SLACK_SIGNING_SECRET" },
+      "botTokenRef": { "env": "SLACK_BOT_TOKEN" }
+    }
+  ]
+}

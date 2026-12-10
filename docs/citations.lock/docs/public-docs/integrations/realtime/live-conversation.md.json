@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/realtime/live-conversation.md": {
+      "packages/core/src/deep-voice-pipeline.ts:424-593": [{ "text": "async speculate(partial, speculateOptions): Promise<SpeculativeTurn> {", "sha": "9eede17f0fb0" }],
+      "packages/core/src/deep-voice-pipeline.ts:430-440": [{ "text": "if (inFlight !== undefined) {", "sha": "8f04e4dccae2" }],
+      "packages/core/src/deep-voice-pipeline.ts:544": [{ "text": "const need: SemanticNeed = { needsAudio: true };", "sha": "46c0bfa5603c" }],
+      "packages/core/src/deep-voice-pipeline.ts:544-553": [{ "text": "const need: SemanticNeed = { needsAudio: true };", "sha": "1eea9256690e" }],
+      "packages/core/src/live-conversation.ts:270-334": [{ "text": "class BoundedDeliveryQueue {", "sha": "b7956ee27ba6" }],
+      "packages/core/src/live-conversation.ts:346-412": [{ "text": "export interface LiveConversation {", "sha": "366218157510" }],
+      "packages/core/src/live-conversation.ts:483": [{ "text": "const need: SemanticNeed = options.need ?? { needsTranscript: true };", "sha": "252d0d9103a8" }],
+      "packages/core/src/live-conversation.ts:508-512": [{ "text": "async (frame) => {", "sha": "44e48d1470ba" }],
+      "packages/core/src/live-conversation.ts:61-71": [{ "text": "* KNOWN V0 LIMITATION — SPECULATION INPUT FROZEN AT FIRST PARTIAL", "sha": "26fac005cf02" }],
+      "packages/core/src/live-conversation.ts:623-697": [{ "text": "function routeAgentResponse(result: AgentTurnResult, agentId: string): RouteResult | undefined {", "sha": "a65e330b2340" }, { "text": "function routeAgentResponse(result: AgentTurnResult, agentId: string): RouteResult | undefined {", "sha": "a65e330b2340" }],
+      "packages/core/src/live-conversation.ts:677-679": [{ "text": "if (!transportConnected) {", "sha": "c4dcb26ca740" }],
+      "packages/core/src/live-conversation.ts:681-686": [{ "text": "options.transport.send({", "sha": "e5a15078dab0" }],
+      "packages/core/src/live-conversation.ts:700-709": [{ "text": "function evaluateGovernor(result: AgentTurnResult, idx: number, agentId: string): void {", "sha": "db216089a98e" }],
+      "packages/core/src/live-conversation.ts:794-802": [{ "text": "} catch (error) {", "sha": "0f2690637696" }],
+      "packages/core/src/live-conversation.ts:821-878": [{ "text": "connect(localOffer?: Record<string, unknown>): Promise<OmegaRealtimeTransportSession> {", "sha": "58e3dee498b8" }],
+      "packages/core/src/live-conversation.ts:879-1006": [{ "text": "async ingestSignal(inbound: InboundTurnSignal): Promise<IngestResult> {", "sha": "cd949edaf709" }],
+      "packages/core/src/live-conversation.ts:912-961": [{ "text": "// `activeResponse` drives barge-in detection in the evaluator: it fires an", "sha": "e240d1fec939" }],
+      "packages/core/src/live-conversation.ts:934-961": [{ "text": "if (hasInterrupt && active !== undefined && active.speakerId !== inbound.fromId) {", "sha": "c543a4ef1ed8" }],
+      "packages/core/src/live-conversation.ts:943-948": [{ "text": "// Seize the floor for the interrupter (floor arbitration).", "sha": "92a18db55507" }],
+      "packages/core/src/realtime-latency-governor.ts:187-256": [{ "text": "evaluate(samples: readonly VoiceStageSample[]): LatencyDecision {", "sha": "220ea589d5fb" }],
+      "packages/core/src/realtime-media-quality.ts:200-344": [{ "text": "export function scoreMediaQuality(", "sha": "c074b87ef6d8" }],
+      "packages/core/src/realtime-turn-signals.ts:251-384": [{ "text": "export function evaluateRealtimeTurnSignal(", "sha": "762baf3fba5b" }],
+      "packages/core/src/realtime-turn-signals.ts:262": [{ "text": "const interruptThreshold = detection.interruptProbabilityThreshold ?? Math.max(0.72, speechThreshold);", "sha": "cf2ac2e3a3cd" }],
+      "packages/core/src/realtime.ts:1559-1567": [{ "text": "} catch (error) {", "sha": "2eabaa10d694" }],
+      "packages/core/src/realtime.ts:1588-1593": [{ "text": "async interrupt(options: RealtimeInterruptOptions | string = {}): Promise<RealtimeEvent> {", "sha": "7993375e1103" }],
+      "packages/core/src/realtime.ts:3622": [{ "text": "export function evaluateRealtimeTurnSignal(", "sha": "9acdcbfb0f61" }],
+      "packages/core/src/semantic-media-plane.ts:201-234": [{ "text": "export function selectFidelity(need: SemanticNeed, budget: FidelityBudget): SemanticFidelity {", "sha": "60a31646e086" }],
+      "packages/core/src/semantic-media-plane.ts:590-597": [{ "text": "const base: SemanticMediaFrame = {", "sha": "57fbe884bf21" }],
+      "packages/core/src/semantic-media-plane.ts:615-618": [{ "text": "const withAudioRef =", "sha": "318d52d1b744" }, { "text": "const withAudioRef =", "sha": "318d52d1b744" }],
+      "packages/core/src/speech-utterance-buffer.ts:159-184": [{ "text": "push(bytes: Uint8Array, info: OmegaUtteranceFrameInfo): Snapshot | undefined {", "sha": "4e7285e21de2" }],
+      "packages/core/src/speech-utterance-buffer.ts:196-205": [{ "text": "take(reason: OmegaUtteranceCommitReason): Snapshot | undefined {", "sha": "ad8dc31f2bed" }],
+      "packages/core/src/speech-utterance-buffer.ts:243-284": [{ "text": "export function createOmegaUtteranceBuffer(options: OmegaUtteranceBufferOptions = {}): OmegaUtteranceBuffer {", "sha": "314aca8981ae" }]
+    }
+  }
+}

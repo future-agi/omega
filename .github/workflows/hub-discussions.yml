@@ -1,0 +1,48 @@
+name: Omega Hub discussions
+
+# One Discussion per Omega Hub entry, in the "Hub" category: thumbs-up reactions on it are the entry's
+# likes. Creates missing threads only; never edits or deletes one. Needs no secret beyond GITHUB_TOKEN.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "hub/**"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print the plan and create nothing"
+        type: boolean
+        default: true
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+concurrency:
+  group: omega-hub-discussions
+  cancel-in-progress: false
+
+jobs:
+  ensure:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      discussions: write # creates a missing Hub discussion; never edits or deletes one
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      # @omega/hub is plain ESM with no dependencies, so no install or build is needed.
+      - name: Create a discussion for every entry that has none
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --category Hub --site https://docs.futureagi.com/hub --commit "$GITHUB_SHA")
+          if [ -n "$DRY_RUN" ]; then args+=(--dry-run); fi
+          node scripts/hub/ensure-discussions.mjs "${args[@]}"

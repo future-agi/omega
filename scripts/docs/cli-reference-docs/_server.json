@@ -1,0 +1,7 @@
+{
+  "$comment": "Flags of commands that talk to a hosted Omega server.",
+  "flags": {
+    "--server": "The URL of the Omega server to use.",
+    "--server-api-key-env": "The environment variable that holds the server's API key."
+  }
+}

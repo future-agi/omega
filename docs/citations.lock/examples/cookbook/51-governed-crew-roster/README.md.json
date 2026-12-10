@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/51-governed-crew-roster/README.md": {
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:657-662": [{ "text": "const societySummaries = (): readonly HarnessOsSocietySummary[] => {", "sha": "b02a2e5914f3" }],
+      "packages/core/src/harness-os/runtime/society-file-paths.ts:20-59": [{ "text": "/**", "sha": "7b43b8f8a557" }],
+      "packages/core/src/harness-os/sdk/define-society.ts:122-152": [{ "text": "for (const member of definition.members) {", "sha": "7037ed27c6ec" }],
+      "packages/core/src/harness-os/sdk/define-society.ts:96-121": [{ "text": "const nextWorkNumber = (): number => {", "sha": "4fe6d2bd5b17" }],
+      "packages/core/src/harness-os/sdk/types.ts:396-417": [{ "text": "export interface SocietyHandle {", "sha": "705812a7554d" }],
+      "packages/core/src/harness-os/society/assignments.ts:42-49": [{ "text": "export const ASSIGNMENT_TRANSITIONS: Readonly<Record<AssignmentStatus, readonly AssignmentStatus[]>> = {", "sha": "60d53680a125" }],
+      "packages/core/src/harness-os/society/helpers.ts:32-42": [{ "text": "export function normalizeCapacity(value: number | undefined): number {", "sha": "a40e7ba82577" }],
+      "packages/core/src/harness-os/society/member-selection.ts:1-35": [{ "text": "// Which society member gets work, and which one a scale-down removes.", "sha": "14149497bd29" }],
+      "packages/core/src/harness-os/society/member-selection.ts:50-94": [{ "text": "/** The member `scaleDown` removes next: the first paused member, else the least-loaded active one. */", "sha": "0b97926a0c11" }],
+      "packages/core/src/harness-os/society/scheduler.ts:231-240": [{ "text": "const overB = loadOf(b.process.id) - b.capacity;", "sha": "e1013e65f5a3" }],
+      "packages/core/src/harness-os/society/scheduler.ts:347-403": [{ "text": "const assignmentSnapshot = (a: MutableAssignment): Assignment =>", "sha": "491eb70b84a0" }],
+      "packages/core/src/harness-os/society/scheduler.ts:367-373": [{ "text": "releasedAt: c.releasedAt,", "sha": "61f37762c0fc" }],
+      "packages/core/src/harness-os/society/scheduler.ts:425-434": [{ "text": "snapshot.ledger.reduce((max, event) => Math.max(max, event.seq ?? -1), -1) + 1;", "sha": "e0b03ce9c2ed" }],
+      "packages/core/src/harness-os/society/scheduler.ts:464-493": [{ "text": "}", "sha": "9345e9122437" }],
+      "packages/core/src/harness-os/society/scheduler.ts:548-614": [{ "text": "});", "sha": "f6b6871484b1" }],
+      "packages/core/src/harness-os/society/scheduler.ts:624-649": [{ "text": "summary: `Handoff of ${assignment.workItem.id} from ${fromMember.process.id} to ${target.process.id} (${origin}).`,", "sha": "29fe44eea2bd" }],
+      "packages/core/src/harness-os/society/scheduler.ts:683-713": [{ "text": "events.push(", "sha": "b245030280c5" }],
+      "packages/core/src/harness-os/society/scheduler.ts:693-696": [{ "text": "}", "sha": "d4f2b4d66ec2" }],
+      "packages/core/src/harness-os/society/scheduler.ts:715-742": [{ "text": "deleteMemberFromIndexes(member);", "sha": "e14313569b79" }],
+      "packages/core/src/harness-os/society/scheduler.ts:792-822": [{ "text": "let member: MutableMember | undefined;", "sha": "1b5eb707dd7f" }]
+    }
+  }
+}

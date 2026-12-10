@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/agents/define-agents-in-markdown.md": {
+      "docs/OPEN-CORE-BOUNDARY.md:10": [{ "text": "| Private product repository | The hosted Future AGI product: Console, product site, managed server and control plane, billing, authentication, organization operations, desktop app, deployment, and proprietary hosted implementations. |", "sha": "dbfa02394433" }],
+      "packages/cli/src/chat/subagents.ts:32-50": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "a952bc3305b4" }],
+      "packages/core/src/harness-os-managed-agents.ts:1-8": [{ "text": "/**", "sha": "b676293fcb16" }],
+      "packages/core/src/harness-os/agent-definition/compile.ts:43-107": [{ "text": "/** Compile a definition into a `ManagedAgentSpecInput`. Pure mapping; the registry validates the result. */", "sha": "5deb2e9332af" }],
+      "packages/core/src/harness-os/agent-definition/errors.ts:15-33": [{ "text": "export type AgentDefinitionErrorCode =", "sha": "35a8c5d6e83a" }],
+      "packages/core/src/harness-os/agent-definition/frontmatter.ts:1-14": [{ "text": "/**", "sha": "539ec847698a" }],
+      "packages/core/src/harness-os/agent-definition/loader.ts:40-96": [{ "text": "/** Discover + parse every `*.md` definition in `dir`. A missing directory yields an empty result. */", "sha": "f80509c4ef85" }],
+      "packages/core/src/harness-os/agent-definition/parse.ts:30-115": [{ "text": "export const AGENT_DEFINITION_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;", "sha": "e89dd6e10d83" }]
+    }
+  }
+}

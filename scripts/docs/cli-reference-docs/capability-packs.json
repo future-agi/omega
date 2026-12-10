@@ -1,0 +1,58 @@
+{
+  "subcommands": {
+    "inspect": "Show what a capability pack contains and its fingerprint.",
+    "plan": "Check what an install still needs before it is allowed.",
+    "install": "Install a capability pack once every review is recorded.",
+    "list": "List installed capability packs.",
+    "get": "Show one installation.",
+    "verify": "Check that an installation's files still match what was installed.",
+    "journal": "Show the installation journal.",
+    "rollback": "Roll back an installation.",
+    "doctor": "Check the pack in the current directory (or `<path>`): its skill files read, their names are unique, and every skill has instructions within the size limit. A local pack's default doctor command. Exits 1 with each problem listed.",
+    "eval": "Load each skill of the pack in the current directory (or `<path>`) into a skill registry and check that it gives an agent instructions and that each trigger activates one skill only. A local pack's default eval command; it runs no model. Exits 1 with each problem listed.",
+    "check": "Run the pack's doctor or eval commands in the pack's directory and write a check report bound to this pack, which `plan` and `install` accept. Exits 1 when the check fails; the report is written either way."
+  },
+  "flags": {
+    "--source": "The kind of pack.",
+    "--source-version": "The pinned source version, such as `git:<sha>`.",
+    "--expected-fingerprint": "The fingerprint the pack must have. A match counts as provenance evidence.",
+    "--provenance-verified": "Record that the pack's origin was verified.",
+    "--permission-reviewed": "Record that the pack's permissions were reviewed.",
+    "--memory-reviewed": "Record that what the pack adds to memory was reviewed.",
+    "--rollback-ref": "A reference to roll back to if the install goes wrong.",
+    "--run-doctor": "Run the doctor check as part of the install. The report is bound to the pack fingerprint, and the install is refused if a skill file changes while it runs.",
+    "--run-eval": "Run the eval as part of the install. The report is bound to the pack fingerprint, and the install is refused if a skill file changes while it runs.",
+    "--doctor-command": "The command that runs the doctor check.",
+    "--eval-command": "The command that runs the eval.",
+    "--apply": "Make the change. Without it, only the plan is printed.",
+    "--workspace": {
+      "summary": "The workspace the pack is installed into.",
+      "default": "."
+    },
+    "--store": {
+      "summary": "The installation store.",
+      "default": ".omega/skillpacks/installations.json"
+    },
+    "--journal": {
+      "summary": "The installation journal.",
+      "default": ".omega/skillpacks/journal.jsonl"
+    },
+    "--anchor": "Print the journal's current anchor, to compare against later.",
+    "--status": "List only installations with this status.",
+    "--force": "Roll back even when the files changed since the install.",
+    "--reason": "Why, recorded with the rollback.",
+    "--doctor-report": "A doctor check report written by `omega capability-packs check --doctor`. It counts only for this pack's id, version and fingerprint, made by the same omega version with the same doctor commands, and no more than 24 hours old. The report is not signed: any file with these fields counts, so trust it only as far as you trust whoever made it.",
+    "--eval-report": "An eval check report written by `omega capability-packs check --eval`. It counts only for this pack's id, version and fingerprint, made by the same omega version with the same eval commands, and no more than 24 hours old. The report is not signed: any file with these fields counts, so trust it only as far as you trust whoever made it."
+  },
+  "subcommandFlags": {
+    "check": {
+      "--doctor": "Run the doctor commands: `--doctor-command`, else omega's default for the pack's kind. Give this or `--eval`.",
+      "--eval": "Run the eval commands: `--eval-command`, else omega's default for the pack's kind. Give this or `--doctor`.",
+      "--out": "Write the check report to this file."
+    }
+  },
+  "arguments": {
+    "path": "The capability pack's directory.",
+    "installId": "The installation's id. `omega capability-packs list` shows them."
+  }
+}

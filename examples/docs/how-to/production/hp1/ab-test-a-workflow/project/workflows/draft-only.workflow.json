@@ -1,0 +1,33 @@
+{
+  "id": "support-reply",
+  "name": "Support reply: draft only",
+  "entryNodeIds": ["input"],
+  "outputNodeId": "reply",
+  "nodes": [
+    { "id": "input", "kind": "input", "label": "Customer message" },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "label": "Draft a reply",
+      "config": {
+        "role": "producer",
+        "agent": {
+          "id": "reply-drafter",
+          "name": "Reply drafter",
+          "instructions": "Draft a short, friendly reply that answers the customer's question.",
+          "model": "echo",
+          "tools": []
+        }
+      }
+    },
+    {
+      "id": "reply",
+      "kind": "output",
+      "config": { "input": { "reply": "{{nodes.draft.content}}" } }
+    }
+  ],
+  "edges": [
+    { "id": "input-draft", "source": "input", "target": "draft" },
+    { "id": "draft-reply", "source": "draft", "target": "reply" }
+  ]
+}

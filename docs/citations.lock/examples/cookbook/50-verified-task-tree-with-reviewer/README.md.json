@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/50-verified-task-tree-with-reviewer/README.md": {
+      "packages/core/src/task-tree-lifecycle.ts:217-221": [{ "text": "const unknownPoints = points.filter((point) => !TASK_LIFECYCLE_POINTS.includes(point as TaskLifecyclePoint));", "sha": "e13241df9d5a" }],
+      "packages/core/src/task-tree-lifecycle.ts:262-267": [{ "text": "for (const hook of options.hooks) {", "sha": "f94ccefe62e3" }],
+      "packages/core/src/task-tree-lifecycle.ts:300-313": [{ "text": "} = {},", "sha": "9fae0766d731" }],
+      "packages/core/src/task-tree-lifecycle.ts:317-319": [{ "text": "async invoke(caller): Promise<TaskLifecycleInvocationResult> {", "sha": "173420cf7a07" }],
+      "packages/core/src/task-tree-lifecycle.ts:351": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/task-tree-lifecycle.ts:351-361": [{ "text": "}", "sha": "ff23b9877e00" }],
+      "packages/core/src/task-tree-lifecycle.ts:404-417": [{ "text": "const durationMs = Math.max(0, now() - startedAt);", "sha": "1c1172b1c5d0" }],
+      "packages/core/src/task-tree-lifecycle.ts:423-465": [{ "text": "function snapshotInvocation(input: TaskLifecycleInvocation): TaskLifecycleInvocation {", "sha": "a04ab51abe4c" }],
+      "packages/core/src/task-tree-lifecycle.ts:507-525": [{ "text": "", "sha": "fb5495b43db1" }],
+      "packages/core/src/task-tree-lifecycle.ts:7-15": [{ "text": "/** `complete` is terminal and fires exactly once per tree on its root, whether the tree verified or failed. */", "sha": "955c76f1e01e" }],
+      "packages/core/src/verified-task-tree.ts:161-199": [{ "text": "readonly certify: NodeCertifier;", "sha": "208790a5dbfb" }],
+      "packages/core/src/verified-task-tree.ts:222-235": [{ "text": "readonly hooks?: readonly OrganHook[];", "sha": "4c3e65bf1c12" }],
+      "packages/core/src/verified-task-tree.ts:279-304": [{ "text": "* Decide what to do after a certificate verdict. Fail-closed: only an explicit PASS completes; a FAIL retries", "sha": "e02cddc38cca" }],
+      "packages/core/src/verified-task-tree.ts:340-367": [{ "text": "const defaultCompose: ChildComposer = (_parent, children) =>", "sha": "aace525fdc18" }],
+      "packages/core/src/verified-task-tree.ts:374-385": [{ "text": "// A broken log sink must never change what the tree decides.", "sha": "f1808ab9e560" }],
+      "packages/core/src/verified-task-tree.ts:647": [{ "text": "const solved = await control.port(node, () => options.solve(node, { siblings, signal: control.signal, ...(solveFeedback !== undefined ? { feedback: solveFeedback } : {}) }));", "sha": "38c4f422b0f4" }],
+      "packages/core/src/verified-task-tree.ts:685-692": [{ "text": "const verdictHooks = await invokeLifecycle(\"verdict\", node, cert);", "sha": "3bfda8a257e2" }],
+      "packages/core/src/verified-task-tree.ts:718-720": [{ "text": "const decision = decideAfterCertify(cert, route, canDecompose, cert.evidence);", "sha": "5568c65c2149" }],
+      "packages/core/src/verified-task-tree.ts:758-776": [{ "text": "// SOCIETY DISPATCH: children solved CONCURRENTLY; each sees its already-verified siblings; pruned ones skipped.", "sha": "545774da0a45" }],
+      "packages/core/src/verified-task-tree.ts:780-806": [{ "text": "const liveChildren = children.filter((c) => c.status !== \"pruned\");", "sha": "7e52fdfbb58f" }],
+      "packages/core/src/verified-task-tree.ts:845-853": [{ "text": "const result: TreeResult = {", "sha": "719be37104e3" }],
+      "packages/core/src/verified-task-tree.ts:935-938": [{ "text": "function combineFeedback(feedback: string | undefined, advice: readonly string[]): string | undefined {", "sha": "bb6bf39b498c" }]
+    }
+  }
+}

@@ -1,0 +1,24 @@
+/* The worker's state and a run's drift: quiet words in the header's and the story's flow, one chip (UX spec §4.6, §4.8).
+   Nothing here is fixed or floats: a long status line is cut to fit (its hover holds it whole), never pushed past the
+   window's edge. */
+.dev-status {
+  font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto;
+  max-width: min(420px, 40vw);
+}
+/* It appears at full contrast in its first frame (no fade-in): quiet by its colour and size, readable at once. */
+.reload-line { margin: 0; min-width: 0; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drift-note { position: relative; font-size: 13px; white-space: nowrap; }
+.drift-note-button { color: var(--muted); font-size: 13px; }
+.drift-list {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; display: flex; flex-direction: column; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 10px;
+}
+.fork-chip {
+  display: inline-block; margin: 0 0 8px; padding: 2px 10px; border-radius: 999px; font-size: 12px;
+  background: var(--surface-2); color: var(--text-2);
+}
+.fork-chip[data-forkable="warn"] { background: var(--warning-soft); color: var(--warning); }
+.fork-chip code, .drift-list code { font-size: 12px; }
+/* The next step beside a grey Can't fork chip, and the map's line for a run drawn on the current graph. */
+.fork-next { margin: 0 0 8px; font-size: 12px; }
+.map-graph-note { margin: 8px 16px; font-size: 12px; }

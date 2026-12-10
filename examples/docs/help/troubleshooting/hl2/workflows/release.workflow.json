@@ -1,0 +1,56 @@
+{
+  "id": "release-notes",
+  "name": "Release notes",
+  "entryNodeIds": [
+    "input"
+  ],
+  "outputNodeId": "final",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input"
+    },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "config": {
+        "agentId": "drafter"
+      }
+    },
+    {
+      "id": "sign-off",
+      "kind": "approval",
+      "config": {
+        "approvalId": "release-manager",
+        "reason": "A release manager reads the notes."
+      }
+    },
+    {
+      "id": "final",
+      "kind": "output",
+      "config": {
+        "input": {
+          "notes": "{{nodes.draft.content}}",
+          "approved": "{{nodes.sign-off.approved}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-draft",
+      "source": "input",
+      "target": "draft"
+    },
+    {
+      "id": "draft-sign-off",
+      "source": "draft",
+      "target": "sign-off"
+    },
+    {
+      "id": "sign-off-final",
+      "source": "sign-off",
+      "target": "final"
+    }
+  ]
+}

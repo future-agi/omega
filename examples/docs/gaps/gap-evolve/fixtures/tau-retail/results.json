@@ -1,0 +1,254 @@
+{
+ "info": {
+  "git_commit": "1746a25",
+  "num_trials": 4,
+  "max_steps": 200,
+  "max_errors": 10,
+  "seed": 300,
+  "agent_info": {
+   "implementation": "llm_agent",
+   "llm": "openai/gpt-4o-mini",
+   "llm_args": {}
+  },
+  "user_info": {
+   "implementation": "user_simulator",
+   "llm": "openai/gpt-4o-mini",
+   "llm_args": {}
+  },
+  "environment_info": {
+   "domain_name": "retail"
+  }
+ },
+ "tasks": [
+  {
+   "id": "return-shoes",
+   "instruction": "Task text (not imported)"
+  },
+  {
+   "id": "swap-size",
+   "instruction": "Task text (not imported)"
+  },
+  {
+   "id": "cancel-order",
+   "instruction": "Task text (not imported)"
+  }
+ ],
+ "simulations": [
+  {
+   "id": "return-shoes-1",
+   "task_id": "return-shoes",
+   "trial": 1,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 30,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "return-shoes-2",
+   "task_id": "return-shoes",
+   "trial": 2,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 31,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "return-shoes-3",
+   "task_id": "return-shoes",
+   "trial": 3,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 32,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "return-shoes-4",
+   "task_id": "return-shoes",
+   "trial": 4,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 33,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "swap-size-1",
+   "task_id": "swap-size",
+   "trial": 1,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 30,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "swap-size-2",
+   "task_id": "swap-size",
+   "trial": 2,
+   "reward_info": {
+    "reward": 0
+   },
+   "termination_reason": "max_steps",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 31,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "swap-size-3",
+   "task_id": "swap-size",
+   "trial": 3,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 32,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "swap-size-4",
+   "task_id": "swap-size",
+   "trial": 4,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 33,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "cancel-order-1",
+   "task_id": "cancel-order",
+   "trial": 1,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 30,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "cancel-order-2",
+   "task_id": "cancel-order",
+   "trial": 2,
+   "reward_info": {
+    "reward": 0
+   },
+   "termination_reason": "max_steps",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 31,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "cancel-order-3",
+   "task_id": "cancel-order",
+   "trial": 3,
+   "reward_info": {
+    "reward": 0
+   },
+   "termination_reason": "max_steps",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 32,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  },
+  {
+   "id": "cancel-order-4",
+   "task_id": "cancel-order",
+   "trial": 4,
+   "reward_info": {
+    "reward": 1
+   },
+   "termination_reason": "agent_stop",
+   "agent_cost": 0.02,
+   "user_cost": 0.01,
+   "duration": 33,
+   "messages": [
+    {
+     "role": "user",
+     "content": "Customer transcript (not imported)"
+    }
+   ]
+  }
+ ]
+}

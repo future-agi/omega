@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/call-tools-from-code.md": {
+      "packages/core/src/code-act.ts:202": [{ "text": "\"  __queued.push({ name, args });\",", "sha": "c5964cf51532" }],
+      "packages/core/src/code-act.ts:246": [{ "text": "// Arguments that are not a plain object (missing included) are journalled as received and the tool does not run.", "sha": "cec3768dcb27" }],
+      "packages/core/src/code-act.ts:271-279": [{ "text": "const sandboxOption = own[\"sandbox\"] as Sandbox | undefined;", "sha": "e0601125002c" }],
+      "packages/core/src/code-act.ts:284": [{ "text": "async execute(input: { code: string }, context: ToolExecutionContext): Promise<JsonValue> {", "sha": "3c7b72eec85a" }],
+      "packages/core/src/code-act.ts:315": [{ "text": "let run;", "sha": "2beb522df1bd" }],
+      "packages/core/src/code-act.ts:352": [{ "text": "if (!Array.isArray(calls) || calls.length === 0) throw new CodeActError(\"protocol\", { round, toolCalls });", "sha": "af17e7150083" }]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "cols": 72,
+  "rows": 14,
+  "progressiveFrames": [
+    [
+      "▌ you",
+      "  Check the recovery shape.",
+      "",
+      "▌ omega",
+      "  OME"
+    ],
+    [
+      "▌ you",
+      "  Check the recovery shape.",
+      "",
+      "▌ omega",
+      "  OMEGA_RECOVERY_SHAPE_OK"
+    ]
+  ],
+  "shiftedRedrawFrame": [
+    "▌ omega",
+    "  OMEGA_RECOVERY_SHAPE_OK"
+  ],
+  "interruptionFrame": [
+    "▌ omega",
+    "  ⠙ Waiting for response"
+  ],
+  "followUpFrame": [
+    "▌ you",
+    "  Check the recovery shape.",
+    "",
+    "▌ omega",
+    "  OMEGA_RECOVERY_SHAPE_OK",
+    "",
+    "▌ omega",
+    "  OMEGA_RECOVERY_SHAPE_OK follow-up"
+  ]
+}

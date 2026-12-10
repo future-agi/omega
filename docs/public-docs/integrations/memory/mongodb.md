@@ -1,0 +1,506 @@
+# MongoDB
+<!-- page: type=integration status=ready evidence=daemon vendor=mongodb package=@omega/memory import=@omega/memory -->
+
+Keep agent memory in MongoDB with `MongoDbMemoryStore`: each record is one document holding its exact JSON text, and vectors are documents beside them. It needs no MongoDB driver package: the store's own client speaks the wire protocol, and ranking runs in your process.
+
+## When to use
+
+- **You already run MongoDB** and want memory in two collections beside your data ([Minimal example](#minimal-example)).
+- **Your server needs a login**: the store authenticates with SCRAM-SHA-256 ([`mongo` and `client`](#mongo-and-client)).
+- **Tenants share one server**, one `database` or `collectionPrefix` each ([`database` and `collectionPrefix`](#database-and-collectionprefix)).
+- **An agent's memory needs a MongoDB backend** ([Use it in an agent](#use-it-in-an-agent)).
+
+## When not to use
+
+- **TLS-only servers such as Atlas**: the built-in client speaks plain TCP; pass your own `client`, or use [MySQL](mysql.md), which has TLS.
+- **Atlas Vector Search should rank**: this store ranks in your process; for server-side ANN use [Qdrant](qdrant.md).
+- **Several processes write one prefix**: use [pgvector](pgvector.md), where the database orders writes.
+
+## At a glance
+
+<!-- table: matrix -->
+| Capability | Supported | Notes |
+| --- | --- | --- |
+| Records stored verbatim | yes | One document per record; the record is its exact JSON text |
+| Embedding leg served from MongoDB | yes | `indexVectors()` stores one vector document per record and embedder |
+| BM25 and graph legs | yes | Computed in your process from the loaded records |
+| Scores identical to `InMemoryMemoryStore` | yes | Conformance suite passed against a real server, by hand |
+| SCRAM-SHA-256 authentication | yes | Verified by the stand-in in CI and by the real server by hand |
+| ANN retrieval mode (Atlas Vector Search) | no | Exact retrieval only |
+| TLS, replica-set discovery, reconnection | no | Pass your own `client` for these |
+
+- **Import:** `import { MongoDbMemoryStore } from "@omega/memory"`. The same class is exported by `@omega/memory/backends` and `@omega/core`.
+- **Server:** any `mongod` that speaks OP_MSG, version 3.6 or later. The store reads no environment variables.
+- **Tested:** live against `mongo:8` with authentication on, on 2026-10-06, and against a stand-in server in CI ([Run the test](#run-the-test)).
+- **Reference:** [Memory stores](../../memory/stores.md) documents the `MemoryStore` methods every backend shares.
+
+<details><summary>Source</summary>
+
+The suite and its server are `packages/memory/src/backends/memory-mongodb.docker.test.ts:16-17`, and the dated result `docs/programs/memory-eval/SETTLE-2026-08-08.md:76`. The client checks the server's wire version at `packages/memory/src/backends/memory-mongodb-client.ts:283-291`.
+
+</details>
+
+## Set up
+
+<!-- steps -->
+### Start a server
+
+For a local server with no login, which the minimal example expects:
+
+<!-- verified-by: examples/docs/integrations/memory/m06/mongodb.docker.test.ts -->
+```text title="Not run by CI"
+docker run -d --name omega-mongo -p 27017:27017 mongo:8
+```
+
+To try a login, as [`mongo` and `client`](#mongo-and-client) shows, start the server with a root user instead, as [Run the test](#run-the-test) does.
+
+### Open the store
+
+There is nothing to install: the store's client speaks OP_MSG with BSON over `node:net`. `open` connects, authenticates when you gave a user, and reads the positions of the records already stored. It fails when the server cannot be reached or refuses the credentials.
+<!-- /steps -->
+
+## Minimal example
+
+<!-- include: examples/docs/integrations/memory/m06/mongodb.ts#L2-L19 -->
+```ts
+import { MongoDbMemoryStore, type MongoStoreOptions } from "@omega/memory";
+
+const LOCAL: MongoStoreOptions = { mongo: { host: "127.0.0.1", port: 27017 } };
+
+export async function main(options: MongoStoreOptions = LOCAL) {
+  const store = await MongoDbMemoryStore.open(options); // (1)
+  const note = { scope: "user" as const, ownerId: "dana", tags: [], importance: 0.5 };
+  await store.put({ ...note, content: "Dana prefers meetings after 10:00." }); // (2)
+  await store.put({ ...note, content: "Dana's team ships on Thursdays." });
+
+  const query = { text: "When can I book a meeting with Dana?", scopes: ["user" as const] };
+  const hits = await store.search({ ...query, ownerId: "dana" }); // (3)
+  for (const hit of hits) console.log(`${hit.score.toFixed(2)} ${hit.record.content}`);
+  await store.close(); // (4)
+  return hits;
+}
+
+if (process.argv[1] === import.meta.filename) await main();
+```
+
+<!-- annotations -->
+1. Connects, checks that the server speaks OP_MSG, and learns the positions of existing records.
+2. Each `put` upserts one document into `omega_memory_records`, in the `omega_memory` database.
+3. The store reads every record and ranks them in your process: the meeting preference comes first.
+4. Closes the connection.
+
+Run against a local MongoDB server, it prints both of Dana's records, each with its score:
+
+```text
+5.00 Dana prefers meetings after 10:00.
+3.50 Dana's team ships on Thursdays.
+```
+
+Each record earns its importance (0.5) and recency (1), plus 2 for `dana`. The meeting preference also matches the query's `meeting` through its stem (`meetings`), which pays 75% of a whole word, so it gets 1.5 more.
+
+> [!NOTE]
+> Tested in CI against a stand-in server that speaks OP_MSG and answers the commands the store sends; CI starts no MongoDB server. The conformance suite ran against a real server by hand.
+
+## How the data is stored
+
+| Collection | One document per | Fields |
+| --- | --- | --- |
+| `<prefix>_records` | record | `_id` (the record id), `record` (its exact JSON text), `seq` (its position) |
+| `<prefix>_vectors` | record and embedder | `space` (the embedder's id), `rid` (the record id), `vector` (the vector as JSON text) |
+
+`search` reads every record in batches of 1,000 and keeps what the query's scope and tenant ids admit. It then reads vectors only for admitted ids in the current embedder's space, at most 200 ids per query. `delete` removes the record, then its vectors in every space with one command. A write the server reports in `writeErrors` makes the call throw. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
+
+<details><summary>Source</summary>
+
+The collection shapes are `packages/memory/src/backends/memory-mongodb.ts:52-58` and `packages/memory/src/backends/memory-mongodb.ts:160-168`. Reads page through `find` and `getMore` at `packages/memory/src/backends/memory-mongodb.ts:171-193`; write errors are refused at `packages/memory/src/backends/memory-mongodb.ts:197-204`. `putExact` is `packages/memory/src/backends/memory-mongodb.ts:244-254`, `delete` is `packages/memory/src/backends/memory-mongodb.ts:261-281`, and the vector read is `packages/memory/src/backends/memory-mongodb.ts:377-418`.
+
+</details>
+
+## Use it in an agent
+
+Pass the store as `memory` to each run that should share it; the agent code is the same on every backend. The runtime recalls from the store before the model call, and writes back the turns the memory policy asks for:
+
+<!-- include: examples/docs/integrations/memory/m06/in-an-agent.ts#L3-L24 -->
+```ts
+import { agent, runAgent, type MemoryStore } from "@omega/core";
+
+const supportDesk = agent({
+  name: "Support desk",
+  instructions: "Answer in one sentence, from memory.",
+  model: "openai:gpt-4o-mini",
+  memory: { enabled: true, scopes: ["workspace", "session"], writeUserMessages: true } // (1)
+});
+
+export async function main(memory: MemoryStore) {
+  await memory.put({
+    scope: "workspace",
+    workspaceId: "acme",
+    content: "Refunds above 500 EUR need a manager's approval.",
+    tags: ["support"],
+    importance: 0.8
+  }); // (2)
+  const run = { workspaceId: "acme", sessionId: "chat-7" }; // (3)
+  const question = "Which refunds need a manager's approval?";
+  const result = await runAgent(supportDesk, question, { memory, run }); // (4)
+  return { result, session: await memory.list("session") }; // (5)
+}
+```
+
+<!-- annotations -->
+1. Recall reads these scopes; `writeUserMessages` stores each user turn.
+2. Written straight to the store.
+3. Recall admits `acme` records, and the turn is written to session `chat-7`.
+4. The rule reaches the system prompt under `Memory context`.
+5. The question, stored as a `session` record in MongoDB.
+
+[`MemoryQuery`](../../memory/stores.md#memoryquery) fields such as `tags`, `kinds` and `limit` apply in your process to the records `search` loads ([How a search runs](../../memory/retrieval.md#how-a-search-runs)). [Memory in agents](../../memory/in-agents.md) covers memory policies and run identity.
+
+<details><summary>Source</summary>
+
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10291-10294`, `packages/memory/src/stores/memory.ts:5597-5623`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record at the automatic write scope (`writeScope`, else the first of `session`, `user` or `agent` in `memory.scopes` the run can bind, else `session`); screening or persistence can skip the write (`packages/core/src/runtime.ts:9206-9281`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mongodb.ts:285-303`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+
+</details>
+
+## Manage records
+
+`put` adds a record with a new id. `putExact` stores a whole record as given, and replaces any stored record with the same id:
+
+<!-- include: examples/docs/integrations/memory/m06/manage-records.ts#L3-L32 -->
+```ts
+import type { MemoryRecord, MemoryStore } from "@omega/memory";
+
+type BackendStore = MemoryStore & { putExact(record: MemoryRecord): Promise<MemoryRecord> };
+const ACME = { scope: "workspace" as const, workspaceId: "acme", tags: ["support"] };
+
+export async function main(store: BackendStore) {
+  const rule = await store.put({
+    ...ACME,
+    kind: "procedural",
+    content: "Refunds above 500 EUR need a manager's approval.",
+    importance: 0.8
+  }); // (1)
+  const note = "Refunds for the March outage were approved late.";
+  await store.put({ ...ACME, kind: "episodic", content: note, importance: 0.3 });
+
+  const raised = "Refunds above 1,000 EUR need a manager's approval.";
+  const updatedAt = new Date().toISOString();
+  await store.putExact({ ...rule, content: raised, updatedAt }); // (2)
+
+  const rules = await store.search({
+    text: "refunds approval",
+    scopes: ["workspace"],
+    workspaceId: "acme",
+    tags: ["support"], // (3)
+    kinds: ["procedural"] // (4)
+  });
+  const removed = await store.delete(rule.id); // (5)
+  const left = await store.list("workspace"); // (6)
+  return { rules, removed, left };
+}
+```
+
+<!-- annotations -->
+1. The stored record, with its new `id` and timestamps.
+2. Same id, new text: replaced, not added. Set `updatedAt` yourself.
+3. Records carrying any of these tags.
+4. Only these kinds: the `episodic` note is left out.
+5. `true` if a record was removed, `false` if none had that id.
+6. Without an identity: every record in the scope, an administrator's read.
+
+<details><summary>Source</summary>
+
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mongodb.ts:237-239`, and `putExact` is `packages/memory/src/backends/memory-mongodb.ts:244-254`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10302-10310`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:267-276`).
+
+</details>
+
+## Options
+
+`MongoDbMemoryStore.open(options)` takes these options. All are optional.
+
+<!-- fields: MongoStoreOptions -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `client` | `MongoCommandClient` | No | — | The transport. Omit it to open a MongoDB wire-protocol connection configured by `mongo`. |
+| `mongo` | [`MongoClientOptions`](#mongo-and-client) | No | `{}` | Options for the default wire client. Ignored when `client` is supplied. |
+| `database` | `string` | No | `"omega_memory"` | The database the store's collections live in. |
+| `collectionPrefix` | `string` | No | `"omega_memory"` | Collection-name prefix, so two tenants can share a database without sharing collections. |
+| `sourceTimeEnvelope` | `boolean` | No | — | On InMemoryMemoryStore/FileMemoryStore.put, attach an asserted bi-temporal envelope from a parseable ISO metadata.source.timestamp with an explicit timezone, recorded at saved.createdAt. Only own data true opts in (no getter calls); default false. Any existing omegaTemporal key, including null or malformed values, is left alone. Other write paths/backends ignore this option. |
+| `recallCandidateLimit` | `number` \| `null` | No | `SqliteMemoryStore` | The most records one search scores from each of its three candidate lists once the query admits more than this many: the records sharing the most (rarest) query tokens, the most recently updated and the most important, among the admitted records. A query admitting no more than this many records scores them all, so its ranking is the unbounded ranking. A positive integer; `null` turns the bound off. Omitted takes the default, 2000. At most 4 x this limit + 1 records are scored in all. The same option and default `SqliteMemoryStore` reads; read as own data only. |
+| `embedder` | `MemoryEmbedder` \| `null` | No | — | Text embedder for the embedding leg. When one is in effect, search adds its weighted cosine similarity to the lexical score. |
+| `embeddingWeight` | `number` | No | `120` | Weight on the cosine similarity before it is added to the other scores. Ignored when no embedder is in effect. |
+| `graph` | `boolean` \| [`MemoryGraphRecallOptions`](../../memory/retrieval-options.md#memorygraphrecalloptions) | No | `false` | Turns on the graph leg: records are projected into an entity and relation graph, so recall can reach a record that answers the query only together with another record. `true` uses the built-in extractor, which calls no model; an options object can supply an extractor or tune weight and depth. |
+| `lexical` | `boolean` \| [`MemoryLexicalRecallOptions`](../../memory/retrieval-options.md#memorylexicalrecalloptions) \| `null` | No | `false` | Turns on the BM25 leg, which ranks by term rarity and document length instead of flat token overlap. `true` uses the standard Okapi parameters; an options object can tune `k1`, `b` and the leg's weight. `false` and `null` turn it off. |
+| `vectorSource` | `MemoryVectorSource` \| `null` | No | — | A vector backend that serves the embedding leg's candidates and vectors instead of this process. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. |
+| `selector` | `MemorySelector` \| `null` | No | — | The answer-time selector: a model call that reads a deep candidate pool and picks the results the caller receives. Every store that takes these options reads it, the backend stores included, as does `SqliteMemoryStore` (`SqliteMemoryStoreOptions`). |
+| `selectionCache` | `MemorySelectionCache` | No | — | A cache of the selector's choices, so the same question over the same candidates gets the same records and no second model call. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. The key is the query, the ordered candidate ids and a hash of each one's text and its `ref`, the selector's id and fingerprint, the prompt version, the limit and a hash of the whole prompt; a hit makes no selector call, and each result's `selection.selectionCache` says `"hit"`, `"miss"` or `"bypass"` (no dispatch gate, or a selector with no id or fingerprint: the cache is not read or written). `get` and `set` are own function properties of a plain object (see `createInMemorySelectionCache`); an accessor or inherited cache is ignored. The cache acts only behind a store's dispatch gate. A miss dispatches through the store's live check and `set` is fire and forget (see `withMemorySelectionCache`). |
+| `ingestSeq` | `boolean` | No | `false` | Opt-in monotonic ingest sequence stamping on `put()` (`metadata.ingestSeq`, 1-based positive safe integer). Own data `true` only (no getter calls). Default `false` leaves stored records and snapshot fingerprints byte-identical. |
+| `tenancy` | `"single-org"` \| `"multi-tenant"` | No | `"single-org"` | How `put`, `list`, `search` and `delete` treat organizations, read once when the store is created. `"single-org"` (the default) is for a store that serves one organization, as an open-source install does: a call without an `identity` is the administrator's and reaches every record; a record that names no `orgId` belongs to its owner, and an identity that names no `orgId` is accepted and owns only records that name none; a record that names an `orgId` is the identity's own only when the identity names that same `orgId`. `"multi-tenant"` is for a store that several organizations share: unless it passes `allTenants: true`, a call that names no tenant (no `identity`, or one whose ids, or a query's, are all absent, `null` or `""`) throws `MemoryIdentityRequiredError`, and one naming an owner, workspace, agent or session but no `orgId` throws `MemoryScopeError`, both before the store is read; a `put` whose record is `global` or names no `orgId` throws `MemoryScopeError` before it writes, and such a record, restored or written single-org, is no identity's own: only the administrator deletes it, and an identity naming an `orgId` lists and searches one that names no `orgId` and is not `global` only when it is a `user` record of the identity's `ownerId`. In both modes one organization's identity does not delete another's. Another value throws a `TypeError`; reopening changes no record. |
+| `writeGate` | `false` \| `MemoryWriteGate` \| [`MemoryWriteGateOptions`](../../memory/write-guards.md#creatememorywritegate-options) | No | — | The screen `put` runs on a record's content before storing it. By default the gate from `createMemoryWriteGate()`: a value matching a configured secret detector refuses the write with `MemoryWriteBlockedError`, personal data (email addresses, phone numbers, card numbers) is stored as `[REDACTED:<detector>]`, and the gate's findings are kept under `metadata.memoryGuard`. Pass `MemoryWriteGateOptions` or your own gate to change that, or `false` to store content as given. `putExact`, snapshot restores, imports and consolidation writes refuse a detected secret, and store records as given. |
+
+<!-- /fields -->
+
+`ingestSeq` defaults to `false`, leaving stored records and snapshot fingerprints unchanged. Set it to `true` (an own boolean property; accessors are ignored) to stamp a 1-based monotonic `metadata.ingestSeq` integer on `put()` for deterministic equal-timestamp ordering; non-`true` values leave stamping disabled.
+
+`MongoStoreOptions.sourceTimeEnvelope` defaults to `false`. Leave it unset for `MongoDbMemoryStore`: its `put` does not derive a temporal envelope from the source timestamp. Setting it to `true` here neither adds an envelope nor itself rejects the write; other `put` validation still applies. To derive an envelope on `put`, enable this option on `InMemoryMemoryStore` or `FileMemoryStore` and supply a valid ISO date-time with an explicit zone in `metadata.source.timestamp`. Neither store replaces an existing `omegaTemporal` field.
+
+Leave `recallCandidateLimit` unset: this store scores the records the query admits without applying that cap. The store also ignores `selectionCache`: passing a cache does not make the answer-time selector reuse its choices on repeated searches.
+
+<details><summary>Source</summary>
+
+`packages/memory/src/stores/memory.ts:301-307`, `packages/memory/src/backends/memory-mongodb.ts:237-239`, `packages/memory/src/backends/memory-mongodb.ts:285-303`.
+
+</details>
+
+`tenancy` decides how `put`, `list`, `search` and `delete` treat organizations, not how search ranks. Keep `"single-org"`, the default, when one organization uses the store. With `"multi-tenant"`, for a store organizations share, a call that names no tenant throws `MemoryIdentityRequiredError` before the store is read: no `identity`, or ids all absent, `null` or `""` (a `list` may pass `allTenants: true` instead). One naming an owner, workspace, agent or session but no `orgId` throws `MemoryScopeError` ([Tenancy](../../memory/scopes-and-tenancy-admin.md#tenancy-one-organization-or-several)). Another value throws a `TypeError` when the store opens.
+
+With `"multi-tenant"`, a `put` also throws `MemoryScopeError` before the store writes, for a record that names no `orgId` and for any `global` record.
+
+#### `writeGate`
+
+`put` screens each record's content with a memory write gate before the store writes it, by default the gate from `createMemoryWriteGate()`. A value matching a configured secret detector makes `put` throw `MemoryWriteBlockedError` (code `MEMORY_WRITE_BLOCKED`) and nothing is written; personal data (email addresses, phone numbers, card numbers) is written as `[REDACTED:<detector>]`. Pass `MemoryWriteGateOptions` or your own gate to change the policy, or `writeGate: false` to write content as given, for example records another gate already screened ([Write guards](../../memory/write-guards-scanning.md#which-write-paths-are-screened)).
+
+### `mongo` and `client`
+
+`mongo` configures the built-in client, and is ignored when you pass `client`:
+
+<!-- fields: MongoClientOptions -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `host` | `string` | No | `"127.0.0.1"` | Server host. |
+| `port` | `number` | No | `27017` | Server port. |
+| `username` | `string` | No | — | User name for SCRAM-SHA-256 authentication, performed before the first command when set. |
+| `password` | `string` | No | — | Password for SCRAM-SHA-256 authentication, used only when `username` is set too. |
+| `authSource` | `string` | No | `"admin"` | Database that holds the user. The default is where the official Docker image creates its root user. |
+
+<!-- /fields -->
+
+- `host` and `port` say where to connect: `127.0.0.1` and `27017` by default.
+- `username` and `password` together run a SCRAM-SHA-256 exchange before the first command, and the client checks the server's own signature, so a server that does not hold the credential is refused too. Either one alone sends no authentication. A wrong password fails `open` with `Authentication failed.`.
+- `authSource` is the database that holds the user, `admin` by default: where the Docker image creates its root user.
+
+The built-in client has no TLS, no SCRAM-SHA-1 or X.509, no compression, no replica-set discovery and no reconnection. For any of those, pass `client`: any object with `command(database, document)` that returns the reply document, and an optional `close()`.
+
+<!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/connection.ts#L3-L23 -->
+```ts
+import { MongoDbMemoryStore } from "@omega/memory";
+
+export async function main(port = 27017) {
+  const password = process.env.MONGO_PASSWORD; // (1)
+  const store = await MongoDbMemoryStore.open({
+    mongo: {
+      host: "127.0.0.1",
+      port,
+      username: "omega", // (2)
+      ...(password !== undefined ? { password } : {}),
+      authSource: "admin" // (3)
+    }
+  });
+  const note = { scope: "global" as const, tags: [], importance: 0.5 };
+  await store.put({ ...note, content: "Backups run at 03:00 UTC." });
+  const records = await store.list();
+  await store.close();
+  return records;
+}
+
+if (process.argv[1] === import.meta.filename) console.log(await main());
+```
+
+<!-- annotations -->
+1. Read the password from your environment; do not write it into code.
+2. With a password, the client runs `saslStart` and `saslContinue` before anything else.
+3. The exchange runs in `admin`.
+
+A `client` carries every command the store sends. This one wraps the built-in client to log them:
+
+<!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/client.ts#L3-L21 -->
+```ts
+import { MongoDbMemoryStore, createMongoWireClient, type MongoCommandClient } from "@omega/memory";
+
+export async function main(port = 27017) {
+  const wire = createMongoWireClient({ host: "127.0.0.1", port }); // (1)
+  const sent: string[] = [];
+  const client: MongoCommandClient = {
+    command: (database, command) => {
+      sent.push(`${database}.${Object.keys(command)[0]}`); // (2)
+      return wire.command(database, command);
+    },
+    close: async () => wire.close?.()
+  };
+  const store = await MongoDbMemoryStore.open({ client, mongo: { port: 1 } }); // (3)
+  const note = { scope: "global" as const, tags: [], importance: 0.5 };
+  await store.put({ ...note, content: "The VPN rotates keys every 90 days." });
+  const hits = await store.search({ text: "VPN keys", scopes: ["global"] });
+  await store.close();
+  return { sent, hits };
+}
+```
+
+<!-- annotations -->
+1. The built-in client, built yourself.
+2. Sees `omega_memory.find` when the store opens, `omega_memory.update` for the record, then `omega_memory.find` for the search.
+3. `mongo` is ignored: port 1 is not dialled.
+
+To reach MongoDB Atlas, which accepts only TLS connections, or any deployment past the built-in client's limits, adapt the official driver. The adapter must reject a reply with `ok: 0`; the store checks `writeErrors` itself. The store follows a cursor only while the reply's `cursor.id` is a `bigint`, so build the driver with `useBigInt64: true`. With any other id type, every read ends after the first 1,000 documents, and `search` silently misses the rest.
+
+<!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/driver.ts#L3-L25 -->
+```ts
+import { MongoDbMemoryStore, type BsonDocument, type MongoCommandClient } from "@omega/memory";
+
+export interface MongoDriver {
+  db(name: string): { command(command: Record<string, unknown>): Promise<BsonDocument> };
+  close(): Promise<void>;
+}
+
+export function fromDriver(driver: MongoDriver): MongoCommandClient {
+  return {
+    command: (database, command) => driver.db(database).command({ ...command }), // (1)
+    close: () => driver.close() // (2)
+  };
+}
+
+export async function main(driver: MongoDriver) {
+  const store = await MongoDbMemoryStore.open({ client: fromDriver(driver) }); // (3)
+  const note = { scope: "global" as const, tags: [], importance: 0.5 };
+  const content = "Access reviews are due in the first week of each quarter.";
+  await store.put({ ...note, content });
+  const records = await store.list();
+  await store.close();
+  return records;
+}
+```
+
+<!-- annotations -->
+1. The database handle runs the command and resolves to the server's reply document.
+2. Closing the store closes the driver.
+3. Pass a driver already connected to your cluster, for example through its `mongodb+srv://` address.
+
+<details><summary>Source</summary>
+
+The transport contract, including the rejection on `ok: 0`, is `packages/memory/src/backends/memory-mongodb-client.ts:30-36`. The store reads in batches of `READ_BATCH` (`packages/memory/src/backends/memory-mongodb.ts:100`) and follows a cursor only while its id is a `bigint` at `packages/memory/src/backends/memory-mongodb.ts:171-193`; it checks `writeErrors` at `packages/memory/src/backends/memory-mongodb.ts:195-204`, and `close` closes the client at `packages/memory/src/backends/memory-mongodb.ts:420-422`.
+
+</details>
+
+### `database` and `collectionPrefix`
+
+`database` is the database every command runs in, `omega_memory` by default. `collectionPrefix` names the two collections, `<prefix>_records` and `<prefix>_vectors`, and is also `omega_memory` by default. Give each tenant or application its own prefix, or its own database, to share one server without sharing records. Two stores with the same database and prefix share one set of records.
+
+<!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/names.ts#L3-L16 -->
+```ts
+import { MongoDbMemoryStore, type MongoClientOptions } from "@omega/memory";
+
+export async function main(mongo: MongoClientOptions = { port: 27017 }) {
+  const store = await MongoDbMemoryStore.open({
+    mongo,
+    database: "support_memory", // (1)
+    collectionPrefix: "tier2" // (2)
+  });
+  const note = { scope: "global" as const, tags: [], importance: 0.5 };
+  await store.put({ ...note, content: "Escalate outages to the on-call lead." });
+  const records = await store.list();
+  await store.close();
+  return records;
+}
+```
+
+<!-- annotations -->
+1. Every command runs in `support_memory`.
+2. Records go to `tier2_records`, and vectors to `tier2_vectors` once `indexVectors()` runs.
+
+### `embedder`, `embeddingWeight`, `graph` and `lexical`
+
+These turn on the retrieval legs, as on every store. [Retrieval](../../memory/retrieval.md) explains each leg and how the scores add up.
+
+- `embedder` embeds text for the semantic leg. Omitted, the store uses the process default embedder, which is none unless your program installs one ([the process default](../../memory/embeddings.md#the-process-default-embedder)); `null` turns the leg off. For production, [`createVertexEmbedder`](../../memory/embeddings.md#the-vertex-ai-embedder) from `@omega/core` embeds with Vertex AI, and any object with an `embed` method works ([Embeddings](../../memory/embeddings.md)).
+- `embeddingWeight` multiplies the cosine before it is added to the score, 120 by default.
+- `graph: true` links records through the entities they share; `lexical: true` adds the BM25 leg, which is off by default.
+
+`put` does not embed. `indexVectors()` embeds every record that has no vector document in the current embedder's space, upserts the vectors on their `space` and `rid`, and returns how many it embedded. A record without a stored vector gets no semantic term, and a degraded vector is not stored. A vector written by another embedder is not served.
+
+<!-- include: examples/docs/integrations/memory/m06/options/mongo-store-options/retrieval-legs.ts#L3-L31 -->
+```ts
+import { MongoDbMemoryStore, type MemoryEmbedder, type MongoClientOptions } from "@omega/memory";
+
+const NOTES = [
+  "Marisol owns the quarterly ledger reconciliation.",
+  "The quarterly ledger reconciliation moved to the second week of March.",
+  "Invoices above 50,000 USD need a second signature."
+];
+
+export async function main(embedder: MemoryEmbedder, mongo: MongoClientOptions = {}) {
+  const store = await MongoDbMemoryStore.open({
+    mongo,
+    embedder, // (1)
+    embeddingWeight: 120, // (2)
+    graph: true, // (3)
+    lexical: true // (4)
+  });
+  const saved = [];
+  for (const content of NOTES) {
+    saved.push(await store.put({ scope: "global", content, tags: [], importance: 0.5 }));
+  }
+  const indexed = await store.indexVectors(); // (5)
+
+  const ask = (text: string) => store.search({ text, scopes: ["global"] });
+  const semantic = await ask("who must sign the big bills"); // (6)
+  const multiHop = await ask("When is Marisol's deadline?"); // (7)
+  await store.delete(saved[2]!.id); // (8)
+  await store.close();
+  return { indexed, semantic, multiHop, deleted: saved[2]!.id };
+}
+```
+
+<!-- annotations -->
+1. Any `MemoryEmbedder`. Its `id`, here `concept-v1`, marks the vectors it wrote.
+2. The default weight, written out.
+3. The graph leg reaches the schedule record through the reconciliation it shares with Marisol.
+4. The BM25 leg.
+5. Three vector documents with `space: "concept-v1"`.
+6. The invoice rule, found by its stored vector with a score of 121.10: 120 for the cosine of 1.00, plus 1.10 for its importance and recency, which the embedding leg restores for a record no query word matched.
+7. Marisol's record, then the schedule record, one hop away.
+8. The record and its vector documents in every space are removed.
+
+### `vectorSource` and `selector`
+
+Both come with the shared store options. This store serves its own vectors, so it does not read `vectorSource`. `selector` works as it does on `InMemoryMemoryStore`: a search that sets `retrieval.answerTimeSelection` sends its deeper pool to the selector ([Retrieval](../../memory/retrieval-options.md#answertimeselection-and-selectionpool)).
+
+<details><summary>Source</summary>
+
+The options are `packages/memory/src/backends/memory-mongodb.ts:73-94`, read by the constructor at `packages/memory/src/backends/memory-mongodb.ts:119-142`. The client options are `packages/memory/src/backends/memory-mongodb-client.ts:39-62`; the connection and the SCRAM exchange are `packages/memory/src/backends/memory-mongodb-client.ts:221` and `packages/memory/src/backends/memory-mongodb-client.ts:283-300`, and the stated limits `packages/memory/src/backends/memory-mongodb-client.ts:20-26`. `indexVectors` is `packages/memory/src/backends/memory-mongodb.ts:334-372`.
+
+</details>
+
+## Run the test
+
+CI runs this page's examples against an in-process stand-in. `mongodb.docker.test.ts` runs the example against a real MongoDB server and checks the lines shown. `memory-mongodb.docker.test.ts` in `@omega/memory` runs the full conformance kit, logging in with SCRAM-SHA-256. Both passed against `mongo:8` (MongoDB 8.3.11) on 2026-10-06. Not run by CI:
+
+<!-- verified-by: examples/docs/integrations/memory/m06/mongodb.docker.test.ts -->
+```text
+docker run -d --name omega-mongo -m 1g -p 27017:27017 -e MONGO_INITDB_ROOT_USERNAME=omega \
+  -e MONGO_INITDB_ROOT_PASSWORD=omega-conformance mongo:8
+export OMEGA_TEST_MONGO_PORT=27017 OMEGA_TEST_MONGO_USERNAME=omega OMEGA_TEST_MONGO_PASSWORD=omega-conformance
+node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/memory/m06/mongodb.docker.test.ts
+pnpm --filter ./packages/memory exec vitest run src/backends/memory-mongodb.docker.test.ts
+```
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - `search` reads every record on each call, so its cost grows with the collection, not with the query's scope.
+> - Retrieval is exact only; Atlas Vector Search is not used.
+> - One writer per prefix: positions are assigned by the writing process, so two writers can give two records the same position and change how ties are ordered.
+> - The built-in client has no TLS and takes a host and port, not a `mongodb+srv://` address, so it cannot reach MongoDB Atlas: pass a `client` built on the official driver. It also has no replica-set discovery or reconnection, and authenticates with SCRAM-SHA-256 only.
+> - The store keeps records and vectors only: no blocks, links, operation log or snapshots.
+> - `vectorSource` is accepted and ignored.
+
+## Related
+
+<!-- cards -->
+- [Memory backends](index.md): every backend compared, and how to choose one.
+- [Retrieval](../../memory/retrieval.md): the four legs and how their scores combine.
+- [Custom backends](custom-backend.md): the conformance kit this store was held to.
+- [Memory stores](../../memory/stores.md): the `MemoryStore` methods and the built-in stores.
+- [Memory in agents](../../memory/in-agents.md#choose-a-store): pass this store as `memory` to `runAgent` or `createOmega`, so agent runs recall from it and write to it.
+<!-- /cards -->

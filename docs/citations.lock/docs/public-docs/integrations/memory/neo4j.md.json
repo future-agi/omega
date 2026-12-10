@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/neo4j.md": {
+      "docs/memory/16-backends.md:553": [{ "text": "**Evidence:** `packages/memory/src/backends/memory-neo4j.docker.test.ts` — conformance PASS against `neo4j:5.26`, by hand on 2026-10-13 ([record](../programs/memory-eval/BACKENDS-2026-10-13.md)).", "sha": "16cf193b4252" }],
+      "packages/memory/src/backends/index.ts:26-84": [{ "text": "export * from \"./memory-redis-client.js\";", "sha": "327dbe9d54d1" }],
+      "packages/memory/src/backends/memory-kuzu.ts:121": [{ "text": "export function createKuzuFetchClient(options: KuzuFetchClientOptions = {}): KuzuHttpClient {", "sha": "decb23bf939c" }],
+      "packages/memory/src/backends/memory-memgraph-client.ts:106": [{ "text": "export function createBoltQueryClient(options: BoltClientOptions = {}): BoltQueryClient {", "sha": "579ce44b2b04" }],
+      "packages/memory/src/backends/memory-memgraph.ts:402": [{ "text": "export { createBoltQueryClient, type BoltClientOptions, type BoltQueryClient, type BoltRunResult } from \"./memory-memgraph-client.js\";", "sha": "efc49fc37ef3" }],
+      "packages/memory/src/backends/memory-neo4j.docker.test.ts:27-40": [{ "text": "const URL = process.env.OMEGA_TEST_NEO4J_URL ?? \"http://127.0.0.1:57484\";", "sha": "fce4f59baf21" }],
+      "packages/memory/src/backends/memory-neo4j.ts:105-127": [{ "text": "export interface Neo4jFetchClientOptions {", "sha": "45bed0062e44" }],
+      "packages/memory/src/backends/memory-neo4j.ts:133-141": [{ "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "0bb4786bda5d" }],
+      "packages/memory/src/backends/memory-neo4j.ts:133-168": [{ "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "31ea0a7e50e6" }, { "text": "export function createNeo4jQueryClient(options: Neo4jFetchClientOptions = {}): Neo4jQueryClient {", "sha": "31ea0a7e50e6" }],
+      "packages/memory/src/backends/memory-neo4j.ts:150-155": [{ "text": "if (!response.ok) {", "sha": "05d49ed3b09a" }],
+      "packages/memory/src/backends/memory-neo4j.ts:171-187": [{ "text": "export interface Neo4jStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "eff4f7812c1d" }],
+      "packages/memory/src/backends/memory-neo4j.ts:208-230": [{ "text": "private constructor(client: Neo4jQueryClient, private readonly options: Neo4jStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "76446fe4c0ea" }],
+      "packages/memory/src/backends/memory-neo4j.ts:232-233": [{ "text": "static async open(options: Neo4jStoreOptions = {}): Promise<Neo4jMemoryStore> {", "sha": "98c1e508cdab" }],
+      "packages/memory/src/backends/memory-neo4j.ts:232-241": [{ "text": "static async open(options: Neo4jStoreOptions = {}): Promise<Neo4jMemoryStore> {", "sha": "ea3d53df42b4" }],
+      "packages/memory/src/backends/memory-neo4j.ts:279-281": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-neo4j.ts:286-297": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "64a784bb688d" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "64a784bb688d" }],
+      "packages/memory/src/backends/memory-neo4j.ts:304-322": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "5733c81de99b" }],
+      "packages/memory/src/backends/memory-neo4j.ts:326-344": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-neo4j.ts:349-351": [{ "text": "const rows = await this.client.run(\"MATCH (r:OmegaRecord {prefix:$prefix}) RETURN r.rec AS rec ORDER BY r.seq\", {", "sha": "b45c1ca4f9a3" }],
+      "packages/memory/src/backends/memory-neo4j.ts:403-406": [{ "text": "// A degraded vector is a failed model call wearing the right shape; never persist one.", "sha": "7b8a31bee5f2" }],
+      "packages/memory/src/backends/memory-neo4j.ts:407-410": [{ "text": "await this.client.run(", "sha": "48070620f870" }],
+      "packages/memory/src/backends/memory-neo4j.ts:429-434": [{ "text": "for (let start = 0; start < request.recordIds.length; start += CHUNK) {", "sha": "072dcf4de4fd" }],
+      "packages/memory/src/backends/memory-neo4j.ts:463-468": [{ "text": "async dropPrefix(): Promise<void> {", "sha": "c4fdb4c5aa82" }],
+      "packages/memory/src/backends/memory-neo4j.ts:470-472": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:130": [{ "text": "export function createNeptuneAnalyticsFetchClient(options: NeptuneAnalyticsFetchClientOptions): NeptuneAnalyticsTransport {", "sha": "743cffdcf74d" }],
+      "packages/memory/src/backends/memory-neptune.ts:109": [{ "text": "export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {", "sha": "66dbdc7c7075" }],
+      "packages/memory/src/backends/memory-redis-client.ts:171": [{ "text": "export function createRedisRespClient(options: RedisClientOptions = {}): RedisCommandClient {", "sha": "415cf5b4394f" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

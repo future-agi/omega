@@ -1,0 +1,42 @@
+{
+  "subcommands": {
+    "list": "List the runtime sessions on the server.",
+    "get": "Show one runtime session.",
+    "communication-eval": "Score how the agents in a session communicated.",
+    "orchestration-plan": "Ask the server for a plan to coordinate the work in a session.",
+    "orchestration-receipt": "Check a session's progress against its orchestration plan."
+  },
+  "subcommandFlags": {
+    "orchestration-plan": {
+      "--out": "Write the server's response to this file."
+    },
+    "orchestration-receipt": {
+      "--out": "Write the server's response to this file."
+    }
+  },
+  "flags": {
+    "--server": "The URL of the Omega server.",
+    "--full": "Show every field of each session.",
+    "--session-id": "List only this session.",
+    "--status": "List only sessions with this status.",
+    "--communication-profile-file": "The communication profile to score against, as a file.",
+    "--communication-policy": "The communication policy to score against, such as `latest`.",
+    "--adapt": "Also propose a better communication profile.",
+    "--check": "Exit 1 when the result does not pass.",
+    "--proof-record-id": "The id to save the proof receipt under.",
+    "--proof-source": "The source recorded on the proof receipt.",
+    "--proof-tag": "A tag for the proof receipt.",
+    "--proof-out": "Write the proof receipt to this file.",
+    "--no-save-proof": "Do not save the proof receipt.",
+    "--workflow-eval-out": "Write a workflow eval built from the result to this file.",
+    "--objective": "The objective of the work to plan.",
+    "--work-items-file": "The work items to plan, as a JSON file.",
+    "--plan-out": "Write the plan to this file.",
+    "--plan-file": "The orchestration plan to check against.",
+    "--progress-file": "The progress to check, as a JSON file.",
+    "--receipt-out": "Write the receipt to this file."
+  },
+  "arguments": {
+    "sessionId|recordId": "The session's id or record id. `omega runtime-session list` shows them."
+  }
+}

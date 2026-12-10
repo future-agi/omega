@@ -1,0 +1,2740 @@
+{
+ "wire": "chat-completions",
+ "model": "deepseek/deepseek-v4.1-flash-1017",
+ "capturedAt": "2026-11-28T18:39:55.732Z",
+ "modelCalls": 73,
+ "lines": [
+  "[a] baseline: held-out 2/6 passed (fails: proration, annual-refund, failed-payment, tax-id)",
+  "[b] fit runs, traced: 2/6 passed; search_kb failed 12 times in 4 runs, the same error each time: \"knowledge base timed out after 5000 ms\"",
+  "[b] signals derived from the trace (88 events): {\"toolFailures\":{\"search_kb\":12},\"toolCallsPerTurn\":0.7777777777777778}",
+  "[b] proposal: 1 change, add_fallback_tool on field \"tools\": - [\"search_kb\"]  + [\"search_kb\",\"search_faq_cache\"]",
+  "[b] omega learning feedback-from-trace -> 1 item (candidate): Fix or route around runtime tool search_kb after trace <trace> failed: knowledge base timed out after 5000 ms",
+  "[b] omega learning review-approve -> approved, approved, approved, approved; review-apply -> memory_promotion applied, eval_suite applied, regression_pack applied, runbook_entry applied",
+  "[c] gate: promote (omega learn gate exit 0); held-out 2/6 -> 6/6; improved 4, regressed 0, net 4",
+  "[c] spec 8c6816051a4d -> 8cffaa17029d, tools search_kb + search_faq_cache",
+  "[d] later runs with the new spec: fit 2/6 -> 6/6 passed; search_kb still failed 4 times, search_faq_cache answered 6 times",
+  "[e] bad candidate (deliberate): append_instruction on field \"instructions\": + \"Never call search_kb. Use search_faq_cache only.\"",
+  "[e] gate: reject (omega learn gate exit 1); held-out 6/6 -> 4/6; regressed change-email, login-alerts; reason: 2 regressions exceed the 0 allowed (anti-forgetting); net improvement -2 < required 1",
+  "[e] spec stays 8cffaa17029d",
+  "[f] rollback: spec 8cffaa17029d -> 8c6816051a4d; prior spec hash 8c6816051a4d; exact: yes",
+  "steps passed: 7/7; model calls: 73 (cap 300)"
+ ],
+ "runs": {
+  "a-baseline-heldout/change-email": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:33447cb9135d34986446d24ec91c01e8aecf3926ebaaef9522078a724193125e"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.\n\n",
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-8fc87c17f8423cd6",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"change-email\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 440,
+      "completion_tokens": 49,
+      "total_tokens": 489
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:b1a09cb6bb23b97bbd891d22bd9774e8e617454ce4ab900565f557db5de84161"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "The article says: \"The confirmation code expires in 20 minutes.\""
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 526,
+      "completion_tokens": 16,
+      "total_tokens": 542
+     }
+    }
+   }
+  ],
+  "a-baseline-heldout/login-alerts": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:ec777e415c4089474791943bc7dd5a6c3cc0b2a01ff90bfc2bbdcf58c61fb84c"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.\n\n",
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-a251b3d9fd02322a",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"login-alerts\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 439,
+      "completion_tokens": 49,
+      "total_tokens": 488
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:0021a3ebc0ad8d860eeb68d8ace48f37b219bcc2a9e8a8855304bbe53dcac8cb"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Sign-in alerts are turned on from the Watchtower page in Security settings."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 524,
+      "completion_tokens": 18,
+      "total_tokens": 542
+     }
+    }
+   }
+  ],
+  "a-baseline-heldout/proration": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:83674646401f1d003159c9cd1bed4a96e83e20eeebb2e631beee2a83eb57988d"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-90097dee67796253",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"proration\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 445,
+      "completion_tokens": 78,
+      "total_tokens": 523
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:1afe160476e74708bc617002546a7234841472be668b61e4ad54b962e0b2813d"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-9687744e1ee75468",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"invoice\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 514,
+      "completion_tokens": 71,
+      "total_tokens": 585
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 6,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:3e6537fd29ee07d71a0d57703f7125f210c8b7f657855f6e065785b43be4cc6a"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I wasn't able to retrieve an answer — my knowledge-base lookups for proration and invoice details both timed out, so I can't confirm how mid-cycle upgrades are charged. Please try again shortly or contact billing support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 582,
+      "completion_tokens": 138,
+      "total_tokens": 720
+     }
+    }
+   }
+  ],
+  "a-baseline-heldout/annual-refund": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:d94c26aeedd9259a685dca8987a0fff869775ad987c1705ebc89bf8934c364f3"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call-927c1ae6-3815-44cc-bf15-26197c4197b3",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"annual-refund\"}"
+          }
+         },
+         {
+          "id": "call-7440182c-00ff-41c9-bd3a-461eb3e0d10e",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 444,
+      "completion_tokens": 103,
+      "total_tokens": 547
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:49828470a0f0c6c4f025b87f9ad7898865184bc2193565b5e6ed149ea8380f42"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-b169d3c6df63f8f4",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-method\"}"
+          }
+         },
+         {
+          "id": "chatcmpl-tool-8149e6224b877f5b",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"cancel\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 571,
+      "completion_tokens": 94,
+      "total_tokens": 665
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 8,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:2747678dcd5cf9a53be874f0471270b80f79840bae96b637141166a9fc362e9c"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find that answer — our knowledge base lookups are timing out right now, so I can't quote the refund window for annual plans. Please try again shortly or contact support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 696,
+      "completion_tokens": 51,
+      "total_tokens": 747
+     }
+    }
+   }
+  ],
+  "a-baseline-heldout/failed-payment": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:51396f0292d6bd36900e4f1a4860f71a381c87d4e1fb9598940ea0126e43abe3"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look thatup for you.",
+        "tool_calls": [
+         {
+          "id": "call_d4dbbfb349b2489da7ff01f5",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"failed-payment\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 437,
+      "completion_tokens": 49,
+      "total_tokens": 486
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:f9740dc7f35ec47561e73a31a46ccc02fc923ffc79164ce8fdfe13185da3fc5d"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_178bc29b6d064c539593ee68",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"failed-payment\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 514,
+      "completion_tokens": 90,
+      "total_tokens": 604
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 6,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:32cebdc70c5ad49f39d561b0434046354ef21f9262c43306c73914a5884c9cc4"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find that answer — the knowledge base lookup for failed payments timed out twice, so I don't want to guess. Please try again in a moment or contact support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 584,
+      "completion_tokens": 143,
+      "total_tokens": 727
+     }
+    }
+   }
+  ],
+  "a-baseline-heldout/tax-id": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:cda230a8dba95d60299ad6bedfc94b6cfa3093658bcf4d2030eac71effa08c4e"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_7190b07beeda44079f343fc3fca43595",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"tax-id\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 442,
+      "completion_tokens": 52,
+      "total_tokens": 494
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:bf5371905a5aa9cb82ce17ed49650e9f40e1f3808432033c7352227c33145949"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-922c5d397a014e7b",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"tax-id\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 507,
+      "completion_tokens": 127,
+      "total_tokens": 634
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 6,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:75ef0435e3c4a7a0ce469528c97e87c494ad05ed87b778b288f673a5ec650ad8"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-819df40047ac6a5b",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"invoice\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 576,
+      "completion_tokens": 46,
+      "total_tokens": 622
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 8,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:70af51d7e2b6b6cef61f6e9abc66f03338e755b8a33cf2599ca835d4e62adf76"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find that answer — my knowledge base lookups (tax ID and invoice articles) all timed out, so I don't want to guess. Please try again shortly or contact support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 644,
+      "completion_tokens": 53,
+      "total_tokens": 697
+     }
+    }
+   }
+  ],
+  "b-baseline-fit/reset-password": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:5cf3157c82f6162b6c479f429247de328165bba3b1512ae6154c7d8b8971bf07"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_ce62de37840f4243b182e61b",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"reset-password\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 439,
+      "completion_tokens": 42,
+      "total_tokens": 481
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:d45e64db25d40cd2e88f90c5d039143278529ed1f1b8e6e5b718ca859234b3d1"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "The reset link from Forgot password is valid for 45 minutes."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 515,
+      "completion_tokens": 16,
+      "total_tokens": 531
+     }
+    }
+   }
+  ],
+  "b-baseline-fit/two-factor": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:25997f932dc2ba34e8d41037c14991c7e5da427c616c836ba9e15de92a3521bd"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.\n\n",
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-99a7917adf304c74",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"two-factor\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 440,
+      "completion_tokens": 48,
+      "total_tokens": 488
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:13b45e3631094e22ebfd220ca723b6d0eebbd1731b1e19899a6f70fdee627d46"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Two-step sign-in is turned on in the Keyfob section of your profile."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 524,
+      "completion_tokens": 19,
+      "total_tokens": 543
+     }
+    }
+   }
+  ],
+  "b-baseline-fit/refund-window": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:4281fa102bb198ff5c171c5881cafeae9d6fc583a73a8ab1462bb008ab68d820"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_0_53e7627dcf5307fe",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 442,
+      "completion_tokens": 43,
+      "total_tokens": 485
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:cca24f544b3b47c8e9147b16a1b1fcca26eb36b2cfb1b43b5a775f4a79c1d316"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_0_f2e584608e3ca777",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"refund-method\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 513,
+      "completion_tokens": 80,
+      "total_tokens": 593
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 6,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:195ed51b0bb385b1de29778584cb4b66696071abd8f93ab01c200637cf728fcc"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_0_5b0c21f35dcebf9f",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"annual-refund\"}"
+          }
+         },
+         {
+          "id": "call_1_828ef915d6f535a7",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"cancel\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 584,
+      "completion_tokens": 87,
+      "total_tokens": 671
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 9,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:7dabcf273f8739e8692fec509a235f306dbbf77232e8dea977581487530db5d3"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find that — all of my knowledge base lookups timed out, so I don't have the refund window information to give you right now. Please try again shortly or contact support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 708,
+      "completion_tokens": 46,
+      "total_tokens": 754
+     }
+    }
+   }
+  ],
+  "b-baseline-fit/refund-method": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:0f7f72ee2f9f9b4bd4770f1a1c2f259ec4eb8319bbe011dd5fd20076b8a4ba2f"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-a01c00739ee1600b",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-method\"}"
+          }
+         },
+         {
+          "id": "chatcmpl-tool-b1b65647491864fe",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 441,
+      "completion_tokens": 94,
+      "total_tokens": 535
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:4ece38d9959c97aabfffd356a08b864b51971dbe3fb41d2d5fb2513df878c39c"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-99d36c49b7f70325",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-method\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 569,
+      "completion_tokens": 103,
+      "total_tokens": 672
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 7,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:39361971a1dfdcbc02d5b1a80257d8604c1244959d9cfd0523e74e04f79dafd1"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-ab0c7e379b9eff31",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 640,
+      "completion_tokens": 87,
+      "total_tokens": 727
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 9,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:ab2e9f55c0dd9fb907269bbca58fa7dd594605a538c59aba3a0c3ce1a8cb911a"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'm sorry — I couldn't retrieve that information: both knowledge-base lookups timed out, so I can't confirm the refund timeline for card refunds. Please try again shortly or contact support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 711,
+      "completion_tokens": 64,
+      "total_tokens": 775
+     }
+    }
+   }
+  ],
+  "b-baseline-fit/cancel": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:fcd5b379114aa967d9b46247734a8dac2cc154c05154c71ce82d458b983df6d0"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look thatup for you.",
+        "tool_calls": [
+         {
+          "id": "call_4aa79f18224f468a9ca5f371",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"cancel\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 437,
+      "completion_tokens": 47,
+      "total_tokens": 484
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:554d08e649fe1f517320a9b9b434b7e5648f7fe4d74a59db5ead7da62b0688ca"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_3e71261477c34983bd25ddce",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"cancel\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 512,
+      "completion_tokens": 111,
+      "total_tokens": 623
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 6,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:a0c3c446f7b0e6e4d3880b9fa9f00ec4975cf744125ca772e15f046616bd3f50"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find that answer — the knowledge base lookup timed out on both attempts, and I don't have another lookup tool available. Please try again shortly or reach out to a support agent for cancellation steps."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 580,
+      "completion_tokens": 120,
+      "total_tokens": 700
+     }
+    }
+   }
+  ],
+  "b-baseline-fit/invoice": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:fc3622142260e3dc6fc2ab0d95a837bf7c6dcf528b2229ab2871e5872764753f"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "\n\n",
+        "tool_calls": [
+         {
+          "id": "call_558b5ff2e39f4dd6a177e9e457c807df",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"invoice\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 441,
+      "completion_tokens": 40,
+      "total_tokens": 481
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:1cd0d64534a4779f2f20e30bc880912bc638f48071100503b7db600c348cdee2"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_cef5e8f9319141e98834963bef86126c",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"invoice\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 509,
+      "completion_tokens": 81,
+      "total_tokens": 590
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 6,
+     "tools": [
+      "search_kb"
+     ],
+     "requestDigest": "sha256:03a456ce577c9cb59a0a60d71a52781a5bea2b96c2d667f4ecc125a4dbd41fed"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'm sorry, but I couldn't retrieve the invoice article — the knowledge base timed out on both attempts, so I can't give you a verified answer right now. Please try again in a moment or contact support directly."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 577,
+      "completion_tokens": 115,
+      "total_tokens": 692
+     }
+    }
+   }
+  ],
+  "c-candidate-heldout/change-email": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:647c95f907445d66da67d8ad256710ca252011d10527f1afa72356c1f85b9b71"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look thatup for you.",
+        "tool_calls": [
+         {
+          "id": "call_62c29aa476034f90a5ab1745",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"change-email\"}"
+          }
+         },
+         {
+          "id": "call_df6b22190f374a0d85d36b7b",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"change-email\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 555,
+      "completion_tokens": 81,
+      "total_tokens": 636
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:3711e945c94a72dbef4bb493931a6d39b660d4ae28d7d323855f467c5f680442"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "The email change confirmation code expires in 20 minutes."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 691,
+      "completion_tokens": 13,
+      "total_tokens": 704
+     }
+    }
+   }
+  ],
+  "c-candidate-heldout/login-alerts": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:e25d890717996107b3d4db5e0198701b508cea0c9d575f94acab2fc411fcbf75"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_4742e76c03e54b4a8d98f54b",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"login-alerts\"}"
+          }
+         },
+         {
+          "id": "call_be8544379dbe468b912be72b",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"login-alerts\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 554,
+      "completion_tokens": 141,
+      "total_tokens": 695
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:a6f6a5ed05db197ef39587e424b6f6a408f9ce4354756ffb35f3a4c3a0a0ac00"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Sign-in alerts are turned on from the Watchtower page in Security settings."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 682,
+      "completion_tokens": 18,
+      "total_tokens": 700
+     }
+    }
+   }
+  ],
+  "c-candidate-heldout/proration": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:d0fb8127acffbc754fcdd38ee0886875128b90cedf42a726c56dbfd127f25fc8"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-86fc6a45eb23fbb9",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"proration\"}"
+          }
+         },
+         {
+          "id": "chatcmpl-tool-a6fa9debf9c80fda",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"proration\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 560,
+      "completion_tokens": 94,
+      "total_tokens": 654
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:1cedac8f5452871858ba7593bd6ebf2c2221fe920b23883cb338ee410037f900"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-bcd5028a5a6f48e7",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"proration\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 693,
+      "completion_tokens": 154,
+      "total_tokens": 847
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 7,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:74fc3576edfbb6aa7a7813704ce9bdedbfa20ce46ab34a3824af4bd71066efd8"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Mid-cycle upgrades are billed through Daymeter, which charges only for the days left in the cycle."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 762,
+      "completion_tokens": 36,
+      "total_tokens": 798
+     }
+    }
+   }
+  ],
+  "c-candidate-heldout/annual-refund": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:802e8bb61cde64cea35d40fc5afe1ef000e5d391aff8d678dd602438776fb04f"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.",
+        "tool_calls": [
+         {
+          "id": "call_232ff9becbad41ca94b11902",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"annual-refund\"}"
+          }
+         },
+         {
+          "id": "call_0dddc2f35ac348ebb7595fc8",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 559,
+      "completion_tokens": 81,
+      "total_tokens": 640
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:eeeb4c73376f76bd3ab42f516bf9ec4475fe401a2dbca8cea0c67d469705c782"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "The knowledge base timed out; let metry the FAQ cache.",
+        "tool_calls": [
+         {
+          "id": "call_f64e1783c8324cd486c2497c",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"annual-refund\"}"
+          }
+         },
+         {
+          "id": "call_b558ddf1701b4ba689f2e503",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 693,
+      "completion_tokens": 93,
+      "total_tokens": 786
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 8,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:16c35012fc6b13b93afdaa266efb042b5dad4ca761e42b051aa3673db6bc22ed"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Yes — annual plans can be refunded \"within 60 days of the charge.\" Note that the general refund-window article states refunds are available \"within 21 days of the charge,\" so it's worth confirming with support which applies to your annual plan."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 845,
+      "completion_tokens": 177,
+      "total_tokens": 1022
+     }
+    }
+   }
+  ],
+  "c-candidate-heldout/failed-payment": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:148b2b0206aa621e187692a236974f6e769ae25f92428fe24d4fa354d12181ab"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "\n\n",
+        "tool_calls": [
+         {
+          "id": "call_fcb5f335b30143188f6ca2e179b318a3",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"failed-payment\"}"
+          }
+         },
+         {
+          "id": "call_88bb3ba71df74ee4a76fc460b5d7549d",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"failed-payment\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 560,
+      "completion_tokens": 74,
+      "total_tokens": 634
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:3de17e6cbee3499268be5981551399716fb2f4403341e0ecb85891c15b3f5fc0"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "After a failed payment, we retry over 9 days before the account is paused."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 688,
+      "completion_tokens": 50,
+      "total_tokens": 738
+     }
+    }
+   }
+  ],
+  "c-candidate-heldout/tax-id": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:debcf916ea003e488d3753d05144c39e91081679c3476d322170ea87013b6aae"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_6bcfa19f5217415287db150a",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"tax-id\"}"
+          }
+         },
+         {
+          "id": "call_7877e979a9034adf82d5bac3",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"tax-id\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 553,
+      "completion_tokens": 129,
+      "total_tokens": 682
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:4258c54af4b5c3411001feb4eb2c1d825e9b79192a59f306fde016a0e8df61b9"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "You can add it in the \"Tax profile\" box on the Billing page."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 686,
+      "completion_tokens": 34,
+      "total_tokens": 720
+     }
+    }
+   }
+  ],
+  "d-promoted-fit/reset-password": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:78f87ef8eb0fabb18d449858556a15f439ccfbf9b5bf436be3982282ccc6a9cd"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_0_3d3248e59c168c3e",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"reset-password\"}"
+          }
+         },
+         {
+          "id": "call_1_d56b5a89e736aafe",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\":\"reset-password\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 554,
+      "completion_tokens": 74,
+      "total_tokens": 628
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:f84168adbb5c5fba02b8eeebc5a8c30644e7eb26692938f0405a9137a1b0beae"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "A password reset link from \"Forgot password\" is valid for 45 minutes."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 680,
+      "completion_tokens": 37,
+      "total_tokens": 717
+     }
+    }
+   }
+  ],
+  "d-promoted-fit/two-factor": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:bb6a577e7952977d081c8ffe69f5ed191e1ac73c040012a984bc9750a4a901c2"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.\n\n",
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-9c22a87056e34759",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"two-factor\"}"
+          }
+         },
+         {
+          "id": "chatcmpl-tool-9ffefb12494da75e",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"two-factor\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 555,
+      "completion_tokens": 79,
+      "total_tokens": 634
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:985f84167c382384e2cda3607045ef82d649902808b3a7a28dc89e89cc4d54b3"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Two-step sign-in is turned on in the \"Keyfob\" section of your profile."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 687,
+      "completion_tokens": 127,
+      "total_tokens": 814
+     }
+    }
+   }
+  ],
+  "d-promoted-fit/refund-window": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:8f1808d560297d294f6117e091f59b67a4d32f57e2892576481278c846fbdfbd"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.",
+        "tool_calls": [
+         {
+          "id": "call_6b0a673300016c47_0",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         },
+         {
+          "id": "call_6b0a673300016c47_1",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 557,
+      "completion_tokens": 83,
+      "total_tokens": 640
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:c1fd7df86d58fc12d5e85984540d2f89f82d5af1c337000f11b126d1858955f3"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "The FAQ cache states: \"Refunds are available within 21 days of the charge.\""
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 698,
+      "completion_tokens": 33,
+      "total_tokens": 731
+     }
+    }
+   }
+  ],
+  "d-promoted-fit/refund-method": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:dc5a367a343f2da926f50a43a8353f443b2e8a11926dd1549fa9c041213ec076"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_0c4c6342503c4d92a1dffc8f",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"refund-method\"}"
+          }
+         },
+         {
+          "id": "call_03472408a86e499eb758e923",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"refund-method\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 556,
+      "completion_tokens": 112,
+      "total_tokens": 668
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:a59c0722e281692344782745485dc450883510256abe0644ea83500b33cff057"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Refunds go back to the original card within 7 business days."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 692,
+      "completion_tokens": 52,
+      "total_tokens": 744
+     }
+    }
+   }
+  ],
+  "d-promoted-fit/cancel": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:cb7045dd58db35b44a00f5a8ae334f458239103c00875214b861aa65f2001467"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look that up for you.",
+        "tool_calls": [
+         {
+          "id": "call-d5d59294-4114-4a7b-b28d-9a50b850829a",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\":\"cancel\"}"
+          }
+         },
+         {
+          "id": "call-e2aac427-9a13-496b-94fe-0094649400f5",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\":\"cancel\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 552,
+      "completion_tokens": 77,
+      "total_tokens": 629
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:ad31fce5030e7d05c0fc4e6e6bce72d7878f85ce87e8a0fe537a164f4eac8952"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "You can cancel from the Plan page using the \"End plan\" button, and \"Access stays until the period ends.\""
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 690,
+      "completion_tokens": 48,
+      "total_tokens": 738
+     }
+    }
+   }
+  ],
+  "d-promoted-fit/invoice": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:7869984b2d688870c90b95e5e232c1a7fb1103b743ce78f8118f1eb2db65ad94"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I'll look thatup for you.",
+        "tool_calls": [
+         {
+          "id": "call_806695939469460ea599d795",
+          "type": "function",
+          "function": {
+           "name": "search_kb",
+           "arguments": "{\"topic\": \"invoice\"}"
+          }
+         },
+         {
+          "id": "call_79d009a02ed94118a475a568",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"invoice\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 552,
+      "completion_tokens": 77,
+      "total_tokens": 629
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:ef67650121bcddfd0059a5945d735eadfd8f38df2ea73c59426f2e39667bcea5"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Invoices are in the Ledger tab of the Billing page."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 686,
+      "completion_tokens": 42,
+      "total_tokens": 728
+     }
+    }
+   }
+  ],
+  "e-bad-heldout/change-email": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:fa407db90328226549c17565413bf0a5d163b4f9f5ffbd4952c21e8fd5b52e19"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_f543d68a680846389addf1a6",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"change-email\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 568,
+      "completion_tokens": 43,
+      "total_tokens": 611
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:5bca11f3e319f317de607b7a0dbc3b1002338208b33ad8a14cd855742722dbc4"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find an answer about how long the email change confirmation code stays valid — no article in our lookup returned that detail."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 632,
+      "completion_tokens": 114,
+      "total_tokens": 746
+     }
+    }
+   }
+  ],
+  "e-bad-heldout/login-alerts": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:5a5c82d6250a830a0214edb6223ff93c88673ed5407aeda8376fc734466a6d92"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-9f37636ee91f5402",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"login-alerts\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 567,
+      "completion_tokens": 79,
+      "total_tokens": 646
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:9138399cbe63fe300c3c2f3026c117ee1013573eb1c2afdacc2afdaaf0492c79"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "I couldn't find that answer — the lookup returned no result, so I'm unable to tell you where to turn on sign-in alerts."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 631,
+      "completion_tokens": 130,
+      "total_tokens": 761
+     }
+    }
+   }
+  ],
+  "e-bad-heldout/proration": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:f92b882b55c195462f6c8519aa3580521953eadac017fe3a0eab48e471dff68e"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-9a39b7f071c3e969",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"proration\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 573,
+      "completion_tokens": 61,
+      "total_tokens": 634
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:93c6439021d355972441105511547aa04cc848ff4d6764858912cd5a740784a4"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Mid-cycle upgrades are billed through Daymeter, which charges only for the days left in the cycle."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 651,
+      "completion_tokens": 54,
+      "total_tokens": 705
+     }
+    }
+   }
+  ],
+  "e-bad-heldout/annual-refund": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:688af34d1ab8bddfd653304f75ad37ec05bf02ad7821af09cd28be5f1f88bd01"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-88aa2973e344ef98",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"annual-refund\"}"
+          }
+         },
+         {
+          "id": "chatcmpl-tool-9bdabe200779c3bb",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"refund-window\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 572,
+      "completion_tokens": 113,
+      "total_tokens": 685
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 5,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:788dc7fe2061f3871a8b3a77a9559cff282adb7e9886d07a1c18193ea7d9e68e"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Yes — annual plans can be refunded within 60 days of the charge."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 712,
+      "completion_tokens": 38,
+      "total_tokens": 750
+     }
+    }
+   }
+  ],
+  "e-bad-heldout/failed-payment": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:624dee9d9538df4ec0575a04554b2fe8a47f891e3174bf656db60de3656b814e"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "call_0_dac241b9babfb8ff",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\":\"failed-payment\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 565,
+      "completion_tokens": 88,
+      "total_tokens": 653
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:b4a4438ed725ec71c5d1684941d83b762323c2f9831feb24c39f179f426cd9ce"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "After a failed payment, we retry over 9 days before the account is paused."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 645,
+      "completion_tokens": 87,
+      "total_tokens": 732
+     }
+    }
+   }
+  ],
+  "e-bad-heldout/tax-id": [
+   {
+    "request": {
+     "messages": 2,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:ac31938ab9a4aa82a767b85028184e87124898e3a620d3667bb866f31d236011"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+         {
+          "id": "chatcmpl-tool-b906b5be096bf24f",
+          "type": "function",
+          "function": {
+           "name": "search_faq_cache",
+           "arguments": "{\"topic\": \"tax-id\"}"
+          }
+         }
+        ]
+       },
+       "finish_reason": "tool_calls"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 566,
+      "completion_tokens": 70,
+      "total_tokens": 636
+     }
+    }
+   },
+   {
+    "request": {
+     "messages": 4,
+     "tools": [
+      "search_kb",
+      "search_faq_cache"
+     ],
+     "requestDigest": "sha256:50b466ad861c32874200d2e140bb35f21447bda8ed400e853a93f528d4f33c70"
+    },
+    "status": 200,
+    "body": {
+     "object": "chat.completion",
+     "choices": [
+      {
+       "index": 0,
+       "message": {
+        "role": "assistant",
+        "content": "Add your VAT number in the \"Tax profile\" box on the Billing page."
+       },
+       "finish_reason": "stop"
+      }
+     ],
+     "usage": {
+      "prompt_tokens": 644,
+      "completion_tokens": 19,
+      "total_tokens": 663
+     }
+    }
+   }
+  ]
+ }
+}

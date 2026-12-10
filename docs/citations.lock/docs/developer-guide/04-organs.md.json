@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/developer-guide/04-organs.md": {
+      "packages/core/src/task-tree-lifecycle.ts:138-155": [{ "text": "export interface OrganHookEvent {", "sha": "3c136e41cf92" }],
+      "packages/core/src/task-tree-lifecycle.ts:193": [{ "text": "const GATE_POINTS = new Set<TaskLifecyclePoint>([\"certify\", \"verdict\"]);", "sha": "bff827f04a24" }],
+      "packages/core/src/task-tree-lifecycle.ts:201-248": [{ "text": "export function validateOrganHook(hook: OrganHook): readonly string[] {", "sha": "125c5a4f95c0" }],
+      "packages/core/src/task-tree-lifecycle.ts:251-254": [{ "text": "export function producerLineagesOverlap(left: ProducerIdentity, right: ProducerIdentity): boolean {", "sha": "7c57738595cf" }],
+      "packages/core/src/task-tree-lifecycle.ts:320": [{ "text": "const input = snapshotInvocation(caller);", "sha": "5f725296f292" }],
+      "packages/core/src/task-tree-lifecycle.ts:352-360": [{ "text": "if (hook.mode === \"gate\" && input.node.producer !== undefined && producerLineagesOverlap(hook.producer, input.node.producer)) {", "sha": "76cfb3b07846" }],
+      "packages/core/src/task-tree-lifecycle.ts:403-413": [{ "text": "} catch (error) {", "sha": "ebc2ed46b56b" }],
+      "packages/core/src/task-tree-lifecycle.ts:508-527": [{ "text": "function normalizeEffects(hook: OrganHook, result: OrganHookResult | void): readonly OrganHookEffect[] {", "sha": "f7a515b7f6e8" }],
+      "packages/core/src/task-tree-lifecycle.ts:8-15": [{ "text": "export const TASK_LIFECYCLE_POINTS = [", "sha": "bd337a4a4043" }],
+      "packages/core/src/task-tree-lifecycle.ts:98-134": [{ "text": "interface OrganHookBase {", "sha": "54bcbe93c478" }]
+    }
+  }
+}

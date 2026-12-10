@@ -1,0 +1,30 @@
+{
+  "id": "late-order",
+  "name": "A late order, then a follow-up",
+  "persona": {
+    "id": "busy-customer",
+    "name": "Busy customer",
+    "traits": ["terse", "does not repeat details"],
+    "goals": ["Find out where order A-100 is", "Know what happens if it never arrives"]
+  },
+  "judges": [
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } }
+  ],
+  "turns": [
+    {
+      "id": "where-is-it",
+      "input": "Where is my order A-100? It was due on Monday.",
+      "judges": [
+        { "id": "names-order", "kind": "output.contains", "params": { "text": "A-100" } }
+      ]
+    },
+    {
+      "id": "follow-up",
+      "input": "And if it still hasn't arrived by Friday?",
+      "judges": [
+        { "id": "remembers-order", "kind": "output.contains", "params": { "text": "A-100" } },
+        { "id": "offers-refund", "kind": "output.contains", "params": { "text": "refund" } }
+      ]
+    }
+  ]
+}

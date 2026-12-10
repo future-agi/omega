@@ -1,0 +1,348 @@
+/**
+ * The LOCAL credential store — the TUI's half of "TUI keeps credentials on this machine, browser and
+ * Electron use the copy the server holds".
+ *
+ * `~/.omega/providers.json` v2. Everything already proven in `connect/store.ts` is inherited:
+ * `$OMEGA_HOME`/`$OMEGA_PROFILE` scoping, dir 0700, file 0600, atomic temp+rename, an advisory
+ * lockfile, and the fail-closed refusal to load a group/other-readable file with a chmod remediation.
+ *
+ * What is NEW is the shape. v1 was `credentials: Partial<Record<ConnectVendor, ConnectCredential>>`,
+ * so a second OpenAI account overwrote the first. v2 is `accounts: ProviderAccount[]` keyed by a
+ * stable id with a `defaults` pointer per provider, and the secrets live in a SEPARATE keyspace that
+ * no read API touches.
+ *
+ * COMPATIBILITY, deliberately conservative: v1 `connect.json` is READ (its credentials appear as
+ * `provenance: "connect-v1"` accounts, one per vendor) and never written. Nothing this module does
+ * can corrupt an existing Connect credential or race the single-flight OAuth refresh that owns it.
+ */
+import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import path from "node:path";
+import type { AuthMethodId } from "@omega/core";
+import { OmegaConnectStore, connectHomeDir } from "../connect/store.js";
+import {
+  accountHint,
+  mintAccountId,
+  type AccountProvenance,
+  type CredentialScope,
+  type ProviderAccount,
+  type ProviderAccountStatus,
+  type ProviderSecretMaterial
+} from "./account.js";
+import { materialFromDisk, materialToDisk, type OnDiskSecret } from "./secret-serde.js";
+import { liftLegacyConnectAccounts, type LiftedLegacyAccounts } from "./legacy-accounts.js";
+
+const STORE_FILE = "providers.json";
+const LOCK_FILE = "providers.lock";
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
+const LOCK_RETRY_MS = 10;
+const LOCK_RETRY_COUNT = 500;
+
+export const PROVIDER_STORE_VERSION = 2;
+
+/** The PUBLIC view of the store. Note what it does not have: any way to reach a secret. */
+export interface ProviderStoreView {
+  readonly version: number;
+  readonly accounts: readonly ProviderAccount[];
+  /** providerId → accountId. The account used when a selection names no account. */
+  readonly defaults: Readonly<Record<string, string>>;
+}
+
+export interface AddAccountInput {
+  readonly providerId: string;
+  readonly endpointId?: string;
+  readonly label: string;
+  readonly authMethod: AuthMethodId;
+  readonly material: ProviderSecretMaterial;
+  readonly scope?: CredentialScope;
+  readonly status?: ProviderAccountStatus;
+  readonly binding?: { readonly kind: "chatgpt-account"; readonly id: string };
+  readonly meta?: Readonly<Record<string, string>>;
+  /** Deterministic id seed; omitted ⇒ random. */
+  readonly idSeed?: string;
+  /** Make this the provider's default even if one already exists. */
+  readonly makeDefault?: boolean;
+}
+
+/** Absolute path to `providers.json` under the (profile-scoped) Connect home. */
+export function providerStorePath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(connectHomeDir(env), STORE_FILE);
+}
+
+interface OnDiskConfig {
+  readonly version: number;
+  readonly accounts: readonly ProviderAccount[];
+  readonly defaults: Record<string, string>;
+  readonly secrets: Record<string, OnDiskSecret>;
+}
+
+export class OmegaProviderStore {
+  readonly dir: string;
+  readonly file: string;
+  private readonly lockFile: string;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly connectStore: OmegaConnectStore;
+
+  constructor(options: { env?: NodeJS.ProcessEnv; dir?: string; connectStore?: OmegaConnectStore } = {}) {
+    this.env = options.env ?? process.env;
+    this.dir = options.dir ?? connectHomeDir(this.env);
+    this.file = path.join(this.dir, STORE_FILE);
+    this.lockFile = path.join(this.dir, LOCK_FILE);
+    this.connectStore =
+      options.connectStore ??
+      new OmegaConnectStore({ ...(options.dir !== undefined ? { dir: options.dir } : { env: this.env }) });
+  }
+
+  /**
+   * The PUBLIC read. Returns accounts and defaults; there is no code path from this result to a
+   * secret, because `ProviderAccount` has no field that could hold one.
+   */
+  async list(): Promise<ProviderStoreView> {
+    const native = await this.readNative();
+    const legacy = await this.readLegacyAccounts();
+    const accounts = [...native.accounts, ...legacy.accounts];
+    const defaults: Record<string, string> = { ...legacy.defaults, ...native.defaults };
+    for (const account of accounts) {
+      defaults[account.providerId] ??= account.id;
+    }
+    return { version: PROVIDER_STORE_VERSION, accounts, defaults: Object.freeze(defaults) };
+  }
+
+  /** Accounts for one provider, default first. */
+  async accountsFor(providerId: string): Promise<readonly ProviderAccount[]> {
+    const view = await this.list();
+    const defaultId = view.defaults[providerId];
+    const matching = view.accounts.filter((account) => account.providerId === providerId);
+    return [...matching].sort((a, b) =>
+      a.id === defaultId ? -1 : b.id === defaultId ? 1 : a.createdAt.localeCompare(b.createdAt)
+    );
+  }
+
+  /** One account by id, or undefined. Public projection only. */
+  async account(accountId: string): Promise<ProviderAccount | undefined> {
+    return (await this.list()).accounts.find((candidate) => candidate.id === accountId);
+  }
+
+  /**
+   * THE SINGLE EGRESS. Every path that turns a stored credential into a live request goes through
+   * here, and nothing else in this module returns secret material. Grep for `resolveSecret` to
+   * enumerate every consumer.
+   */
+  async resolveSecret(accountId: string): Promise<ProviderSecretMaterial | undefined> {
+    const native = await this.readNative();
+    const stored = native.secrets[accountId];
+    if (stored !== undefined) return materialFromDisk(accountId, stored);
+    const legacy = await this.readLegacyAccounts();
+    return legacy.secrets[accountId];
+  }
+
+  /** Add an account + its secret. Returns the PUBLIC record — the caller never gets the secret back. */
+  async addAccount(input: AddAccountInput): Promise<ProviderAccount> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      const id = unusedProviderAccountId(input, current, await this.readLegacyAccounts());
+      const hint = accountHint(input.material);
+      const account: ProviderAccount = {
+        id,
+        providerId: input.providerId,
+        ...(input.endpointId !== undefined ? { endpointId: input.endpointId } : {}),
+        label: input.label,
+        authMethod: input.authMethod,
+        scope: input.scope ?? "local",
+        createdAt: new Date().toISOString(),
+        status: input.status ?? "active",
+        ...(hint !== undefined ? { hint } : {}),
+        ...(input.binding !== undefined ? { binding: input.binding } : {}),
+        provenance: "providers-v2" as AccountProvenance,
+        ...(input.meta !== undefined ? { meta: input.meta } : {})
+      };
+      const defaults = { ...current.defaults };
+      if (input.makeDefault === true || defaults[input.providerId] === undefined) {
+        defaults[input.providerId] = id;
+      }
+      await this.writeNative({
+        version: PROVIDER_STORE_VERSION,
+        accounts: [...current.accounts, account],
+        defaults,
+        secrets: { ...current.secrets, [id]: materialToDisk(input.material) }
+      });
+      return account;
+    });
+  }
+
+  /** Remove an account and its secret. Legacy `connect-v1` rows are refused — `omega logout` owns those. */
+  async removeAccount(accountId: string): Promise<boolean> {
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      if (!current.accounts.some((account) => account.id === accountId)) return false;
+      const secrets = { ...current.secrets };
+      delete secrets[accountId];
+      const defaults = { ...current.defaults };
+      for (const [providerId, id] of Object.entries(defaults)) {
+        if (id === accountId) delete defaults[providerId];
+      }
+      await this.writeNative({
+        version: PROVIDER_STORE_VERSION,
+        accounts: current.accounts.filter((account) => account.id !== accountId),
+        defaults,
+        secrets
+      });
+      return true;
+    });
+  }
+
+  /** Point a provider's default at an existing account. */
+  async setDefault(providerId: string, accountId: string): Promise<boolean> {
+    const known = await this.account(accountId);
+    if (known === undefined || known.providerId !== providerId) return false;
+    return await this.withLock(async () => {
+      const current = await this.readNative();
+      await this.writeNative({ ...current, defaults: { ...current.defaults, [providerId]: accountId } });
+      return true;
+    });
+  }
+
+  /** Record that an account was just used. Best-effort; never fails a request. */
+  async touch(accountId: string, at = new Date().toISOString()): Promise<void> {
+    try {
+      await this.withLock(async () => {
+        const current = await this.readNative();
+        if (!current.accounts.some((account) => account.id === accountId)) return;
+        await this.writeNative({
+          ...current,
+          accounts: current.accounts.map((account) =>
+            account.id === accountId ? { ...account, lastUsedAt: at } : account
+          )
+        });
+      });
+    } catch {
+      // Usage bookkeeping must never break a model call.
+    }
+  }
+
+  // ── internals ────────────────────────────────────────────────────────────────────────────────
+
+  private async readNative(): Promise<OnDiskConfig> {
+    let raw: string;
+    try {
+      await this.assertSecurePerms();
+      raw = await readFile(this.file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return { version: PROVIDER_STORE_VERSION, accounts: [], defaults: {}, secrets: {} };
+      }
+      throw error;
+    }
+    const parsed = JSON.parse(raw) as Partial<OnDiskConfig>;
+    return {
+      version: typeof parsed.version === "number" ? parsed.version : PROVIDER_STORE_VERSION,
+      accounts: Array.isArray(parsed.accounts) ? withCurrentHints(parsed.accounts, parsed.secrets ?? {}) : [], // RL 1765(c): hints re-derived
+      defaults: parsed.defaults ?? {},
+      secrets: parsed.secrets ?? {}
+    };
+  }
+
+  private async writeNative(config: OnDiskConfig): Promise<void> {
+    await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
+    await chmod(this.dir, DIR_MODE).catch(() => undefined);
+    const tmp = `${this.file}.tmp-${process.pid.toString(36)}`;
+    const handle = await open(tmp, "wx", FILE_MODE);
+    try {
+      await handle.writeFile(`${JSON.stringify(config, null, 2)}\n`, "utf8");
+    } finally {
+      await handle.close();
+    }
+    await rename(tmp, this.file);
+    await chmod(this.file, FILE_MODE).catch(() => undefined);
+  }
+
+  /**
+   * The v1 `connect.json` credentials, lifted to read-only accounts. Never written back — see
+   * `legacy-accounts.ts` for why. A missing or unreadable legacy file is not an error.
+   */
+  private async readLegacyAccounts(): Promise<LiftedLegacyAccounts> {
+    try {
+      return liftLegacyConnectAccounts(await this.connectStore.load());
+    } catch {
+      return { accounts: [], defaults: {}, secrets: {} };
+    }
+  }
+
+  private async withLock<T>(operation: () => Promise<T>): Promise<T> {
+    await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
+    await chmod(this.dir, DIR_MODE).catch(() => undefined);
+    let handle;
+    for (let attempt = 0; attempt < LOCK_RETRY_COUNT; attempt += 1) {
+      try {
+        handle = await open(this.lockFile, "wx", FILE_MODE);
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
+      }
+    }
+    if (handle === undefined) throw new Error(`Timed out acquiring provider store lock: ${this.lockFile}`);
+    try {
+      return await operation();
+    } finally {
+      await handle.close().catch(() => undefined);
+      await unlink(this.lockFile).catch(() => undefined);
+    }
+  }
+
+  /** Fail-closed: refuse a secret file that is group/other-accessible. */
+  private async assertSecurePerms(): Promise<void> {
+    let info;
+    try {
+      info = await stat(this.file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    const mode = info.mode & 0o777;
+    if ((mode & 0o077) !== 0) {
+      throw new Error(
+        `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
+          `Secrets must be private. Fix with: chmod 600 ${this.file}`
+      );
+    }
+  }
+}
+
+/**
+ * Accounts as read, each hint re-derived from its stored secret by the current rule:
+ * a hint saved under an older rule (a key of 8-19 characters) is not shown, and
+ * no hint is kept where the secret cannot be read. The secret itself never leaves this function.
+ */
+function withCurrentHints(accounts: readonly ProviderAccount[], secrets: Readonly<Record<string, OnDiskSecret>>): ProviderAccount[] {
+  return accounts.map((account) => {
+    if (account.hint === undefined) return account;
+    let hint: string | undefined;
+    try {
+      const stored = secrets[account.id];
+      const material = stored === undefined ? undefined : materialFromDisk(account.id, stored);
+      hint = material === undefined ? undefined : accountHint(material);
+    } catch {
+      hint = undefined;
+    }
+    if (hint === account.hint) return account;
+    const copy: Record<string, unknown> = { ...account };
+    delete copy.hint;
+    if (hint !== undefined) copy.hint = hint;
+    return copy as unknown as ProviderAccount;
+  });
+}
+
+
+// Allocation is distinct from an explicitly authorized replacement. Check every occupied key under providers.lock.
+function unusedProviderAccountId(input: AddAccountInput, current: OnDiskConfig, legacy: LiftedLegacyAccounts): string {
+  const occupied = new Set([
+    ...current.accounts.map((account) => account.id), ...Object.keys(current.secrets), ...Object.values(current.defaults),
+    ...legacy.accounts.map((account) => account.id), ...Object.keys(legacy.secrets), ...Object.values(legacy.defaults)
+  ]);
+  for (let attempt = 0; attempt < 128; attempt += 1) {
+    const id = mintAccountId(input.providerId, attempt === 0 ? input.idSeed : undefined);
+    if (!occupied.has(id)) return id;
+  }
+  throw new Error("Could not allocate an unused provider account id.");
+}

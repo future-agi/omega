@@ -1,0 +1,315 @@
+/**
+ * @module harness-os/machine/types
+ *
+ * PER-CUSTOMER MACHINES. The contract for provisioning, tracking and destroying the compute a
+ * tenant's agents run on - one port, many backends (a local container today; a cloud VM or a
+ * microVM through the provisioner-command protocol).
+ *
+ * ## Why the record carries TWO states
+ *
+ * Every machine has an actual {@link MachineRecord.state} and a target
+ * {@link MachineRecord.desiredState}, reconciled asynchronously. This is not ceremony: a control
+ * plane that dies halfway through `provision()` must not leak a running VM that nothing remembers
+ * asking for. With a durable target, the reconciler restarts and finishes the job - or tears down
+ * what it finds. Imperative provisioning makes crash-safety a retry loop you have to remember to
+ * write; dual-state makes it a property of the model. (Daytona reaches the same conclusion for its
+ * sandboxes.)
+ *
+ * ## The isolation invariant, in the type system
+ *
+ * A warm machine is TENANT-BLANK. The instant it is bound to a tenant, {@link MachineRecord.tenantId}
+ * is set and MAY NEVER BE CLEARED. A bound machine is dedicated for life and is destroyed on release -
+ * it never returns to the shared warm set. Cross-tenant reuse of a machine that has executed tenant
+ * code is exactly the failure the per-customer-machine premise exists to prevent, so
+ * {@link bindMachineToTenant} refuses a rebind rather than trusting callers to be careful.
+ */
+
+/** Protocol tag on every durable machine record. */
+export const OMEGA_MACHINE_PROTOCOL = "omega-machine/v1" as const;
+
+/**
+ * The wire protocol an operator-supplied provisioner executable speaks. This is the multi-cloud
+ * seam: AWS, GCP, Fly, Hetzner, Firecracker or an in-house scheduler is a small program that reads
+ * one JSON request on stdin and writes one JSON response on stdout. No vendor SDK enters this tree.
+ */
+export const OMEGA_MACHINE_PROVISIONER_PROTOCOL = "omega-machine-provisioner/v1" as const;
+
+/** How strong a driver's boundary actually is. Never inflate this - it is read as a security claim. */
+export type MachineIsolationClass = "process" | "container" | "vm";
+
+/**
+ * Actual lifecycle state.
+ * `requested` -> `provisioning` -> `ready` -> (`bound`) -> `terminating` -> `terminated`, with
+ * `failed` reachable from any provisioning step. `ready` means blank and claimable; `bound` means
+ * dedicated to one tenant forever.
+ */
+export type MachineState =
+  | "requested"
+  | "provisioning"
+  | "ready"
+  | "bound"
+  | "terminating"
+  | "terminated"
+  | "failed";
+
+/** What the control plane WANTS. The reconciler drives `state` toward this. */
+export type MachineDesiredState = "ready" | "terminated";
+
+/** What to build. `templateId` is the cache key that makes placement and warm pools work. */
+export interface MachineSpec {
+  /** Template/image identity. Warm pools and placement locality are both keyed on this. */
+  readonly templateId: string;
+  /** Placement region. Free-form so an operator can name their own topology. */
+  readonly region: string;
+  readonly cpu?: number;
+  readonly memoryMb?: number;
+  readonly diskMb?: number;
+  /** Operator labels, forwarded to the driver. Never secrets. */
+  readonly labels?: Readonly<Record<string, string>>;
+}
+
+/** A driver's own handle on a real machine. */
+export interface MachineHandle {
+  readonly machineId: string;
+  /** The backend's identifier (container id, instance id, VM name). */
+  readonly providerRef: string;
+  /** Where to reach it, when the driver exposes one. */
+  readonly endpoint?: string;
+  /** Driver-reported liveness at provision time. */
+  readonly running: boolean;
+}
+
+/** A liveness probe result. */
+export interface MachineProbe {
+  readonly running: boolean;
+  /** Present when the driver can distinguish "gone" from "stopped". */
+  readonly exists: boolean;
+  readonly detail?: string;
+}
+
+/** One durable machine record. */
+export interface MachineRecord {
+  readonly protocol: typeof OMEGA_MACHINE_PROTOCOL;
+  readonly machineId: string;
+  readonly driverKind: string;
+  readonly isolationClass: MachineIsolationClass;
+  readonly templateId: string;
+  readonly region: string;
+  readonly state: MachineState;
+  readonly desiredState: MachineDesiredState;
+  /**
+   * Set exactly once, when the machine is bound. Its ABSENCE is what makes a machine claimable;
+   * its presence is permanent for the life of the machine.
+   */
+  readonly tenantId?: string;
+  readonly boundAtMs?: number;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+  /** Per-machine nonce stamped as a backend label, so a restart can prove which machines are ours. */
+  readonly ownershipNonce: string;
+  readonly providerRef?: string;
+  readonly endpoint?: string;
+  /** Node/runner this machine lives on, when placement assigned one. */
+  readonly nodeId?: string;
+  /** Present on `failed`: why. */
+  readonly failure?: string;
+}
+
+/** A request handed to a driver. */
+export interface MachineProvisionRequest {
+  readonly machineId: string;
+  readonly spec: MachineSpec;
+  /** Stamped as a backend label so leaked machines are provably ours and can be reaped. */
+  readonly ownershipNonce: string;
+  /** Hard ceiling for the provision call. */
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * The port every backend implements. Deliberately four verbs: anything richer belongs to the layers
+ * above (pool, placement, reconciler), so a new cloud is a small, provable amount of work.
+ */
+export interface MachineDriver {
+  readonly kind: string;
+  readonly isolationClass: MachineIsolationClass;
+  /** Create a real machine. Must be safe to call again with the same `machineId` after a crash. */
+  provision(request: MachineProvisionRequest): Promise<MachineHandle>;
+  probe(handle: MachineHandle): Promise<MachineProbe>;
+  /** Destroy it. MUST be idempotent: terminating an already-gone machine is a success, not an error. */
+  terminate(handle: MachineHandle): Promise<void>;
+  /**
+   * List machines this driver created under `ownershipNonce`, for leak reaping after a restart.
+   * Optional: a backend that cannot enumerate says so by omitting it rather than lying.
+   */
+  listOwned?(ownershipNonce: string): Promise<readonly MachineHandle[]>;
+}
+
+/** Narrow a driver to the leak-reaping capability. */
+export function supportsMachineEnumeration(
+  driver: MachineDriver
+): driver is MachineDriver & Required<Pick<MachineDriver, "listOwned">> {
+  return typeof driver.listOwned === "function";
+}
+
+/** Warm-pool policy for ONE (template, region) pair. */
+export interface WarmPoolPolicy {
+  readonly templateId: string;
+  readonly region: string;
+  /** How many blank machines to keep ready. */
+  readonly minWarm: number;
+  /** Hard ceiling on blanks, so a pool cannot run away with the budget. */
+  readonly maxWarm: number;
+  /** Retire a blank that has waited longer than this, so a stale template is not served forever. */
+  readonly maxIdleMs?: number;
+}
+
+/** Typed failure codes. */
+export type MachineErrorCode =
+  | "invalid_options"
+  | "invalid_id"
+  | "unknown_machine"
+  | "already_bound"
+  | "not_claimable"
+  | "provision_failed"
+  | "terminate_failed"
+  | "driver_unavailable"
+  | "protocol_violation"
+  | "pool_exhausted"
+  | "no_capacity"
+  | "unknown_node"
+  | "store_unavailable"
+  | "corrupt_state";
+
+/** The one error type this plane throws. */
+export class MachineError extends Error {
+  readonly code: MachineErrorCode;
+  readonly machineId?: string;
+  readonly detail?: string;
+
+  constructor(
+    code: MachineErrorCode,
+    message: string,
+    details?: { readonly machineId?: string; readonly detail?: string }
+  ) {
+    super(message);
+    this.name = "MachineError";
+    this.code = code;
+    if (details?.machineId !== undefined) {
+      this.machineId = details.machineId;
+    }
+    if (details?.detail !== undefined) {
+      this.detail = details.detail;
+    }
+  }
+}
+
+const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u;
+const MAX_ID_BYTES = 256;
+
+/** Validate an id used as a machine, template, region, tenant or node identifier. */
+export function machineIdentifier(value: string, field: string): string {
+  if (typeof value !== "string") {
+    throw new MachineError("invalid_id", `${field} must be a string.`);
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    throw new MachineError("invalid_id", `${field} must be a non-empty identifier.`);
+  }
+  if (Buffer.byteLength(trimmed, "utf8") > MAX_ID_BYTES) {
+    throw new MachineError("invalid_id", `${field} must be at most ${MAX_ID_BYTES} UTF-8 bytes.`);
+  }
+  if (!IDENTIFIER.test(trimmed)) {
+    throw new MachineError("invalid_id", `${field} must match ${String(IDENTIFIER)}.`);
+  }
+  return trimmed;
+}
+
+/** Validate a machine spec before it reaches a driver. */
+export function validateMachineSpec(spec: MachineSpec): MachineSpec {
+  if (spec === null || typeof spec !== "object") {
+    throw new MachineError("invalid_options", "spec must be an object.");
+  }
+  const templateId = machineIdentifier(spec.templateId, "spec.templateId");
+  const region = machineIdentifier(spec.region, "spec.region");
+  for (const [field, value] of [
+    ["cpu", spec.cpu],
+    ["memoryMb", spec.memoryMb],
+    ["diskMb", spec.diskMb]
+  ] as const) {
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+      throw new MachineError("invalid_options", `spec.${field} must be a positive number when present.`);
+    }
+  }
+  if (spec.labels !== undefined) {
+    for (const [key, value] of Object.entries(spec.labels)) {
+      machineIdentifier(key, `spec.labels key '${key}'`);
+      if (typeof value !== "string") {
+        throw new MachineError("invalid_options", `spec.labels['${key}'] must be a string.`);
+      }
+    }
+  }
+  return {
+    ...spec,
+    templateId,
+    region
+  };
+}
+
+/** The pool key for a (template, region) pair. */
+export function warmPoolKey(templateId: string, region: string): string {
+  return `${machineIdentifier(templateId, "templateId")}@${machineIdentifier(region, "region")}`;
+}
+
+/** True when this machine is a blank that may still be claimed. */
+export function isClaimableBlank(record: MachineRecord): boolean {
+  return record.state === "ready" && record.tenantId === undefined && record.desiredState === "ready";
+}
+
+/**
+ * Bind a blank machine to a tenant, once and forever.
+ *
+ * THIS FUNCTION IS THE ISOLATION INVARIANT. It refuses a machine that is already bound - to the same
+ * tenant or any other - and refuses one that is not a claimable blank. A caller cannot "reset" a
+ * machine back into the pool, because there is no code path here that clears `tenantId`.
+ */
+export function bindMachineToTenant(record: MachineRecord, tenantId: string, nowMs: number): MachineRecord {
+  const tenant = machineIdentifier(tenantId, "tenantId");
+  if (record.tenantId !== undefined) {
+    throw new MachineError(
+      "already_bound",
+      `Machine ${record.machineId} is already bound to tenant ${record.tenantId} and may never be rebound. ` +
+        "A machine that has executed one tenant's code is dedicated for life; destroy it instead.",
+      { machineId: record.machineId }
+    );
+  }
+  if (!isClaimableBlank(record)) {
+    throw new MachineError(
+      "not_claimable",
+      `Machine ${record.machineId} is not a claimable blank (state=${record.state}, desired=${record.desiredState}).`,
+      { machineId: record.machineId }
+    );
+  }
+  return { ...record, tenantId: tenant, boundAtMs: nowMs, state: "bound", updatedAtMs: nowMs };
+}
+
+/** Guard a record read back from a durable store. */
+export function isMachineRecord(value: unknown): value is MachineRecord {
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+  const record = value as Partial<MachineRecord>;
+  return (
+    record.protocol === OMEGA_MACHINE_PROTOCOL &&
+    typeof record.machineId === "string" &&
+    record.machineId.length > 0 &&
+    typeof record.driverKind === "string" &&
+    typeof record.templateId === "string" &&
+    typeof record.region === "string" &&
+    typeof record.state === "string" &&
+    typeof record.desiredState === "string" &&
+    typeof record.ownershipNonce === "string" &&
+    Number.isSafeInteger(record.createdAtMs) &&
+    Number.isSafeInteger(record.updatedAtMs)
+  );
+}

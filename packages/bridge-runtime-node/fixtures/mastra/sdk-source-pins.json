@@ -1,0 +1,12 @@
+{
+  "package.json": "54ae158bdec06cb4c015763710f0b4a78700fad47cc318371d0bb6e118fc333f",
+  "dist/agent/index.js": "df6dce440ead71c515cd1e4f1679518ba32aa51182a8ccb3863ca1e1d10d3c09",
+  "dist/evented-execution-4C5qBV8d.js": "18f0ba914174b49c956d10050dce6127f5907348f50f0509faafc91288df07ee",
+  "dist/feature-telemetry-DdR8J_5o.js": "cbe1f2a82c985f2e702de083fca36f13f76bc062d3b7fea22805adc5dec6545a",
+  "dist/llm-MMTo8KU3.js": "2ae8e328b65b2693ab583dc47b41356d1ceeb59754aa9618d464cff898448261",
+  "dist/provider-registry-BPDpJkf9.js": "f248b3c5db4d1e8c4d6dd072929838680b9313e677c86d93ea6163f801a71c06",
+  "dist/stream/index.js": "054044086d6a2bdf7ee3860131a1312832dc0a50d381e4b0668bc59a6e46e929",
+  "dist/stream-Coth7KQ4.js": "1dd64a1e1214b43e5f3cb70635e25e1a45e7ff0f97676b8c4dc8fcb1d5a50fca",
+  "dist/telemetry/index.js": "7de3c679372db6ec2681808181d8d6572293708b8f1f9f7332acdb16df198744",
+  "dist/test-utils/llm-mock.js": "31ba331c0a233afdda883bed1b340bd471686734f4f828ff50010db0cea557b5"
+}

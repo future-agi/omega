@@ -1,0 +1,31 @@
+{
+  "id": "support-desk-instructions",
+  "constraints": {
+    "minScore": 0.9,
+    "minImprovement": 0.1,
+    "requireAllPassed": true
+  },
+  "evalSuites": ["omega.eval.json"],
+  "simulationScenarios": ["omega.simulation.json"],
+  "candidates": [
+    { "id": "baseline", "spec": "omega.agent.json" },
+    {
+      "id": "refund-policy",
+      "agent": {
+        "id": "support-desk",
+        "name": "Acme support desk",
+        "instructions": "You answer billing questions for Acme customers. Be brief.\nRefund policy: refunds are available within 30 days of purchase and are paid back in 5 business days.",
+        "model": "house-model"
+      }
+    },
+    {
+      "id": "refund-policy-and-escalation",
+      "agent": {
+        "id": "support-desk",
+        "name": "Acme support desk",
+        "instructions": "You answer billing questions for Acme customers. Be brief.\nRefund policy: refunds are available within 30 days of purchase and are paid back in 5 business days.\nIf a customer asks for a person, escalate to a human agent.",
+        "model": "house-model"
+      }
+    }
+  ]
+}

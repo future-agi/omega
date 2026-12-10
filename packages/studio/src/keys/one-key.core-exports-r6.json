@@ -1,0 +1,222 @@
+{
+  "ONE_KEY_ERROR_CODES": [
+    "ONE_KEY_NOT_A_GATEWAY_KEY",
+    "ONE_KEY_INVALID",
+    "ONE_KEY_SCOPE_DENIED",
+    "ONE_KEY_MODEL_NOT_IN_CATALOGUE",
+    "ONE_KEY_CATALOGUE_UNAVAILABLE",
+    "ONE_KEY_GATEWAY_REFUSED"
+  ],
+  "ONE_KEY_MESSAGES": {
+    "ONE_KEY_NOT_A_GATEWAY_KEY": "AGENTCC_API_KEY is set but is not a gateway key. Gateway keys start with sk-agentcc- and are created on Gateway > API Keys.",
+    "ONE_KEY_INVALID": "The gateway did not accept this key. Check it on Gateway > API Keys.",
+    "ONE_KEY_SCOPE_DENIED": "This is an EE agent key; use a Gateway API key.",
+    "ONE_KEY_MODEL_NOT_IN_CATALOGUE": "This model is not in the gateway catalogue for this key. Use futureagi:<catalogue-id> with an id listed by GET /v1/models.",
+    "ONE_KEY_CATALOGUE_UNAVAILABLE": "The gateway model catalogue could not be read.",
+    "ONE_KEY_GATEWAY_REFUSED": "The gateway refused this request."
+  },
+  "ONE_KEY_REFUSAL_CODES": {
+    "invalid_api_key": {
+      "status": 401,
+      "retry": "no-retry"
+    },
+    "key_scope_denied": {
+      "status": 403,
+      "retry": "no-retry"
+    },
+    "permission_denied": {
+      "status": 403,
+      "retry": "no-retry"
+    },
+    "future_agi_credits_off": {
+      "status": 403,
+      "retry": "no-retry"
+    },
+    "managed_credits_exhausted": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "managed_credits_insufficient": {
+      "status": 402,
+      "retry": "conditional-in-flight"
+    },
+    "agent_budget_exhausted": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "budget_exceeded": {
+      "status": 429,
+      "retry": "no-retry"
+    },
+    "org_budget_exceeded": {
+      "status": 429,
+      "retry": "no-retry"
+    },
+    "managed_spend_velocity": {
+      "status": 429,
+      "retry": "retry-after"
+    },
+    "rate_limit_exceeded": {
+      "status": 429,
+      "retry": "backoff"
+    },
+    "managed_billing_unavailable": {
+      "status": 503,
+      "retry": "retryable-fails-closed"
+    },
+    "agent_call_cap_exceeded": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "call_cap_unenforceable": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "agent_run_stopped": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "budget_state_unavailable": {
+      "status": 503,
+      "retry": "backoff"
+    },
+    "managed_spend_paused": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "payment_required": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "budget_throttled": {
+      "status": 429,
+      "retry": "retry-after"
+    },
+    "key_list_not_loaded": {
+      "status": 503,
+      "retry": "backoff"
+    },
+    "model_not_permitted": {
+      "status": 403,
+      "retry": "no-retry"
+    },
+    "managed_router_unbounded": {
+      "status": 403,
+      "retry": "no-retry"
+    },
+    "unsupported_field_for_managed": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "unsupported_routing_field": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "agent_key_budget_exhausted": {
+      "status": 402,
+      "retry": "no-retry"
+    },
+    "token_rate_limit_exceeded": {
+      "status": 429,
+      "retry": "backoff"
+    },
+    "usage_paused": {
+      "status": 429,
+      "retry": "no-retry"
+    },
+    "quota_exceeded": {
+      "status": 429,
+      "retry": "no-retry"
+    },
+    "usage_unavailable": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "provider_busy": {
+      "status": 503,
+      "retry": "retry-after"
+    },
+    "idempotency_in_progress": {
+      "status": 409,
+      "retry": "retry-after"
+    },
+    "idempotency_key_reused": {
+      "status": 422,
+      "retry": "no-retry"
+    },
+    "managed_models_disabled": {
+      "status": 404,
+      "retry": "no-retry"
+    },
+    "deferred_run_unavailable": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "model_not_found": {
+      "status": 404,
+      "retry": "no-retry"
+    },
+    "gateway_timeout": {
+      "status": 504,
+      "retry": "backoff"
+    },
+    "model_expired": {
+      "status": 410,
+      "retry": "no-retry"
+    },
+    "no_provider_matches": {
+      "status": 404,
+      "retry": "no-retry"
+    },
+    "provider_preference_unavailable": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "model_ambiguous": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "no_auto_candidate": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "omega_default_unroutable": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "route_hint_unsupported": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "routing_field_not_yet_supported": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "invalid_provider_preference": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "invalid_routing_field": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "extra_body_conflict": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "invalid_extra_body": {
+      "status": 400,
+      "retry": "no-retry"
+    },
+    "provider_not_found": {
+      "status": 404,
+      "retry": "no-retry"
+    }
+  },
+  "ONE_KEY_AUTH_REASONS": [
+    "missing_api_key",
+    "future_agi_api_key",
+    "not_a_gateway_key",
+    "unknown_api_key"
+  ]
+}

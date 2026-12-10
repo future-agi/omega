@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/vertex-maas.md": {
+      "packages/agent-harness/src/agent/create-harness-agent.ts:203-206": [{ "text": "}", "sha": "d3f8f1a9faef" }],
+      "packages/agent-harness/src/agent/provider.ts:138-160": [{ "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "2bb3bcca6382" }, { "text": "function resolveVertexCredsPath(env: NodeJS.ProcessEnv): string {", "sha": "2bb3bcca6382" }],
+      "packages/agent-harness/src/agent/provider.ts:212-257": [{ "text": "function createVertexMaasProvider(spec: string, rawModel: string, options: ResolveProviderOptions): ModelProvider {", "sha": "b1f51834ba22" }],
+      "packages/agent-harness/src/agent/provider.ts:214-226": [{ "text": "const at = rawModel.lastIndexOf(\"@\");", "sha": "bb495a51e429" }],
+      "packages/agent-harness/src/agent/provider.ts:217-236": [{ "text": "if (location.length === 0) {", "sha": "7c42c18b4287" }],
+      "packages/agent-harness/src/agent/provider.ts:237-241": [{ "text": "const host = location === \"global\" ? \"aiplatform.googleapis.com\" : `${location}-aiplatform.googleapis.com`;", "sha": "33e209adf81b" }],
+      "packages/agent-harness/src/agent/provider.ts:237-245": [{ "text": "const host = location === \"global\" ? \"aiplatform.googleapis.com\" : `${location}-aiplatform.googleapis.com`;", "sha": "038901ccf05e" }],
+      "packages/agent-harness/src/agent/provider.ts:246-250": [{ "text": "fetch: options.fetch ?? defaultModelFetch(),", "sha": "b7503aabafe6" }],
+      "packages/agent-harness/src/agent/provider.ts:252-254": [{ "text": "// Z.ai's GLM models reason between tool calls (models.dev: interleaved, field reasoning_content) and get that", "sha": "2c93fedf617d" }, { "text": "// Z.ai's GLM models reason between tool calls (models.dev: interleaved, field reasoning_content) and get that", "sha": "2c93fedf617d" }],
+      "packages/agent-harness/src/agent/provider.ts:273": [{ "text": "if (vendor === \"vertex-maas\") return createVertexMaasProvider(spec, modelName, options);", "sha": "7e231f5bc8ad" }],
+      "packages/agent-harness/src/agent/provider.ts:331-337": [{ "text": "const vertexMaas: ModelVendorStatus = {", "sha": "a3d90859bd76" }],
+      "packages/agent-harness/src/agent/provider.ts:40-42": [{ "text": "const VERTEX_CREDS_ENV_CHAIN = [\"OMEGA_VERTEX_CREDS\", \"OMEGA_VERTEX_SA\", \"GOOGLE_APPLICATION_CREDENTIALS\"] as const;", "sha": "36d6f387f0c7" }],
+      "packages/agent-harness/src/agent/provider.ts:95-121": [{ "text": "export interface ResolveProviderOptions {", "sha": "de0d4d78a044" }],
+      "packages/agent-harness/src/agents/cli.ts:210-211": [{ "text": "const handle = await createOmegaAgent({ model: values.get(\"--model\")!, workspaceRoot: resolve(values.get(\"--workspace\")!),", "sha": "ccde23d0da5a" }],
+      "packages/agent-harness/src/agents/create.ts:113": [{ "text": "const provider = options.provider ?? options.providers?.find((candidate) => candidate.id === options.model) ?? resolveModelProvider(options.model!, { env, ...longHorizonModelIdleOptions(options.model!) });", "sha": "a242adcd58e0" }],
+      "packages/core/src/model-list-prices.ts:113-114": [{ "text": "entry([\"vertex-maas:zai-org/glm-5-maas\", \"vertex-maas:zai-org/glm-5-maas@global\"],", "sha": "23441f08c4cb" }],
+      "packages/core/src/spend-budget.ts:130-138": [{ "text": "export function knownModelPrice(modelId: string): OmegaModelPrice | undefined {", "sha": "0ce87127f9c3" }]
+    }
+  }
+}

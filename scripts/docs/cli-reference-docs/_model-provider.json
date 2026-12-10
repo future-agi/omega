@@ -1,0 +1,37 @@
+{
+  "$comment": "Model provider flags that omega eval, simulate and optimize read the same way (createProvider in packages/cli/src/cli-main.ts).",
+  "flags": {
+    "--provider": {
+      "summary": "The model provider to run against. `echo` runs offline.",
+      "default": "echo"
+    },
+    "--provider-id": "The id the provider is registered under. With `chat-completions` or `anthropic`, set it to the spec's model.",
+    "--base-url": {
+      "summary": "The provider's base URL.",
+      "env": "OMEGA_MODEL_BASE_URL"
+    },
+    "--model": {
+      "summary": "The model to request.",
+      "env": "OMEGA_MODEL"
+    },
+    "--api-key-env": {
+      "summary": "The environment variable that holds the API key. With `--provider anthropic` it is `ANTHROPIC_API_KEY`.",
+      "default": "OMEGA_MODEL_API_KEY"
+    },
+    "--service-account": "A Google service-account key file, for `--provider vertex`.",
+    "--project": {
+      "summary": "The Google Cloud project, for `--provider vertex`.",
+      "env": "GOOGLE_CLOUD_PROJECT"
+    },
+    "--location": {
+      "summary": "The Vertex AI location, for `--provider vertex`.",
+      "default": "global",
+      "env": "GOOGLE_CLOUD_LOCATION"
+    },
+    "--max-turns": {
+      "summary": "The most model turns the agent may take in one run.",
+      "default": "8"
+    },
+    "--trace-out": "Write the trace events to this file."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/deploy/schedule-runs-and-keep-memory.md": {
+      "packages/agent-server/src/serve/crons.ts:531-538": [{ "text": "const list = async (context: ServeMountContext, scope?: Readonly<Record<string, string>>, owner?: CronOwnerDecision): Promise<void> => {", "sha": "cc7372484513" }],
+      "packages/agent-server/src/serve/memory-store-config.ts:12-32": [{ "text": "const reference = env.OMEGA_STORE_EMBEDDER;", "sha": "62906ac80a9c" }],
+      "packages/agent-server/src/serve/memory-store.ts:358-599": [{ "text": "matches: ({ pathname }) => pathname === ITEMS || pathname === `${ITEMS}/search` || pathname === NAMESPACES,", "sha": "9bca158c6089" }],
+      "packages/agent-server/src/serve/memory-store.ts:400-411": [{ "text": "if (!search && !bounded(key, 256)) invalid(\"Key must have 1 to 256 bytes.\");", "sha": "b6e76a15e63f" }],
+      "packages/agent-server/src/serve/memory-store.ts:571-571": [{ "text": "const mode = text ? (embedder === undefined ? \"lexical\" : \"semantic\") : \"list\";", "sha": "c8f181c18559" }],
+      "packages/agent-server/src/serve/memory-store.ts:96-99": [{ "text": "function namespaceParts(value: unknown): string[] {", "sha": "0c34ddabe05d" }],
+      "packages/sdk/src/remote/client.ts:1778-1950": [{ "text": "const entry = await assistantEntry(assistantId, signal);", "sha": "3739dcdfbdd0" }],
+      "packages/sdk/src/remote/client.ts:1779-1782": [{ "text": "return {", "sha": "c0165021e74b" }],
+      "packages/sdk/src/remote/types.ts:1549-1684": [{ "text": "", "sha": "2ba25d1526cc" }],
+      "packages/sdk/src/remote/types.ts:1698-1701": [{ "text": "", "sha": "e758f8e9d23b" }],
+      "packages/sdk/src/remote/types.ts:1810-1862": [{ "text": "", "sha": "9b6037b7e8c7" }],
+      "packages/studio-protocol/src/crons.ts:21-27": [{ "text": "/** The four aliases a schedule may be, and the fields each stands for. */", "sha": "190bf61f4020" }],
+      "packages/studio-protocol/src/crons.ts:29-30": [{ "text": "/** At most this many crons per deployment. */", "sha": "09a224bcbf9c" }],
+      "packages/studio/src/runs/crons-shared.ts:133-139": [{ "text": "const resuming = row.paused && !paused;", "sha": "176b6811517d" }],
+      "packages/studio/src/runs/crons.ts:147-155": [{ "text": "/** Adds a cron, firing first at its schedule's next time after now; refused with 409 `cron_limit` past the limit. */", "sha": "4205cb7c7915" }]
+    }
+  }
+}

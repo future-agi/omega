@@ -1,0 +1,6 @@
+{
+  "id": "nightly-digest",
+  "name": "Nightly digest",
+  "instructions": "Write tonight's digest of the day's support tickets in three bullet points.",
+  "model": "echo"
+}

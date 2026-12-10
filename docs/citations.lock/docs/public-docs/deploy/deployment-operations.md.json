@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/deployment-operations.md": {
+      "packages/agent-server/src/channels/slack-handler.ts:1117-1140": [{ "text": "async function startRun(actor: SlackChannelActor, item: ChannelInboxItem<MessageEvent>, threadId: string, input: string | ContentPart[], idempotencyKey: string): Promise<string> {", "sha": "75ecf2673c7d" }],
+      "packages/agent-server/src/serve/agent-server.ts:477-478": [{ "text": "const stopped = studio!.deploymentStop.state().stopped;", "sha": "7e89ea3e575e" }],
+      "packages/agent-server/src/serve/auth/actions.ts:42-44": [{ "text": "getInfo: { resource: \"server\", action: \"read\" },", "sha": "68e96064cd05" }],
+      "packages/agent-server/src/serve/front-server.ts:303-308": [{ "text": "// Canonicalize the public control aliases before mount selection and authorization, without changing req.", "sha": "390a8820f5cd" }],
+      "packages/agent-server/src/serve/front-server.ts:305-308": [{ "text": "if (pathname === \"/deployment/stop\" || pathname === \"/deployment/resume\") {", "sha": "8737515f36f0" }],
+      "packages/agent-server/src/serve/mounts/channels-slack.ts:114-126": [{ "text": "async startRun({ threadId, input, idempotencyKey, admissionId, retry, heldByStop, delivery, actor, signal }) {", "sha": "210729d1e626" }],
+      "packages/cli/src/cli-main.ts:9635": [{ "text": "const here = path.dirname(fileURLToPath(import.meta.url));", "sha": "c8104fd6fdb6" }],
+      "packages/cli/src/cli-main.ts:9659": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/deploy-command.ts:592-595": [{ "text": ": Object.hasOwn(status.record, \"pendingBootstrap\")", "sha": "df1ad9dc5f71" }],
+      "packages/studio-ui/src/app/DeployAction.tsx:47-48": [{ "text": "<button ref={stopButton} type=\"button\" className=\"header-nav header-stop\" data-testid=\"header-stop\" data-variant=\"secondary\" disabled={refusedStop !== null} title={refusedStop ?? undefined}", "sha": "18f2799eb001" }],
+      "packages/studio-ui/src/app/DeployPanels.tsx:1-3": [{ "text": "// The header's Deploy and Stop or resume sheets (DeployAction.tsx): Deploy reads the project's deployment status, deploys it, shows", "sha": "4f609e48fd59" }],
+      "packages/studio-ui/src/app/DeployPanels.tsx:104-233": [{ "text": "try { new URL(value); return value; } catch { return null; }", "sha": "eadceee1e9c4" }],
+      "packages/studio-ui/src/app/DeployPanels.tsx:243-317": [{ "text": "return stopped === null ? false : typeof stopped === \"object\" && !Array.isArray(stopped) ? true : null;", "sha": "7d30423f6ce7" }],
+      "packages/studio-ui/src/app/StopAction.tsx:17-29": [{ "text": "export function StopAction(): ReactElement | null {", "sha": "a8501a680c9e" }],
+      "packages/studio-ui/src/app/StopControls.tsx:58-179": [{ "text": "export function StopControls({ project, standalone = false, resumeOnly = false, known = null, onMode }: StopControlsProps): ReactElement | null {", "sha": "99fa0c2818f1" }],
+      "packages/studio-ui/src/app/StopSheet.tsx:9-18": [{ "text": "export function StopSheet({ close }: StopSheetProps): ReactElement {", "sha": "1405f7608f68" }],
+      "packages/studio-ui/src/app/header-actions.ts:63-67": [{ "text": "export function serveOwnStop(info: unknown): boolean {", "sha": "1c922189e392" }],
+      "packages/studio-ui/src/chat/ChatStop.tsx:17": [{ "text": "export function ChatStop({ refusal }: ChatStopProps): ReactElement | null {", "sha": "594c3189a605" }],
+      "packages/studio-ui/src/deployment/DeploymentStopNotice.tsx:17": [{ "text": "export const DEPLOYMENT_STOP_READ_MS = 30_000;", "sha": "1d0f761ec691" }],
+      "packages/studio-ui/src/deployment/DeploymentStopNotice.tsx:19-30": [{ "text": "export function DeploymentStopNotice(): ReactElement | null {", "sha": "416bea9a1554" }],
+      "packages/studio-ui/src/deployment/DeploymentStopNotice.tsx:37-62": [{ "text": "export function DeploymentStopReader(): null {", "sha": "217c311726c7" }],
+      "packages/studio-ui/src/deployment/stop-words.ts:19": [{ "text": "export const STOPPED_NOTICE = \"This deployment is stopped. New runs are refused, so nothing sent from here runs. Runs already in progress keep going.\";", "sha": "4f6a54733a65" }],
+      "packages/studio-ui/src/deployment/stop-words.ts:29": [{ "text": "export const STOP_REFUSED = \"Not sent: this deployment is stopped, so nothing ran.\";", "sha": "2b1c9911bc6b" }],
+      "packages/studio-ui/src/deployment/stop-words.ts:34-38": [{ "text": "export const STOPPED_NOTICE_SERVER = \"This omega serve server is stopped. New runs are refused, so nothing sent from here runs. Runs already in progress keep going.\";", "sha": "ffaa5ba15e81" }],
+      "packages/studio-ui/src/deployment/stop-words.ts:45-47": [{ "text": "export function stopTitle(project: string | null): string {", "sha": "ba73fb2a9925" }],
+      "packages/studio-ui/src/story/HeldNote.tsx:11-14": [{ "text": "export function heldReleasedAt(view: StudioRunView | undefined): string | undefined {", "sha": "e5ad1f55975c" }],
+      "packages/studio-ui/src/story/HeldNote.tsx:16-28": [{ "text": "export function HeldNote({ view }: { readonly view: StudioRunView | undefined }) {", "sha": "23a4f5f545ec" }],
+      "packages/studio-ui/src/story/TurnView.tsx:163-166": [{ "text": "/** A cancelled turn's note: the steps it finished before the cancel (the input step that ran included, as the group line counts; the aborted step is not among them). */", "sha": "92741784f87e" }],
+      "packages/studio/src/deployment-stop.ts:53-56": [{ "text": "export const STUDIO_WORK_OPERATIONS: ReadonlySet<string> = new Set([", "sha": "863309988fe7" }],
+      "packages/studio/src/deployment-stop.ts:53-72": [{ "text": "export const STUDIO_WORK_OPERATIONS: ReadonlySet<string> = new Set([", "sha": "f803a7b7c072" }],
+      "packages/studio/src/deployment-stop.ts:703-752": [{ "text": "recover(): Promise<StudioStopState> {", "sha": "1a4be1d4faa2" }],
+      "packages/studio/src/deployment-stop.ts:711-736": [{ "text": "assertRunning(admitted = true): void {", "sha": "59f3885eda06" }],
+      "packages/studio/src/threads/run-start.ts:128-131": [{ "text": "// Only a run the serve's own channel client starts may say it waited for a deployment stop (`channelHeldByStop`), who sent", "sha": "58447733c80f" }]
+    }
+  }
+}

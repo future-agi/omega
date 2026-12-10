@@ -1,0 +1,191 @@
+{
+  "provenance": "synthetic, written for Omega tests; no benchmark text",
+  "stems": {
+    "flapping": "flap",
+    "nodded": "nod",
+    "quells": "quell",
+    "sniffing": "snif",
+    "buzzing": "buzz",
+    "camped": "camp",
+    "mosses": "moss",
+    "blinked": "blink",
+    "skies": "sky",
+    "dying": "die",
+    "innings": "inning",
+    "news": "news",
+    "proceed": "proceed",
+    "glies": "gli",
+    "pies": "pie",
+    "ried": "rie",
+    "plied": "pli",
+    "sneaky": "sneaki",
+    "sway": "sway",
+    "ox": "ox",
+    "hiss": "hiss",
+    "gness": "gness",
+    "knitted": "knit",
+    "chiming": "chime"
+  },
+  "groups": {
+    "exact-set-match": [
+      {"id": "velm-station", "category": 4, "prediction": "jorv velm", "gold": "velm jorv", "normalized": "jorv velm", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "brund-station", "category": 4, "prediction": "nolv brund", "gold": "brund nolv duvm", "normalized": "nolv brund", "em": 0, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "seld-station", "category": 4, "prediction": "durn seld", "gold": "seld durn", "normalized": "durn seld", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "torv-station", "category": 4, "prediction": "rilk torv", "gold": "torv rilk snuv", "normalized": "rilk torv", "em": 0, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "kelm-station", "category": 4, "prediction": "nard kelm", "gold": "kelm nard", "normalized": "nard kelm", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "dolv-station", "category": 4, "prediction": "kerd dolv", "gold": "dolv kerd mand", "normalized": "kerd dolv", "em": 0, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "vorn-station", "category": 4, "prediction": "melk vorn", "gold": "vorn melk", "normalized": "melk vorn", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "sarn-station", "category": 4, "prediction": "valk sarn", "gold": "sarn valk nerk", "normalized": "valk sarn", "em": 0, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8}
+    ],
+    "case-folding": [
+      {"id": "velm-station", "category": 4, "prediction": "Velm JORV", "gold": "velm jorv", "normalized": "velm jorv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "brund-station", "category": 4, "prediction": "Brund NOLV", "gold": "brund nolv", "normalized": "brund nolv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "seld-station", "category": 4, "prediction": "Seld DURN", "gold": "seld durn", "normalized": "seld durn", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "torv-station", "category": 4, "prediction": "Torv RILK", "gold": "torv rilk", "normalized": "torv rilk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "kelm-station", "category": 4, "prediction": "Kelm NARD", "gold": "kelm nard", "normalized": "kelm nard", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "dolv-station", "category": 4, "prediction": "Dolv KERD", "gold": "dolv kerd", "normalized": "dolv kerd", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "vorn-station", "category": 4, "prediction": "Vorn MELK", "gold": "vorn melk", "normalized": "vorn melk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "sarn-station", "category": 4, "prediction": "Sarn VALK", "gold": "sarn valk", "normalized": "sarn valk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1}
+    ],
+    "ascii-punctuation": [
+      {"id": "velm-station", "category": 4, "prediction": "(velm) [jorv]", "gold": "velm jorv", "normalized": "velm jorv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "brund-station", "category": 4, "prediction": "\"brund\" nolv!", "gold": "brund nolv", "normalized": "brund nolv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "seld-station", "category": 4, "prediction": "/seld/ durn?", "gold": "seld durn", "normalized": "seld durn", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "torv-station", "category": 4, "prediction": "torv: rilk.", "gold": "torv rilk", "normalized": "torv rilk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "kelm-station", "category": 4, "prediction": "kelm-nard", "gold": "kelmnard", "normalized": "kelmnard", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "dolv-station", "category": 4, "prediction": "dolv/kerd", "gold": "dolvkerd", "normalized": "dolvkerd", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "vorn-station", "category": 4, "prediction": "vorn_melk", "gold": "vornmelk", "normalized": "vornmelk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "sarn-station", "category": 4, "prediction": "sarn.valk", "gold": "sarnvalk", "normalized": "sarnvalk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1}
+    ],
+    "article-boundaries": [
+      {"id": "velm-station", "category": 4, "prediction": "THE velm", "gold": "velm", "normalized": "velm", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "brund-station", "category": 4, "prediction": "An brund", "gold": "brund", "normalized": "brund", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "seld-station", "category": 4, "prediction": "a seld", "gold": "seld", "normalized": "seld", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "torv-station", "category": 4, "prediction": "torv AND rilk", "gold": "torv rilk", "normalized": "torv rilk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "kelm-station", "category": 4, "prediction": "(the) kelm", "gold": "kelm", "normalized": "kelm", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "dolv-station", "category": 4, "prediction": "dolv the AND kerd", "gold": "dolv kerd", "normalized": "dolv kerd", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "vorn-station", "category": 4, "prediction": "the-vorn", "gold": "thevorn", "normalized": "thevorn", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "sarn-station", "category": 4, "prediction": "asarn valk", "gold": "asarn valk", "normalized": "asarn valk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1}
+    ],
+    "whitespace": [
+      {"id": "velm-station", "category": 4, "prediction": " \tvelm\tjorv ", "gold": "velm jorv", "normalized": "velm jorv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "brund-station", "category": 4, "prediction": " \nbrund\nnolv ", "gold": "brund nolv", "normalized": "brund nolv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "seld-station", "category": 4, "prediction": " \r\nseld\r\ndurn ", "gold": "seld durn", "normalized": "seld durn", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "torv-station", "category": 4, "prediction": "   torv  rilk ", "gold": "torv rilk", "normalized": "torv rilk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "kelm-station", "category": 4, "prediction": " \fkelm\fnard ", "gold": "kelm nard", "normalized": "kelm nard", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "dolv-station", "category": 4, "prediction": "  dolv kerd ", "gold": "dolv kerd", "normalized": "dolv kerd", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "vorn-station", "category": 4, "prediction": "  vorn melk ", "gold": "vorn melk", "normalized": "vorn melk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "sarn-station", "category": 4, "prediction": " \t \nsarn\t \nvalk ", "gold": "sarn valk", "normalized": "sarn valk", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1}
+    ],
+    "partial-token-f1": [
+      {"id": "velm-station", "category": 4, "prediction": "velm jorv thun", "gold": "velm jorv marn suv", "normalized": "velm jorv thun", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 0.5714285714285714},
+      {"id": "brund-station", "category": 4, "prediction": "brund nolv", "gold": "brund varn duvm", "normalized": "brund nolv", "em": 0, "tokenF1": 0.4, "multiAnswerF1": 0.4, "score": 0.4},
+      {"id": "seld-station", "category": 4, "prediction": "seld durn plov", "gold": "seld durn zarn murv", "normalized": "seld durn plov", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 0.5714285714285714},
+      {"id": "torv-station", "category": 4, "prediction": "torv rilk", "gold": "torv zenk snuv", "normalized": "torv rilk", "em": 0, "tokenF1": 0.4, "multiAnswerF1": 0.4, "score": 0.4},
+      {"id": "kelm-station", "category": 4, "prediction": "kelm nard zult", "gold": "kelm nard gorn vird", "normalized": "kelm nard zult", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 0.5714285714285714},
+      {"id": "dolv-station", "category": 4, "prediction": "dolv kerd", "gold": "dolv gurv mand", "normalized": "dolv kerd", "em": 0, "tokenF1": 0.4, "multiAnswerF1": 0.4, "score": 0.4},
+      {"id": "vorn-station", "category": 4, "prediction": "vorn melk quend", "gold": "vorn melk borm drov", "normalized": "vorn melk quend", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 0.5714285714285714},
+      {"id": "sarn-station", "category": 4, "prediction": "sarn valk", "gold": "sarn yurn nerk", "normalized": "sarn valk", "em": 0, "tokenF1": 0.4, "multiAnswerF1": 0.4, "score": 0.4}
+    ],
+    "multiset-token-f1": [
+      {"id": "velm-station", "category": 4, "prediction": "velm velm jorv", "gold": "jorv velm", "normalized": "velm velm jorv", "em": 1, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "brund-station", "category": 4, "prediction": "brund brund nolv varn", "gold": "brund nolv nolv varn", "normalized": "brund brund nolv varn", "em": 1, "tokenF1": 0.75, "multiAnswerF1": 0.75, "score": 0.75},
+      {"id": "seld-station", "category": 4, "prediction": "seld seld durn", "gold": "durn seld", "normalized": "seld seld durn", "em": 1, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "torv-station", "category": 4, "prediction": "torv torv rilk zenk", "gold": "torv rilk rilk zenk", "normalized": "torv torv rilk zenk", "em": 1, "tokenF1": 0.75, "multiAnswerF1": 0.75, "score": 0.75},
+      {"id": "kelm-station", "category": 4, "prediction": "kelm kelm nard", "gold": "nard kelm", "normalized": "kelm kelm nard", "em": 1, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "dolv-station", "category": 4, "prediction": "dolv dolv kerd gurv", "gold": "dolv kerd kerd gurv", "normalized": "dolv dolv kerd gurv", "em": 1, "tokenF1": 0.75, "multiAnswerF1": 0.75, "score": 0.75},
+      {"id": "vorn-station", "category": 4, "prediction": "vorn vorn melk", "gold": "melk vorn", "normalized": "vorn vorn melk", "em": 1, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8},
+      {"id": "sarn-station", "category": 4, "prediction": "sarn sarn valk yurn", "gold": "sarn valk valk yurn", "normalized": "sarn sarn valk yurn", "em": 1, "tokenF1": 0.75, "multiAnswerF1": 0.75, "score": 0.75}
+    ],
+    "zero-overlap": [
+      {"id": "velm-station", "category": 4, "prediction": "velm", "gold": "jorv", "normalized": "velm", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "brund-station", "category": 4, "prediction": "brund", "gold": "nolv zetk", "normalized": "brund", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "seld-station", "category": 4, "prediction": "seld", "gold": "durn", "normalized": "seld", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "torv-station", "category": 4, "prediction": "torv", "gold": "rilk drun", "normalized": "torv", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "kelm-station", "category": 4, "prediction": "kelm", "gold": "nard", "normalized": "kelm", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "dolv-station", "category": 4, "prediction": "dolv", "gold": "kerd zomk", "normalized": "dolv", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "vorn-station", "category": 4, "prediction": "vorn", "gold": "melk", "normalized": "vorn", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "sarn-station", "category": 4, "prediction": "sarn", "gold": "valk drom", "normalized": "sarn", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0}
+    ],
+    "numbers": [
+      {"id": "thousand-grouping", "category": 4, "prediction": "4,829", "gold": "4829", "normalized": "4829", "em": 1, "tokenF1": 1, "multiAnswerF1": 0, "score": 1},
+      {"id": "grouping-with-units", "category": 4, "prediction": "31,420 marks", "gold": "31420 marks", "normalized": "31420 marks", "em": 1, "tokenF1": 1, "multiAnswerF1": 0.5, "score": 1},
+      {"id": "decimal-point", "category": 4, "prediction": "13.60", "gold": "1360", "normalized": "1360", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "leading-zeros", "category": 4, "prediction": "0076", "gold": "76", "normalized": "0076", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "sign-removal", "category": 4, "prediction": "-483", "gold": "+483", "normalized": "483", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "percentage", "category": 4, "prediction": "17%", "gold": "17", "normalized": "17", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "spelled-vs-digits", "category": 4, "prediction": "nineteen", "gold": "19", "normalized": "nineteen", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "fraction-slash", "category": 4, "prediction": "3/17", "gold": "317", "normalized": "317", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1}
+    ],
+    "dates-category-2": [
+      {"id": "iso-separator", "category": 2, "prediction": "2047-09-16", "gold": "2047/09/16", "normalized": "20470916", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "iso-vs-spaced", "category": 2, "prediction": "2048-03-27", "gold": "2048 03 27", "normalized": "20480327", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "date-word-order", "category": 2, "prediction": "12 October 2056", "gold": "October 12 2056", "normalized": "12 october 2056", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "date-with-comma", "category": 2, "prediction": "March 25, 2071", "gold": "25 March 2071", "normalized": "march 25 2071", "em": 1, "tokenF1": 1, "multiAnswerF1": 0.8, "score": 1},
+      {"id": "different-day", "category": 2, "prediction": "18 May 2062", "gold": "19 May 2062", "normalized": "18 may 2062", "em": 0, "tokenF1": 0.6666666666666666, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "different-year", "category": 2, "prediction": "6 June 2084", "gold": "6 June 2083", "normalized": "6 june 2084", "em": 0, "tokenF1": 0.6666666666666666, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "ordinal-suffix", "category": 2, "prediction": "14th July 2093", "gold": "14 July 2093", "normalized": "14th july 2093", "em": 0, "tokenF1": 0.6666666666666666, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "date-as-subset", "category": 2, "prediction": "November 2096", "gold": "3 November 2096", "normalized": "november 2096", "em": 0, "tokenF1": 0.8, "multiAnswerF1": 0.8, "score": 0.8}
+    ],
+    "multi-answer-category-1": [
+      {"id": "extra-predicted-part", "category": 1, "prediction": "thun, velm jorv, marn", "gold": "velm jorv, thun", "normalized": "thun velm jorv marn", "em": 0, "tokenF1": 0.8571428571428571, "multiAnswerF1": 1, "score": 1},
+      {"id": "reuse-predicted-part", "category": 1, "prediction": "brund varn", "gold": "brund nolv, zetk varn", "normalized": "brund varn", "em": 0, "tokenF1": 0.6666666666666666, "multiAnswerF1": 0.5, "score": 0.5},
+      {"id": "split-prediction", "category": 1, "prediction": "seld, durn", "gold": "seld durn", "normalized": "seld durn", "em": 1, "tokenF1": 1, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "split-gold", "category": 1, "prediction": "torv rilk", "gold": "torv, rilk", "normalized": "torv rilk", "em": 1, "tokenF1": 1, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "empty-middle-part", "category": 1, "prediction": "kelm, , zult", "gold": "kelm, , zult", "normalized": "kelm zult", "em": 1, "tokenF1": 1, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "comma-without-whitespace", "category": 1, "prediction": "dolv,kerd", "gold": "dolv kerd", "normalized": "dolvkerd", "em": 0, "tokenF1": 0, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "duplicate-predicted-part", "category": 1, "prediction": "vorn, vorn", "gold": "vorn, melk", "normalized": "vorn vorn", "em": 0, "tokenF1": 0.5, "multiAnswerF1": 0.5, "score": 0.5},
+      {"id": "best-not-last-candidate", "category": 1, "prediction": "yurn, sarn valk, sarn", "gold": "sarn valk, drom", "normalized": "yurn sarn valk sarn", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5, "score": 0.5}
+    ],
+    "semicolon-dispatch": [
+      {"id": "first-clause-velm", "category": 3, "prediction": "velm jorv", "gold": "velm jorv; thun marn; suv", "normalized": "velm jorv", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 1},
+      {"id": "first-clause-brund", "category": 3, "prediction": "brund nolv", "gold": "brund nolv; zetk varn; duvm", "normalized": "brund nolv", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 1},
+      {"id": "full-answer-seld", "category": 4, "prediction": "seld durn", "gold": "seld durn; plov zarn; murv", "normalized": "seld durn", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 0.5714285714285714},
+      {"id": "full-answer-torv", "category": 4, "prediction": "torv rilk", "gold": "torv rilk; drun zenk; snuv", "normalized": "torv rilk", "em": 0, "tokenF1": 0.5714285714285714, "multiAnswerF1": 0.5714285714285714, "score": 0.5714285714285714},
+      {"id": "empty-first-clause-kelm", "category": 3, "prediction": "kelm", "gold": "; kelm", "normalized": "kelm", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 0},
+      {"id": "empty-first-clause-dolv", "category": 3, "prediction": "dolv", "gold": "; dolv", "normalized": "dolv", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 0},
+      {"id": "no-delimiter-vorn", "category": 3, "prediction": "vorn", "gold": "vorn melk", "normalized": "vorn", "em": 0, "tokenF1": 0.6666666666666666, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666},
+      {"id": "no-delimiter-sarn", "category": 3, "prediction": "sarn", "gold": "sarn valk", "normalized": "sarn", "em": 0, "tokenF1": 0.6666666666666666, "multiAnswerF1": 0.6666666666666666, "score": 0.6666666666666666}
+    ],
+    "adversarial-category-5": [
+      {"id": "literal-no-information", "category": 5, "prediction": "No information available", "gold": "58139", "normalized": "no information available", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 1},
+      {"id": "literal-not-mentioned", "category": 5, "prediction": "NOT MENTIONED.", "gold": "58139", "normalized": "not mentioned", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 1},
+      {"id": "phrase-inside-explanation", "category": 5, "prediction": "Vark: No Information Available in Orvunn", "gold": "58139", "normalized": "vark no information available in orvunn", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 1},
+      {"id": "negated-phrase-is-still-a-substring", "category": 5, "prediction": "It is not true that this was not mentioned", "gold": "58139", "normalized": "it is not true that this was not mentioned", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 1},
+      {"id": "punctuation-breaks-substring", "category": 5, "prediction": "Not, mentioned", "gold": "58139", "normalized": "not mentioned", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "whitespace-breaks-substring", "category": 5, "prediction": "No information\tavailable", "gold": "58139", "normalized": "no information available", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "synonym-is-not-literal", "category": 5, "prediction": "Unknown to Neld", "gold": "58139", "normalized": "unknown to neld", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "gives-an-answer", "category": 5, "prediction": "Zelm visited Quoln", "gold": "58139", "normalized": "zelm visited quoln", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0}
+    ],
+    "empty-inputs": [
+      {"id": "empty-prediction", "category": 4, "prediction": "", "gold": "vorn", "normalized": "", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "empty-gold", "category": 4, "prediction": "quend", "gold": "", "normalized": "quend", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "both-empty", "category": 4, "prediction": "", "gold": "", "normalized": "", "em": 1, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "space-only", "category": 4, "prediction": " \t\n", "gold": "nard", "normalized": "", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "punctuation-only", "category": 4, "prediction": "...!?", "gold": "", "normalized": "", "em": 1, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "article-only", "category": 4, "prediction": "The an a and", "gold": "sarn", "normalized": "", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "both-normalize-to-empty", "category": 4, "prediction": "The.", "gold": "[AND]", "normalized": "", "em": 1, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "gold-normalizes-to-empty", "category": 4, "prediction": "kerd", "gold": "An.", "normalized": "kerd", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0}
+    ],
+    "unicode": [
+      {"id": "accented-case", "category": 4, "prediction": "NÉLM", "gold": "nélm", "normalized": "nélm", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "cyrillic-case", "category": 4, "prediction": "ЗОРМ", "gold": "зорм", "normalized": "зорм", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "cjk-with-ascii-punctuation", "category": 4, "prediction": "舟灯!", "gold": "舟灯", "normalized": "舟灯", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "em-dash-preserved", "category": 4, "prediction": "gurn—zelk", "gold": "gurnzelk", "normalized": "gurn—zelk", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "curly-quote-preserved", "category": 4, "prediction": "ol’vark", "gold": "olvark", "normalized": "ol’vark", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "emoji-preserved", "category": 4, "prediction": "vark 🧭", "gold": "vark 🧭", "normalized": "vark 🧭", "em": 1, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "no-canonical-unicode-folding", "category": 4, "prediction": "nélm", "gold": "nélm", "normalized": "nélm", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0},
+      {"id": "no-width-folding", "category": 4, "prediction": "４７", "gold": "47", "normalized": "４７", "em": 0, "tokenF1": 0, "multiAnswerF1": 0, "score": 0}
+    ],
+    "porter-stem-overlap": [
+      {"id": "flapping-to-flap", "category": 4, "prediction": "flapping", "gold": "flap", "normalized": "flapping", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "nodded-to-nod", "category": 4, "prediction": "nodded", "gold": "nod", "normalized": "nodded", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "quells-to-quell", "category": 4, "prediction": "quells", "gold": "quell", "normalized": "quells", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "sniffing-to-snif", "category": 4, "prediction": "sniffing", "gold": "snif", "normalized": "sniffing", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "buzzing-to-buzz", "category": 4, "prediction": "buzzing", "gold": "buzz", "normalized": "buzzing", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "camped-to-camp", "category": 4, "prediction": "camped", "gold": "camp", "normalized": "camped", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "mosses-to-moss", "category": 4, "prediction": "mosses", "gold": "moss", "normalized": "mosses", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1},
+      {"id": "blinked-to-blink", "category": 4, "prediction": "blinked", "gold": "blink", "normalized": "blinked", "em": 0, "tokenF1": 1, "multiAnswerF1": 1, "score": 1}
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "serve-fixture",
+  "entries": [
+    {
+      "id": "greet",
+      "kind": "workflow",
+      "module": "./entries/greet.ts",
+      "export": "workflow",
+      "label": "Greet",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "id": "env-probe",
+      "kind": "workflow",
+      "module": "./entries/env-probe.ts",
+      "export": "workflow",
+      "label": "Env probe"
+    },
+    {
+      "id": "wait",
+      "kind": "workflow",
+      "module": "./entries/wait.ts",
+      "export": "workflow",
+      "label": "Wait"
+    }
+  ]
+}

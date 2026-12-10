@@ -1,0 +1,125 @@
+name: Regenerate lockfiles
+
+# Rewrites, on the ref it is dispatched on, the dependency lockfiles whose manifests changed (an override, a
+# resolution or a version bump), and uploads the changes as patches in the `regenerated-lockfiles` artifact
+# (kept 7 days) with a README.txt:
+#   pnpm-lock.patch     pnpm-lock.yaml, from `pnpm install --lockfile-only --ignore-scripts` at the root
+#   fixture-yarn.patch  the yarn.lock of each fixture project under packages/*/fixtures that has a yarn.lock
+#                       and a packageManager of yarn@1, from `yarn install --ignore-scripts --ignore-engines`
+#                       with that project's own yarn version (corepack)
+# A step that fails does not stop the other; a patch is uploaded only when its step succeeded and it changes
+# something, and the run is red when any step failed.
+#
+# Apply the patches unchanged, from the repository root at the dispatched commit (git apply <name>.patch),
+# and commit them. Never edit a lockfile by hand: when a patch is wrong, fix the manifest it was generated
+# from and dispatch this workflow again. Review each patch before committing it: every resolved version that
+# moved is a dependency change, and the security workflow scans the result.
+#
+# By hand, and on a pull request from this repository that changes a manifest a lockfile is resolved from,
+# so the patches are ready on the pull request itself (a workflow_dispatch run needs the workflow on the
+# default branch). The job reads the repository with a read-only token and no secret; it pushes, commits,
+# comments and releases nothing. No install script runs (--ignore-scripts). Never a gate: continue-on-error,
+# not a required check, and a pull request from a fork does not run it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - package.json
+      - pnpm-workspace.yaml
+      - packages/**/package.json
+
+# A newer run on the same ref replaces an older one.
+concurrency:
+  group: omega-regenerate-lockfiles-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+jobs:
+  regenerate:
+    # Pull requests from this repository only.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The pull request's own head, not the merge commit, so the patches apply to its branch as is.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          # No dependency cache: a run on any ref must never restore a cache another ref wrote (zizmor
+          # cache-poisoning).
+          package-manager-cache: false
+
+      - name: Prepare the patch directory
+        run: mkdir -p "$RUNNER_TEMP/regenerated-lockfiles"
+
+      # Resolves the root workspace again from its manifests (package.json, pnpm-workspace.yaml and every
+      # workspace package.json, including pnpm.overrides) and writes pnpm-lock.yaml only: nothing is
+      # installed into node_modules and no script runs.
+      - name: Regenerate pnpm-lock.yaml
+        id: pnpm
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm install --lockfile-only --ignore-scripts
+          git diff --binary -- pnpm-lock.yaml > "$RUNNER_TEMP/regenerated-lockfiles/pnpm-lock.patch"
+
+      # Each fixture project is a standalone yarn 1 project (not a workspace member). Its own yarn version
+      # (packageManager) is run through corepack; the install writes its yarn.lock from its package.json
+      # (including resolutions) with no script run. node_modules is discarded with the runner.
+      - name: Regenerate fixture yarn.lock files
+        id: fixture-yarn
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          corepack enable
+          : > "$RUNNER_TEMP/regenerated-lockfiles/fixture-yarn.patch"
+          while IFS= read -r lock; do
+            dir=${lock%/yarn.lock}
+            manager=$(node -e 'const m = require(require("node:path").resolve(process.argv[1], "package.json")).packageManager; process.stdout.write(m || "")' "$dir")
+            case "$manager" in
+              yarn@1.*) ;;
+              *) echo "skip $dir: packageManager is '$manager', not yarn@1"; continue ;;
+            esac
+            (cd "$dir" && yarn install --ignore-scripts --ignore-engines --non-interactive --no-progress)
+          done < <(git ls-files -- ':(glob)packages/*/fixtures/**/yarn.lock')
+          git diff --binary -- ':(glob)packages/*/fixtures/**/yarn.lock' > "$RUNNER_TEMP/regenerated-lockfiles/fixture-yarn.patch"
+
+      - name: Drop empty patches and write the README
+        if: ${{ !cancelled() }}
+        env:
+          PNPM_OUTCOME: ${{ steps.pnpm.outcome }}
+          YARN_OUTCOME: ${{ steps.fixture-yarn.outcome }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          cd "$RUNNER_TEMP/regenerated-lockfiles"
+          [ "$PNPM_OUTCOME" = success ] || rm -f pnpm-lock.patch
+          [ "$YARN_OUTCOME" = success ] || rm -f fixture-yarn.patch
+          find . -name '*.patch' -size 0 -delete
+          {
+            echo "Lockfiles regenerated at $SOURCE_SHA."
+            echo "pnpm step: $PNPM_OUTCOME; fixture yarn step: $YARN_OUTCOME."
+            echo "Apply unchanged from the repository root: git apply <name>.patch"
+          } > README.txt
+          ls -l
+
+      - name: Upload the patches
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: regenerated-lockfiles
+          path: ${{ runner.temp }}/regenerated-lockfiles
+          retention-days: 7
+          if-no-files-found: error

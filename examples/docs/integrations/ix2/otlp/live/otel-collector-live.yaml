@@ -1,0 +1,27 @@
+# The Collector the live test runs: the page's Phoenix exporter, unchanged, plus a debug exporter
+# that prints every span it forwards to the Collector's log, where the test reads it back.
+# LangSmith is left out: it needs a key, and the live test sends to services on this machine only.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+
+exporters:
+  debug:
+    verbosity: detailed
+  otlp_http/phoenix:
+    endpoint: http://phoenix:6006
+    encoding: proto
+    headers:
+      x-project-name: order-desk
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug, otlp_http/phoenix]

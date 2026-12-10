@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/41-nightly-scheduled-agent/README.md": {
+      "packages/cli/src/cli-main.ts:5708-5714": [{ "text": "}", "sha": "0ebb923615a1" }],
+      "packages/cli/src/cli-main.ts:5748-5769": [{ "text": "function printPersonalServicePlan(", "sha": "c0f5f96a9c1b" }],
+      "packages/cli/src/cli-main.ts:5805-5811": [{ "text": "await runPersonalServiceCommands(context.servicePlan.activateCommands);", "sha": "327061476738" }],
+      "packages/cli/src/cli-main.ts:7497-7502": [{ "text": "? await store.save({", "sha": "e777a8d13c76" }],
+      "packages/cli/src/durable-task-command.ts:274": [{ "text": "const cadence = durableTaskScheduleCadenceFromArg(optionalString(value.cadence) ?? \"manual\");", "sha": "82acf2a0a7ee" }],
+      "packages/cli/src/durable-task-command.ts:364-371": [{ "text": "const template = valueAfter(args, \"--input-template\");", "sha": "79dbc89cb476" }],
+      "packages/cli/src/worker-exit-code.ts:14-19": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "15959adbeff1" }],
+      "packages/core/src/durable-task.ts:1138-1140": [{ "text": "const generatedAt = optionalText(input.now) ?? nowIso();", "sha": "a1e2761bb107" }],
+      "packages/core/src/durable-task.ts:1179-1243": [{ "text": "export function omegaDurableTaskScheduleDueState(", "sha": "63200f873a78" }],
+      "packages/core/src/durable-task.ts:1191-1199": [{ "text": "if (force) {", "sha": "6d59f856e3b1" }],
+      "packages/core/src/durable-task.ts:1216-1225": [{ "text": "if (normalized.lastRunAt === undefined) {", "sha": "7cb0f8923923" }],
+      "packages/core/src/durable-task.ts:1341-1347": [{ "text": "export function omegaDurableTaskScheduleRunKey(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "a8dfc25550e9" }],
+      "packages/core/src/durable-task.ts:2443-2458": [{ "text": "function omegaDurableTaskScheduleOptionalIntervalMs(schedule: OmegaDurableTaskSchedule): number | undefined {", "sha": "bd943b3d8d98" }],
+      "packages/core/src/durable-task.ts:2508-2516": [{ "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "fff49fd497af" }, { "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "fff49fd497af" }],
+      "packages/core/src/durable-task.ts:67": [{ "text": "export type OmegaDurableTaskScheduleCadence = \"manual\" | \"interval\" | \"hourly\" | \"daily\" | \"weekly\" | \"release\";", "sha": "2addffe3ae53" }],
+      "packages/core/src/project-capabilities.ts:140-144": [{ "text": "execute(input): JsonValue {", "sha": "341f55ac84ee" }],
+      "packages/core/src/project-capabilities.ts:6-24": [{ "text": "/**", "sha": "0f49431d1a24" }],
+      "packages/core/src/runs.ts:1724-1762": [{ "text": "}", "sha": "e2ce1a1a5150" }, { "text": "}", "sha": "e2ce1a1a5150" }],
+      "packages/core/src/runs.ts:2166-2193": [{ "text": "durableTaskRecoveryAction: action.action,", "sha": "1d3c5241eb42" }]
+    }
+  }
+}

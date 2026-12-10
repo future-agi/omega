@@ -1,0 +1,44 @@
+import { restrictingField } from "./declared-field.js";
+import type { AgentId, AgentSpec, HandoffRoutePolicy } from "./types.js";
+
+/** A collection's get trap must not hide a restriction by replacing find, length, or an entry. */
+export function handoffRoutePolicy(source: AgentSpec, targetId: AgentId): HandoffRoutePolicy | undefined {
+  const policies = restrictingField(source, "handoffPolicies", "The handoff source agent");
+  if (policies === undefined) return undefined;
+  if (!Array.isArray(policies)) throw new TypeError("The handoff route policies must be a readable array.");
+  const length = restrictingField(policies, "length", "The handoff route policies");
+  if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 0) {
+    throw new TypeError("The handoff route policies must have a readable length.");
+  }
+  for (let index = 0; index < length; index += 1) {
+    const policy = restrictingField(policies, index, "The handoff route policies");
+    if (policy === undefined) throw new TypeError("The handoff route policies must have readable entries.");
+    if (restrictingField(policy, "toAgentId", "The handoff route policy") === targetId) return policy;
+  }
+  return undefined;
+}
+
+/**
+ * The `RunOutput.metadata` key the runtime sets to `true` when the run's handoff, set directly on a model response,
+ * names a route whose `isEnabled` hid it on the turn that asked for it. `app.run` refuses such a handoff.
+ */
+export const HANDOFF_ROUTE_DISABLED_KEY = "handoffRouteDisabled";
+
+/**
+ * Which field of a route makes it wait for an approval: `requireApproval: true`, or, when `requireApproval` is not
+ * set, `trustLevel: "review_required"` (a target declared to need review is reviewed); `undefined` when the route
+ * needs none. An explicit `requireApproval: false` decides for itself. Both are read as the policy holds them; only a
+ * Proxy's trap answering either is refused.
+ */
+export function handoffRouteApprovalField(policy: HandoffRoutePolicy | undefined): "requireApproval" | "trustLevel" | undefined {
+  if (policy === undefined) return undefined;
+  const required = restrictingField(policy, "requireApproval", "The handoff route policy");
+  if (required !== undefined) return required === true ? "requireApproval" : undefined;
+  if (restrictingField(policy, "trustLevel", "The handoff route policy") === "review_required") return "trustLevel";
+  return undefined;
+}
+
+/** How an approval-gated route names its reason in a refusal: `handoffPolicies requireApproval` or `... trustLevel review_required`. */
+export function handoffRouteApprovalLabel(field: "requireApproval" | "trustLevel"): string {
+  return field === "requireApproval" ? "handoffPolicies requireApproval" : "handoffPolicies trustLevel review_required";
+}

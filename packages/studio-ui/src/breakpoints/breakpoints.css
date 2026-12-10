@@ -1,0 +1,75 @@
+/* Pause points on the map (STUDIO-10X §6.10, calm rule 6): every node shows its two at rest, a small quiet ring at the
+   right of its top edge (pause before it) and of its bottom edge (pause after it), away from the edges' ends. There is
+   no hover-only affordance: a ring is always drawn, reachable with Tab, and set with a click, `b` or Shift+B. A set
+   one is filled in the warning colour with a pause glyph, not the error red. The button around the 16 px ring (20 px once set) is
+   30 × 30 px in graph units, so it stays at least 24 × 24 on screen at the map's 0.85 scale floor (calm rule 10). A
+   side where a pause could never fire draws nothing; its reason is its title. The ring's edge is the map's edge colour,
+   3:1 or more against the map and the card in both themes (WCAG 1.4.11: 3.2 and 3.4 light, 3.7 and 3.5 dark). A set
+   one also says so in words on the card's TOP edge, where every mark sits (§6.5), left of the before ring: "⏸ before",
+   "⏸ after" or "⏸ before · after" (§6.10), one chip, so it stays clear of the marks at the top edge's left. */
+.bp-dot, .bp-spot {
+  position: absolute; right: 8px; width: 30px; height: 30px; padding: 0; z-index: 2;
+}
+.bp-before { top: -18px; }
+.bp-after { bottom: -18px; }
+.bp-dot { border: 0; background: transparent; cursor: pointer; }
+.bp-dot::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  border: 1.5px solid var(--edge); background: var(--surface); box-sizing: border-box;
+}
+.bp-dot:hover::before { border-color: var(--warning); }
+.bp-dot[data-on="true"]::before {
+  width: 20px; height: 20px; margin: -10px 0 0 -10px; border-color: var(--warning); background: var(--warning);
+}
+/* The set ring's pause glyph: two bars in the surface colour. */
+.bp-dot[data-on="true"]::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 8px; margin: -4px 0 0 -3px;
+  border-left: 1.5px solid var(--surface); border-right: 1.5px solid var(--surface); box-sizing: border-box;
+}
+/* Focused from the keyboard, the ring itself is ringed (the 30 px box around it is only the hit area). */
+.bp-dot:focus-visible { outline: none; }
+.bp-dot:focus-visible::before { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
+.bp-spot { pointer-events: none; }
+/* Across the card's top edge, clear of its first line of text and of the before ring. */
+.bp-word {
+  position: absolute; right: 40px; top: -13px; z-index: 2; font-size: 13px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 4px; white-space: nowrap;
+  background: var(--warning-soft); border: 1px solid var(--warning-line, var(--warning)); color: var(--warning); pointer-events: none;
+}
+.pause-note { font-size: 13px; color: var(--warning); white-space: nowrap; }
+
+/* The map's pause bar: "Stop at a step" and the pause line in one padded row above the map (its own row of the
+   .map-view column), drawn on the surface above the canvas, so neither line sits on a card at 390 or at 1440. */
+.bp-bar {
+  flex: none; position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px;
+  padding-top: 6px; padding-bottom: 6px; padding-left: 16px; padding-right: 16px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 13px; line-height: 18px;
+}
+/* Nothing in the bar to see (no disclosure, no hint, and a status line that is empty or only the refused reason for a
+   screen reader): no padding and no rule, so no blank strip above the map. */
+.bp-bar:not(:has(> details)):not(:has(> p)):has(> [role="status"]:empty),
+.bp-bar:not(:has(> details)):not(:has(> p)):has(> [data-testid="breakpoints-refused"]) { padding: 0; border-bottom: 0; }
+.bp-bar > details[data-testid="pause-points"] > fieldset { margin: 6px 0 2px; }
+/* Where the ring is, said once in words while no pause point is shown. */
+.bp-hint { margin: 0; flex-basis: 100%; }
+
+/* Closed, the whole-workflow pause actions have no box, so they count as no controls at rest; the summary is the one control. */
+details[data-testid="pause-points"]:not([open]) > fieldset { display: none; }
+details[data-testid="pause-points"] > summary { cursor: pointer; }
+
+/* At rest the disclosure is out of sight; the map pane being hovered, or focus anywhere in the disclosure, brings it back. */
+details[data-testid="pause-points"]:not([open]):not(:focus-within) { opacity: 0; }
+.map-view:hover details[data-testid="pause-points"], .map-view:focus-within details[data-testid="pause-points"] { opacity: 1; }
+/* A touch screen or a phone-width window has no hover to bring it back (and the bar wraps there): the disclosure is drawn
+   at rest, so its row in the bar is not blank. */
+@media (hover: none), (max-width: 599px) { details[data-testid="pause-points"]:not([open]):not(:focus-within) { opacity: 1; } }
+
+/* A phone: the pause ring's hit area is 52 graph units, 44 px at the map's 0.85 floor; the ring itself is drawn the same. */
+@media (max-width: 599px) {
+  .bp-dot, .bp-spot { right: -3px; width: 52px; height: 52px; }
+  .bp-before { top: -28px; }
+  .bp-after { bottom: -28px; }
+}
+/* A caller whose role may not run this agent: the ring is drawn as it stands but off, in the one refused look (not-allowed
+   cursor, no hover colour); the map's status line says the reason in words. */
+.bp-dot:disabled { cursor: not-allowed; }
+.bp-dot:disabled:hover::before { border-color: var(--edge); }
+.bp-dot[data-on="true"]:disabled:hover::before { border-color: var(--warning); }

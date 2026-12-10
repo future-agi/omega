@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/explain-recall.md": {
+      "packages/memory/src/memory-deletion.ts:200-207": [{ "text": "* True when prior op-log content was not scrubbed or cannot be verified: redaction is unavailable,", "sha": "e04359fba0fe" }],
+      "packages/memory/src/memory-deletion.ts:279-283": [{ "text": "redactContent: redactAuditContent,", "sha": "f2112136077f" }],
+      "packages/memory/src/memory-explain-arithmetic.ts:124-150": [{ "text": "function fusionContributions(signals: JsonObject): MemoryScoreContribution[] | undefined {", "sha": "d946971312f4" }],
+      "packages/memory/src/memory-explain-arithmetic.ts:190-195": [{ "text": "const KEYWORD_EXPLANATION = \"query tokens found in the record text or tags (stem-only matches count 0.75)\";", "sha": "0d617256f30c" }],
+      "packages/memory/src/memory-explain-arithmetic.ts:47-110": [{ "text": "export function reconstructContributions(signals: JsonObject): MemoryScoreContribution[] {", "sha": "2366f7b36341" }],
+      "packages/memory/src/memory-explain-arithmetic.ts:62": [{ "text": "term(\"keyword\", keywordRaw(signals), 2, KEYWORD_EXPLANATION);", "sha": "816a48341d5f" }],
+      "packages/memory/src/memory-explain-arithmetic.ts:70": [{ "text": "term(\"exactPhrase\", boolNum(signals.exactPhraseMatch), 1.5, \"the query text appears verbatim in the record\");", "sha": "013a1cd8d0ef" }],
+      "packages/memory/src/memory-explain-arithmetic.ts:74": [{ "text": "term(\"keyword\", keywordRaw(signals), num(weights.keyword), KEYWORD_EXPLANATION);", "sha": "22e65396d276" }],
+      "packages/memory/src/memory-explain.ts:102-107": [{ "text": "export interface MemoryWithheldExplanation {", "sha": "80b202aad8e0" }],
+      "packages/memory/src/memory-explain.ts:176-187": [{ "text": "export function createExplainableMemoryStore<S extends MemoryStore>(inner: S): ExplainableMemoryStore<S> {", "sha": "c673c5836c8c" }],
+      "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
+      "packages/memory/src/memory-explain.ts:202-203": [{ "text": "const results = options.results ?? (await store.search(diagnosticQuery));", "sha": "8174212e6252" }],
+      "packages/memory/src/memory-explain.ts:224-227": [{ "text": "if (!visible) {", "sha": "9b8fc8a935e3" }],
+      "packages/memory/src/memory-explain.ts:267-290": [{ "text": "async function loadOperations(", "sha": "3ceb804f1d99" }],
+      "packages/memory/src/memory-explain.ts:272-274": [{ "text": "if (!isMemoryConnector(store) || results.length === 0) {", "sha": "e42cb086e189" }],
+      "packages/memory/src/memory-explain.ts:353-374": [{ "text": "const PUBLISHED_SIGNAL_HALF_UNIT = 0.5e-6;", "sha": "3da458f7bc80" }],
+      "packages/memory/src/memory-explain.ts:382-417": [{ "text": "export function formatMemoryRecallExplanation(explanation: MemoryRecallExplanation): string {", "sha": "6b16f8874a32" }],
+      "packages/memory/src/memory-explain.ts:72-127": [{ "text": "export interface MemorySurfacedExplanation {", "sha": "5e340cf9e018" }],
+      "packages/memory/src/memory-portability.ts:305": [{ "text": "export function verifyPortableMemoryBundle(", "sha": "23afe878ae01" }],
+      "packages/memory/src/memory-promotion-queue.ts:281-299": [{ "text": "// THE GATE. Before any state changes, before any receipt is minted.", "sha": "d6b837627cea" }],
+      "packages/memory/src/stores/memory.ts:12644-12655": [{ "text": "policy: MemoryRetrievalPolicy", "sha": "7e6f92162e0e" }],
+      "packages/memory/src/stores/memory.ts:12665-12725": [{ "text": "", "sha": "609b2336ed96" }],
+      "packages/memory/src/stores/memory.ts:14725": [{ "text": "const normalizedRecordEntities = memoryRecordEntities(record).map(normalizeMemoryEntity);", "sha": "78e830a5161a" }]
+    }
+  }
+}

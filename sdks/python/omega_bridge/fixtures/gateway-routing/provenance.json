@@ -1,0 +1,18 @@
+{
+  "schema": "omega-gateway-routing-fixtures/1",
+  "executionStatus": "pending-parent-cloud-proof",
+  "cases": {
+    "configured-bridge": {"activation": "explicit bridge.env", "sdk": "claude-agent-sdk==0.2.182", "baseUrlName": "ANTHROPIC_BASE_URL", "entry": "agent.client"},
+    "automatic-p4": {"activation": "native requiredEnv/optionalEnv", "sdk": "claude-agent-sdk==0.2.182", "baseUrlName": "ANTHROPIC_BASE_URL", "entry": "agent.client"},
+    "automatic-pydantic": {"activation": "native optionalEnv", "sdk": "pydantic-ai-slim[openai]==2.63.0", "baseUrlName": "OPENAI_BASE_URL", "entry": "agent.agent"}
+  },
+  "syntheticBoundary": "Only the loopback model HTTP responses; actual SDKs and normal public deployment/client paths are required.",
+  "messagesBoundary": {
+    "path": "sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/model_standin.py",
+    "sha256": "61a5360b8531b0d6f89192388bd7f20c2d06fcad7f92e9e51dafed3b5e1a8265",
+    "reuse": "Loaded unchanged by explicit file path; text-only Messages and system-role validation preserved."
+  },
+  "dependencyStage": "requirements.txt must be installed by the ordinary deployment dependency stage; never preload agent SDKs in the test base image.",
+  "network": "Model URLs use container loopback. No claim of hermetic network isolation; parent cloud policy remains unchanged.",
+  "limits": ["No live provider", "No actual Future AGI gateway service", "No production acceptance", "No durability or cancellation acceptance", "No SDK or transport replacement"]
+}

@@ -1,0 +1,2668 @@
+{
+  "schemaVersion": 1,
+  "note": "Reviewed findings the merge gate (gate.mjs) lets through, each by its exact fingerprint: the sha256 (64 lowercase hex) of the finding's identity string (gitleaks: rule, file and the sha256 of the matched secret; OSV: ecosystem, package, version and advisory, an advisory also under any alias OSV groups with it; Semgrep: rule, file and the sha256 of the matched source). The rule and file have their own fields; the fingerprint is a bare digest, so nothing here reads as a credential to gitleaks. A secret entry, and a Semgrep entry with kind \"false-positive\", is a reviewed false positive and has no expiry; any change to the matched text makes it a new finding. Every other entry is an accepted risk with an owner (a person listed in `owners`), the work that fixes it (`tracking`) and an expiry at most 30 days after it was accepted, after which it blocks merges again. Adding an entry is a security-sensitive change (OD-21: a second reviewer who is not the author).",
+  "owners": {
+    "$comment": "The people an accepted risk can name as its owner (a GitHub login, accountable for the fix by the expiry). A lane or a programme is never an owner; it goes in an entry's `tracking`.",
+    "nik13": "the repository owner and release approver (.github/workflow-policy.json publish.approvers; the owner confirms the login, owner step 2)"
+  },
+  "entries": [
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b1ac23eb7602dfa14cec09cea049da376938391bee7aad528bb5d681cd561471",
+      "rule": "generic-api-key",
+      "file": "docs/memory/08-ingestion-connectors.md",
+      "reason": "an identifier in prose (a sourceUnit key or a candidate token list), not a credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "15a768473a64750a074c20b960877c8a15ffefc7c6c840ad79242d48f06c3113",
+      "rule": "generic-api-key",
+      "file": "docs/programs/memory-eval/ABSTENTION-447-2026-08-02.md",
+      "reason": "an identifier in prose (a sourceUnit key or a candidate token list), not a credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "6bb6a0db46ce9b8c78aaf5bec4ca9f0856d1f7c9663a1199db0c07e538452dcf",
+      "rule": "generic-api-key",
+      "file": "docs/programs/memory-eval/LIVE-SOURCES-2026-07-28.md",
+      "reason": "an identifier in prose (a sourceUnit key or a candidate token list), not a credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d718e1450b5d073ee7040c5ba5353eed63744dcb497d567c4a2494c606cf48fa",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/agents/define-an-agent-in-files.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "322bff7f1b7a120346ad303a0d92ecdd3688f21ffde98a75b6928f6471dc8057",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/deploy/run-a-telegram-bot.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1b3db5a42464c768df59a622e0ffa87a8a4d4a396d899d683a169dd8b30e0232",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/agents/stop-a-stuck-loop.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a48584a2a5a0abbd815c6f7adcf57581620465d60dcfb56bf7f2fe741cc9f68e",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/agents/verify-before-you-answer.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "48df10a16ee3e1300328480c494e4fbfd6c162008b083a701739ed573cf50103",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/models/switch-providers.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "e8d5ef98afe121f8e8c669b0b32bc7d30ff048311b0ca8975c6d2df0c8d65006",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/models/use-vertex-ai.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5f4298a070c3b9679ca14c6ad567ac259ec5a89a93a838b57e23c65033618637",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/integrations/channels/end-to-end.md",
+      "reason": "the signing secret printed in the vendor public worked example (Slack, Verifying requests from Slack), reproduced to test the signature check",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b453d944ce081b81146ffadaa0a4fb39194e958b471b1d7fe8fc7d9159c0e46b",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/integrations/observability/otlp.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ddb32cbd81a0bf7e7bc50965b4857f6f7d9bfe3cb4b47500e80c7599f871be6c",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/integrations/protocols/a2a.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "abf3118689f772f09ea43631a9b66e1c297dd6fda8dbd7d0bde9eb38993e607e",
+      "rule": "curl-auth-header",
+      "file": "docs/public-docs/integrations/models/openai-compatible.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5071dcc0147e5698b2e23cdf84c596ed2c02f0adeae0709f11cc602a697e7de8",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/integrations/protocols/runtime-adapters-options.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3cdba32f64c440c4793d342126f50c5df427b3d613b9acc298daed0d2909b6f0",
+      "rule": "github-pat",
+      "file": "docs/public-docs/memory/write-guards.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a8ae29d180cfbc0c3b95d5eda22492e867c8a3d7524a64764cce5ebffaf185f6",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/orchestration/workflows-options.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "98cef2287e03e43a16a7ff7b029c77378d8a32428b05444072f095e6a1c63f8f",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/integrations/protocols/a2a-options.md",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2216b2bb521fd74a18957c339848ed6437c4253433b3eb4067d7bc9cdf77765d",
+      "rule": "generic-api-key",
+      "file": "examples/cookbook/27-website-and-database-knowledge/index.test.mjs",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "e4e81778261a0ec501b7d56c4cecb41ff8f092bef3961fb5a2e8cac3ecde3b5b",
+      "rule": "generic-api-key",
+      "file": "examples/cookbook/73-multinode-tenant-lease/index.test.mjs",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "034dfaf4c2f2223d8dfcf28af67fab8a3f5fde831df988ec2304f6cfd849b4cc",
+      "rule": "generic-api-key",
+      "file": "examples/docs/how-to/tools/ht2/package-and-sign-a-skill.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "98b81fcfe111f817eafdc12c4d22ff01274e318f51f85ceae7cf0a582ca83854",
+      "rule": "generic-api-key",
+      "file": "examples/docs/integrations/ix2/a2a/push-notifications.ts",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0c41f83c069c196b9f17068907e1837f93abc6e4680cdcb4ca8436e10a202ab9",
+      "rule": "generic-api-key",
+      "file": "examples/docs/integrations/channels/vendor-vectors.ts",
+      "reason": "the signing secret printed in the vendor public worked example (Slack, Verifying requests from Slack), reproduced to test the signature check",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "20408ce4177ef62c18fd03bc15c4d3a30ae3788de41d40f5a401dd7fc6918e84",
+      "rule": "generic-api-key",
+      "file": "examples/docs/integrations/ix2/otlp/options/environment/headers.ts",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "78f88b3c6614b99ea7fcfca78f254ca2d2732a0fadf7f38062812380822c835b",
+      "rule": "generic-api-key",
+      "file": "examples/docs/integrations/ix2/otlp/options/environment/headers.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2c54a46114865d5a985098821039d61ed261abf736537ef05dfbb76e615cb29c",
+      "rule": "generic-api-key",
+      "file": "examples/docs/integrations/ix2/runtime-adapters/options/manifest-input/credentials.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3bb61171bf85b15433375bbc3aef19c83d7015368ba2295b1c11e187ca89bd98",
+      "rule": "github-pat",
+      "file": "examples/docs/memory/write-guards/options/memory-write-gate-block-policy/block-policy.ts",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4f98a3f7044b47574c8c18a34137193563bdc5d627778620df98df40efbca82b",
+      "rule": "generic-api-key",
+      "file": "examples/docs/orchestration/workflows/options/omega-wait-workflow-step-options/resume-key.ts",
+      "reason": "a documentation example value (a placeholder such as ghp_EXAMPLE..., a local test bearer or an idempotency key), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3fa30f237b7827d64e3b6977613290ede9cf6d642991182709d6897b123bddda",
+      "rule": "generic-api-key",
+      "file": "examples/docs/orchestration/workflows/options/omega-wait-workflow-step-options/resume-key.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "82a463aab522b646c2feed529ba95ecbfedfb1199fc4eb247c490b16695753c8",
+      "rule": "generic-api-key",
+      "file": "packages/agent-harness/src/agents/cli.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d2cf653793a974d857aeea9af73fd82fcf6c7a1060bd2d9ab7a489d3f2f57d11",
+      "rule": "generic-api-key",
+      "file": "packages/agent-harness/src/agents/cli.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "41ff1db2a0cdc5472c056f52119fd79d1854f426b1b05e6f06ed366eb8c818ca",
+      "rule": "aws-access-token",
+      "file": "packages/agent-server/src/deploy/build-config.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "aa0ec6f3acba5780c487282613acb976e781ebbdc0eda094d6ad30b63bf2e285",
+      "rule": "generic-api-key",
+      "file": "packages/bench/src/omega-tb-bridge-contract.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ce6915c52c3d814cac12a4c00b010a6b54a3ddbd227533055a0499f2c532fc5d",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/credential-value.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "e00315b1831f06f06b12671b4211089975bfd150948fae8201e149548806c5b8",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/privacy-surface.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7b41ba434e90c43fe80e5203f926f396a7408bafd4abc315feea84a012d2f8dc",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/session-store-v2.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b391e9246d0c483d52475ea5a15edc4c89df59ae019726773b257cd0c5057b1a",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/local-diagnostics.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4a9ac0e683a3a5636a5f75869b21324c08d776ce06a39640b4b2d5c12aaf05fd",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/code-worker-admit.deep.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7d27a8107aa9f959d689f1e5ebfc53e9bcf0ef8ba502b7bc8096e2997a242804",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/os-command-verbs.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "93ab90721bd26d2a2fd37e607f60c3750f8ec479698427debf828fa7a8cb26ca",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/providers/provider-account-projection.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ba162c28a900125668da5553b6239b8cbe0a4f830621781d66942d89b65baf5b",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/providers/resolve-selection.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "eb141232ca3089e564e7e8c70a7c2c346a3432643a5a3f2ed952de2b9ec26c59",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/society/brain-store.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "af6f92fe0a367ef1032a41367f998a9a7e9f2505262ae88e76f11ae9a398014e",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/subagent-env-policy.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "944c1dcaab4835bb6fdae2a4a2f4af659b3ccec74db42b2b6a0e03c7e1b142a7",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/vnc-tunnel.ts",
+      "reason": "a character-alphabet constant used to generate a per-session password, not a secret",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3f8115bd1f329aed45200843a8d3caa4ab6c3d50871a47045559732cee1289d1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/tui/live-controller.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b646547ebb5e76667b8336f40d6b968414372b367873f8113eb5437b9a931115",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/bedrock-provider.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5f86bee4b847cc14f9e07a6b354d801e9386c2c6b17293ccd69e9b4af38df650",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/futureagi-deploy-identity.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "15f241b0f90400e244fba438cbc1cc1ad095ecdf796d00804b16cab20f429650",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/futureagi-tracing.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "958c5b20a1aeb1acd79d277a2e78f0be12c6c09c13d2dd8b3f027cfeb63a21a5",
+      "rule": "curl-auth-header",
+      "file": "packages/core/src/openai-compatible-litellm.live.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "44121afa758615fea7e56ad4703bd5a1bea93e9ac79895a5d7f09929caffcf2c",
+      "rule": "jwt",
+      "file": "packages/core/src/secret-redaction-properties.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9e5867a8d0297c767ac3532102649e34f13d9d4985145065e11b66e680ae9310",
+      "rule": "aws-access-token",
+      "file": "packages/core/src/runtime-tool-result-screen.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ec4d7117dfefe2d894273a857b6784795c527654e2458f6984f50343369d54e4",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/runtime-adversarial-verify.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3c49919c0d6dc9f499bfcadb206b27df78778191f61384fd1320cb8dbe115a2c",
+      "rule": "aws-access-token",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "82805494ca767c4c8f7ebde6f130df410d7236f14ddd16eff024fc2331dc8c95",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5bcf00843c08e0dd4b3b57167dd0ca3ec7c800bd5923400df7f63926939b0dbb",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "092213c45b006e67454dfd90e485c9d99fff634b889c7ecd8ae5ecdbb11606b1",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/spec-grounded-verify.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "fbe719859432c13daa895c37af8126e58ffde63bb9d2cf53aebd2b255e0109e1",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/tracing-redaction.deep.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f39022de2e5a99992d996a75850389c04d5d1d3db855a8b0a37c90138fd9216c",
+      "rule": "generic-api-key",
+      "file": "packages/core/test/fixtures/aws-sigv4-test-suite.json",
+      "reason": "AWS published SigV4 test-suite vector (AKIDEXAMPLE credentials), not a live credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "95af6e3667dd54d2e5729faaf6e0ce1b68d265d664180689442ee69cfa1cec6a",
+      "rule": "generic-api-key",
+      "file": "packages/core/test/fixtures/aws-sigv4-test-suite.json",
+      "reason": "AWS published SigV4 test-suite vector (AKIDEXAMPLE credentials), not a live credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9fab1e8e07973c4ae430984b460f0fbe1355152eccc10403f653fc3007d78d38",
+      "rule": "generic-api-key",
+      "file": "packages/core/test/fixtures/aws-sigv4-test-suite.json",
+      "reason": "AWS published SigV4 test-suite vector (AKIDEXAMPLE credentials), not a live credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0b3903de2f88b2ca63f1d079375e53588150cf1f1de90ebc9cd19ffcd91b7e9b",
+      "rule": "generic-api-key",
+      "file": "packages/memory/src/guards/secret-scan.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "704087ec6690276f8b297fd651989b1cd89113e9a4864d09ff799beed7804101",
+      "rule": "generic-api-key",
+      "file": "packages/memory/src/guards/secret-scan.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "cd5c52562643420c72954863be717b95f1341460ca10c61d97c172ce17ca2d02",
+      "rule": "generic-api-key",
+      "file": "packages/robotics-adapter/src/index.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f7f985242360a7b991f5d3b1505106c4165f79cba9786e5d4af088c219e72d07",
+      "rule": "generic-api-key",
+      "file": "packages/studio/e2e/run-protocol.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3a697e17ab91e6adbfcd10280c1e2649feeb2e72aa0d499bc2b26aa5a5cbee3c",
+      "rule": "generic-api-key",
+      "file": "packages/studio/e2e/run-protocol.test.ts",
+      "reason": "a synthetic value a test plants to prove redaction, screening or refusal; it was never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5ace6d59a2606da8e7c27e63be774792f1e2750550689af94ae3aa45b19cd603",
+      "rule": "curl-auth-user",
+      "file": "scripts/memory-live/run-vector-graph-stores.sh",
+      "reason": "the fixed password of a throwaway Neo4j test container the script starts on 127.0.0.1 and removes; it guards nothing",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "476013c72a49626a230caae33c804ad22c762010930c5fca15853646bc6ace5b",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/credential-value.test.ts",
+      "reason": "a synthetic value in the redaction tests' MUST_REDACT list (a provider's token shape filled with repeated digits, the alphabet in order, or a JWT whose signature is a plain word), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "692db4dcbbef93ece266d63ec8d6eb9368194b79b251da8ddef3891471f66e0f",
+      "rule": "jwt",
+      "file": "packages/cli/src/chat/credential-value.test.ts",
+      "reason": "a synthetic value in the redaction tests' MUST_REDACT list (a provider's token shape filled with repeated digits, the alphabet in order, or a JWT whose signature is a plain word), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3045eaa0d731f8cf0352cf8962d0bd2acdf80da1d9715b50a3ead16b03f8fe83",
+      "rule": "slack-bot-token",
+      "file": "packages/cli/src/chat/credential-value.test.ts",
+      "reason": "a synthetic value in the redaction tests' MUST_REDACT list (a provider's token shape filled with repeated digits, the alphabet in order, or a JWT whose signature is a plain word), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "bd5ceed5bf9271adc8a36a7f8d3c0dfb0af300e6c6a97f73fc5066f7e13943b4",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/local-diagnostics.test.ts",
+      "reason": "a synthetic value in the diagnostics-pack redaction tests' SECRETS list (a provider's token shape filled with sequential or repeated digits, or a JWT whose signature is a plain word), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9e958e04d96ee28df2edbf6af5b4ff95d422c061154acb7ad7b6aa8ae9480e08",
+      "rule": "jwt",
+      "file": "packages/cli/src/chat/local-diagnostics.test.ts",
+      "reason": "a synthetic value in the diagnostics-pack redaction tests' SECRETS list (a provider's token shape filled with sequential or repeated digits, or a JWT whose signature is a plain word), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "aea1ffb33ffbff253eebedaca35863161c20b538a45a5cf4ad0474a706b29e65",
+      "rule": "slack-bot-token",
+      "file": "packages/cli/src/chat/local-diagnostics.test.ts",
+      "reason": "a synthetic value in the diagnostics-pack redaction tests' SECRETS list (a provider's token shape filled with sequential or repeated digits, or a JWT whose signature is a plain word), never issued by any provider",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "dcdd7dff47904ef38782d3655c7ee84aa34b3874db77b81f0635b702bdda3796",
+      "rule": "jwt",
+      "file": "packages/core/src/harness-os-memory-guards.test.ts",
+      "reason": "the FAKE_JWT test vector of the memory guards (payload {\"sub\":\"fake\"}, signature the base64 of 'fake-signature'), beside the other FAKE_* values",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1a46b5a47759542c6ae07a7e1953f5deb598e7efd27e1e20cb2731c731d12504",
+      "rule": "jwt",
+      "file": "packages/core/src/harness-os/managed/action-lesson.test.ts",
+      "reason": "a JWT test vector (payload {\"sub\":\"1234567890\"}, signature the base64 of the word 'signature') that the action-lesson test proves is never transferred",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f7a8ec67eec816ef84e87e9e8c48f9fc39ac2177fa1e217ae5882dc504a09103",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/runtime-context-manager-wiring.test.ts",
+      "reason": "a memory-recall fixture key (the words continuity-key and a counting a1b2c3... suffix) the test stores and recalls; an identifier, not a credential",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3ad0a24ac30d16cd62f185317aa52dafa2b243961d125f3049f74fa0efc0ddef",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/skill-artifact.test.ts",
+      "reason": "a constructed 64-character hex value (one ten-character run repeated) that the skill scanner's hex-secret test must flag",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2ec7c5786057dfd29c0cb3db350e27f9b3887f11904178788387f2a1e98af0b6",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/worker-patch-capture.test.ts",
+      "reason": "a key-shaped value made of the alphabet and the digits in order, in a sample diff that the patch-capture redaction tests must redact",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "766498d553cc93d5866a786df93250b4089231cc37dd7a7c85c7bba9873d0b8e",
+      "rule": "generic-api-key",
+      "file": "packages/managed-client/src/client.test.ts",
+      "reason": "a synthetic webhook signing secret (plain words and four counting digits) sent to the test's mocked API",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the line carried an inline gitleaks:allow comment, which no longer hides anything (--ignore-gitleaks-allow); the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "osv-scanner",
+      "fingerprint": "bf3f867e2163a3086bb7a5cfdd201e28b042dcf9d8f089b38d687161acec2fa3",
+      "rule": "GHSA-5gmw-xhrv-c9v3",
+      "package": "npm:tinypool@1.1.1",
+      "file": "pnpm-lock.yaml",
+      "severity": "critical",
+      "score": "9.5",
+      "reason": "a development-only dependency reached through vitest (the workspace test runner); no published tarball or CLI bundle contains it. Every tinypool 1.x is affected (fixed in tinypool 2.1.x), and every vitest 3.x release, including 3.2.7 now in pnpm-lock.yaml, requires tinypool ^1.1.1, so the fix is the major move to vitest 4 across every package's tests, not a lockfile bump. Fix: upgrade the workspace to vitest 4.",
+      "owner": "nik13",
+      "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+    },
+    {
+      "tool": "osv-scanner",
+      "fingerprint": "1b82b37ce8661dbab256655aab1ab9975ce8618550c6c8bd6a034c90459262f9",
+      "rule": "GHSA-85c8-ppgw-ccpr",
+      "package": "npm:tinypool@1.1.1",
+      "file": "pnpm-lock.yaml",
+      "severity": "critical",
+      "score": "9.5",
+      "reason": "a development-only dependency reached through vitest (the workspace test runner); no published tarball or CLI bundle contains it. Every tinypool 1.x is affected (fixed in tinypool 2.1.x), and every vitest 3.x release, including 3.2.7 now in pnpm-lock.yaml, requires tinypool ^1.1.1, so the fix is the major move to vitest 4 across every package's tests, not a lockfile bump. Fix: upgrade the workspace to vitest 4.",
+      "owner": "nik13",
+      "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+    },
+    {
+      "tool": "osv-scanner",
+      "fingerprint": "5740c948f447717fb59c59bbdcc7d8b6bf38444b2f9d95cdb1a0d4ad7ded0a39",
+      "rule": "GHSA-84m7-p3x7-pcfv",
+      "package": "PyPI:mcp@1.29.0",
+      "file": "scripts/ci/security/python-requirements.lock",
+      "severity": "high",
+      "score": "7.5",
+      "reason": "MCP Python SDK: unbounded session accumulation in the StreamableHTTP server transport, a resource-exhaustion denial of service (CVE-2026-59951). mcp 1.29.0 is pinned exactly by semgrep itself (Requires-Dist mcp==1.29.0 in every release from 1.178.0 through 1.187.0, including 1.185.0 now in this lock, 2026-11-30), so no Semgrep release fixes it yet. The transport is used only by 'semgrep mcp --transport streamable-http', which starts an HTTP server on port 8000; the sast job runs only 'semgrep scan' (adapters.mjs) in a short-lived runner and never starts that server, so nothing can open sessions against it. Fix: the first Semgrep release that lifts its mcp pin to 1.30.0 or later (mcp 1.30.0, 2026-09-07, fixes it), at least 14 days old",
+      "owner": "nik13",
+      "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+    },
+    {
+      "tool": "osv-scanner",
+      "fingerprint": "33dd41e86709afb6a1d241087ac89305430b10b920c6df334f9c334d5e5614d5",
+      "rule": "GHSA-qx49-fqc8-xw99",
+      "package": "PyPI:mcp@1.29.0",
+      "file": "scripts/ci/security/python-requirements.lock",
+      "severity": "high",
+      "score": "7.5",
+      "reason": "enters only via scripts/ci/security/python-requirements.lock:411 (semgrep 1.185.0 pins mcp==1.29.0); semgrep is not an OAuth MCP client; drop when semgrep pins mcp >= 1.30.0",
+      "owner": "nik13",
+      "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: re-review 2026-12-30; no Semgrep release lifts the mcp==1.29.0 pin yet"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "89b9f13161ab13f03d80cedcdb6b562534ace8f826a085123c3bdda7e4ec2a4a",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "examples/docs/_shared/replay-fetch.test.ts",
+      "line": 138,
+      "reason": "a test of the network guard (installNetworkGuard) that asserts this request is refused before it leaves the process; the plaintext URL is the input under test, nothing is sent (http://example.com/ is rejected with NetworkBlockedError)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "74196fa2eaef1aaa93162d76a72fbe62fc2f0fede1fc0944ac76f39dcdfcc0cd",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "examples/docs/how-to/deploy/hd/channels.live.test.ts",
+      "line": 45,
+      "reason": "a readiness poll of a server this live test starts itself on 127.0.0.1 (plaintext to loopback, in Node, not a browser or React code); the rule targets browser requests to remote hosts (the Slack/WhatsApp channel example on 127.0.0.1:18080)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "d9f8b4b173206de22b282e8aec7318c58489035d5284c53d8548fb3204eb3ad0",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "examples/docs/how-to/deploy/hd/channels.live.test.ts",
+      "line": 55,
+      "reason": "a signed Slack webhook POST to the example server this live test started on 127.0.0.1:18080 (plaintext to loopback, in Node); the rule targets browser requests to remote hosts",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "b70118cefe14b107b40d77f835ddfbf925399ba8f1140ff478eacf0c2c529752",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "examples/docs/how-to/memory/hme2/memory-bridge.live.test.ts",
+      "line": 17,
+      "reason": "a readiness poll of a server this live test starts itself on 127.0.0.1 (plaintext to loopback, in Node, not a browser or React code); the rule targets browser requests to remote hosts (the memory bridge example on 127.0.0.1:8787)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "6739cdb4adc088684cd1f209957d3bdef9596476e24edbbafcaa13471690848f",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/core/src/testing/network-guard.deep.test.ts",
+      "line": 20,
+      "reason": "a test of the network guard (installNetworkGuard) that asserts this request is refused before it leaves the process; the plaintext URL is the input under test, nothing is sent (a hostname that only starts with a loopback label, localhost.evil.test)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "75ead3cc0f2203349935d6f836f5cbc9f79f4f133c20563be5b7784ed214aba6",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/core/src/testing/network-guard.deep.test.ts",
+      "line": 21,
+      "reason": "a test of the network guard (installNetworkGuard) that asserts this request is refused before it leaves the process; the plaintext URL is the input under test, nothing is sent (127.0.0.1.evil.test)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "59280a98ca87504ff7c112669f4eecc3d578a52646fb4388313e876d6fb0fcff",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/core/src/testing/network-guard.test.ts",
+      "line": 32,
+      "reason": "a test of the network guard (installNetworkGuard) that asserts this request is refused before it leaves the process; the plaintext URL is the input under test, nothing is sent (http://example.com/, with the refusal's message)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "0195f63c47357026f8ac0f80dae315fe75aa08303165b512c7ae7315f47937d2",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/core/src/testing/network-guard.test.ts",
+      "line": 50,
+      "reason": "a test of the network guard (installNetworkGuard) that asserts this request is refused before it leaves the process; the plaintext URL is the input under test, nothing is sent (a host not in allowHosts, other.example.test)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "ed484f87e781828f521c9c58336ba88d71a70a199b106513d5712e5f693f0f41",
+      "rule": "typescript.mcp.security.mcp-ssrf-typescript.mcp-ssrf-typescript",
+      "file": "packages/computer-use-provider/src/tools.ts",
+      "line": 156,
+      "reason": "not an MCP server and no HTTP request: controller.registerTool (controller.ts:125) stores this package's own argument parser in a Map so the approval handler can decide a call before it runs, and spec.toAction is a pure parser that builds a ComputerAction (screenshot, click, move, drag, type, key, scroll, wait, open_app from an enum); no tool takes a URL and the package has no fetch, axios or http client. The rule's sink `$AXIOS($URL, ...)` matches any call whose first argument is the tool's arguments, here spec.toAction(args)",
+      "reviewed": "2026-10-20 OSS-CI-PUBLIC fix round 1: the match read in its file at 21fba80cb (run 4, Semgrep 1.178.0 on linux-x64); the source is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "b3d1271debc317432ec441f837d74ee169f53c027f24003566a8d70e1af04417",
+      "rule": "dockerfile.security.missing-user.missing-user",
+      "file": "packages/robotics-ros2-provider/test/rosbridge/Dockerfile",
+      "line": 20,
+      "severity": "high",
+      "reason": "true, in a test-only image: the ROS 2 robot that src/ros2-rosbridge.docker.test.ts talks to sets no USER, so its rosbridge and rclpy node run as root in the container. It is never published or deployed; a developer builds and runs it by hand (the file's own command binds port 9090 to 127.0.0.1 and caps memory at 1 GB), and it holds no secret. Fix: create a non-root user after the apt step and switch to it before CMD (the ros base image has none)",
+      "owner": "nik13",
+      "tracking": "the robotics-ros2-provider package's live conformance test image (packages/robotics-ros2-provider/test/rosbridge)",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "723d9fd9517142c4f8b9171ac683bef3b5473b73e5ed63676c4b88542925c19b",
+      "rule": "javascript.express.security.express-wkhtml-injection.express-wkhtmltoimage-injection",
+      "file": "packages/cli/src/runs-search.ts",
+      "line": 220,
+      "reason": "no wkhtmltoimage (or any HTML-to-image tool) is used there: the match is a call to the configured model provider's generate() with run-search planner messages; false positive",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; any edit to the matched lines makes it a new finding"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "894bba63b866a4c2e2d939a6a6c8fec509744e2597f68a89e6607dbcbdc48c74",
+      "rule": "javascript.express.security.injection.tainted-sql-string.tainted-sql-string",
+      "file": "packages/studio-adapter-bridge/src/postgres-provision.ts",
+      "line": 644,
+      "reason": "every interpolated name and value goes through ident() (double-quote escaping of an identifier) or literal() (quote escaping of a string literal) in this file; the database name here is ident() of current_database(), so nothing reaches the statement unescaped",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; any edit to the matched lines makes it a new finding"
+    },
+    {
+      "tool": "semgrep",
+      "kind": "false-positive",
+      "fingerprint": "d84f79a93bce900496247613ee951ee6a39ed675e438d7aa068aa5ab90bd9519",
+      "rule": "python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args",
+      "file": "rsi/components/landlock-exec.py",
+      "line": 357,
+      "reason": "the research sandbox's Landlock wrapper: it execs the argv and env of the spec its own parent harness wrote, after the Landlock ruleset, rlimits and PR_SET_DUMPABLE 0 are applied; executing exactly that command is its purpose, and the environment is the spec's, not the caller's",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; any edit to the matched lines makes it a new finding"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "1c8b365ac687ab5474ad00f8393adf056ea40663951096442a83babe52901ade",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/agent-server/src/deploy/a6-case3-unhealthy-candidate-removed.test.ts",
+      "line": 229,
+      "severity": "high",
+      "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
+      "owner": "nik13",
+      "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "f8955d1c91809daba5f85fd8279bbcc9c0a3af1b32ba7e2a567bc49983df780a",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/agent-server/src/deploy/local-docker-rotate-stop-proof.test.ts",
+      "line": 271,
+      "severity": "high",
+      "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
+      "owner": "nik13",
+      "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "e78a0a8ecbbe2431f3ab0998d2f5313be31c82bf580b3a6929e33396ad0100a7",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/agent-server/src/deploy/local-docker-rotate-token.test.ts",
+      "line": 271,
+      "severity": "high",
+      "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
+      "owner": "nik13",
+      "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "8e0995f33921a236100ea21da9998b9f1ae83ac01db93a78e2e7846137bb51c1",
+      "rule": "python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args",
+      "file": "packages/cli/scripts/tui-e2e/appearance_pty.py",
+      "line": 32,
+      "severity": "high",
+      "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
+      "owner": "nik13",
+      "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "933498d615db709f5b2c026623c57acc228f939fb3d5b2ab8c1041e10ce8a810",
+      "rule": "python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args",
+      "file": "packages/cli/scripts/tui-e2e/discovery_pty.py",
+      "line": 42,
+      "severity": "high",
+      "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
+      "owner": "nik13",
+      "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "e90edac823b2120d2b179ab6d650e8e4e99e51c68c06bd57fe3f4e07670c1001",
+      "rule": "python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args",
+      "file": "packages/cli/scripts/tui-e2e/screen_pty.py",
+      "line": 43,
+      "severity": "high",
+      "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
+      "owner": "nik13",
+      "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "27d319df0e9321994b73f97c61ebca673f5d26315a707c0bd117dbd9378e45a7",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/core/src/testing/network-guard.test.ts",
+      "line": 66,
+      "severity": "high",
+      "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
+      "owner": "nik13",
+      "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "efc63cccc3d3509ead4c2b3e30bc9ffa0116e6294371874ffdf3b7838e5db4dd",
+      "rule": "typescript.react.security.react-insecure-request.react-insecure-request",
+      "file": "packages/studio-ui/e2e/l5-getting-in.spec.ts",
+      "line": 293,
+      "severity": "high",
+      "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
+      "owner": "nik13",
+      "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "42d8605df5d0613170b817b5bd8d53cdea8307399df9d420771edb62cd098aa1",
+      "rule": "dockerfile.security.missing-user-entrypoint.missing-user-entrypoint",
+      "file": "sdks/python/omega_bridge/fixtures/crewai/proof.Dockerfile",
+      "line": 23,
+      "severity": "high",
+      "reason": "true, in a test-only image: the crewai bridge proof environment (its header: PROOF ENVIRONMENT only; not a deployed Omega image) sets no USER before its ENTRYPOINT; it is never published and its wrapper runs it with --network none",
+      "owner": "nik13",
+      "tracking": "the omega_bridge crewai proof fixture: add a non-root USER before the ENTRYPOINT",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "61111bc77fd4447b4baa2d01fed830c9f849160c193330b6b4489766b7cd77a1",
+      "rule": "python.lang.security.use-defused-xml-parse.use-defused-xml-parse",
+      "file": "sdks/python/omega_bridge/fixtures/crewai/proof.py",
+      "line": 481,
+      "severity": "high",
+      "reason": "test-only: the crewai proof harness parses the JUnit XML report that its own pytest run just wrote in the proof container; no outside XML reaches it",
+      "owner": "nik13",
+      "tracking": "the omega_bridge crewai proof fixture: parse the report with defusedxml or read pytest's result another way",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "3296d87aa7a969f3a9aa9c0d55afd5d241eb0e793c563653f430344eb4b222ad",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "file": "sdks/python/omega_bridge/fixtures/pydantic-ai/test_adapter.py",
+      "line": 104,
+      "severity": "high",
+      "reason": "test-only: subprocess.run of the test's own interpreter (sys.executable -I -B -S -c) with a fixed code string and the fixture's dist path; no outside input reaches the command",
+      "owner": "nik13",
+      "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "e5ebc638cedae6781e6f8526ca6fb057d21c0889e884539ea68b5dc7e66a6200",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "file": "sdks/python/omega_bridge/fixtures/pydantic-ai/test_adapter.py",
+      "line": 291,
+      "severity": "high",
+      "reason": "test-only: subprocess.Popen of the fixture's own child_driver.py under the test's interpreter, with os.environ filtered of PYTHON*, FI_* and OMEGA_* variables plus the fixture's local bridge settings; no outside input chooses the command",
+      "owner": "nik13",
+      "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "semgrep",
+      "fingerprint": "1cd610112010961de6cca8631a01e68c173808e78c81a8229e6312f3024cac56",
+      "rule": "python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args",
+      "file": "sdks/python/omega_bridge/test_langgraph_extended_keys.py",
+      "line": 63,
+      "severity": "high",
+      "reason": "test-only: subprocess.run of the oracle Python with a fixed validation script and the test's own JSON config as an argument; no outside input chooses the command",
+      "owner": "nik13",
+      "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
+      "expires": "2026-12-30",
+      "accepted": "2026-11-30 OME-1283 triage: test-only code, read in its file; it blocks again on expiry"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "817f49c944109418f65468e193558d60843d13e5ba68a401b943f443fa243af3",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/how-to/models/use-open-models-on-vertex-ai.md",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; documentation-boolean-test-flag: The matched value is the public OMEGA_DOCS_LIVE=1 boolean opt-in assignment at the start of a documented test command, not the separate credential file supplied later in that command. The same exact flag is already reviewed in other documentation paths in the seal baseline.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "fe2e74c05b86b5b7f4bd7801dff5b04a508eafeb4dcbadad26e44dda61fad61a",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/orchestration/durable-runs-options.md",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; documentation-example-identifier: Generated durable-task example key in the documented release/mon task output. It is a task identity alongside taskId, epochId, stepId and leaseId, not a provider credential.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d73b7e123b16dab6a415fca58d63eec29383c8bf18aacc6b2e67657c51cabe3e",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/orchestration/durable-runs-options.md",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; documentation-example-identifier: Durable-run example result key in a documentation output record with status, bundle and content fields; not a credential or authentication operation.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3b4f0dbf806d9bac0432a4f7985eabe75e57c073dc125e8713a68d8fdf488547",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/connect/known-secret-values.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-redaction-fixture: Short patterned PASSPHRASECRET literal in locally constructed environment objects, compared directly with environmentSecretValues output; no process environment, provider or credential store is read for its value.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "680aa8bdca2d14b25fce41b6808b7306ce1e44d9d5c7b49dde245cd4ca80b6c6",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/connect/known-secret-values.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-redaction-fixture: Keyboard-row-plus-digits MY_PASSPHRASE_SECRET fixture in a local test object; used solely to assert environment name classification and exact-value redaction.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0d339fa38e42d484a595a088eba33e5f64fc7651f72abd03d8139f7f3d7d7d01",
+      "rule": "private-key",
+      "file": "packages/core/src/command-output-spill.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-truncated-pem-source: Gitleaks matches TypeScript array source between PEM markers, including quote/comma syntax. The two fixture body lines decode to only 96 bytes while their DER header declares 1191 bytes, so they cannot constitute the claimed RSA private key. Used to test local shell-output spill redaction, not imported as a key.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "8eeb644e784f966834b310d6d361105cd0b290645d80b665df40f1bfeb9ddf0f",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/durable-task-journal-tenancy.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; deterministic-test-identifier: LEGACY_KEY is the earlier implementation's deterministic durable-task key for the hard-coded TASK fixture, explicitly documented as the default key printed at f49b64885; it is a journal lookup identity, not authentication material.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d9c48ec4c7b2271a61c14d1c9efd25e15ea8953f7c488f46ec884f0640104d6b",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/pollution-red/class-shapes-b2-clean-fuzz.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; test-output-digest: EXPECTED.durableKeys is a recorded SHA-256 of deterministic pollution-control results, produced by the file's createHash/digest helper and compared with the current test result; it is not an API key.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f5233bd17901a49c52eb4aa79996bbda189a70443e55b7316f61babc4c37d23f",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/pollution-red/medium-low-b2-clean-fuzz.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; test-output-digest: EXPECTED.subjectsAndKeys is a deterministic pollution-test result digest, generated by createHash and compared to the test result, not an authentication value.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5cf36357710be88110ff7f453eabb60b0a9f9c98d1fe241bd0781b3328806ff3",
+      "rule": "private-key",
+      "file": "packages/core/src/runtime-tool-result-screen.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-truncated-pem-source: PEM-shaped TypeScript array fixture used only by redactSecretSpansKeepingLines. Its one body line decodes to 48 bytes despite a DER header declaring 1191 bytes. The scanner match also contains TypeScript quote/comma syntax, not a usable private key.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5d4c9b7c293f13901dabb897cb76ae788f4ec5fa92d5bd9a0e82fa2286470aa8",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-redaction-fixture: OPENAI_API_KEY test placeholder in a local environment object, used only as expected data for environmentSecretValues. No authentication occurs in this test; the variable name does not make the placeholder an issued key.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a9437b7c5889d903dfaa6047ef6d1594654af1b89463993f3a89e5ff669d0348",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-redaction-fixture: Short patterned PASSPHRASECRET literal in locally constructed environment objects, compared directly with environmentSecretValues output; no process environment, provider or credential store is read for its value.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "38297bfe43dd38f030035e0ccf5e4a2acfa1bbb630015f8d558bc0bebf1915b2",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 seal control and inherited c2.1 picks; synthetic-redaction-fixture: Keyboard-row-plus-digits MY_PASSPHRASE_SECRET fixture in a local test object; used solely to assert environment name classification and exact-value redaction.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "194cd50ee05724c0cc6c6a96048da037160abb1ce467dc9b9638e60dbd239d7f",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/cli-error-secret-echo.process.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 fw103r8, fw107a; synthetic-shared-key-fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "c0387b26e878e00703c0c837862bee47aaf829dd74643e173934b1accd1117a6",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/credential-argument-echo.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 fw103r8, fw107a; synthetic-shared-key-fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "95270c1a226b2f5bec00369d04551f4c356c3f6ba0c0de4f265103b0e9ab47d1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/environment-variable-name.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 fw103r8, fw107a; synthetic-shared-key-fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "cc2f177cbf7bd6656cb4f8c974d31aaef1cf4b677f936ba3dff3afda1b12f7e6",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/first-run-evidence-secret-echo.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 fw103r8, fw107a; synthetic-shared-key-fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7783fd5d720fd5fff82e8e9bc1bfa24a10a51f3cced93868e589c1e69f0f3ab4",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/model-smoke-api-key-env.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 fw107a; synthetic-shared-key-fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b6e9a2c5dbc7647b3e3f416ff09c62d3aa339f2ae2e64b443fed64d6671e0095",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/model-smoke-api-key-env.process.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 fw107a; synthetic-shared-key-fixture: Shared hard-coded KEY fixture, assembled conceptually from the provider-shaped prefix and the preexisting patterned redaction-test text. The six tests pass it as a refused variable name, invalid command/value, evidence ref or redaction input, never an authentication credential. Process tests use a bare environment; model-smoke uses a closed loopback URL or an injected fetch and asserts zero fetches. These are source assertions, not a product test execution in this lane.",
+      "reviewed": "2026-11-01 author source review only; independent OD-21 review and final green proof still required"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9f8c1c524794c80310b38d5734eb838ed1ccef7d11943268b0e9f3d7822fc94e",
+      "rule": "private-key",
+      "file": "packages/cli/src/connect/known-secret-values.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: Literal TypeScript PEM template containing the unevaluated ${body} interpolation. The local body is the same truncated 48-byte DER fixture used by the line-preserving redaction test; stringifyRedacted consumes it as test text only. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a8cb948f5fcb690b74a53a132fcb31f0a1811bda3dcdd8e9c9891f7ea91126f1",
+      "rule": "private-key",
+      "file": "packages/core/src/private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: Literal RSA PEM template containing unevaluated ${body}; the shared body is only two 64-character fixture lines, a truncated DER prefix, not a usable key. Used only as redaction/trace-encoding input. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a2439443e9140c3aba4c5a116d7f09d41048c65123cbc6900e1cc839dc8f3af5",
+      "rule": "private-key",
+      "file": "packages/core/src/private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: The entire 107-byte gitleaks Secret is an exactly bound unevaluated TypeScript template: PEM markers, literal newline escapes, the one interpolation, and password/second delimiters. It contains zero base64 payload or private-component bytes. The separately declared one/two fixtures are complete patterned Ed25519 PKCS#8 structures, NOT truncated RSA prefixes; they are outside the matched span and are NOT accepted by this exact template entry. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1059ccfd5abb48dcf1695bd547b3f0b8462ca424237cc51fdc9a2cf1fd30c50c",
+      "rule": "private-key",
+      "file": "packages/core/src/private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: Deliberately tiny PEM fixture containing only the 16-character DER prefix, followed by a patterned password to test overlapping redaction. It is insufficient to encode the DER structure its prefix declares. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1f7973cc867e2d34294a687ab65f36b8661875523b0f6b098d8128e78c2b3ccb",
+      "rule": "private-key",
+      "file": "packages/core/src/private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: Stray-BEGIN regression template containing literal interpolation syntax for repeated lorem ipsum and a programmatically patterned keyBody. The scanner sees source, not a usable private key. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1323fb2efdba8e677a20fa48a870751cad2121de82e5fc1ba1965ef2c4d4c7d8",
+      "rule": "private-key",
+      "file": "packages/core/src/private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: A source-level private-key match starts in the intentionally unterminated fixture and runs through later test source to another PEM delimiter; it contains interpolation, quotes and test syntax, not a usable key. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "69da789ad8cddf194c743d05ce34daa8e06a39c1c372f2ad50205a78569369b2",
+      "rule": "private-key",
+      "file": "packages/core/src/private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "C21 R2 exact source-bound PEM fixture: Literal ${bigBody(seed + 1)} PEM template from a performance fixture. The body generator deterministically selects characters by seed, row and column, with no key generation or credential acquisition. This decision applies only to the complete matched source span, not any evaluated key material; see the R2 exact byte proof at f3e0a04bd075.",
+      "reviewed": "2026-11-01 author proof only; independent OD-21 approval required before application"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "e40bb9ea107a139c84fad7a0e60c701370bbd3ccd558f4097df4a5ed35ab38ef",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/capability-packs-command.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up environment value made of a plain word and consecutive digits, set only for this test to prove the doctor capture masks it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "276c38c6dbce58b2f19354b3778aecfbdfb59861d6ceeb492cfaa9868d023b45",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/bench-official-command.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key, stated as synthetic in the CLI's mask tests, that this bench test saves only in a temporary connect store to prove a setup error never prints or saves it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1507a0e7e8f8f800e19738756d7b446d6521e46763c213ee221b6ef4c15e53d3",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/rl1906-chat-regexp-boundaries.test.ts",
+      "kind": "false-positive",
+      "reason": "An environment variable name in a test dotenv file, not a value; the test checks that only names are read from the file.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "76b76bdd704eb30e2e244c2fc304d29036781caf1ff9e9a0a67a2befcf4ba2b1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/bench-readiness-command.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key, stated as synthetic in the CLI's mask tests, that this bench test saves only in a temporary connect store to prove a blocked run's receipt never holds it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b92321f7ab9687ac7a5da230ef683567d796436c8c12dcf6ef6d54d3d41a2a9d",
+      "rule": "private-key",
+      "file": "packages/cli/src/connect/structured-private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "A scanner match that runs from a PEM header in a test template to the next PEM header about a hundred lines later, so it holds test source code and a placeholder, no key material.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0e07726e35b3e33c388cebedba2bcc1ec29f37c373ffac2985b4324a8c672dc5",
+      "rule": "private-key",
+      "file": "packages/cli/src/connect/structured-private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "A scanner match between PEM marker strings in a list of malformed test inputs; it holds short plain words and punctuation, no key material.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7837fa79711c3eae87b116b8d32655caf031db28a2a4d0e63c76e18c7777cd4b",
+      "rule": "private-key",
+      "file": "packages/cli/src/connect/structured-private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "A scanner match that starts at a PEM test block whose body is a short run of digits and runs through test source to the next PEM header; it holds no key material.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "8f8eb5c43e2fc67ac77a382374bec2f49df87ae70e9ebbe07c1c26892b54b4f3",
+      "rule": "private-key",
+      "file": "packages/cli/src/connect/structured-private-key-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "The same test-source span as the other private-key match on this line, read after the scanner decoded its escape sequences; it holds test source code and a placeholder, no key material.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "60eec2e604d446536405d44f7ed08899d12cb96e2f09c0d5768d8cdd6c883c96",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-remote-output-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "A fixed assertion message label in a deploy output test, not a value.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "332d6a0056bf40073d5cfff30e436c9790557921c5850cd4427c724b4e01af5b",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/dev/dev-retention-line.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up token with a run of consecutive characters inside a test error message, used to prove a storage error never echoes its text.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0e55c55b91f0c6ac131fb912181b0108f6432a22335631415538dee0a17cad11",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-store-read-scope.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key, stated as synthetic in the CLI's mask tests, that this test saves only in a temporary connect store and types into commands to prove output never quotes it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b0d25db5f71808ffa30d62d222c55efdbc7135f33c3d70e09d4fdf51166f6792",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-secret-mask.process.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up key fixture that shares a long run of characters with the stored-key fixture the mask tests state is synthetic, typed where a subcommand belongs to prove the CLI never prints it back.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b58cc0ef09ed683ae2d1591c203d5d2ba889f9517372aaa7d322ab431a7eadd9",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-secret-mask.process.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up token built from the same stem as the stored-key fixture that the mask tests state is synthetic, typed as a subcommand to prove the CLI never prints it back.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d45559d63ab9e61c6535227320bec43e5b6faf58fe533210362153838c5848c4",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-typed-refusal-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key that this file states is synthetic and not a credential, saved only in a temporary connect store and typed as a path, id or name to prove refusals never print it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2885321ef48cf64e6fbfcf4eaa2c29764d54d0426082368401a90d55890bea5a",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-stored-key-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key, stated as synthetic in the CLI's mask tests, saved only in a temporary connect store to prove echoed text masks it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "24fc5c42f9466e06ca13155dfb468b5dfe30ba1a2fa35df83e4537037badba7f",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/first-run-secret-flag-forms.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up key fixture that shares a long run of characters with the stored-key fixture the mask tests state is synthetic, typed after a flag's equals sign to prove the refusal never shows it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d956cc632125f3c453797ad81fa07fe8d5621260087aba2d700cd36dac03f7d6",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/gateway/gateway-manage.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up webhook secret built from runs of consecutive letters and digits, saved to a temporary config to prove gateway status shows none of its start.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "98777f4e8797a4b055a19c4811d139944904a3f91be21d54534e5b1c2984aaf2",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/gateway/gateway-manage.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up bot token of a chosen length, saved to a temporary config to prove gateway status never shows more than its last four characters.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1ddef4ce5a260d5bc4499d9f992c731031a2d0708b82e5cdd58e192c69dae4e9",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/gateway/gateway-manage.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up webhook secret of a chosen length, saved to a temporary config to prove gateway status shows none of it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f34089c36e3a65599e441f25d887da59f585886e36328b38edb9bc5c81adbcb1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/mcp-serve-auth-token-env-echo.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up key fixture that shares a long run of characters with the stored-key fixture the mask tests state is synthetic, passed where a variable name belongs to prove the refusal never prints it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ff5b3a523d68345874b9d3afa578d8136cde4ec1d6430b5635cc30686735e3a4",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/output-mask-stream.property.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key, stated as synthetic in the CLI's mask tests, saved only in a temporary connect store so the test can count store reads.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a9b9a0afbb321f818f0e608c0eb90fb84ebd43dc5d8e5c2042a3f306d652d6de",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/rl1906-regexp-boundaries.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up token built from plain words, used to prove the token check and the masker catch it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1d61c98be4b62886d0c05f282bc2a69d39202f3a775c006b90cb31858c5a4dc8",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/rl1906-regexp-boundaries.test.ts",
+      "kind": "false-positive",
+      "reason": "An environment variable name used as a key in test environment maps and dotenv text, not a value.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "afee2af249dd74e551106a746f8e5682e368d68ceb361be64cac429a66d16c62",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/society/brain-store-verified-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "An environment variable name in the list of variables the test saves and restores, not a value.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "e8f855be92bf976df8429d13f10ee0633e0be8ea6f137ea3f5f110944b545027",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/display-cut.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key in a test file whose values are stated to be synthetic, used to prove display cuts mask it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a6d67507c2606a2e079acd01fc34853f95ca09edf39276102859612d05f1015c",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/stderr-secret-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up key fixture that shares a long run of characters with the stored-key fixture the mask tests state is synthetic, written to standard error to prove the CLI's error mask removes it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a8256dedf1a75a74046ccec027618a7a2778d55b0c8dc428be0ac2d916a73248",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key that this file states is synthetic and not a credential, saved only in a temporary connect store to prove no output ever shows it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1e28e30ec9d86559ba1e0d7783c85ea443b5fb1b81d8199abd475422b11df551",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up stored key derived from the stored-key fixture the mask tests state is synthetic, saved only in a temporary connect store to prove every spelling of it is masked.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d8da9abc17f9112551330738e804280faa6737c7d4c8e509f4a9e09a64cac854",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up environment value built from plain words and consecutive digits, used to prove JSON output masks it in place.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9aea7efdcc981db65457725ae4ce0f7aa63f8a7079c7d120a4c3fd77672f0c18",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up stored key holding a long run of consecutive characters, saved only in a temporary store to prove a command or help page that quotes it masks it whole.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "88295e299aaa2579132fe02c262c7fc1d9f1ba9ee4b5f6ae8fd16b8e8b87ae00",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up value set as an environment variable for one test, with commands pointed at a closed local port, to prove usage errors never print it or its start.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3067ced0df697943ebddf0ec0c89759fcc6218033e2b221cda87f428d0bb41aa",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up environment value made of a plain word and a run of consecutive letters, used to prove help output never shows its percent-encoded spelling.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "fc8a384a470a2332c7cdd817777fbe38b3ee85cd49816def2635ead9a6563785",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up stored key from the same family as this file's other made-up stored keys, saved in a temporary store to prove a command that quotes it masks it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a336db6f15c97c2b2dbe1fdc22c178d5778dc5b49e96a45970f2706594318440",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/echo-boundary-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up key built by repeating the hex digits in order, saved only in a temporary store to prove a command that quotes it masks it.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1a428249ac3d5e8d6cdd95eaff2e947d8d87eee991c56585d086b359a7bd2155",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/server-record-secret-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up 32-character hex key, stated as synthetic in the CLI's mask tests, saved only in a temporary connect store to prove records sent to a stubbed server carry it masked.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "da6f7c66c56d126086d97d4be8f42a86b4b955682bb7ab9409f5748cfca16c8e",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/output-mask-stream.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up stored key that this file states is synthetic and not a credential, used to prove the output masker catches it when split across writes.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1601fffba727b3901e833fa4174dfc48c77009c045e915703d004eecb0503ac6",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/output-mask-stream.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up token built by repeating the hex digits in order, used to prove the output masker writes a redaction marker in its place.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5470ef21816511755b696e25a26a3607894c9c4febd39e31044e547ee3531db4",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/output-mask-stream.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up key made of runs of consecutive letters and digits, used to prove the output masker never writes its start.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "6f40012caaede83ccc789241650b5f5133cc4f808cce5aac414a7f87a57fdf3e",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/gw200-mcp-iserror-masking.regression.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up secret that carries the test's own name, registered as a known value to prove MCP error text is masked.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0de4e9169b15fedfa3f4d6e3e0c7e7905c9fae682a207ba0ab5a1bc72f82918c",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/harness-os/fz-sec-001-fallback-c1.regression.test.ts",
+      "kind": "false-positive",
+      "reason": "The name of a secret in a sandbox broker test, used as a lookup key and environment variable name, not a value.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3b1ad87661080eecf223f4abe4f57b9df60002194608e8f755ccaa3a6aefe0df",
+      "rule": "private-key",
+      "file": "packages/core/src/json-canonical-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "A scanner match across PEM marker strings in a list of partial test blocks; it holds only a template placeholder and line-break escapes, no key material.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "22e6041f38ab9594fee580c69df4dda9ef6b53d7b35a916ca19a7f6d4902a22b",
+      "rule": "private-key",
+      "file": "packages/core/src/json-canonical-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "A scanner match across PEM marker strings in a list of partial test blocks, starting at a bodiless BEGIN line; it holds only a template placeholder and line-break escapes, no key material.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "9f9ae6e0b5d79dc35910a63588835dd58e9739fd674aa6af0c329b4bf890420a",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/pollution-red/gateway-records-own-fields.test.ts",
+      "kind": "false-positive",
+      "reason": "A made-up API key with a run of consecutive digits, placed on the object prototype to prove the gateway route and model providers ignore inherited fields.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "6fe6c86d3b8a80d0b60f322a0f4c20477ee3f635d8f64674bdaddb97f9d06340",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/provider-secret-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "A control string built by repeating the hex digits in order, which the test expects to pass through unchanged because it is not a known value.",
+      "reviewed": "2026-11-12 author: read in its file with the value masked; second reviewer: pending"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a2d4d745360f07ba156fb110c3104a26247158e81a80266ea85b2dc3a1f0d3b1",
+      "rule": "aws-access-token",
+      "file": "packages/core/src/skill-artifact-secret-pattern.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1af6452fc6e529f1beb0877cab2e6ece7297d8deb35fa4c29a47be33e7cb9a51",
+      "rule": "aws-access-token",
+      "file": "packages/memory/src/guards/secret-scan-aws-secret-key.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "218bae3b9a21426a96adfe567ea927398f9c9b4a8892c8d22c15b3bbe44e5b97",
+      "rule": "aws-access-token",
+      "file": "packages/studio-ui/src/interrupts/decision-answer-echo-r2.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ecd9e46ae88a266a3caddfd9d00a0cc12280e8ed38cbf94f3e6c231e37d829df",
+      "rule": "generic-api-key",
+      "file": "docs/public-docs/integrations/tools/browser-options.md",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0f35519d58be81623e3df801e15e525be6c0973037d63c22fccfa3638aaef10e",
+      "rule": "generic-api-key",
+      "file": "packages/agent-server/src/serve/langgraph-stream-errors.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "80f9b5808a1a59157deaa8718ec4205350df1cf2343f5ebc1b9b88b0d966ae10",
+      "rule": "generic-api-key",
+      "file": "packages/agent-server/src/serve/langgraph-wire-thread-stream.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "eb7bb27dd21651ae9d9f55aff60faebcbb66f6e85ee062b28aa9369e2944213e",
+      "rule": "generic-api-key",
+      "file": "packages/agent-server/src/serve/mounts/custom-asgi.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5f9422481a8e89420f01e3d9b460b3b1385ef10cf0614b961faae42c1aa9d62d",
+      "rule": "generic-api-key",
+      "file": "packages/agent-server/src/serve/run-store-url.postgres.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "58109f6987167e3b61b91940713a3c0961864fbde5649081b85d947f5ca15bc9",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/cdp-pipe-bridge.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b105a412478486652bd91b7170a7282aeeb2f4e29a923659121a9ac5a0e070e2",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r12.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d04086f3319184a39cac23657cf35428efa9097dbe97c60d3e409768f21a2a40",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r12.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "8ac7ea1e4a46ab40ec05824c95bfc05ffbcabdf1b0233bf0520d54208b6819f4",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r13.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic, confirmed by owner 11-30",
+      "reviewed": "2026-11-30 OME-1283: held at triage, then confirmed synthetic by its owner; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "486a8bc7cff32e450366fdd8cd8069829cab0f8b50aec11e3b8c920bad80574f",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r14-live.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3e1b4b18589f166d2a0fa5578f4278381bf08459b9fd47226bd7fbceb4053b88",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r16.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f9ebd5a5cf9c4d5f115e2d0a93870532c55cb64963fe0c8a7e4aaed626add5cb",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r16.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4b204f09a8036f803079653f625e647d66253f9bc8e832f5d12bed336fde5c0f",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r16.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "28939922a6d4e76953979424b283253fc164b1350dc4e970d80a5c8784940055",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r19-oracles.test-support.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "649626c56039b2c5853f7e7c7aaa2d9b91f46ad6e443c2d4d39ca86e250e282b",
+      "rule": "generic-api-key",
+      "file": "packages/browser-tools-provider/src/page-logs-r19.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "da304959f9ea08c70943201ed2f223c668ed1a1c56ef30e670bcf1769fba4f98",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/connect/token-error-body-trailing-escape-r6.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "c9a8a15d96e1f333dd127ddd63519c5b9dd4e9c349db33fb101a6267d65611c1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/delegated-work-review-merge-run.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f41420da45bf26e2dd7f507a0be1bce28f5401d8e27b67bd760dfbde3d8a4047",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-cut-invisible-r5.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ae075ad191e31e1fcbce483c7b719f5b852b5cf7b811138d0123885e92d74cdf",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-cut-invisible-r5.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ec7687acec345f756fb74842090f12f97c5dcb534486b4978af82045a939f476",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-cut-straddle-r4.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2e495ffe433dabf81cab6c989591c33755f2018ec279502598fbf1bc34dcb564",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-cut-straddle-r4.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4b29a508fa15612748a5cb81558f5a3fa644ad06eaad5fa8a300c5b79e62d0d1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-env-real-gates.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2bcc6307dec3198ba00b8f7df5bb91923092ee982a32092e21d488758bcd8ca8",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-local-reuse-unproven.e2e.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "23335da5b57e52fc1552221b885ee38e7dc8982dcc84370592a07e6262b3733f",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-project-env.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7f54dce30ef9bbe5c9835d00e95661a424e64b6bca1b294e8b46f851830d165b",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-trailing-escape-r6.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a43fe366533163e7900a99f416ec2fcaa06af44562619068b960f813b03e49b2",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/deploy-trailing-escape-r6.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "10f1d20d2a29fd8b5f43b45a0d2b08698db7125441078fb08731ac4994c3c5e0",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/display-complete-text-short-start.red.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "a0f9bf307801cbc300849c3c4980c0681e65473dccb9e7d6bf9be78a795bc53d",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/display-remembered-short-r6.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "48fffd8bf90bf0338dbdc27ca8f15263709d7de8c34b78bb65d33845c9054640",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/display-split-csi-introducer-r6.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "83b8ca46b6ac22a0a74a0c72222be61829f52a26fa8493497e9f6f3b829f7b9e",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/evidence-integrity-masking.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "45665c24ee776497caaff4252b847b74af0948c117f62bfc21536b0ac3fa5579",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/experiment-start.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "6d6c1bf6e4004b874a1627e291af9e4a76fcf1666ef7963ea60073a929cd9f43",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/prompt-remote.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "74bd7aff104a11430ccff65f5240b05d5675115229c403978248c231281df0d6",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/runs-compare.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "68deb1da714dffe1aa1da0f0c73e0b49dbf8c65a0aafe2e6d43d0fb498b25dd1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/runs-cost-unpriced-line.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4629c7c22fb92effadbd5de066296c78a5ce20af279c71002ceb144ba0a698ce",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/runs-create.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "6747b69a87442279e9d63466f1156927463d6fd580bc6b3a499d9af88d75a791",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/sandbox-command.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d8752fe1e6326e91aa77b9bfec81d9411cea9081ba8412cb4342492e887255b5",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/sandbox-stop.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2f847599819789bddcc6e5283acb4110da6ed5b60c98e730e2ef16c8c28a99bb",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/serve-run-store-url.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4ab142591e289ebfb0c292b33a7ee78930d5b9d9c17c0f1e5ae7e83d5f5bf5c1",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/threads-command.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ed54146e911074e602bae066d847d53d27c3f8de502f8209dfe662772e1597c5",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/threads-command.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "821df93dde301d1dfd8ae1cf21b9ad3d2a987ce4d0b704976a1aad3d4a358d43",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/trace-ship.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "8a7c584fadaeac9ec61afadbbb194a90b1b74a3d348ed7b6568cfc3084fb93ee",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/workflow-interrupt-polish.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3a995bdfd35930a2ff673a77d8b73ccb9dc59a56eaa9dc79bb4e5ec909afe8f6",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/novnc-manifest.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5483b58e5cd1dfaa6151e5056cffae1114b0c9904cdbecb8b740acd5c22aab58",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/novnc-manifest.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "dfc1b069abc91d78cd56d489ab9408aa5f5033595fca68ffb7812ff80dc54b50",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/novnc-manifest.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "25292e880e9e7c65bb142ee43abb4043e30674e4ded7d98bafc846279d8a171f",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/novnc-manifest.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f75a002b5e80530e725cdf65f9db83930df9105249fa5f397cab55228a204c9e",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/novnc-manifest.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f490a47752ee7c2f7bd861aeb3f90cc77a537bc41aae48214e996f2491e4709f",
+      "rule": "generic-api-key",
+      "file": "packages/computer-use-provider/src/viewer-refuse.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7cf668c9047b6e6d2884bc2359098c89f22cc46be0712e230c9506dd4b7b5950",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/a2a-client-v1.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "f394a140ff9e59a607a34ea130854c9c554d683097d9b8d9638a95640f9437ae",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/durable-task-partial-tenancy.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "37d872e40443d45649ed1762aebe08a48104377f78799e4d88560b7fa7747338",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/mcp-logging.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "0d5d1ed9eaa6b161a7c37404eda521c3ec2a06bfd15a69cdf64654b9e1cb2948",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/mcp-logging.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5d049bd561fe333e26a4065e3b96ebe318ea18e265513b66c0a50b2e0d602ac0",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/model-requested-applied-defaults.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "04eea1b0a73e2a28e399b60b2c8e42b1703fdf77858a5fdbda29617507609bea",
+      "rule": "generic-api-key",
+      "file": "packages/core/src/workflow-expiry-due.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic, confirmed by owner 11-30",
+      "reviewed": "2026-11-30 OME-1283: held at triage, then confirmed synthetic by its owner; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "c8eb5f1bb99a91e01f9500ab5ff2f92e9c3326bfc3fdbe5ec18584ac585a466a",
+      "rule": "generic-api-key",
+      "file": "packages/langchain-adapter/src/langgraph-store.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5d5cc91b427c5c5daf30f4f263378fc376cba1ce33fffe2e998492a580d45c7c",
+      "rule": "generic-api-key",
+      "file": "packages/memory/src/memory-tombstones-erasure-wins.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1ece2e5e26c3123d2df599936069353717f51bbb06af8bce4b14c9e945b437e9",
+      "rule": "generic-api-key",
+      "file": "packages/memory/src/memory-tombstones.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "82f90e7e792ae4abca71140dc36a841f8a4aa34329f13b6555e8cd20d66a3c14",
+      "rule": "generic-api-key",
+      "file": "packages/memory/src/pollution-red/medium-low-b2-clean-fuzz.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "65988230cd971bec3e1d143703868feec22053396fa50e754732adffbf3703b4",
+      "rule": "generic-api-key",
+      "file": "packages/sdk/examples/experiments.test.mjs",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4be3b50e7bc8180418104080da6fea327ff0b9d0e57054abd4d8aabcd2edd6b8",
+      "rule": "generic-api-key",
+      "file": "packages/studio-adapter-bridge/src/preset-context.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "779ef9be6fd3dcc4d8bbb5fb77712d18aaf67116e99a6c4266ba3706babae608",
+      "rule": "generic-api-key",
+      "file": "packages/studio-ui/src/app/run-name-title.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "80f2374a7a8b74eda74446ab44284a2de30eac7c40e497c41beaacc132fa2380",
+      "rule": "generic-api-key",
+      "file": "packages/studio-ui/src/fork/credential-guard.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "3ecfa830936320e7d5869f32c2cdeaa306eba14612662c3abd1ac30b90666202",
+      "rule": "generic-api-key",
+      "file": "packages/studio-ui/src/graph/tt8-edited-preview.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "1892d0403fd627f5a97e5724fdf53b6aba3419dbaf4d8152f913dd094f68c371",
+      "rule": "generic-api-key",
+      "file": "packages/studio-ui/src/interrupts/decision-withdrawn-draft-mask.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "093b322906eb74abf556b5be1a04e97e16ddddbd04f842ad7416cd3dee7a9a08",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/approvals/approvals-r3.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "eab4af5707930103fbb0c23bbbe2070f06b1f9d3f80eaaaef219128c8ccc3792",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/presets/bridge-context-presets.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "7518679e911a5184339abd4e1d62ab85de88b39300fc05a244394773b933f33d",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/runs/postgres-crons.postgres.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "993591032cf4731e56c821126e4cfddecca5487da967488eb9c0b991b4c86d08",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/stream/modes/langgraph-interleaved-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5cab153094d0047dbf3ab2314c2ed01f11802c8c0b0296ead13a96a06c7b3b60",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/stream/modes/langgraph-list-content-lanes.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "47609afa6f65ba75a8a38c3f432a092a841e98adeaf8d7a15bc1aa618c0035bc",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/stream/modes/langgraph-tool-calls.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "5d1f2502e01dfd8d2b458277ccbba27b419467a3ec9e3da0d8b07aaf29261545",
+      "rule": "generic-api-key",
+      "file": "packages/studio/src/subagents/subagent-tap-mask.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "aa6bb23ef7d2c6e0944051c8e27de98d39b48defd0f2932e5a09dea781ca371e",
+      "rule": "generic-api-key",
+      "file": "sdks/python/omega_bridge/test_langgraph_content_free.py",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d6e3a2b39e2303287f971558e990b2d3db36a2cdcd86dbce58abe5c1d545d560",
+      "rule": "generic-api-key",
+      "file": "sdks/python/omega_bridge/test_langgraph_messages_tool_calls.py",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "51da4461ee73d1bb568a0c0aa53b7f80c82bccd19b5df7656e2c3fe1603956f7",
+      "rule": "generic-api-key",
+      "file": "sdks/python/omega_bridge/test_langgraph_stream_fidelity.py",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "c19fa44a47933e87fd297faa7a378db6ca157bf41e471c26ed73c9f7253e48a0",
+      "rule": "github-pat",
+      "file": "packages/studio-ui/src/fork/credential-guard.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "2d459162c905f344cd067e11a7dcf9bd8e127ff62b748c8693637235c11a9a47",
+      "rule": "github-pat",
+      "file": "packages/studio-ui/src/fork/credential-value-name.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "4659c6e2eaafcf252983bf5172645993f566e12090abbb0192c4777aea1ab7bb",
+      "rule": "jwt",
+      "file": "packages/memory/src/guards/secret-scan-aws-secret-key.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "c2b2f3fc3b57e3b6602e34d7ca683d54c33f0a5f64340fa755283c669f539fa3",
+      "rule": "private-key",
+      "file": "packages/cli/src/connect/token-error-body.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "b914acab6cad1ccb84ea75d9f0344833814c122047ffff5bb2ce7020fde64287",
+      "rule": "private-key",
+      "file": "packages/cli/src/web-command-spec-vertex.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "077127cd9a6285d8bacfe221dd4bff9db3c00dbf405c84fdb7241589c9152224",
+      "rule": "private-key",
+      "file": "packages/core/src/secret-redaction.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "de49033416e99503573d894b1959ae4f11286515d65acb18e01304631f623acf",
+      "rule": "private-key",
+      "file": "packages/core/src/token-endpoint-error-body.test.ts",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "16ec8d2da3db0dc00e20cb5aab849b9c0788d1160b09acf773a47fbfcafea04c",
+      "rule": "stripe-access-token",
+      "file": "packages/studio-ui/src/fork/credential-guard.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "cb781f234226648dd23b200f896a9fb02ea3a6e8d378246d969a189af807179c",
+      "rule": "stripe-access-token",
+      "file": "packages/studio-ui/src/fork/credential-value-name.test.tsx",
+      "kind": "false-positive",
+      "reason": "fi-security triage 2026-11-30: synthetic fixture / checksum / prose / short PEM body",
+      "reviewed": "2026-11-30 OME-1283 triage: the match read in its file; the secret itself is kept only as the sha256 in the key"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-25mm-r35j-6hgm",
+      "rule": "GHSA-25mm-r35j-6hgm",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-3wwj-8j6r-q339",
+      "rule": "GHSA-3wwj-8j6r-q339",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-4pf9-5fpx-xmr6",
+      "rule": "GHSA-4pf9-5fpx-xmr6",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-6wwr-g865-f46r",
+      "rule": "GHSA-6wwr-g865-f46r",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-72fp-85cc-g945",
+      "rule": "GHSA-72fp-85cc-g945",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-7c32-79xj-j3jp",
+      "rule": "GHSA-7c32-79xj-j3jp",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-9239-v992-p74f",
+      "rule": "GHSA-9239-v992-p74f",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-98v3-7xjr-fg83",
+      "rule": "GHSA-98v3-7xjr-fg83",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-9hmx-4f52-v64x",
+      "rule": "GHSA-9hmx-4f52-v64x",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-ffhw-4r4q-5cwv",
+      "rule": "GHSA-ffhw-4r4q-5cwv",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-gvrf-jx37-rjv5",
+      "rule": "GHSA-gvrf-jx37-rjv5",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-hqgx-p3r3-2cfg",
+      "rule": "GHSA-hqgx-p3r3-2cfg",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-jmj2-9c5q-vw73",
+      "rule": "GHSA-jmj2-9c5q-vw73",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-mhqm-9wj8-w7r4",
+      "rule": "GHSA-mhqm-9wj8-w7r4",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-mpg7-vg3p-wc3m",
+      "rule": "GHSA-mpg7-vg3p-wc3m",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-ph3c-p786-j4rp",
+      "rule": "GHSA-ph3c-p786-j4rp",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-qv2w-fc3h-pm27",
+      "rule": "GHSA-qv2w-fc3h-pm27",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-rgjp-p5j7-w36x",
+      "rule": "GHSA-rgjp-p5j7-w36x",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.2",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-wpwg-r92p-fjjh",
+      "rule": "GHSA-wpwg-r92p-fjjh",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    },
+    {
+      "tool": "osv-scanner",
+      "key": "npm:tar@7.5.22:GHSA-xm6h-2993-3ch9",
+      "rule": "GHSA-xm6h-2993-3ch9",
+      "package": "npm:tar@7.5.22",
+      "file": "scripts/ci/publish/package-lock.json",
+      "severity": "high",
+      "score": "7.1",
+      "reason": "tar 7.5.22 is bundled inside the npm CLI package that scripts/ci/publish installs (npm 11.21.2, pinned for trusted publishing), so an override cannot replace it. Every tar 7.x is affected (fixed in tar 8.0.0), and no npm release bundles tar 8 yet (npm 11.21.3 and 12.2.3 still ship ^7.5.22). The publish job only packs this repository's own packages with it; the one archive it extracts is the npm CLI tarball itself, fetched from the registry with the integrity hash in the lockfile. Fix: move scripts/ci/publish to the first npm release that bundles tar 8 or later. Accepted under cos-1206-d-secf-th12914.",
+      "owner": "nik13",
+      "tracking": "the npm CLI release that bundles tar 8 (upstream npm); revisit on each npm release",
+      "expires": "2027-01-05",
+      "accepted": "2026-12-06 cos-1206-d-secf-th12914: no npm release bundles a fixed tar; owner confirmation pending with the owner; second reviewer per OD-21"
+    }
+  ]
+}

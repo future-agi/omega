@@ -1,0 +1,121 @@
+import { Box, Text, useInput } from "ink";
+import { useState } from "react";
+import type { WithTheme } from "../types.js";
+import { modelPickerAction } from "./ModelPicker.js";
+
+/**
+ * W4-02 — a generic LIVE-PREVIEW configurator overlay. Same bordered grammar as the model / session
+ * pickers (ModelPicker / SessionPicker), but arrowing a row doesn't just highlight it — it PREVIEWS
+ * the setting live in the running TUI (`onPreview`), so a `/theme`, `/skin`, or spinner pick is seen
+ * before it is kept. Enter (or a 1-9 quick-pick) COMMITS the highlighted value (`onCommit`, which the
+ * App wires to persist + a "(saved)" receipt); Esc RESTORES the value that was active when the overlay
+ * opened (`onCancel`, which re-applies the snapshot) so trying a look is always free.
+ *
+ * Delight AS legibility: you see the look instead of reading a list of names and guessing. There is no
+ * timer/animation here — the preview is the live app recolor (theme/skin) or a static glyph sample
+ * (spinner) — so this overlay owns no motion primitive and never needs the motion module.
+ *
+ * A single `useInput` owner reusing the model picker's pure key machine (arrows move · Enter/1-9 select
+ * · Esc cancel); the App mounts exactly one Configurator at a time, so there are no competing handlers.
+ */
+
+export interface ConfiguratorOption {
+  /** The slug committed + persisted (a theme / skin / spinner-style name). */
+  readonly name: string;
+  /** Human label for the row. */
+  readonly label: string;
+  /** A one-line, TRUE gloss of what the option is (optional). */
+  readonly detail?: string;
+  /**
+   * An optional STATIC sample rendered dim on the row (e.g. a spinner style's frame glyphs
+   * `⠋ ⠙ ⠹ …`) — never animated, so no timer is introduced.
+   */
+  readonly sample?: string;
+  /** Optional TrueColor swatch hexes rendered as compact `██` blocks next to the theme name. */
+  readonly swatches?: readonly string[];
+}
+
+export interface ConfiguratorProps extends WithTheme {
+  /** Overlay heading, e.g. `"theme — live preview"`. */
+  readonly title: string;
+  readonly options: readonly ConfiguratorOption[];
+  /** The value active when the overlay opened — the initial highlight AND the Esc-restore target. */
+  readonly currentName: string;
+  /** Fired on every highlight move: apply the setting live WITHOUT persisting it (the preview). */
+  readonly onPreview: (name: string) => void;
+  /** Fired on Enter / a 1-9 quick-pick: keep + persist the value (the App appends the "(saved)" receipt). */
+  readonly onCommit: (name: string) => void;
+  /** Fired on Esc: restore the value active at open (the App re-applies the snapshotted `currentName`). */
+  readonly onCancel: () => void;
+}
+
+/** The row index the overlay opens on: the current value, or 0 when it is not in the list (pure). */
+export function configuratorInitialIndex(
+  options: readonly ConfiguratorOption[],
+  currentName: string,
+): number {
+  const i = options.findIndex((o) => o.name === currentName);
+  return i >= 0 ? i : 0;
+}
+
+export function Configurator({ theme, title, options, currentName, onPreview, onCommit, onCancel }: ConfiguratorProps) {
+  const [sel, setSel] = useState(() => configuratorInitialIndex(options, currentName));
+
+  useInput((ch, key) => {
+    const action = modelPickerAction(ch, key, sel, options.length);
+    if (action.kind === "select") {
+      // Enter on the highlight, or a digit jumping straight to the n-th row. `onCommit` applies the
+      // value itself, so a quick-pick that skipped the intermediate previews still lands correctly.
+      const picked = options[action.index];
+      if (picked !== undefined) {
+        onCommit(picked.name);
+      }
+    } else if (action.kind === "move") {
+      const next = Math.min(Math.max(0, sel + action.delta), options.length - 1);
+      if (next !== sel) {
+        setSel(next);
+        const opt = options[next];
+        if (opt !== undefined) {
+          onPreview(opt.name); // live, non-persisting — the whole TUI reflects the highlighted value
+        }
+      }
+    } else if (action.kind === "cancel") {
+      onCancel();
+    }
+  });
+
+  return (
+    <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
+      <Text bold color={theme.accent}>{title}</Text>
+      <Text color={theme.muted}>{"live preview — arrow to try each · esc keeps the one you started with"}</Text>
+      <Box flexDirection="column" marginTop={1}>
+        {options.map((opt, i) => {
+          const active = sel === i;
+          const isCurrent = opt.name === currentName;
+          return (
+            <Text key={opt.name}>
+              <Text color={active ? theme.accentBright : theme.dim}>{active ? "▸ " : "  "}</Text>
+              <Text color={active ? theme.accentBright : theme.text} bold={active} inverse={active}>
+                {`${i + 1}. ${opt.label}`}
+              </Text>
+              {opt.swatches !== undefined && opt.swatches.length > 0 ? (
+                <>
+                  <Text>{"  "}</Text>
+                  {opt.swatches.map((hex, sIdx) => (
+                    <Text key={`${opt.name}-sw-${sIdx}`} color={hex}>{"██"}</Text>
+                  ))}
+                </>
+              ) : null}
+              {opt.detail !== undefined ? <Text color={theme.muted}>{`  ${opt.detail}`}</Text> : null}
+              {opt.sample !== undefined ? <Text color={theme.dim}>{`  ${opt.sample}`}</Text> : null}
+              {isCurrent ? <Text color={theme.success}>{"  ● current"}</Text> : null}
+            </Text>
+          );
+        })}
+      </Box>
+      <Box marginTop={1}>
+        <Text color={theme.dim}>{"↑/↓ preview · 1-9 quick · enter keep · esc restore"}</Text>
+      </Box>
+    </Box>
+  );
+}

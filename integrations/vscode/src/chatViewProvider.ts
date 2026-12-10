@@ -1,0 +1,390 @@
+/**
+ * Sidebar Omega Chat WebviewViewProvider for VS Code and Cursor.
+ *
+ * Streams ACP responses, supports workspace file context attachments, displays tool
+ * permission prompts, and offers one-click inline diff preview and apply controls.
+ */
+
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+import type {
+  AcpClient,
+  AcpDiffPayload,
+  AcpMode,
+  AcpPermissionPromptEvent,
+  AcpPromptBlock,
+  AcpSessionUpdateNotification
+} from "./acpClient.js";
+import type { OmegaDiffProvider } from "./diffProvider.js";
+import type {
+  VsCodeApi,
+  VsCodeWebviewView,
+  VsCodeWebviewViewProvider
+} from "./vscode-types.js";
+
+export interface AttachedContextFile {
+  readonly uri: string;
+  readonly label: string;
+  readonly text: string;
+  readonly languageId?: string;
+}
+
+export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
+  public static readonly viewType = "omega.chatView";
+
+  private readonly vscode: VsCodeApi;
+  private readonly acp: AcpClient;
+  private readonly diffProvider: OmegaDiffProvider;
+  private readonly workspaceRoot: string;
+  private view: VsCodeWebviewView | undefined;
+  private attachedFiles: AttachedContextFile[] = [];
+
+  constructor(options: {
+    readonly vscode: VsCodeApi;
+    readonly acp: AcpClient;
+    readonly diffProvider: OmegaDiffProvider;
+    readonly workspaceRoot: string;
+  }) {
+    this.vscode = options.vscode;
+    this.acp = options.acp;
+    this.diffProvider = options.diffProvider;
+    this.workspaceRoot = options.workspaceRoot;
+
+    this.acp.on("update", (notification: AcpSessionUpdateNotification) => {
+      this.handleAcpUpdate(notification);
+    });
+    this.acp.on("permissionRequest", (event: AcpPermissionPromptEvent) => {
+      this.post({ type: "permissionRequest", event });
+    });
+  }
+
+  resolveWebviewView(webviewView: VsCodeWebviewView): void {
+    this.view = webviewView;
+    webviewView.webview.options = { enableScripts: true };
+    webviewView.webview.html = renderChatWebviewHtml(randomBytes(16).toString("hex"));
+
+    webviewView.webview.onDidReceiveMessage((raw) => {
+      void this.handleWebviewMessage(raw).catch((error: unknown) => {
+        this.reportError(error);
+      });
+    });
+  }
+
+  /** Attach the active editor's file (or selection) as embedded ACP resource context. */
+  attachActiveFile(): AttachedContextFile | undefined {
+    const editor = this.vscode.window.activeTextEditor;
+    if (!editor) return undefined;
+    const doc = editor.document;
+    const text = doc.getText();
+    const label = path.relative(this.workspaceRoot, doc.uri.fsPath) || path.basename(doc.uri.fsPath);
+    const entry: AttachedContextFile = {
+      uri: doc.uri.toString(),
+      label,
+      text,
+      languageId: doc.languageId
+    };
+    this.attachedFiles = [...this.attachedFiles.filter((f) => f.uri !== entry.uri), entry];
+    this.post({
+      type: "contextUpdated",
+      files: this.attachedFiles.map((f) => ({ uri: f.uri, label: f.label }))
+    });
+    return entry;
+  }
+
+  async sendPrompt(text: string): Promise<void> {
+    const trimmed = text.trim();
+    if (trimmed.length === 0) return;
+
+    try {
+      if (!this.acp.isConnected) {
+        await this.acp.connect();
+      }
+      if (!this.acp.currentSessionId) {
+        const cfg = this.vscode.workspace.getConfiguration("omega");
+        const mode = cfg.get<AcpMode>("acp.mode", "default") ?? "default";
+        await this.acp.newSession(this.workspaceRoot, mode);
+      }
+
+      const blocks: AcpPromptBlock[] = [{ type: "text", text: trimmed }];
+      for (const file of this.attachedFiles) {
+        blocks.push({
+          type: "resource",
+          resource: { uri: file.uri, text: file.text }
+        });
+      }
+      this.attachedFiles = [];
+      this.post({ type: "contextUpdated", files: [] });
+      this.post({ type: "turnStarted", prompt: trimmed });
+
+      const result = await this.acp.prompt(blocks);
+      this.post({ type: "turnEnded", stopReason: result.stopReason, usage: result.usage });
+    } catch (error: unknown) {
+      this.reportError(error);
+    }
+  }
+
+  private reportError(error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    this.post({ type: "error", message });
+    void this.vscode.window.showErrorMessage?.(`Omega: ${message}`);
+  }
+
+  private handleAcpUpdate(notification: AcpSessionUpdateNotification): void {
+    const { update } = notification;
+    if (
+      update.sessionUpdate === "agent_message_chunk" &&
+      update.content &&
+      !Array.isArray(update.content) &&
+      "text" in update.content
+    ) {
+      this.post({ type: "assistantChunk", text: update.content.text });
+      return;
+    }
+    if (
+      update.sessionUpdate === "agent_thought_chunk" &&
+      update.content &&
+      !Array.isArray(update.content) &&
+      "text" in update.content
+    ) {
+      this.post({ type: "thoughtChunk", text: update.content.text });
+      return;
+    }
+    if (update.sessionUpdate === "tool_call") {
+      this.post({
+        type: "toolCall",
+        toolCallId: update.toolCallId,
+        title: update.title,
+        status: update.status
+      });
+      return;
+    }
+    if (update.sessionUpdate === "tool_call_update") {
+      const diffs: Array<{ id: string; filePath: string }> = [];
+      if (Array.isArray(update.content)) {
+        for (const item of update.content) {
+          if (item.type === "diff") {
+            const diffItem = item as AcpDiffPayload;
+            const registered = this.diffProvider.registerDiff({
+              filePath: diffItem.path,
+              oldText: diffItem.oldText,
+              newText: diffItem.newText,
+              ...(update.title !== undefined ? { title: update.title } : {})
+            });
+            diffs.push({ id: registered.id, filePath: registered.filePath });
+          }
+        }
+      }
+      this.post({
+        type: "toolCallUpdate",
+        toolCallId: update.toolCallId,
+        status: update.status,
+        diffs
+      });
+    }
+  }
+
+  private async handleWebviewMessage(raw: unknown): Promise<void> {
+    if (typeof raw !== "object" || raw === null) return;
+    const msg = raw as Record<string, unknown>;
+    try {
+      switch (msg["type"]) {
+        case "sendPrompt":
+          if (typeof msg["text"] === "string") {
+            await this.sendPrompt(msg["text"]);
+          }
+          break;
+        case "cancelTurn":
+          this.acp.cancel();
+          break;
+        case "attachActiveFile":
+          this.attachActiveFile();
+          break;
+        case "previewDiff":
+          if (typeof msg["diffId"] === "string") {
+            await this.diffProvider.previewDiff(msg["diffId"]);
+          }
+          break;
+        case "applyDiff":
+          if (typeof msg["diffId"] === "string") {
+            const outcome = await this.diffProvider.applyDiff(msg["diffId"]);
+            this.post({ type: "diffApplied", diffId: msg["diffId"], ...outcome });
+          }
+          break;
+        case "rejectDiff":
+          if (typeof msg["diffId"] === "string") {
+            this.diffProvider.rejectDiff(msg["diffId"]);
+            this.post({ type: "diffRejected", diffId: msg["diffId"] });
+          }
+          break;
+        case "permissionDecision":
+          if (msg["requestId"] !== undefined) {
+            const opt = typeof msg["optionId"] === "string" ? msg["optionId"] : null;
+            this.acp.respondPermission(msg["requestId"] as string | number, opt);
+          }
+          break;
+        default:
+          break;
+      }
+    } catch (error: unknown) {
+      this.reportError(error);
+    }
+  }
+
+  private post(message: Record<string, unknown>): void {
+    void this.view?.webview.postMessage(message);
+  }
+}
+
+export function renderChatWebviewHtml(nonce: string): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Omega Chat</title>
+<style>
+  body { font-family: var(--vscode-font-family, sans-serif); color: var(--vscode-foreground); background: var(--vscode-sideBar-background); margin: 0; padding: 10px; display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; }
+  #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+  .msg { padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+  .user { background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+  .assistant { background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border, #333); }
+  .thought { background: transparent; border-left: 2px solid var(--vscode-descriptionForeground, #888); color: var(--vscode-descriptionForeground, #999); font-style: italic; font-size: 12px; }
+  .error { background: var(--vscode-inputValidation-errorBackground, #5a1d1d); border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100); color: var(--vscode-errorForeground, #f48771); }
+  .status { font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
+  .card { padding: 8px; border-radius: 6px; border: 1px solid var(--vscode-focusBorder, #7857fc); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button { background: var(--vscode-button-background, #7857fc); color: var(--vscode-button-foreground, #fff); border: none; border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+  button.secondary { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); }
+  #composer { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--vscode-panel-border, #333); padding-top: 8px; }
+  textarea { width: 100%; min-height: 60px; box-sizing: border-box; resize: vertical; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, #444); border-radius: 4px; padding: 6px; font-family: inherit; }
+</style>
+</head>
+<body>
+  <div id="context" class="row"></div>
+  <div id="messages"></div>
+  <div id="composer">
+    <textarea id="input" placeholder="Ask Omega about this workspace..."></textarea>
+    <div class="row">
+      <button id="send">Send</button>
+      <button id="attach" class="secondary">+ Active File</button>
+      <button id="cancel" class="secondary">Cancel</button>
+    </div>
+  </div>
+<script nonce="${nonce}">
+  const vscode = acquireVsCodeApi();
+  const messages = document.getElementById("messages");
+  const contextEl = document.getElementById("context");
+  const input = document.getElementById("input");
+  let activeAssistant = null;
+  let activeThought = null;
+
+  document.getElementById("send").addEventListener("click", () => {
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    vscode.postMessage({ type: "sendPrompt", text });
+  });
+  document.getElementById("attach").addEventListener("click", () => vscode.postMessage({ type: "attachActiveFile" }));
+  document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancelTurn" }));
+
+  window.addEventListener("message", (event) => {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "contextUpdated") {
+      contextEl.textContent = msg.files.map((f) => "@" + f.label).join(" ");
+    } else if (msg.type === "turnStarted") {
+      const el = document.createElement("div");
+      el.className = "msg user";
+      el.textContent = msg.prompt;
+      messages.appendChild(el);
+      activeThought = null;
+      activeAssistant = document.createElement("div");
+      activeAssistant.className = "msg assistant";
+      messages.appendChild(activeAssistant);
+    } else if (msg.type === "thoughtChunk") {
+      if (!activeThought) {
+        activeThought = document.createElement("div");
+        activeThought.className = "msg thought";
+        messages.appendChild(activeThought);
+      }
+      activeThought.textContent += msg.text || "";
+    } else if (msg.type === "assistantChunk") {
+      activeThought = null;
+      if (!activeAssistant) {
+        activeAssistant = document.createElement("div");
+        activeAssistant.className = "msg assistant";
+        messages.appendChild(activeAssistant);
+      }
+      activeAssistant.textContent += msg.text || "";
+    } else if (msg.type === "turnEnded") {
+      activeAssistant = null;
+      activeThought = null;
+    } else if (msg.type === "error") {
+      activeAssistant = null;
+      activeThought = null;
+      const errEl = document.createElement("div");
+      errEl.className = "msg error";
+      errEl.textContent = "Error: " + (msg.message || "Unknown ACP error");
+      messages.appendChild(errEl);
+    } else if (msg.type === "toolCall") {
+      const toolEl = document.createElement("div");
+      toolEl.className = "card status";
+      toolEl.textContent = "Tool: " + (msg.title || msg.toolCallId || "running") + (msg.status ? " (" + msg.status + ")" : "");
+      messages.appendChild(toolEl);
+    } else if (msg.type === "diffApplied") {
+      const el = document.createElement("div");
+      el.className = msg.applied ? "card status" : "msg error";
+      el.textContent = msg.applied
+        ? "Applied diff" + (msg.filePath ? ": " + msg.filePath : "")
+        : "Failed to apply diff: " + (msg.error || "Unknown error");
+      messages.appendChild(el);
+    } else if (msg.type === "diffRejected") {
+      const el = document.createElement("div");
+      el.className = "card status";
+      el.textContent = "Rejected diff" + (msg.diffId ? " (" + msg.diffId + ")" : "");
+      messages.appendChild(el);
+    } else if (msg.type === "toolCallUpdate" && Array.isArray(msg.diffs)) {
+      for (const d of msg.diffs) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.textContent = "Proposed diff: " + d.filePath;
+        const row = document.createElement("div");
+        row.className = "row";
+        const previewBtn = document.createElement("button");
+        previewBtn.textContent = "Preview Diff";
+        previewBtn.onclick = () => vscode.postMessage({ type: "previewDiff", diffId: d.id });
+        const applyBtn = document.createElement("button");
+        applyBtn.textContent = "Apply";
+        applyBtn.onclick = () => vscode.postMessage({ type: "applyDiff", diffId: d.id });
+        const rejectBtn = document.createElement("button");
+        rejectBtn.className = "secondary";
+        rejectBtn.textContent = "Reject";
+        rejectBtn.onclick = () => vscode.postMessage({ type: "rejectDiff", diffId: d.id });
+        row.append(previewBtn, applyBtn, rejectBtn);
+        card.appendChild(row);
+        messages.appendChild(card);
+      }
+    } else if (msg.type === "permissionRequest") {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.textContent = "Permission requested: " + msg.event.toolCall.title;
+      const row = document.createElement("div");
+      row.className = "row";
+      for (const opt of msg.event.options) {
+        const btn = document.createElement("button");
+        btn.textContent = opt.name;
+        btn.onclick = () => {
+          vscode.postMessage({ type: "permissionDecision", requestId: msg.event.requestId, optionId: opt.optionId });
+          card.remove();
+        };
+        row.appendChild(btn);
+      }
+      card.appendChild(row);
+      messages.appendChild(card);
+    }
+  });
+</script>
+</body>
+</html>`;
+}

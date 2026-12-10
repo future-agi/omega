@@ -1,0 +1,27 @@
+{
+  "cols": 88,
+  "rows": 12,
+  "frames": [
+    [
+      "▌ you",
+      "  Summarize the records.",
+      "",
+      "▌ omega",
+      "  The interim total is two."
+    ],
+    [
+      "▌ you",
+      "  Summarize the records.",
+      "",
+      "▌ omega",
+      "  ✓ Browser: snapshot {\"includeHtml\":true,\"includeAccessibili"
+    ],
+    [
+      "▌ you",
+      "  Summarize the records.",
+      "",
+      "▌ omega",
+      "  The final matching records are Alpha and Beta."
+    ]
+  ]
+}

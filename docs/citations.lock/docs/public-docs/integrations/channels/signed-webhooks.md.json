@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/channels/signed-webhooks.md": {
+      "packages/gateway/src/adapters/echo.ts:16": [{ "text": "export const ECHO_PLATFORM = \"echo\";", "sha": "434f9f3c8dba" }],
+      "packages/gateway/src/adapters/echo.ts:33-53": [{ "text": "export function decodeEchoBody(rawBody: string): MessageEvent {", "sha": "db59e2b1b736" }],
+      "packages/gateway/src/adapters/echo.ts:42-44": [{ "text": "return {", "sha": "170ce13c5ed7" }],
+      "packages/gateway/src/gate.ts:77-88": [{ "text": "const allow = new Set(options.allowPlatforms ?? []);", "sha": "14f29f521140" }],
+      "packages/gateway/src/runner.ts:148-149": [{ "text": "if (event.messageId !== undefined) {", "sha": "b77014208dcd" }],
+      "packages/gateway/src/session-key.ts:26-27": [{ "text": "export function buildSessionKey(source: MessageSource): string {", "sha": "dda12a1bed7a" }],
+      "packages/gateway/src/signature.ts:11": [{ "text": "export const GATEWAY_SIGNATURE_HEADER = \"x-omega-gateway-signature\";", "sha": "2d2f71eca729" }],
+      "packages/gateway/src/signature.ts:29-102": [{ "text": "export function hmacSha256Hex(secret: string, rawBody: string | Uint8Array): string {", "sha": "89f1d4991904" }],
+      "packages/gateway/src/signature.ts:29-76": [{ "text": "export function hmacSha256Hex(secret: string, rawBody: string | Uint8Array): string {", "sha": "8545c22f4ec2" }],
+      "packages/gateway/src/signature.ts:47-59": [{ "text": "if (secret.length === 0 || signatureHeader === undefined) {", "sha": "4c7583f567fc" }],
+      "packages/gateway/src/signature.ts:60-64": [{ "text": "try {", "sha": "190326bf1096" }],
+      "packages/gateway/src/webhook-registry.ts:117-119": [{ "text": "", "sha": "a7227bb8d879" }],
+      "packages/gateway/src/webhook-registry.ts:14-16": [{ "text": "* becomes the runner's error reply. It does NOT catch everything: errors thrown by the platform's `verify` or", "sha": "2eb2dca44d98" }],
+      "packages/gateway/src/webhook-registry.ts:226-246": [{ "text": "if (result.delivered === false) {", "sha": "e24a0e2a7e41" }],
+      "packages/gateway/src/webhook-registry.ts:261-267": [{ "text": "if (adapter !== undefined && entry.ackFirst !== false) {", "sha": "b5f1883d0715" }],
+      "packages/gateway/src/webhook-registry.ts:274-329": [{ "text": "if (result.delivered === false) {", "sha": "ef2c80ac023e" }],
+      "packages/gateway/src/webhook-registry.ts:33-95": [{ "text": "", "sha": "7fb4a8d7efcc" }],
+      "packages/gateway/src/webhook-registry.ts:331-345": [{ "text": "}", "sha": "585cfdd37e1d" }]
+    }
+  }
+}

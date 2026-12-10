@@ -1,0 +1,53 @@
+/**
+ * The bounded retry around one `web_search` call: a transient failure (an HTTP 5xx or 429, or a network
+ * error) is tried again after a short wait, at most `retries` times, and never past the call's deadline.
+ * Any other failure, such as an HTTP 4xx, returns at once. Internal to `createWebSearchTool`.
+ */
+
+/** Retries after the first attempt, unless the tool says otherwise. */
+export const DEFAULT_WEB_SEARCH_RETRIES = 1;
+/** The wait before a retry, unless the tool says otherwise. */
+export const DEFAULT_WEB_SEARCH_RETRY_DELAY_MS = 500;
+
+const TRANSIENT_SEARCH_ERROR = /\bHTTP (?:429|5\d\d)\b|fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|network error/i;
+
+/** Whether a search error is worth one more try: a rate limit, a server error or a network failure. */
+export function isTransientSearchError(error: unknown): boolean {
+  return TRANSIENT_SEARCH_ERROR.test(error instanceof Error ? error.message : String(error));
+}
+
+/** A failed search, with how many attempts it took. */
+export class WebSearchAttemptsError extends Error {
+  constructor(readonly lastError: unknown, readonly attempts: number) {
+    super(lastError instanceof Error ? lastError.message : String(lastError));
+    this.name = "WebSearchAttemptsError";
+  }
+}
+
+/**
+ * Runs `search` and retries a transient failure. Resolves with the value and the attempts it took; rejects
+ * with a {@link WebSearchAttemptsError} carrying the last error and the attempts.
+ *
+ * @param search - One attempt.
+ * @param options.retries - Retries after the first attempt.
+ * @param options.retryDelayMs - The wait before each retry.
+ * @param options.deadlineAt - Epoch milliseconds after which no retry starts (its wait included).
+ */
+export async function searchWithRetry<T>(
+  search: () => Promise<T>,
+  options: { readonly retries: number; readonly retryDelayMs: number; readonly deadlineAt: number }
+): Promise<{ readonly value: T; readonly attempts: number }> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return { value: await search(), attempts: attempt };
+    } catch (error) {
+      const retryable = attempt <= options.retries
+        && isTransientSearchError(error)
+        && Date.now() + options.retryDelayMs < options.deadlineAt;
+      if (!retryable) {
+        throw new WebSearchAttemptsError(error, attempt);
+      }
+      await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs));
+    }
+  }
+}

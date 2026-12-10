@@ -1,0 +1,13 @@
+# =================================================================================================
+# The whole demo lives in ONE namespace, so `kubectl delete namespace omega-multinode` is a complete
+# teardown and nothing this deployment creates is ever addressed without naming it.
+#
+# NOT the hosted product's os-daemon. See examples/multinode/deploy/k8s/README.md.
+# =================================================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omega-multinode
+  labels:
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode

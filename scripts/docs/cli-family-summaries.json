@@ -1,0 +1,28 @@
+{
+  "$comment": "Hand-maintained. One sentence for each command family that `omega help --all` lists without a guide of its own, printed under its heading in docs/public-docs/reference/cli.md. Read by scripts/docs/generate-cli-reference.mjs.",
+  "families": {
+    "account": "Signs a person in to a hosted Omega deployment and runs agents there.",
+    "agent-mailbox": "The message store that delegated workers and their supervisor use to exchange tasks.",
+    "attribute": "Ranks the likely causes of a recorded run's outcome, with a rollback reference for each.",
+    "bench": "Benchmark tooling, including Terminal-Bench runs through Harbor, which need `uvx` and Docker.",
+    "blueprint": "Converts between an agent spec and the graph that a visual builder edits; `validate` and `compile` exit 1 on an error, such as a `block` guardrail node that names a `builtin` but has no check that can match.",
+    "code-worker": "Runs the built-in coding worker that delegated work hands tasks to.",
+    "delegated-work": "Records, leases, reviews and merges work handed to external coding agents.",
+    "experiment": "Scores alternative approaches to a goal with a deterministic evaluator and picks one.",
+    "export": "Writes a runnable Studio project from an agent archive; `examples/docs/deploy/export/export-image.docker.test.ts` builds an exported project with `omega deploy build` and runs it in Docker with no model key, where it answers on the echo model (`OMEGA_DOCS_DOCKER=1 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/deploy/export/export-image.docker.test.ts`); CI does not run it.",
+    "first-run": "Tracks an agent project's launch checklist: config, key, test run, eval and release.",
+    "gaia": "A research harness that runs the GAIA benchmark question set.",
+    "learn": "The model-learning dataset pipeline: weak tasks, a curated cohort, then training data.",
+    "living-agents": "Records outcomes for deployed agents so the self-improvement loop can learn from them.",
+    "orchestrate": "Runs one gated cycle of the orchestration scheduler against a plan.",
+    "os": "Operates a hosted Omega OS daemon over `--url`.",
+    "personal": "Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which is not available in this release.",
+    "portable": "Replays recorded runs across transports to check that they produce the same receipts.",
+    "prototype": "Readiness checks for prototype work. Their options and output change between releases.",
+    "realtime": "Drives realtime voice and media sessions on a hosted realtime server.",
+    "runtime-session": "Reads runtime sessions from a hosted Omega server.",
+    "speech-provider": "Checks that a speech provider endpoint conforms to the audio contract.",
+    "worker-runtime": "Describes, runs and admits an external worker CLI as a delegated-work runtime.",
+    "workers": "Plans and applies recovery for delegated workers that stopped mid-task."
+  }
+}

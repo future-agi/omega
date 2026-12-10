@@ -1,0 +1,87 @@
+/** The stream-idle guard at the transport layer (`modelCall`), with scripted responses and small limits. */
+import { describe, expect, it } from "vitest";
+import { modelCall } from "./model-call-deadline.js";
+import { isModelStreamStalledError, onModelStreamStallRetry } from "./model-stream-stall.js";
+import { streamModelResponse } from "./streaming.js";
+import type { ModelProvider, ModelStreamEvent } from "./types.js";
+
+/** A body that sends one byte every `everyMs`, `count` times, starting after `firstMs`. */
+function drip(firstMs: number, everyMs: number, count: number): ReadableStream<Uint8Array> {
+  let sent = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve, sent === 0 ? firstMs : everyMs));
+      if (sent >= count) return controller.close();
+      sent += 1;
+      controller.enqueue(new Uint8Array([58]));
+    }
+  });
+}
+
+async function readAll(response: Response): Promise<number> {
+  const reader = response.body!.getReader();
+  let bytes = 0;
+  for (;;) {
+    const next = await reader.read();
+    if (next.done) return bytes;
+    bytes += next.value.byteLength;
+  }
+}
+
+describe("stream-idle guard limits", () => {
+  it("does not let an unread error answer's first-byte wait end a later healthy stream of the same call", async () => {
+    let requests = 0;
+    const fetchImpl = (async () => {
+      requests += 1;
+      return requests === 1 ? new Response("unauthorized", { status: 401 }) : new Response(drip(10, 20, 12), { status: 200 });
+    }) as typeof fetch;
+    const call = modelCall(fetchImpl, undefined, { firstByteTimeoutMs: 100, streamIdleTimeoutMs: 100 }, undefined, { providerId: "limits" });
+    await call.fetch("http://fixture.invalid/v1", { method: "POST" });
+    const healthy = await call.fetch("http://fixture.invalid/v1", { method: "POST" });
+    await expect(readAll(healthy)).resolves.toBe(12);
+  });
+
+  it("keeps the idle limit off the first byte when the first-byte limit is off", async () => {
+    const fetchImpl = (async () => new Response(drip(250, 10, 3), { status: 200 })) as typeof fetch;
+    const call = modelCall(fetchImpl, undefined, { firstByteTimeoutMs: 0, streamIdleTimeoutMs: 100 }, undefined, { providerId: "limits" });
+    const response = await call.fetch("http://fixture.invalid/v1", { method: "POST" });
+    await expect(readAll(response)).resolves.toBe(3);
+  });
+
+  it("fails a stream that goes silent after its first byte with an idle stall", async () => {
+    const fetchImpl = (async () => new Response(drip(10, 400, 3), { status: 200 })) as typeof fetch;
+    const call = modelCall(fetchImpl, undefined, { firstByteTimeoutMs: 1_000, streamIdleTimeoutMs: 100 }, undefined, { providerId: "limits" });
+    const response = await call.fetch("http://fixture.invalid/v1", { method: "POST" });
+    const error = await readAll(response).then(() => undefined, (caught: unknown) => caught);
+    expect(isModelStreamStalledError(error)).toBe(true);
+    expect((error as { phase?: unknown }).phase).toBe("idle");
+  });
+
+  it("tells a stall-retry listener once and does not resend a stall another layer ruled final", async () => {
+    const notices: unknown[] = [];
+    const stop = onModelStreamStallRetry((notice) => notices.push(notice));
+    let calls = 0;
+    const stalls = (final: boolean): ModelProvider => ({
+      id: "limits", supports: ["text"],
+      async generate() { throw new Error("stream only"); },
+      async *stream(): AsyncIterable<ModelStreamEvent> {
+        calls += 1;
+        const { ModelStreamStalledError } = await import("./model-stream-stall.js");
+        throw new ModelStreamStalledError({ phase: "idle", afterMs: 100, providerId: "limits", attempts: final ? 2 : 1 });
+      }
+    });
+    try {
+      const events: ModelStreamEvent[] = [];
+      const error = await (async () => { for await (const event of streamModelResponse(stalls(false), { messages: [] } as never)) events.push(event); })().then(() => undefined, (caught: unknown) => caught);
+      expect(calls).toBe(2);
+      expect(notices).toHaveLength(1);
+      expect((error as { attempts?: unknown }).attempts).toBe(2);
+      calls = 0;
+      await (async () => { for await (const event of streamModelResponse(stalls(true), { messages: [] } as never)) void event; })().catch(() => undefined);
+      expect(calls).toBe(1);
+      expect(notices).toHaveLength(1);
+    } finally {
+      stop();
+    }
+  });
+});

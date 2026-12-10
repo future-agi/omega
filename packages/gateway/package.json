@@ -1,0 +1,21 @@
+{
+  "name": "@omega/gateway",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Messaging gateway library for Omega: platform adapters (Telegram, Slack, WhatsApp, a generic signed echo platform), a signed-webhook registry, pairing and a per-message runner over an agent brain you supply. The CLI's `omega gateway` command uses its runner and Telegram poller; the hosted server gateway is part of the hosted Future AGI product.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

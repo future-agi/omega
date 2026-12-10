@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/components/prompts.md": {
+      "packages/cli/src/prompt-command.ts:34-361": [{ "text": "const DEFAULT_PROMPT_STORE = \".omega/prompts.json\";", "sha": "54b7bbd22b1b" }],
+      "packages/core/src/prompts.ts:152-161": [{ "text": "export interface PromptRegistry {", "sha": "5adaba0190e1" }],
+      "packages/core/src/prompts.ts:223-289": [{ "text": "export class FilePromptRegistry implements PromptRegistry {", "sha": "477336e29044" }],
+      "packages/core/src/prompts.ts:296-324": [{ "text": "export function createPromptVersion(input: PromptVersionCreateInput, previous?: PromptVersion, options: PromptVersionCreateOptions = {}): PromptVersion {", "sha": "b2ee85179e4c" }],
+      "packages/core/src/prompts.ts:331-366": [{ "text": "export function createPromptVersionFromAgentSpec(agent: AgentSpec, options: {", "sha": "58369a19a92d" }],
+      "packages/core/src/prompts.ts:372-389": [{ "text": "export function applyPromptVersionToAgentSpec(agent: AgentSpec, version: PromptVersion): AgentSpec {", "sha": "c23061d21782" }],
+      "packages/core/src/prompts.ts:439-454": [{ "text": "export function diffPromptVersions(from: PromptVersion, to: PromptVersion): PromptVersionDiff {", "sha": "ed2255be4b6c" }],
+      "packages/core/src/prompts.ts:511-567": [{ "text": "function normalizePromptVersionInput(input: PromptVersionCreateInput): NormalizedPromptVersionInput {", "sha": "b2af72962bbc" }],
+      "packages/core/src/prompts.ts:569-589": [{ "text": "function normalizePromptVariables(variables: readonly PromptVariable[], template: string): NormalizedPromptVariable[] {", "sha": "ad633ba3c7f0" }],
+      "packages/core/src/prompts.ts:617-622": [{ "text": "function promptRenderValues(input: PromptRenderInput | Record<string, JsonValue | undefined>): Record<string, JsonValue | undefined> {", "sha": "8cdf9b691088" }],
+      "packages/core/src/prompts.ts:624-658": [{ "text": "function coercePromptVariableValue(variable: NormalizedPromptVariable, value: JsonValue): JsonValue {", "sha": "083a16308d5d" }],
+      "packages/core/src/prompts.ts:670-681": [{ "text": "function promptFingerprint(input: NormalizedPromptVersionInput): string {", "sha": "47bac9f607db" }],
+      "packages/core/src/prompts.ts:683-694": [{ "text": "function promptVersionComparable(version: PromptVersion): JsonObject {", "sha": "135826f83804" }],
+      "packages/core/src/prompts.ts:715-745": [{ "text": "function filterPromptVersions(versions: readonly PromptVersion[], filter?: PromptVersionFilter | string): PromptVersion[] {", "sha": "4bf9a2e8c9c9" }],
+      "packages/core/src/runtime.ts:11276-11288": [{ "text": "case \"medium\":", "sha": "d1115c0130d6" }]
+    }
+  }
+}

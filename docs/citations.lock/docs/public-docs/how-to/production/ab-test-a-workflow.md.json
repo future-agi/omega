@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/ab-test-a-workflow.md": {
+      "packages/cli/src/cli-main.ts:2041-2088": [{ "text": "issues.push({ severity: \"error\", path: \"$.edges\", message: \"edges must be an array.\" });", "sha": "25c3a31852ca" }],
+      "packages/cli/src/cli-main.ts:2136-2142": [{ "text": "workflow,", "sha": "c755dfcb5777" }],
+      "packages/cli/src/cli-main.ts:2244-2258": [{ "text": "...(runRecord !== undefined ? { runRecord } : {})", "sha": "4dce370f8a2b" }],
+      "packages/cli/src/cli-main.ts:7504-7526": [{ "text": "safeIntegrity,", "sha": "d30a244da91d" }],
+      "packages/core/src/eval-registry.ts:1271-1407": [{ "text": "export function compareWorkflowEvalRuns(", "sha": "030e025c7f39" }],
+      "packages/core/src/eval-registry.ts:2685": [{ "text": "severity: direction === \"regressed\" ? input.regressionSeverity ?? \"warning\" : \"info\",", "sha": "f5375c6325af" }],
+      "packages/core/src/workflow-optimization.ts:1503-1513": [{ "text": "function selectWorkflowCandidate(", "sha": "db8f5fcb0080" }]
+    }
+  }
+}

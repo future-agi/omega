@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/upstage.md": {
+      "packages/core/src/model-registry/models-dev-providers.ts:214": [{ "text": "{\"id\":\"upstage\",\"name\":\"Upstage\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"https://api.upstage.ai/v1/solar\",\"env\":[\"UPSTAGE_API_KEY\"],\"doc\":\"https://developers.upstage.ai/docs/apis/chat\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"https://api.upstage.ai/v1/solar\",\"urlEnv\":[],\"keyEnv\":[\"UPSTAGE_API_KEY\"]},", "sha": "670d23bbda8a" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:107-115": [{ "text": "export function modelsDevBaseUrl(route: ModelsDevRoute, env: Readonly<Record<string, string | undefined>>, modelSpec: string): string {", "sha": "3becf37c51bb" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:83-101": [{ "text": "export function modelsDevRoute(provider: ModelsDevProvider): ModelsDevRoute | ModelsDevNoRoute {", "sha": "5213477db265" }],
+      "packages/core/src/models.ts:6780-6801": [{ "text": "): Promise<ModelProviderConformanceKitResult> {", "sha": "7b1f67c1dcab" }],
+      "packages/core/src/models.ts:6846-6863": [{ "text": "package: options.packageId,", "sha": "ce3b48344f60" }],
+      "packages/core/src/models.ts:6891-6911": [{ "text": "groq: { baseUrl: \"https://api.groq.com/openai/v1\", apiKeyEnv: \"GROQ_API_KEY\", kind: \"openai-compatible\" },", "sha": "f66868dea109" }],
+      "packages/core/src/models.ts:6925-6927": [{ "text": "readonly providerDefaults?: ProviderDefaultsOptOut | false;", "sha": "f38fdb89e3e4" }],
+      "packages/core/src/models.ts:6980-6982": [{ "text": "* `vertex:` sends the agent's schema as `responseJsonSchema` whatever this option says, so there is", "sha": "955ace7dace6" }],
+      "packages/core/src/models.ts:6983-7031": [{ "text": "*/", "sha": "1ff62b3a63c8" }],
+      "packages/core/src/models.ts:7053-7055": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],
+      "packages/core/src/models.ts:7084-7096": [{ "text": "function openRouterProviderOption(", "sha": "3c3570c87c1b" }],
+      "packages/core/src/models.ts:9782-9786": [{ "text": "for (const [name, value] of Object.entries(headers)) {", "sha": "b3fa4a01239d" }],
+      "packages/core/src/models.ts:9906-9928": [{ "text": "`Unknown model vendor '${vendor}' in '${modelSpec}'. Known: ${[\"openai, anthropic, azure, google/gemini, groq, openrouter, xai/grok, deepseek, mistral, bedrock\", ...nativeProtocolVendors()].join(\", \")} — or pass an explicit provider.`", "sha": "c77aa9221733" }]
+    }
+  }
+}

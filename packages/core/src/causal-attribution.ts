@@ -1,0 +1,769 @@
+import { createHash } from "node:crypto";
+import type { JsonObject, JsonValue, RunOutput, TraceEvent } from "./types.js";
+
+/**
+ * `omega-causal-attribution/v0` — governance-layer causal attribution + one-operation rollback.
+ *
+ * Given a run's output and its trace (the memory records read, the skill/adapter used,
+ * the routing/model decision), this module produces a typed ATTRIBUTION: a ranked list of
+ * candidate causes behind a bad output, each with a rollback ref describing how to revert
+ * that specific artifact.
+ *
+ * Then `proposeRollback` converts the chosen cause into a single reversible rollback
+ * operation — a PROPOSAL (never auto-applied). Governed, deterministic, pure.
+ *
+ * Design invariants:
+ * - Pure / deterministic: same inputs ⟹ same output, same fingerprint.
+ * - No I/O, no wall-clock, no Math.random.
+ * - `applied: false` on every rollback proposal — proposals are never auto-applied.
+ * - `/vN` protocol constant on all emitted artifacts.
+ */
+export const OMEGA_CAUSAL_ATTRIBUTION_PROTOCOL = "omega-causal-attribution/v0" as const;
+export const OMEGA_ROLLBACK_PROPOSAL_PROTOCOL = "omega-rollback-proposal/v0" as const;
+
+// ---------------------------------------------------------------------------
+// Cause kinds
+// ---------------------------------------------------------------------------
+
+/**
+ * The category of artifact that may have caused a bad output.
+ * - `memory_block`: a specific recalled memory record that was fed into the context.
+ * - `skill_adapter`: the skill or adapter that was active during the run.
+ * - `route_decision`: the model-routing/model-selection decision applied to the run.
+ */
+export type CauseKind = "memory_block" | "skill_adapter" | "route_decision";
+
+// ---------------------------------------------------------------------------
+// Rollback operations
+// ---------------------------------------------------------------------------
+
+/**
+ * Rollback operations are typed by cause kind.
+ *
+ * - `restore_memory`: retire/overwrite a specific memory block back to a prior state.
+ * - `retire_adapter`: deactivate a skill/adapter so it is no longer available for routing.
+ * - `revert_route`: revert a model-route/routing-decision to a prior policy snapshot.
+ */
+export type RollbackOpKind = "restore_memory" | "retire_adapter" | "revert_route";
+
+export interface RestoreMemoryOp {
+  readonly kind: "restore_memory";
+  /** The memory record id to restore/retire. */
+  readonly memoryBlockId: string;
+  /** The scope of the memory block. */
+  readonly scope: string;
+  /** Optional: content to restore to (absent = retire the block entirely). */
+  readonly restoreContent?: string;
+  /** Human-readable reason for the rollback. */
+  readonly reason: string;
+}
+
+export interface RetireAdapterOp {
+  readonly kind: "retire_adapter";
+  /** The skill or adapter name to retire. */
+  readonly adapterName: string;
+  /** Optional version that should be retired. */
+  readonly adapterVersion?: string;
+  /** Human-readable reason for the rollback. */
+  readonly reason: string;
+}
+
+export interface RevertRouteOp {
+  readonly kind: "revert_route";
+  /** The routing decision / model route id to revert. */
+  readonly routeId: string;
+  /** The model or policy snapshot to roll back to. */
+  readonly priorModelRef: string;
+  /** Human-readable reason for the rollback. */
+  readonly reason: string;
+}
+
+export type RollbackOp = RestoreMemoryOp | RetireAdapterOp | RevertRouteOp;
+
+// ---------------------------------------------------------------------------
+// Attribution candidate
+// ---------------------------------------------------------------------------
+
+/**
+ * One ranked candidate cause behind a bad output.
+ *
+ * `score` is a normalized [0, 1] relevance weight derived from trace signal strength.
+ * Candidates are sorted descending by `score` (highest = most likely cause).
+ *
+ * `rollbackRef` describes HOW to revert this specific artifact — the rollback operation
+ * type and the key identifiers needed to reverse it.
+ */
+export interface AttributionCandidate {
+  /** Stable id for this candidate (deterministic, derived from the cause artifact). */
+  readonly id: string;
+  /** The kind of artifact causing the bad output. */
+  readonly kind: CauseKind;
+  /**
+   * The artifact identifier:
+   * - for `memory_block`: the MemoryRecord.id
+   * - for `skill_adapter`: the skill/adapter name
+   * - for `route_decision`: the route/model identifier
+   */
+  readonly artifactId: string;
+  /** Human-readable label. */
+  readonly label: string;
+  /** Relevance score [0, 1] — higher = more likely causal. */
+  readonly score: number;
+  /**
+   * The rollback operation kind and its target identifiers.
+   * Does NOT include the full RevertRouteOp/RestoreMemoryOp/RetireAdapterOp — that is
+   * produced by `proposeRollback` when the operator chooses a specific candidate.
+   */
+  readonly rollbackRef: {
+    readonly opKind: RollbackOpKind;
+    /** The primary target identifier for the rollback (memoryBlockId / adapterName / routeId). */
+    readonly targetId: string;
+    /** Optional secondary ref (e.g. priorModelRef for routes, adapterVersion for adapters). */
+    readonly secondaryRef?: string;
+  };
+  /** Supporting evidence from the trace (event ids that implicate this artifact). */
+  readonly evidenceEventIds: readonly string[];
+  /** Optional provenance metadata. */
+  readonly metadata?: JsonObject;
+}
+
+// ---------------------------------------------------------------------------
+// Attribution artifact
+// ---------------------------------------------------------------------------
+
+/**
+ * A complete, deterministic attribution for a bad run output.
+ *
+ * `candidates` are sorted by `score` descending — candidates[0] is the top-ranked cause.
+ * `fingerprint` is a SHA-256 over the stable sorted candidates (pure function of inputs).
+ */
+export interface OmegaCausalAttribution {
+  readonly protocol: typeof OMEGA_CAUSAL_ATTRIBUTION_PROTOCOL;
+  /** The run output id this attribution is for. */
+  readonly runId: string;
+  /** The trace id for evidence linking. */
+  readonly traceId: string;
+  /** ISO timestamp (supplied by the caller — attribution is pure, not wall-clock). */
+  readonly attributedAt: string;
+  /** Ranked candidates, highest-score first. */
+  readonly candidates: readonly AttributionCandidate[];
+  /** Stable fingerprint over the ranked candidates. */
+  readonly fingerprint: string;
+  /** Human-readable summary of the top cause (or "no candidates" when empty). */
+  readonly summary: string;
+  /** Optional operator note / extra context. */
+  readonly metadata?: JsonObject;
+}
+
+// ---------------------------------------------------------------------------
+// Rollback proposal
+// ---------------------------------------------------------------------------
+
+/**
+ * A governed, one-operation rollback proposal for a specific cause.
+ *
+ * `applied: false` always — proposals are NON-DESTRUCTIVE and ADVISORY: nothing is enacted
+ * automatically. Reversal or enactment is the caller's separately-governed step.
+ *
+ * `irreversible: false` — each op kind in this protocol carries a rollback mechanism
+ * (prior bundle ref for memory, version ref for adapters, prior model ref for routes)
+ * that an operator can use to undo the action after enactment through a governed pipeline.
+ * This does NOT mean "auto-rollback happens"; it means the proposal includes the data
+ * needed for a caller-driven undo. Enactment and reversal are both operator-gated.
+ */
+export interface OmegaRollbackProposal {
+  readonly protocol: typeof OMEGA_ROLLBACK_PROPOSAL_PROTOCOL;
+  /** The attribution this proposal was derived from. */
+  readonly attributionFingerprint: string;
+  /** The candidate id that was chosen as the target cause. */
+  readonly candidateId: string;
+  /** The single rollback operation proposed. */
+  readonly op: RollbackOp;
+  /**
+   * Always false — this is a non-destructive advisory proposal; it is never auto-applied.
+   * The operator must explicitly enact it through a governed pipeline.
+   */
+  readonly applied: false;
+  /**
+   * Always false — each op carries a rollback ref (prior bundle, version, or model ref)
+   * enabling a caller-driven undo after enactment. Enactment and reversal are both
+   * operator-gated; this field signals that the data for an undo is present.
+   */
+  readonly irreversible: false;
+  /** Human-readable rationale for the proposal. */
+  readonly rationale: string;
+  /** Stable fingerprint over the op (pure function of the op fields). */
+  readonly fingerprint: string;
+  readonly metadata?: JsonObject;
+}
+
+// ---------------------------------------------------------------------------
+// Input shapes
+// ---------------------------------------------------------------------------
+
+/**
+ * Lightweight view of a memory read observed in the trace — what the attribution engine
+ * needs to score memory-block candidates.
+ */
+export interface TraceMemoryRead {
+  /** The TraceEvent id that recorded this read. */
+  readonly eventId: string;
+  /** The recalled memory record id. */
+  readonly memoryBlockId: string;
+  /** The memory scope. */
+  readonly scope: string;
+  /** Retrieval score from the memory engine (0–1). Higher = more relevant at recall time. */
+  readonly retrievalScore: number;
+  /** Optional content excerpt for the label. */
+  readonly contentExcerpt?: string;
+}
+
+/**
+ * A skill or adapter that was active during the run.
+ */
+export interface TraceSkillAdapterUse {
+  /** The TraceEvent id that records this use. */
+  readonly eventId: string;
+  /** The skill or adapter name. */
+  readonly name: string;
+  /** Optional version. */
+  readonly version?: string;
+  /** Whether the skill/adapter returned an error result. */
+  readonly errorResult?: boolean;
+}
+
+/**
+ * A routing/model selection decision applied during the run.
+ */
+export interface TraceRouteDecision {
+  /** The TraceEvent id that records this routing. */
+  readonly eventId: string;
+  /** An identifier for the routing policy / route (e.g. policy record id, model name). */
+  readonly routeId: string;
+  /** The model selected by this route. */
+  readonly selectedModel: string;
+  /** The prior model ref (what to roll back to). */
+  readonly priorModelRef: string;
+  /**
+   * Whether this routing decision was non-default (i.e. it changed the model from baseline).
+   * Non-default routes are scored higher as causal candidates.
+   */
+  readonly nonDefault?: boolean;
+}
+
+export interface AttributeRunInput {
+  /** The run output to attribute. */
+  readonly output: RunOutput;
+  /**
+   * ISO timestamp to stamp the attribution (caller-supplied so the function stays pure).
+   * If absent, defaults to a fixed epoch string for tests.
+   */
+  readonly attributedAt?: string;
+  /** Memory reads extracted from the trace. */
+  readonly memoryReads?: readonly TraceMemoryRead[];
+  /** Skill/adapter uses extracted from the trace. */
+  readonly skillAdapterUses?: readonly TraceSkillAdapterUse[];
+  /** Routing decisions extracted from the trace. */
+  readonly routeDecisions?: readonly TraceRouteDecision[];
+  /** Raw trace events. Not read: attribution uses memoryReads, skillAdapterUses and routeDecisions only. */
+  readonly traceEvents?: readonly TraceEvent[];
+  /** Optional metadata forwarded to the attribution artifact. */
+  readonly metadata?: JsonObject;
+}
+
+export interface ProposeRollbackInput {
+  /** The attribution to derive the proposal from. */
+  readonly attribution: OmegaCausalAttribution;
+  /** The candidate id to propose a rollback for. */
+  readonly targetCandidateId: string;
+  /** Optional human-supplied rationale (appended to the generated rationale). */
+  readonly rationale?: string;
+  readonly metadata?: JsonObject;
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+function sha256Hex(input: string): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableJson).join(",")}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableJson(obj[k])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function candidateId(kind: CauseKind, artifactId: string): string {
+  return `ca-${kind}-${sha256Hex(`${kind}::${artifactId}`).slice(0, 16)}`;
+}
+
+function opFingerprint(op: RollbackOp): string {
+  return sha256Hex(stableJson(op));
+}
+
+function attributionFingerprint(candidates: readonly AttributionCandidate[]): string {
+  const payload = candidates.map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    artifactId: c.artifactId,
+    score: c.score,
+    rollbackRef: c.rollbackRef
+  }));
+  return sha256Hex(stableJson(payload));
+}
+
+function clamp01(n: number): number {
+  return Math.min(1, Math.max(0, n));
+}
+
+// ---------------------------------------------------------------------------
+// Scoring
+// ---------------------------------------------------------------------------
+
+/**
+ * Score a memory-block candidate.
+ *
+ * Base score = retrieval score (normalized 0-1). An error in the run's recalled memories
+ * that matches this block id bumps the score toward 1.0.
+ */
+function scoreMemoryBlock(
+  read: TraceMemoryRead,
+  output: RunOutput
+): number {
+  let score = clamp01(read.retrievalScore);
+  // If this block appears in the run's memoriesRecalled, it definitely influenced the output.
+  const recalled = output.memoriesRecalled ?? [];
+  const wasRecalled = recalled.some((r) => r.id === read.memoryBlockId);
+  if (wasRecalled) {
+    // Boost: this block was explicitly in the context pack.
+    score = clamp01(score + 0.15);
+  }
+  return score;
+}
+
+/**
+ * Score a skill/adapter-caused candidate.
+ *
+ * An error result from the adapter is the strongest signal. Non-error uses get a baseline
+ * score of 0.4 (they were used; correlation doesn't imply causation, but it's a candidate).
+ */
+function scoreSkillAdapter(use: TraceSkillAdapterUse): number {
+  if (use.errorResult === true) {
+    return 0.85;
+  }
+  return 0.40;
+}
+
+/**
+ * Score a route-decision candidate.
+ *
+ * A non-default (i.e. changed) routing decision is the strongest signal for routing-caused
+ * bad outputs. Default routes score lower.
+ */
+function scoreRouteDecision(route: TraceRouteDecision): number {
+  if (route.nonDefault === true) {
+    return 0.75;
+  }
+  return 0.30;
+}
+
+// ---------------------------------------------------------------------------
+// Main attribution function
+// ---------------------------------------------------------------------------
+
+/**
+ * Attribute a bad run output to its ranked candidate causes.
+ *
+ * Pure and deterministic: same inputs ⟹ same candidates, same fingerprint.
+ *
+ * Algorithm:
+ * 1. Score each memory-block read as a candidate (by retrieval score + recall signal).
+ * 2. Score each skill/adapter use as a candidate (error result = high score).
+ * 3. Score each route decision as a candidate (non-default routing = high score).
+ * 4. Sort all candidates descending by score.
+ * 5. Compute a stable fingerprint and a human-readable summary.
+ */
+export function attributeRun(input: AttributeRunInput): OmegaCausalAttribution {
+  const { output, memoryReads = [], skillAdapterUses = [], routeDecisions = [] } = input;
+  const attributedAt = input.attributedAt ?? "1970-01-01T00:00:00.000Z";
+
+  const rawCandidates: AttributionCandidate[] = [];
+
+  // Memory-block candidates
+  for (const read of memoryReads) {
+    const score = scoreMemoryBlock(read, output);
+    const id = candidateId("memory_block", read.memoryBlockId);
+    const label = read.contentExcerpt
+      ? `memory:${read.memoryBlockId} (${read.contentExcerpt.slice(0, 40)})`
+      : `memory:${read.memoryBlockId}`;
+    rawCandidates.push({
+      id,
+      kind: "memory_block",
+      artifactId: read.memoryBlockId,
+      label,
+      score,
+      rollbackRef: {
+        opKind: "restore_memory",
+        targetId: read.memoryBlockId,
+        secondaryRef: read.scope
+      },
+      evidenceEventIds: [read.eventId]
+    });
+  }
+
+  // Skill/adapter candidates
+  for (const use of skillAdapterUses) {
+    const score = scoreSkillAdapter(use);
+    const id = candidateId("skill_adapter", use.name);
+    const label = use.version ? `adapter:${use.name}@${use.version}` : `adapter:${use.name}`;
+    const candidate: AttributionCandidate = {
+      id,
+      kind: "skill_adapter",
+      artifactId: use.name,
+      label,
+      score,
+      rollbackRef: {
+        opKind: "retire_adapter",
+        targetId: use.name,
+        ...(use.version !== undefined ? { secondaryRef: use.version } : {})
+      },
+      evidenceEventIds: [use.eventId]
+    };
+    rawCandidates.push(candidate);
+  }
+
+  // Route-decision candidates
+  for (const route of routeDecisions) {
+    const score = scoreRouteDecision(route);
+    const id = candidateId("route_decision", route.routeId);
+    const label = `route:${route.routeId} → model:${route.selectedModel}`;
+    rawCandidates.push({
+      id,
+      kind: "route_decision",
+      artifactId: route.routeId,
+      label,
+      score,
+      rollbackRef: {
+        opKind: "revert_route",
+        targetId: route.routeId,
+        secondaryRef: route.priorModelRef
+      },
+      evidenceEventIds: [route.eventId]
+    });
+  }
+
+  // Sort descending by score, then stable-sort by id for determinism at equal scores.
+  const candidates = [...rawCandidates].sort((a, b) => {
+    const diff = b.score - a.score;
+    if (diff !== 0) return diff;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+
+  const fp = attributionFingerprint(candidates);
+
+  const summary =
+    candidates.length === 0
+      ? "no candidates: trace provided no memory reads, skill uses, or route decisions"
+      : `top cause: ${candidates[0]!.kind} "${candidates[0]!.artifactId}" (score=${candidates[0]!.score.toFixed(3)}) — ${candidates.length} candidate(s) ranked`;
+
+  const result: OmegaCausalAttribution = {
+    protocol: OMEGA_CAUSAL_ATTRIBUTION_PROTOCOL,
+    runId: output.id,
+    traceId: output.traceId,
+    attributedAt,
+    candidates,
+    fingerprint: fp,
+    summary,
+    ...(input.metadata !== undefined ? { metadata: input.metadata } : {})
+  };
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Rollback proposal
+// ---------------------------------------------------------------------------
+
+/**
+ * Produce a single, governed rollback proposal for the chosen cause in the attribution.
+ *
+ * The proposal is NEVER auto-applied (`applied: false` always). It is a typed artifact
+ * that an operator can review and execute through a governed pipeline.
+ *
+ * Throws if `targetCandidateId` is not found in the attribution's candidates.
+ */
+export function proposeRollback(input: ProposeRollbackInput): OmegaRollbackProposal {
+  const { attribution, targetCandidateId } = input;
+
+  const candidate = attribution.candidates.find((c) => c.id === targetCandidateId);
+  if (candidate === undefined) {
+    throw new Error(
+      `proposeRollback: candidate "${targetCandidateId}" not found in attribution "${attribution.fingerprint}". ` +
+        `Available: [${attribution.candidates.map((c) => c.id).join(", ")}]`
+    );
+  }
+
+  const op = buildRollbackOp(candidate);
+  const fp = opFingerprint(op);
+
+  const generatedRationale = buildRationale(candidate);
+  const rationale = input.rationale
+    ? `${generatedRationale} Operator note: ${input.rationale}`
+    : generatedRationale;
+
+  const proposal: OmegaRollbackProposal = {
+    protocol: OMEGA_ROLLBACK_PROPOSAL_PROTOCOL,
+    attributionFingerprint: attribution.fingerprint,
+    candidateId: candidate.id,
+    op,
+    applied: false,
+    irreversible: false,
+    rationale,
+    fingerprint: fp,
+    ...(input.metadata !== undefined ? { metadata: input.metadata } : {})
+  };
+
+  return proposal;
+}
+
+// ---------------------------------------------------------------------------
+// Op builder
+// ---------------------------------------------------------------------------
+
+function buildRollbackOp(candidate: AttributionCandidate): RollbackOp {
+  switch (candidate.kind) {
+    case "memory_block": {
+      const op: RestoreMemoryOp = {
+        kind: "restore_memory",
+        memoryBlockId: candidate.rollbackRef.targetId,
+        scope: candidate.rollbackRef.secondaryRef ?? "agent",
+        reason: `Reverts memory block ${candidate.rollbackRef.targetId} implicated as a causal contributor to a bad run output (attribution candidate score=${candidate.score.toFixed(3)}).`
+      };
+      return op;
+    }
+    case "skill_adapter": {
+      const op: RetireAdapterOp = {
+        kind: "retire_adapter",
+        adapterName: candidate.rollbackRef.targetId,
+        ...(candidate.rollbackRef.secondaryRef !== undefined
+          ? { adapterVersion: candidate.rollbackRef.secondaryRef }
+          : {}),
+        reason: `Retires skill/adapter "${candidate.rollbackRef.targetId}" implicated as a causal contributor to a bad run output (attribution candidate score=${candidate.score.toFixed(3)}).`
+      };
+      return op;
+    }
+    case "route_decision": {
+      const op: RevertRouteOp = {
+        kind: "revert_route",
+        routeId: candidate.rollbackRef.targetId,
+        priorModelRef: candidate.rollbackRef.secondaryRef ?? "baseline",
+        reason: `Reverts routing decision "${candidate.rollbackRef.targetId}" implicated as a causal contributor to a bad run output (attribution candidate score=${candidate.score.toFixed(3)}).`
+      };
+      return op;
+    }
+  }
+}
+
+function buildRationale(candidate: AttributionCandidate): string {
+  const evidenceStr =
+    candidate.evidenceEventIds.length > 0
+      ? ` Evidence trace events: [${candidate.evidenceEventIds.join(", ")}].`
+      : "";
+  switch (candidate.kind) {
+    case "memory_block":
+      return (
+        `Memory block "${candidate.artifactId}" was recalled into the run context with causal score ${candidate.score.toFixed(3)}.` +
+        ` Rolling back restores or retires this block to remove its influence from future runs.` +
+        evidenceStr
+      );
+    case "skill_adapter":
+      return (
+        `Skill/adapter "${candidate.artifactId}" was active during the run (causal score ${candidate.score.toFixed(3)}).` +
+        ` Rolling back retires this adapter to prevent it from influencing future runs.` +
+        evidenceStr
+      );
+    case "route_decision":
+      return (
+        `Routing decision "${candidate.artifactId}" selected model "${candidate.rollbackRef.secondaryRef ?? "unknown"}" (causal score ${candidate.score.toFixed(3)}).` +
+        ` Rolling back reverts the route to the prior model reference.` +
+        evidenceStr
+      );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Type guards + helpers
+// ---------------------------------------------------------------------------
+
+/** True iff `value` is a valid {@link OmegaCausalAttribution}. */
+export function isCausalAttribution(value: unknown): value is OmegaCausalAttribution {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    v["protocol"] === OMEGA_CAUSAL_ATTRIBUTION_PROTOCOL &&
+    typeof v["runId"] === "string" &&
+    typeof v["traceId"] === "string" &&
+    Array.isArray(v["candidates"]) &&
+    typeof v["fingerprint"] === "string"
+  );
+}
+
+/** True iff `value` is a valid {@link OmegaRollbackProposal}. */
+export function isRollbackProposal(value: unknown): value is OmegaRollbackProposal {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    v["protocol"] === OMEGA_ROLLBACK_PROPOSAL_PROTOCOL &&
+    typeof v["attributionFingerprint"] === "string" &&
+    typeof v["candidateId"] === "string" &&
+    v["applied"] === false &&
+    v["irreversible"] === false &&
+    typeof v["op"] === "object" && v["op"] !== null
+  );
+}
+
+/**
+ * Extract memory reads from a set of trace events.
+ *
+ * Reads `memory.recalled` events in either of two shapes and maps them into {@link TraceMemoryRead}
+ * objects:
+ *
+ * - one read per event: `data.memoryBlockId` + `data.scope` (+ optional `score`, `contentExcerpt`);
+ * - the aggregate event `OmegaRuntime` emits, one per recall: `data.contextPack.entries[]`
+ *   (`memoryId`, `scope`, `score`) and `data.contextPack.blocks[]` (`blockId`, `scope`) give one read
+ *   per recalled record or block. When `contextPack` is absent, `data.memoryIds[]` / `data.blockIds[]`
+ *   are used, but only when exactly one scope was searched (`data.scopes`), because `scopes` lists the
+ *   scopes SEARCHED, not each entry's scope.
+ *
+ * Handles partial data gracefully (skips entries with a missing id or scope).
+ */
+export function extractMemoryReadsFromTrace(events: readonly TraceEvent[]): TraceMemoryRead[] {
+  const reads: TraceMemoryRead[] = [];
+  for (const event of events) {
+    if (event.kind !== "memory.recalled") continue;
+    const d = event.data;
+    const memoryBlockId = typeof d["memoryBlockId"] === "string" ? d["memoryBlockId"] : undefined;
+    const scope = typeof d["scope"] === "string" ? d["scope"] : undefined;
+    if (memoryBlockId === undefined || scope === undefined) {
+      reads.push(...extractAggregateMemoryReads(event));
+      continue;
+    }
+    const retrievalScore = typeof d["score"] === "number" ? clamp01(d["score"]) : 0.5;
+    const contentExcerpt = typeof d["contentExcerpt"] === "string" ? d["contentExcerpt"] : undefined;
+    reads.push({
+      eventId: event.id,
+      memoryBlockId,
+      scope,
+      retrievalScore,
+      ...(contentExcerpt !== undefined ? { contentExcerpt } : {})
+    });
+  }
+  return reads;
+}
+
+/** The aggregate `memory.recalled` payload `OmegaRuntime` emits (see {@link extractMemoryReadsFromTrace}). */
+function extractAggregateMemoryReads(event: TraceEvent): TraceMemoryRead[] {
+  const d = event.data;
+  const reads: TraceMemoryRead[] = [];
+  const seen = new Set<string>();
+  const push = (memoryBlockId: string | undefined, scope: string | undefined, score: JsonValue | undefined): void => {
+    if (memoryBlockId === undefined || scope === undefined || seen.has(memoryBlockId)) return;
+    seen.add(memoryBlockId);
+    reads.push({ eventId: event.id, memoryBlockId, scope, retrievalScore: typeof score === "number" ? clamp01(score) : 0.5 });
+  };
+
+  const pack = jsonObjectValue(d["contextPack"]);
+  for (const entry of jsonObjectList(pack?.["entries"])) {
+    push(nonEmptyString(entry["memoryId"]), nonEmptyString(entry["scope"]), entry["score"]);
+  }
+  for (const block of jsonObjectList(pack?.["blocks"])) {
+    push(nonEmptyString(block["blockId"]), nonEmptyString(block["scope"]), undefined);
+  }
+
+  // Ids the pack summary did not cover. `scopes` is the set of scopes SEARCHED, so it names an
+  // entry's scope only when exactly one scope was searched; otherwise the scope is unknown and the
+  // id is skipped rather than proposed for rollback in a guessed scope.
+  const searchedScopes = [...new Set(nonEmptyStringList(d["scopes"]))];
+  const onlyScope = searchedScopes.length === 1 ? searchedScopes[0] : undefined;
+  for (const id of [...nonEmptyStringList(d["memoryIds"]), ...nonEmptyStringList(d["blockIds"])]) {
+    push(id, onlyScope, undefined);
+  }
+  return reads;
+}
+
+function jsonObjectValue(value: JsonValue | undefined): JsonObject | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+}
+
+function jsonObjectList(value: JsonValue | undefined): JsonObject[] {
+  return Array.isArray(value) ? value.flatMap((item) => (jsonObjectValue(item) !== undefined ? [item as JsonObject] : [])) : [];
+}
+
+function nonEmptyString(value: JsonValue | undefined): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+function nonEmptyStringList(value: JsonValue | undefined): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item !== "") : [];
+}
+
+/**
+ * Extract skill/adapter uses from a set of trace events.
+ *
+ * Reads `tool.started` / `tool.finished` events for adapter-backed tools.
+ */
+export function extractSkillAdapterUsesFromTrace(events: readonly TraceEvent[]): TraceSkillAdapterUse[] {
+  const uses: TraceSkillAdapterUse[] = [];
+  for (const event of events) {
+    if (event.kind !== "tool.finished") continue;
+    const d = event.data;
+    const name = typeof d["skillAdapter"] === "string" ? d["skillAdapter"] : undefined;
+    if (name === undefined) continue;
+    const version = typeof d["adapterVersion"] === "string" ? d["adapterVersion"] : undefined;
+    const errorResult = d["ok"] === false;
+    const use: TraceSkillAdapterUse = {
+      eventId: event.id,
+      name,
+      ...(version !== undefined ? { version } : {}),
+      ...(errorResult ? { errorResult: true } : {})
+    };
+    uses.push(use);
+  }
+  return uses;
+}
+
+/**
+ * Extract routing decisions from a set of trace events.
+ *
+ * Reads `model.route.policy_applied` events.
+ */
+export function extractRouteDecisionsFromTrace(events: readonly TraceEvent[]): TraceRouteDecision[] {
+  const decisions: TraceRouteDecision[] = [];
+  for (const event of events) {
+    if (event.kind !== "model.route.policy_applied") continue;
+    const d = event.data;
+    const routeId = typeof d["routeId"] === "string" ? d["routeId"] : undefined;
+    const selectedModel = typeof d["selectedModel"] === "string" ? d["selectedModel"] : undefined;
+    const priorModelRef = typeof d["priorModelRef"] === "string" ? d["priorModelRef"] : "baseline";
+    if (routeId === undefined || selectedModel === undefined) continue;
+    const nonDefault = d["nonDefault"] === true;
+    decisions.push({
+      eventId: event.id,
+      routeId,
+      selectedModel,
+      priorModelRef,
+      ...(nonDefault ? { nonDefault: true } : {})
+    });
+  }
+  return decisions;
+}

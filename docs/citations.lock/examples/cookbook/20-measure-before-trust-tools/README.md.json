@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/20-measure-before-trust-tools/README.md": {
+      "examples/cookbook/20-measure-before-trust-tools/index.mjs:206": [{ "text": "process.env[SKILL_KEY_ENV] ||= \"cookbook-20-demo-key\";", "sha": "0c2de7fcbd19" }],
+      "examples/cookbook/_shared/fixtures.mjs:34-44": [{ "text": "export function tempDir(prefix = \"omega-cookbook-\") {", "sha": "f926b5373603" }],
+      "packages/core/src/capability-empowerment.ts:23-28": [{ "text": "export interface OutcomeProbe {", "sha": "9feff1bb6d09" }],
+      "packages/core/src/harness-os/promotion/rules.ts:176-186": [{ "text": "{", "sha": "2e2e36d334f3" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:157-191": [{ "text": "function checkForProbe(", "sha": "4e924202efd4" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:165-166": [{ "text": "const status: GroundTruthCheckStatus =", "sha": "a2b6859fb108" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:198-206": [{ "text": "function checkForDelta(delta: EmpowermentDelta, before: EmpowermentResult, after: EmpowermentResult): GroundTruthCheckInput {", "sha": "5d26c3ba57e2" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:199-201": [{ "text": "const regressed = delta.regressed.length > 0;", "sha": "afb2e3c7cc49" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:308": [{ "text": "export function createGovernedToolAdmission(deps: GovernedToolAdmissionDeps): AdmitToolVerified {", "sha": "0a743888a674" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:378-383": [{ "text": "// 5) Persist ONLY on a receipt-backed promote (the read-side gate, not just the decision kind).", "sha": "b25b3afe0ed6" }],
+      "packages/core/src/harness-os/promotion/tool-admission.ts:60": [{ "text": "export const TOOL_ADMISSION_VERIFIER_ID = \"omega-empowerment-probes\";", "sha": "015d5b7c1175" }],
+      "packages/core/src/harness-os/reality/sandbox-execute-port.ts:45": [{ "text": "const interp = interpreterFromShebang(script);", "sha": "3a93993f056c" }],
+      "packages/core/src/harness-os/reality/sandbox-execute-port.ts:59-72": [{ "text": "/**", "sha": "9b84b121bccc" }],
+      "packages/core/src/harness-os/runtime/create-harness-os.ts:443": [{ "text": "? { filePath: path.join(rootDir, \"promotion\", \"decisions.jsonl\") }", "sha": "57019e1e45c7" }],
+      "packages/core/src/harness-os/sandbox/exec.ts:290-314": [{ "text": "process.kill(pid, signal);", "sha": "fbb39f2fcbc7" }],
+      "packages/core/src/harness-os/sdk/define-harness.ts:56-60": [{ "text": "* @remarks Security: the default `\"local\"` sandbox runs setup and `ctx.exec` commands as host child", "sha": "d0cb02d805bf" }],
+      "packages/core/src/harness-os/sdk/define-skill.ts:153-168": [{ "text": "const keyEnv = def.signature.keyEnv ?? DEFAULT_SIGNING_KEY_ENV;", "sha": "3b8541e214c7" }],
+      "packages/core/src/harness-os/sdk/define-skill.ts:163-168": [{ "text": "const provenance: OmegaSkillProvenance = createHmacSkillSigner({ key }).sign(manifest, permissions);", "sha": "5ad52998f487" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:134-138": [{ "text": "if (!governed) {", "sha": "a25a42bdef71" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:180-194": [{ "text": "async call(input: I): Promise<O> {", "sha": "a4e1c1a6a1a5" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:196-205": [{ "text": "toGrant(): string {", "sha": "3be7022c18db" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:232-248": [{ "text": "/**", "sha": "42b4b7f85456" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:273-303": [{ "text": "async function resolveProbeEnv<I, O>(deps: DefineToolDeps, def: ToolDefinition<I, O>): Promise<ResolvedProbeEnv> {", "sha": "3d84238c266b" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:64-70": [{ "text": "export function resolveForgedToolStore(rootDir: string | undefined, harnessName: string): ForgedToolStore {", "sha": "50fc1588a900" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:8-14": [{ "text": "//   - DRAFT (no `probes`): callable in-process for dev only; `admitted:false` forever; `toGrant()` and", "sha": "9c3345784969" }],
+      "packages/core/src/harness-os/sdk/define-tool.ts:96-102": [{ "text": "if (governed && hasHandler) {", "sha": "1c6c0d123f61" }],
+      "packages/core/src/harness-os/sdk/graduate.ts:18": [{ "text": "const DEFAULT_APPROVAL_POLICY: ManagedApprovalPolicy = { riskyActions: \"require_approval\" };", "sha": "9bbbbf8a2eb4" }],
+      "packages/core/src/harness-os/sdk/graduate.ts:62-104": [{ "text": "export function toManagedAgentSpec(", "sha": "72744c1148cd" }],
+      "packages/core/src/runtime.ts:6076-6088": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }]
+    }
+  }
+}

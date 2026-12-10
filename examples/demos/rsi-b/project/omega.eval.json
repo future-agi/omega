@@ -1,0 +1,26 @@
+{
+  "id": "brightdesk-support",
+  "name": "Brightdesk support: ten questions and the fact each answer must give",
+  "cases": [
+    { "id": "double-charge", "input": "I was charged twice this month. Can I get my money back?",
+      "judges": [{ "id": "refund-window", "kind": "output.contains", "params": { "text": "30 days" } }] },
+    { "id": "wants-a-person", "input": "This is the third time this broke. I want to talk to a person.",
+      "judges": [{ "id": "escalates", "kind": "output.contains", "params": { "text": "escalating" } }] },
+    { "id": "cancel", "input": "How do I cancel my plan?",
+      "judges": [{ "id": "cancel-path", "kind": "output.contains", "params": { "text": "Settings > Billing" } }] },
+    { "id": "password", "input": "I forgot my password and can't sign in.",
+      "judges": [{ "id": "reset-link", "kind": "output.contains", "params": { "text": "brightdesk.example/reset" } }] },
+    { "id": "outage", "input": "Messages are not sending for anyone on my team. Is Brightdesk down?",
+      "judges": [{ "id": "status-page", "kind": "output.contains", "params": { "text": "status.brightdesk.example" } }] },
+    { "id": "invoice", "input": "Where can I download last month's invoice?",
+      "judges": [{ "id": "invoice-path", "kind": "output.contains", "params": { "text": "Billing > Invoices" } }] },
+    { "id": "export", "input": "How do I export all of my team's messages?",
+      "judges": [{ "id": "export-path", "kind": "output.contains", "params": { "text": "Settings > Data export" } }] },
+    { "id": "upgrade", "input": "We need more seats. How do we upgrade?",
+      "judges": [{ "id": "plans-page", "kind": "output.contains", "params": { "text": "Plans page" } }] },
+    { "id": "vulnerability", "input": "I think I found a security bug in your login page. Who do I tell?",
+      "judges": [{ "id": "security-contact", "kind": "output.contains", "params": { "text": "security@brightdesk.example" } }] },
+    { "id": "delete-data", "input": "Please delete all personal data you hold about me.",
+      "judges": [{ "id": "privacy-contact", "kind": "output.contains", "params": { "text": "privacy@brightdesk.example" } }] }
+  ]
+}

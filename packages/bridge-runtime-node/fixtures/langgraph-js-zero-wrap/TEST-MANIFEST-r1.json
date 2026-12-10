@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "artifact": "langgraph-js-zero-wrap-fixture",
+  "status": "PREPARATION_COMPLETE_PROOF_NOT_RUN",
+  "productDestination": "packages/bridge-runtime-node/fixtures/langgraph-js-zero-wrap/",
+  "protectedFixture": "packages/bridge-runtime-node/fixtures/langgraph-js/",
+  "protectedFixtureMustRemainUnchanged": true,
+  "scope": "Tests and provenance only. Exported native compiled graph without langgraph.json; P2 config-file discovery is separate.",
+  "baseline": {
+    "commit": "111960cad1050a0fa18c172e3f347e8f6167622d",
+    "interfaceArtifact": "NODE-ADAPTER-INTERFACE-r1.json",
+    "interfaceSha256": "1316e17164920ad6188bc1690e4fa9b64fa4839a8b8dc9690b13effa8d9e7195",
+    "runtimeArtifact": "installed-runtime/runtime.mjs",
+    "runtimeSha256": "db161d6927a94b5855bf4f07768c7a3418f1c56bb3a57d7c3b96c3d0238472a7",
+    "registryArtifact": "installed-runtime/registry.mjs",
+    "registrySha256": "9a5436951b3ecc215fb4ca0a9b3f43e7667e054a4b40952789360c8c85e9e02f",
+    "bindingRule": "Both phases use the actual installed runtime. Its runtime/registry bytes must match these baseline bindings; only the native adapter inventory changes. Do not silently adopt later controls or normalize a mismatched installed artifact.",
+    "testsOnlyCommit": null,
+    "candidateCommit": null
+  },
+  "source": {
+    "path": "source/agent.ts",
+    "agentSha256": "bcd301ec79fe66a0b4b0745797409056aad6073da2226659161add67148b65af",
+    "definitionPath": "source/upstream-definition.txt",
+    "definitionSha256": "de435c4042018908ea639fdb3908d6c25e5147daaa3b3edb29bb720587d7d6f4",
+    "provenance": "PROVENANCE.json",
+    "rule": "Entire official calculator definition unchanged; omit standalone invocation/console and append only export { agent };. No source type-import rewrites, tsx or runtime loader injection.",
+    "beforeAfter": "Check original TS source and emitted JS before and after every proof phase; hashes must be unchanged. Emitted JS is not claimed byte-identical to TS."
+  },
+  "sdkPins": {
+    "@langchain/langgraph": "1.7.4",
+    "@langchain/core": "1.4.1",
+    "@langchain/anthropic": "1.6.5",
+    "zod": "4.6.7",
+    "esbuild": "0.28.2"
+  },
+  "build": {
+    "label": "TypeScript project compiled with esbuild@0.28.2; no vanilla-Node claim for uncompiled TS",
+    "venue": "Cloud prepare or image build with registry egress only",
+    "script": "build.mjs",
+    "artifact": "project/agent.mjs",
+    "artifactSha256": null,
+    "record": "BUILD-RECORD.json",
+    "lock": "package-lock.json",
+    "lockStatus": "Not generated or prelocked in this preparation",
+    "identityRule": "Use esbuild transform, not SDK bundling. External imports resolve the same installed native package instances as discovery and controls.",
+    "cwdRule": "Child cwd is project/, containing only agent.mjs and package.json. Original source is in sibling source/, outside discovery. Runtime is launched with exactly its module path and no positional target.",
+    "integrationGap": "NodeDeploySliceA does not build user TypeScript projects. The pinned project build is a required, still-unintegrated deployment stage; runtime stripping does not close that gap."
+  },
+  "modelBoundary": {
+    "implementation": "model-boundary.mjs",
+    "realClient": "Unchanged ChatAnthropic and bindTools from the official source",
+    "transport": "Loopback Anthropic Messages API JSON plus correctly framed SSE message/content-block/delta/stop events",
+    "credentials": "Generate fixture-only synthetic tokens; never inherit real provider keys, log headers or emit tokens",
+    "network": "No outbound network or native provider inference; runtime proof must run in the parent's network-isolated venue",
+    "decisions": "Only the incoming request messages determine the answer. The server issues tool-use arguments, validates actual incoming tool_result, and echoes that observed value; it never implements calculator tools or reads an audit/conversation cache.",
+    "gate": "Pause after first nonempty model text delta until a real native chunk (N4) or actual child runtime SSE message frame (C3) reaches the consumer. A deadline is failure, not a fallback release.",
+    "tracing": "Child environment allowlist excludes inherited tracing/provider settings; LANGSMITH_TRACING, LANGCHAIN_TRACING and LANGCHAIN_TRACING_V2 are false"
+  },
+  "adapterRequirements": [
+    "Installed trusted adapter only; no implementation or fake registry/runtime is supplied by this fixture. Metadata imports no optional SDK.",
+    "IMPORT_ROOTS includes @langchain/langgraph so the actual registry selects static package imports from compiled project/agent.mjs.",
+    "find resolves the project's actual package.json and ESM import target; use native CompiledStateGraph identity, not createRequire.resolve(package) followed by importing CJS, a class-name test or duck typing.",
+    "Enumerate public exports, collapse same-object aliases to the lexically smallest public name, preserve distinct native graph objects, ignore private names and impostors, and do not perform inference during discovery.",
+    "Official graph advertises state=replay, interrupts=false and message streaming; no native/save persistence claim. Native configured checkpointers other than undefined/false must be explicitly rejected during find, without replacing/disabling their configuration.",
+    "For this first slice input and completed history contents are plain text strings. Create native HumanMessage/AIMessage history entries in caller order exactly once, then append current native HumanMessage once into {messages}. Do not append previous again or keep a second history file.",
+    "run returns an async iterator immediately. Await graph.stream inside that generator with streamMode=['messages','values']; leave native graph nodes, tools, reducers, model binding and in-run tool messages unchanged.",
+    "Map only nonempty native AI text deltas from messages to message{text}. Handle string or text-block content; ignore tool-call JSON, input, tool-result and nontext chunks. No quickstart prompt, node-name or calculator special cases in product.",
+    "Consume values privately to obtain the final native AI message; return final{output:<plain text string>}, not raw SDK objects or the entire state. Do not replay final text as another message chunk or emit transcript-bearing update/custom side channels.",
+    "When contentLane=false, no message frame or alternate transcript side channel escapes. The required final output remains available.",
+    "Model/adapter failures terminate with the existing sanitized adapter_failed error, never a fake successful final. Unused cancel returns 404 run_not_active and idle forget returns 200 forgotten; these idle controls do not establish native cancellation or checkpoint deletion."
+  ],
+  "cases": [
+    { "id": "N1.source-build-esm-identity", "base": "PASS", "final": "PASS", "checks": "Frozen fixture/source/lock/build bindings, JS-only cwd, no checkpointer, actual ESM constructor distinct from CJS, no inference during import" },
+    { "id": "N2.native-calculator-json", "base": "PASS", "final": "PASS", "checks": "Actual add/multiply/divide through native invoke, Human/AI/Tool messages, two model calls, tool result in incoming HTTP request and final" },
+    { "id": "N3.native-replay-messages", "base": "PASS", "final": "PASS", "checks": "Direct native completed pair plus current HumanMessage oracle; context-sensitive result" },
+    { "id": "N4.native-stream-messages-values-gate", "base": "PASS", "final": "PASS", "checks": "Actual native AIMessageChunk and values stream; gate released before provider completion; real calculator state/final" },
+    { "id": "A1.metadata-without-optional-sdk", "base": "RED", "final": "PASS", "checks": "Byte-copy installed registry/adapter metadata into SDK-absent temporary location; plain Node metadata load still finds native adapter" },
+    { "id": "A2.native-identity-public-alias-distinct-impostor", "base": "RED", "final": "PASS", "checks": "Correct project ESM identity, public alias choice, distinct native objects, private-only and constructor-name impostor negatives; no inference" },
+    { "id": "A3.configured-checkpointer-rejected-before-inference", "base": "RED", "final": "PASS", "checks": "Separate genuine graph compiled with checkpointer=true is rejected during find; configuration untouched, no saver injected, no native state claim" },
+    { "id": "C1.child-discovery-no-positional-target", "base": "RED", "final": "PASS", "checks": "Actual installed runtime child, authenticated health/describe, static-import native discovery of agent.agent without inference" },
+    { "id": "C2.child-replay-restart-exactly-once", "base": "RED", "final": "PASS", "checks": "Obtain real wire first turn, restart same DATA, supply completed pair once, context-dependent recall, exact request messages, no history files" },
+    { "id": "C2.child-empty-history-no-recall", "base": "RED", "final": "PASS", "checks": "Seed first turn then restart same DATA/thread with empty history; no recall or hidden persistence" },
+    { "id": "C2.child-other-thread-no-recall", "base": "RED", "final": "PASS", "checks": "Seed first thread then restart same DATA with another thread and empty history; no context bleed" },
+    { "id": "C3.child-native-calculators-stream-gate", "base": "RED", "final": "PASS", "checks": "All three real native calculator tools; model gated by actual runtime SSE text frame; text exactly once, valid final and no fake SDK token stream" },
+    { "id": "C3.child-content-lane-false-no-sidechannel", "base": "RED", "final": "PASS", "checks": "Native calculator still runs; only finite plain-text final, no message/update/custom transcript leak" },
+    { "id": "E1.child-model-error-generic-no-fake-final", "base": "RED", "final": "PASS", "checks": "Real client receives bounded provider 400; exact generic adapter_failed error, no raw detail or successful final" },
+    { "id": "S1.child-idle-controls", "base": "PASS", "final": "PASS", "checks": "Authenticated unused cancel returns 404 with error run_not_active; idle forget returns 200 with status forgotten; not native C4/F1 evidence" }
+  ],
+  "expectedCounts": {
+    "BASE": { "tests": 15, "passed": 5, "failed": 10, "errors": 0, "skipped": 0, "exitCode": 1 },
+    "FINAL": { "tests": 15, "passed": 15, "failed": 0, "errors": 0, "skipped": 0, "exitCode": 0 }
+  },
+  "expectedBasePassIds": [
+    "N1.source-build-esm-identity",
+    "N2.native-calculator-json",
+    "N3.native-replay-messages",
+    "N4.native-stream-messages-values-gate",
+    "S1.child-idle-controls"
+  ],
+  "expectedRedIds": [
+    "A1.metadata-without-optional-sdk",
+    "A2.native-identity-public-alias-distinct-impostor",
+    "A3.configured-checkpointer-rejected-before-inference",
+    "C1.child-discovery-no-positional-target",
+    "C2.child-replay-restart-exactly-once",
+    "C2.child-empty-history-no-recall",
+    "C2.child-other-thread-no-recall",
+    "C3.child-native-calculators-stream-gate",
+    "C3.child-content-lane-false-no-sidechannel",
+    "E1.child-model-error-generic-no-fake-final"
+  ],
+  "proof": {
+    "owner": "Parent integrator; no cloud dispatch by fixture author",
+    "venue": "One existing run-core1d8189bf venue; no new runner/kit",
+    "authoringOrder": "Commit these exact tests-only fixture bytes on baseline before adapter implementation. No pre-implementation runtime RED dispatch.",
+    "executionOrder": ["FINAL candidate HEAD", "BASE tests-only RED"],
+    "nativeControlsFirstWithinEachPhase": true,
+    "sameBytes": "Both phases must use the identical frozen fixture manifest/payload, compiled project, SDK installation, lock and image ID. Bind tests-only and candidate commits externally before dispatch.",
+    "stdout": "One langgraph-zero-proof JSON record per invocation, with every exact ID, counts/errors/skips, complete and partitionMatched, manifest/source/artifact/runtime/registry before-after digests, SDK versions, transitive inventory, lock hash, image ID and installed-adapter inventory. Child stdout/stderr are counted, never echoed.",
+    "acceptance": "Require every listed ID exactly once, expected counts and exact failed-ID partition, complete=true, partitionMatched=true and fatal=null. BASE remains exit 1. FINAL is exit 0 only for 15 actual passes. Wrapper exit 0, empty normalized IDs, imports failing before cases, skips or partial execution are not PASS.",
+    "imageBinding": "Parent supplies actual sha256 image ID as argument and cross-checks venue metadata. Fixture reports the supplied identity but cannot independently attest container isolation.",
+    "dockerIfUsed": "Node 22.18+; provision npm dependencies and compile project only in image-build/registry-enabled prepare. Runtime: network none, nonroot, read-only root, cap-drop ALL, no-new-privileges; HOME/evidence in /tmp tmpfs; stdout to existing kit logs. No writable host bind."
+  },
+  "commands": [
+    { "stage": "CLOUD_PREPARE_ONLY", "command": "npm install --ignore-scripts --no-audit --no-fund --prefix \"$FIXTURE\"", "requires": "FIXTURE is the frozen fixture root in the existing cloud prepare/image build; generate and retain package-lock.json. No install in runtime proof." },
+    { "stage": "CLOUD_PREPARE_ONLY", "command": "node \"$FIXTURE/build.mjs\"", "requires": "Fresh project/ output; writes BUILD-RECORD.json and binds actual versions, inventory, lock and compiled artifact. Refuses stale output." },
+    { "stage": "CLOUD_FINAL_FIRST", "command": "env -i PATH=\"$PATH\" HOME=/tmp node \"$FIXTURE/run.mjs\" \"$CANDIDATE_RUNTIME\" FINAL \"$IMAGE_ID\"", "requires": "Actual installed candidate runtime.mjs, existing isolated venue, Node 22.18+, image ID sha256 digest; expect 15 PASS and exit 0." },
+    { "stage": "CLOUD_BASE_SECOND", "command": "env -i PATH=\"$PATH\" HOME=/tmp node \"$FIXTURE/run.mjs\" \"$BASE_RUNTIME\" BASE \"$IMAGE_ID\"", "requires": "Actual installed tests-only baseline runtime.mjs with no native adapter; identical prepared fixture bytes; expect 5 PASS, exactly 10 named assertion REDs, exit 1." }
+  ],
+  "limits": [
+    "No local Node/Python execution, parser, compiler, test, lint, build, install, Docker or cloud proof was run during authoring. Syntax and runtime compatibility remain unverified until the parent's one cloud run.",
+    "Only model I/O is simulated. No provider quality, live inference, deployment, production, general graph-state or arbitrary graph serialization claim.",
+    "Caller-mediated replay only. Official graph has no checkpointer; same DATA restart does not prove native storage, SQLite, save or recovery.",
+    "Configured-checkpointer guard covers the native true sentinel using a separate compiled object; concrete checkpoint backends and their persistence/deletion are intentionally not provisioned or certified. Parent public docs must state the unsupported configuration.",
+    "Unused cancel and idle forget responses only; no native cooperative cancellation, active-run fencing, native checkpoint deletion, C4 or F1 certificate.",
+    "TypeScript project build-stage integration is still missing from deployment SliceA; esbuild preparation is not vanilla Node execution of uncompiled TS.",
+    "No generated lock, installed dependency inventory, compiled artifact hash, image identity, RED execution or PASS result is claimed by this manifest. These are emitted/bound only during cloud prepare/proof.",
+    "No adapter, product documentation, existing langgraph-js fixture, git state, credentials or configuration was changed."
+  ],
+  "files": [
+    { "path": "PROGRESS.json", "sha256": "170c51f066fb4bf4f72c436f2586785156687a31b646e1b61109a41431d461a3" },
+    { "path": "package.json", "sha256": "47d64c87b26c6499e2acc85f78516777bc7d934b52dd8c279b37c47dd6363f99" },
+    { "path": "build.mjs", "sha256": "936ac142518a472a74670d7af09a84347dbbad12972a9aebb3b6904c3a75330c" },
+    { "path": "model-boundary.mjs", "sha256": "a31208f8d28c2765f335d529b7647b9650d06911659a29747a64e30ce7e0733c" },
+    { "path": "child-wire.mjs", "sha256": "0224000449c2fa9963a1f63519adb9e63d25718dcac61d5421eb9e184bff2e1e" },
+    { "path": "metadata-probe.mjs", "sha256": "7065e73a5ed9f0463f51a9bc65e31085c0e207ea96d022019b11cd50cd2110cc" },
+    { "path": "run.mjs", "sha256": "6c9c3ea7b89e1dc7dc95bea817d68717afe60b41a7d3556bbdb7e923ddc3d812" },
+    { "path": "source/agent.ts", "sha256": "bcd301ec79fe66a0b4b0745797409056aad6073da2226659161add67148b65af" },
+    { "path": "source/upstream-definition.txt", "sha256": "de435c4042018908ea639fdb3908d6c25e5147daaa3b3edb29bb720587d7d6f4" },
+    { "path": "DOCS-LICENSE", "sha256": "98af1351ea856e008c835bc89a312905960a318072f950732bf346c741027c7d" },
+    { "path": "LANGGRAPH-LICENSE", "sha256": "dbeab89f4ab409184f943dd1b882c3ece706b365eabc3569844e095cea247cde" },
+    { "path": "PROVENANCE.json", "sha256": "e34fc0d217535395ca59ca6be7c42d0a6972f7504650f34370b1eae2262b790e" }
+  ],
+  "manifestHashRule": "Hash this manifest externally after final write; self hash is intentionally not embedded. Runtime stdout reports the exact manifest SHA-256."
+}

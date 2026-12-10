@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/sqlite-vector.md": {
+      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10291-10292": [{ "text": "scope: record.scope,", "sha": "c6efeaa131b1" }],
+      "packages/core/src/runtime.ts:9233-9261": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "e877aef0a867" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:117-124": [{ "text": "/** Validate a table prefix as the SQL IDENTIFIER it is. Nothing here is ever interpolated into SQL", "sha": "0f7538ffa63f" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:129-148": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "42125857d3aa" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:174-198": [{ "text": "private constructor(db: SqliteVectorDatabase, private readonly options: SqliteVectorStoreOptions, ownsDatabase: boolean, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "309e549dd8eb" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:200-208": [{ "text": "static async open(databasePath: string, options: SqliteVectorStoreOptions = {}): Promise<SqliteVectorMemoryStore> {", "sha": "e3ba5cf8c18f" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:210-216": [{ "text": "private ensureSchema(): void {", "sha": "ffac2b9487de" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:218-221": [{ "text": "describe(): Pick<MemoryConnectorDescriptor, \"capabilities\"> & { readonly retrievalMode: \"exact\" } {", "sha": "41afec7703b0" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:237-239": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:245-253": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "3f1c486b1ecf" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "3f1c486b1ecf" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:260-280": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "98eca5d49000" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:294-315": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ecc41403451f" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:345-382": [{ "text": "async indexVectors(): Promise<number> {", "sha": "43825b6c2afc" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:387-403": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "0e8503c75eff" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:428-434": [{ "text": "async close(): Promise<void> {", "sha": "207d753e8d6a" }],
+      "packages/memory/src/backends/memory-sqlite-vector.ts:46-55": [{ "text": "* ## Why this is NOT called \"sqlite-vec\"", "sha": "103a2933eed7" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
+      "packages/memory/src/memory-lexical-default.ts:149-157": [{ "text": "export function resolveStoreLexicalRecall(requested: MemoryLexicalRequest): MemoryLexicalRecall | undefined {", "sha": "0eb9b910d909" }],
+      "packages/memory/src/stores/memory.ts:10302-10310": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:5597-5623": [{ "text": "function ownDataValue(value: unknown, key: PropertyKey): unknown {", "sha": "bc0b49e97e1a" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

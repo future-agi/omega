@@ -1,0 +1,650 @@
+{
+  "id": "trace_release-2-4-0",
+  "taskId": "release-2-4-0",
+  "endpoints": [
+    {
+      "id": "agent:lead",
+      "kind": "human",
+      "name": "Release lead"
+    },
+    {
+      "id": "agent:writer",
+      "kind": "agent",
+      "agentId": "writer",
+      "name": "Writer"
+    },
+    {
+      "id": "agent:editor",
+      "kind": "agent",
+      "agentId": "editor",
+      "name": "Editor"
+    }
+  ],
+  "events": [
+    {
+      "id": "evt_task_release-2-4-0_draft",
+      "kind": "agent.task.delegated",
+      "timestamp": "2026-09-25T09:00:00.000Z",
+      "task": {
+        "id": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "objective": "Draft the 2.4.0 release notes.",
+        "status": "accepted",
+        "successCriteria": [],
+        "expectedEvidence": [
+          "notes/2.4.0.md"
+        ],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T09:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-plan/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "draft",
+          "phase": "delegate",
+          "title": "Draft the notes",
+          "priority": "normal",
+          "dependsOn": []
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-plan/v0",
+        "planId": "release-2-4-0",
+        "phase": "delegate",
+        "workItemId": "draft"
+      }
+    },
+    {
+      "id": "evt_task_release-2-4-0_announce",
+      "kind": "agent.task.delegated",
+      "timestamp": "2026-09-25T09:00:00.000Z",
+      "task": {
+        "id": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "objective": "Write the announcement post for 2.4.0.",
+        "status": "accepted",
+        "successCriteria": [],
+        "expectedEvidence": [
+          "blog/2.4.0.md"
+        ],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T09:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-plan/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "announce",
+          "phase": "delegate",
+          "title": "Write the announcement",
+          "priority": "normal",
+          "dependsOn": [
+            "draft"
+          ]
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-plan/v0",
+        "planId": "release-2-4-0",
+        "phase": "delegate",
+        "workItemId": "announce"
+      }
+    },
+    {
+      "id": "evt_msg_release-2-4-0_draft_delegate",
+      "kind": "agent.message.sent",
+      "timestamp": "2026-09-25T09:00:00.000Z",
+      "message": {
+        "id": "msg_release-2-4-0_draft_delegate",
+        "taskId": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "intent": "delegation",
+        "content": {
+          "workItemId": "draft",
+          "title": "Draft the notes",
+          "objective": "Draft the 2.4.0 release notes.",
+          "successCriteria": [],
+          "dependsOn": [],
+          "expectedEvidence": [
+            "notes/2.4.0.md"
+          ]
+        },
+        "contentSummary": "Draft the notes",
+        "priority": "normal",
+        "timestamp": "2026-09-25T09:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-plan/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "draft",
+          "phase": "delegate"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-plan/v0",
+        "planId": "release-2-4-0",
+        "phase": "delegate",
+        "workItemId": "draft"
+      }
+    },
+    {
+      "id": "evt_msg_release-2-4-0_announce_delegate",
+      "kind": "agent.message.sent",
+      "timestamp": "2026-09-25T09:00:00.000Z",
+      "message": {
+        "id": "msg_release-2-4-0_announce_delegate",
+        "taskId": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "intent": "delegation",
+        "content": {
+          "workItemId": "announce",
+          "title": "Write the announcement",
+          "objective": "Write the announcement post for 2.4.0.",
+          "successCriteria": [],
+          "dependsOn": [
+            "draft"
+          ],
+          "expectedEvidence": [
+            "blog/2.4.0.md"
+          ]
+        },
+        "contentSummary": "Write the announcement",
+        "priority": "normal",
+        "timestamp": "2026-09-25T09:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-plan/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "announce",
+          "phase": "delegate"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-plan/v0",
+        "planId": "release-2-4-0",
+        "phase": "delegate",
+        "workItemId": "announce"
+      }
+    },
+    {
+      "id": "evt_commitment_release-2-4-0_draft",
+      "kind": "agent.commitment.updated",
+      "timestamp": "2026-09-25T09:00:00.000Z",
+      "commitment": {
+        "id": "commitment_release-2-4-0_draft",
+        "taskId": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "statement": "Deliver Draft the notes with reviewable evidence.",
+        "status": "accepted",
+        "dependencies": [],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T09:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-plan/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "draft",
+          "phase": "synchronize"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-plan/v0",
+        "planId": "release-2-4-0",
+        "phase": "synchronize",
+        "workItemId": "draft"
+      }
+    },
+    {
+      "id": "evt_commitment_release-2-4-0_announce",
+      "kind": "agent.commitment.updated",
+      "timestamp": "2026-09-25T09:00:00.000Z",
+      "commitment": {
+        "id": "commitment_release-2-4-0_announce",
+        "taskId": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "statement": "Deliver Write the announcement with reviewable evidence.",
+        "status": "accepted",
+        "dependencies": [
+          "draft"
+        ],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T09:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-plan/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "announce",
+          "phase": "synchronize"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-plan/v0",
+        "planId": "release-2-4-0",
+        "phase": "synchronize",
+        "workItemId": "announce"
+      }
+    },
+    {
+      "id": "evt_release-2-4-0_draft_succeeded",
+      "kind": "agent.task.completed",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "task": {
+        "id": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "objective": "Draft the 2.4.0 release notes.",
+        "status": "succeeded",
+        "successCriteria": [],
+        "expectedEvidence": [
+          "notes/2.4.0.md"
+        ],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "draft",
+          "phase": "synchronize",
+          "title": "Draft the notes",
+          "priority": "normal",
+          "dependsOn": [],
+          "actualEvidenceRefs": [
+            "notes/2.4.0.md"
+          ],
+          "progressStatus": "merged"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "synchronize",
+        "workItemId": "draft",
+        "evidenceRefs": [
+          "notes/2.4.0.md"
+        ],
+        "progressStatus": "merged"
+      }
+    },
+    {
+      "id": "evt_release-2-4-0_draft_commitment_merged",
+      "kind": "agent.commitment.updated",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "commitment": {
+        "id": "commitment_release-2-4-0_draft",
+        "taskId": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "statement": "Deliver Draft the notes with reviewable evidence.",
+        "status": "fulfilled",
+        "dependencies": [],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "draft",
+          "phase": "synchronize",
+          "progressStatus": "merged"
+        },
+        "evidenceRefs": [
+          "notes/2.4.0.md"
+        ]
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "synchronize",
+        "workItemId": "draft"
+      }
+    },
+    {
+      "id": "evt_msg_release-2-4-0_draft_review",
+      "kind": "agent.message.sent",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "message": {
+        "id": "msg_release-2-4-0_draft_review",
+        "taskId": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:editor",
+          "kind": "agent",
+          "agentId": "editor",
+          "name": "Editor"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "intent": "approval",
+        "content": {
+          "workItemId": "draft",
+          "status": "accepted",
+          "evidenceRefs": [
+            "notes/2.4.0.md"
+          ]
+        },
+        "contentSummary": "{\"workItemId\":\"draft\",\"status\":\"accepted\",\"evidenceRefs\":[\"notes/2.4.0.md\"]}",
+        "artifactRefs": [
+          "notes/2.4.0.md"
+        ],
+        "timestamp": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "phase": "review",
+          "workItemId": "draft"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "review",
+        "workItemId": "draft"
+      }
+    },
+    {
+      "id": "evt_msg_release-2-4-0_draft_integrate",
+      "kind": "agent.message.sent",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "message": {
+        "id": "msg_release-2-4-0_draft_integrate",
+        "taskId": "task_release-2-4-0_draft",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "intent": "status",
+        "content": {
+          "workItemId": "draft",
+          "merged": true,
+          "evidenceRefs": [
+            "notes/2.4.0.md"
+          ]
+        },
+        "contentSummary": "{\"workItemId\":\"draft\",\"merged\":true,\"evidenceRefs\":[\"notes/2.4.0.md\"]}",
+        "artifactRefs": [
+          "notes/2.4.0.md"
+        ],
+        "timestamp": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "phase": "integrate",
+          "workItemId": "draft"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "integrate",
+        "workItemId": "draft"
+      }
+    },
+    {
+      "id": "evt_release-2-4-0_announce_succeeded",
+      "kind": "agent.task.completed",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "task": {
+        "id": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "objective": "Write the announcement post for 2.4.0.",
+        "status": "succeeded",
+        "successCriteria": [],
+        "expectedEvidence": [
+          "blog/2.4.0.md"
+        ],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "announce",
+          "phase": "synchronize",
+          "title": "Write the announcement",
+          "priority": "normal",
+          "dependsOn": [
+            "draft"
+          ],
+          "actualEvidenceRefs": [
+            "blog/2.4.0.md"
+          ],
+          "progressStatus": "merged"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "synchronize",
+        "workItemId": "announce",
+        "evidenceRefs": [
+          "blog/2.4.0.md"
+        ],
+        "progressStatus": "merged"
+      }
+    },
+    {
+      "id": "evt_release-2-4-0_announce_commitment_merged",
+      "kind": "agent.commitment.updated",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "commitment": {
+        "id": "commitment_release-2-4-0_announce",
+        "taskId": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:writer",
+          "kind": "agent",
+          "agentId": "writer",
+          "name": "Writer"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "statement": "Deliver Write the announcement with reviewable evidence.",
+        "status": "fulfilled",
+        "dependencies": [
+          "draft"
+        ],
+        "createdAt": "2026-09-25T09:00:00.000Z",
+        "updatedAt": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "workItemId": "announce",
+          "phase": "synchronize",
+          "progressStatus": "merged"
+        },
+        "evidenceRefs": [
+          "blog/2.4.0.md"
+        ]
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "synchronize",
+        "workItemId": "announce"
+      }
+    },
+    {
+      "id": "evt_msg_release-2-4-0_announce_review",
+      "kind": "agent.message.sent",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "message": {
+        "id": "msg_release-2-4-0_announce_review",
+        "taskId": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "intent": "approval",
+        "content": {
+          "workItemId": "announce",
+          "status": "accepted",
+          "evidenceRefs": [
+            "blog/2.4.0.md"
+          ]
+        },
+        "contentSummary": "{\"workItemId\":\"announce\",\"status\":\"accepted\",\"evidenceRefs\":[\"blog/2.4.0.md\"]}",
+        "artifactRefs": [
+          "blog/2.4.0.md"
+        ],
+        "timestamp": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "phase": "review",
+          "workItemId": "announce"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "review",
+        "workItemId": "announce"
+      }
+    },
+    {
+      "id": "evt_msg_release-2-4-0_announce_integrate",
+      "kind": "agent.message.sent",
+      "timestamp": "2026-09-25T10:00:00.000Z",
+      "message": {
+        "id": "msg_release-2-4-0_announce_integrate",
+        "taskId": "task_release-2-4-0_announce",
+        "from": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "to": {
+          "id": "agent:lead",
+          "kind": "human",
+          "name": "Release lead"
+        },
+        "intent": "status",
+        "content": {
+          "workItemId": "announce",
+          "merged": true,
+          "evidenceRefs": [
+            "blog/2.4.0.md"
+          ]
+        },
+        "contentSummary": "{\"workItemId\":\"announce\",\"merged\":true,\"evidenceRefs\":[\"blog/2.4.0.md\"]}",
+        "artifactRefs": [
+          "blog/2.4.0.md"
+        ],
+        "timestamp": "2026-09-25T10:00:00.000Z",
+        "metadata": {
+          "protocol": "omega-agent-orchestration-receipt/v0",
+          "planId": "release-2-4-0",
+          "phase": "integrate",
+          "workItemId": "announce"
+        }
+      },
+      "metadata": {
+        "protocol": "omega-agent-orchestration-receipt/v0",
+        "planId": "release-2-4-0",
+        "phase": "integrate",
+        "workItemId": "announce"
+      }
+    }
+  ],
+  "startedAt": "2026-09-25T09:00:00.000Z",
+  "metadata": {
+    "protocol": "omega-agent-orchestration-plan/v0",
+    "planId": "release-2-4-0",
+    "objective": "Ship the 2.4.0 release notes."
+  }
+}

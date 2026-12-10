@@ -1,0 +1,5 @@
+/mode auto-edit
+/task-tree run Write NOTE.md naming the test command, check it, then sum up --until-done
+/tasks
+/merge-task bg-1
+/task-tree drive --until-done

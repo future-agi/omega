@@ -1,0 +1,264 @@
+# IBM watsonx.ai
+<!-- page: type=integration status=ready evidence=ci-replay vendor=ibm package=@omega/core import=@omega/core -->
+
+Run agents on models IBM watsonx.ai hosts, such as IBM Granite, by writing `watsonx:<model_id>` as the agent's model. Omega exchanges your IBM Cloud API key for an access token and calls watsonx.ai's chat API with `WatsonxChatProvider`.
+
+## When to use
+
+- **IBM Granite and other models in your watsonx.ai project.** See the [Minimal example](#minimal-example).
+- **A region other than Dallas.** Set `WATSONX_AI_URL`; see [Set up](#set-up).
+- **Typed JSON that `runJson` checks and repairs.** See [Get typed JSON](../../how-to/models/get-typed-json.md).
+
+## When not to use
+
+- **Typed JSON the vendor enforces.** This route puts the schema in the prompt; use [OpenAI](openai.md) or [Anthropic](anthropic.md) ([native structured output](../../components/structured-output.md#native-structured-output)).
+- **No IBM Cloud project.** Use [OpenRouter](openrouter.md) for one key and many vendors.
+- **Tests and CI with no key.** Use [Scripted and echo models](scripted-and-echo.md).
+- **A spend cap without your own prices.** Omega has no built-in price for watsonx.ai models, and knows the context windows of [DeepSeek models](../../components/context-engineering-options.md#modelcontextwindow) only: set a [price](../../how-to/models/cap-spend.md#price-the-model) and [`windowMax`](../../components/context-engineering-options.md#modelcontextwindow), or use [`vertex:gemini-3.5-flash`](vertex-ai.md), which has a built-in price.
+
+## At a glance
+
+<!-- table: matrix -->
+| Capability | Supported | Notes |
+| --- | --- | --- |
+| Tool calls | yes | A tool name is sent with each character other than letters, digits, `_` and `-` replaced by `_`, and mapped back |
+| Streaming | yes | watsonx.ai's `chat_stream` path; the runtime streams by default |
+| Token usage | yes | `prompt_tokens`, `completion_tokens` and `total_tokens` |
+| Image input | yes | Sent as `image_url` parts; the model you name must accept images |
+| File, audio and video input | no | Refused before the request is sent |
+| Temperature, output cap | yes | `temperature`, and `max_tokens` for a spend budget's cap |
+| Tool choice | yes | Sent as `tool_choice_option` |
+| Reasoning effort | partial | Through `createWatsonxChatProvider`'s `reasoningEffort` |
+| Built-in price | no | A spend budget needs your price for the model |
+
+- **Model id:** `watsonx:<model_id>`, for example `watsonx:ibm/granite-4-h-small`. Everything after the first colon is sent as `model_id`.
+- **Key:** `WATSONX_AI_APIKEY`, an IBM Cloud API key. It is exchanged at `https://iam.cloud.ibm.com/identity/token` for an access token, which is sent as `Authorization: Bearer <token>`; the key does not go to watsonx.ai.
+- **Project:** `WATSONX_AI_PROJECT_ID`, sent as `project_id`. The project is what watsonx.ai bills.
+- **Endpoint:** `POST <url>/ml/v1/text/chat?version=2026-04-20`, and `/ml/v1/text/chat_stream` for a streaming call. `<url>` is `WATSONX_AI_URL`, `https://us-south.ml.cloud.ibm.com` (Dallas) when unset.
+
+<details><summary>Source</summary>
+
+The route and its variables: `packages/core/src/native-protocol-routes.ts:32-45`, `packages/core/src/watsonx-chat.ts:178-209`. The provider, which reuses the Chat Completions provider's messages, tools and stream reading: `packages/core/src/watsonx-chat.ts:105-170`. The URL and body: `packages/core/src/watsonx-chat.ts:215-243`. The token exchange: `packages/core/src/watsonx-iam.ts:23-58`. The matrix is asserted by `packages/core/src/watsonx-chat.test.ts` and `examples/docs/integrations/models/im3/watsonx.test.ts`.
+
+</details>
+
+## Set up
+
+<!-- steps -->
+### Create a key and find your project
+
+Create an IBM Cloud API key under **Manage > Access (IAM) > API keys**, and copy the project id from your watsonx.ai project's **Manage** tab. The project needs a watsonx.ai Runtime service associated with it; IBM bills that service for the calls.
+
+### Set the variables
+
+Not run by CI:
+
+```text
+export WATSONX_AI_APIKEY="<your IBM Cloud API key>"
+export WATSONX_AI_PROJECT_ID="<your watsonx.ai project id>"
+export WATSONX_AI_URL="https://eu-de.ml.cloud.ibm.com"   # only outside Dallas
+```
+
+The provider reads them when it is built, and `runAgent` builds it when the run starts. Unlike other prefixes, a missing key or project stops the run there, before any request, with an error naming the variable.
+
+### Choose a model
+
+Put the watsonx.ai model id after the prefix, such as `ibm/granite-4-h-small`. Your region and plan decide which models answer; Omega checks none.
+<!-- /steps -->
+
+## Minimal example
+
+The weather agent from the quickstart, on a model watsonx.ai hosts:
+
+<!-- include: examples/docs/integrations/models/im3/watsonx.ts#L3-L26 -->
+```ts
+import { runAgent, tool } from "@omega/core";
+
+const getWeather = tool({
+  name: "get_weather",
+  description: "Today's forecast for a city.",
+  inputSchema: { city: "string" },
+  execute: ({ city }: { city: string }) => ({ city, forecast: "sunny, 24 degrees" })
+});
+
+export async function main() {
+  const result = await runAgent(
+    {
+      name: "Weather helper",
+      instructions: "Call get_weather, then answer in one sentence.",
+      model: "watsonx:ibm/granite-4-h-small", // (1)
+      tools: [getWeather]
+    },
+    "What's the weather in Lisbon today?"
+  );
+  console.log(result.content);
+  return result;
+}
+
+if (process.argv[1] === import.meta.filename) await main();
+```
+
+<!-- annotations -->
+1. `watsonx:` picks watsonx.ai and its three variables. watsonx.ai receives `ibm/granite-4-h-small` as `model_id`.
+
+> [!NOTE]
+> Tested in CI against scripted IBM Cloud and watsonx.ai replies; CI calls neither.
+
+Run against scripted replies, the example sends these three requests. The key and project show the variables their values come from:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/models/im3/watsonx-output.ts -->
+```text
+request 1: POST https://iam.cloud.ibm.com/identity/token
+  body: grant_type urn:ibm:params:oauth:grant-type:apikey, apikey <WATSONX_AI_APIKEY>
+request 2: POST https://us-south.ml.cloud.ibm.com/ml/v1/text/chat_stream?version=2026-04-20
+  authorization: Bearer iam-access-token
+  body: model_id "ibm/granite-4-h-small", project_id "<WATSONX_AI_PROJECT_ID>", tools [get_weather]
+request 3: POST https://us-south.ml.cloud.ibm.com/ml/v1/text/chat_stream?version=2026-04-20
+  body: tool result {"city":"Lisbon","forecast":"sunny, 24 degrees"}
+answer: In Lisbon today it is sunny and 24 degrees.
+```
+
+- **One token exchange** serves both calls: the provider stops reusing the token five minutes before it expires, and mints another, once, when watsonx.ai answers `401`.
+- **The second request** carries the tool's result. The test also checks that usage adds up both calls, and that `WATSONX_AI_URL` moves every request to its region.
+
+> [!CAUTION]
+> This command calls IBM Cloud with your key, and IBM bills the calls.
+
+Not run by CI:
+
+```text
+node --import tsx examples/docs/integrations/models/im3/watsonx.ts
+```
+
+<details><summary>Source</summary>
+
+The token cache and the retry after a `401`: `packages/core/src/native-provider-support.ts:112-128`, `packages/core/src/watsonx-chat.ts:226-230`.
+
+</details>
+
+## Live smoke test
+
+`examples/docs/integrations/models/live/watsonx.live.test.ts` runs an agent that must call an `add` tool, then answer in a `{ sum, sentence }` schema. It needs `WATSONX_AI_APIKEY` and `WATSONX_AI_PROJECT_ID` (and `WATSONX_AI_URL` outside Dallas), and is skipped as `KEY-PENDING` without them. Its keyless half runs in CI: it checks that the route calls `iam.cloud.ibm.com` and carries the schema in the system prompt, with no native format field.
+
+**Status:** key pending. The output on this page comes from scripted replies, not a live call.
+
+> [!CAUTION]
+> This command calls IBM watsonx.ai, and IBM bills the calls.
+
+Not run by CI:
+
+<!-- verified-by: examples/docs/integrations/models/live/watsonx.live.test.ts -->
+```text
+WATSONX_AI_APIKEY=<key> WATSONX_AI_PROJECT_ID=<project id> node --import tsx --test examples/docs/integrations/models/live/watsonx.live.test.ts
+```
+
+## Options
+
+`createWatsonxChatProvider` builds the same provider with every option: a deployment space instead of a project, a token you mint yourself (for example on IBM Cloud Pak for Data), another `version`, or a reasoning effort.
+
+<!-- include: examples/docs/integrations/models/im3/watsonx-provider.ts#L3-L23 -->
+```ts
+import { createWatsonxChatProvider, runAgent } from "@omega/core";
+
+export function watsonxInSpace(spaceId: string, mintToken: () => Promise<string>) {
+  return createWatsonxChatProvider({
+    model: "ibm/granite-4-h-small",
+    spaceId, // (1)
+    token: mintToken, // (2)
+    baseUrl: "https://eu-de.ml.cloud.ibm.com" // (3)
+  });
+}
+
+export async function main(spaceId: string, mintToken: () => Promise<string>) {
+  const watsonx = watsonxInSpace(spaceId, mintToken);
+  const result = await runAgent(
+    { name: "Helper", instructions: "Answer in one sentence.", model: watsonx.id }, // (4)
+    "What is the capital of Portugal?",
+    { providers: [watsonx] }
+  );
+  console.log(result.content);
+  return result;
+}
+```
+
+<!-- annotations -->
+1. Sent as `space_id` instead of `project_id`.
+2. Called before every request; what it returns is sent as the bearer token, and no key is exchanged.
+3. The Frankfurt region; requests go to `<baseUrl>/ml/v1/text/chat_stream`.
+4. `watsonx:ibm/granite-4-h-small`, the provider's id. With `providers` given, `runAgent` builds nothing from the string.
+
+The test checks the request's URL, `space_id` and bearer token, and that no token exchange happens.
+
+<!-- fields: WatsonxChatProviderOptions -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `model` | `string` | Yes | — | The watsonx.ai model id, such as `"ibm/granite-4-h-small"`, sent as `model_id`. |
+| `id` | `string` | No | — | The provider id that agents name in `model`. When absent, `watsonx:<model>`. |
+| `apiKey` | `string` | No | — | An IBM Cloud API key, exchanged for an IAM access token before the first call. Set this or `token`. |
+| `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request, in place of the IAM exchange (for example a token your own code refreshes). Set this or `apiKey`. |
+| `projectId` | `string` | No | — | The project the calls are billed to, sent as `project_id`. Set this or `spaceId`. |
+| `spaceId` | `string` | No | — | A deployment space, sent as `space_id`, in place of a project. |
+| `baseUrl` | `string` | No | `"https://us-south.ml.cloud.ibm.com"` | The regional API root; requests go to `<baseUrl>/ml/v1/text/chat`. |
+| `apiVersion` | `string` | No | `"2026-04-20"` | The `version` query parameter, a date. |
+| `iamTokenUrl` | `string` | No | `"https://iam.cloud.ibm.com/identity/token"` | Where the API key is exchanged for an access token. |
+| `reasoningEffort` | `string` | No | — | Sent as `reasoning_effort` (`"low"`, `"medium"`, `"high"`). A request's own `reasoningEffort` wins. |
+| `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
+| `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when the service has sent nothing for this long (no response headers yet, or no new part of the answer); an answer that keeps arriving is never cut. A value of 0 or less turns it off. The IAM token exchange is a separate request, aborted after this long in all (0 or less: never). |
+| `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one model call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
+| `fetch` | `typeof fetch` | No | — | The `fetch` implementation for the IAM exchange and the model calls. When absent, the global `fetch` as it is at build time, sent through the undici global dispatcher with no 300 s limit (`globalModelFetch()`). |
+
+<!-- /fields -->
+
+- **`model`** is sent as `model_id`; **`id`** is `watsonx:<model>` unless you set it, the same id the prefix gives.
+- **`apiKey`** is exchanged for an access token before the first call. **`token`** replaces the exchange: it is called before every request, and its value is sent as the bearer. One of the two is required; without either the provider throws when it is built.
+- **`projectId`** or **`spaceId`** names what the calls bill; one is required.
+- **`baseUrl`** picks the region, such as `https://eu-de.ml.cloud.ibm.com` or `https://jp-tok.ml.cloud.ibm.com`. Use the region your project is in.
+- **`apiVersion`** is the `version` date watsonx.ai reads the request with. Change it only to pin an older behaviour.
+- **`iamTokenUrl`** is where the key is exchanged; change it for a private IAM endpoint.
+- **`reasoningEffort`** is sent as `reasoning_effort` on every request; a request's own effort wins.
+- **`defaultHeaders`** are added to every request and replace the provider's own header of the same name.
+- **`timeoutMs`** aborts a model call that has received nothing for 300,000 ms by default, and the IAM token exchange once it has run that long. **`totalTimeoutMs`** bounds a whole model call.
+- **`fetch`** sends the token exchange and every model call, for a proxy or a test.
+
+<details><summary>Source</summary>
+
+The options: `packages/core/src/watsonx-chat.ts:42-99`. The checks when the provider is built: `packages/core/src/watsonx-chat.ts:118-126`.
+
+</details>
+
+## When a call fails
+
+| What happened | What you get |
+| --- | --- |
+| `WATSONX_AI_APIKEY` or `WATSONX_AI_PROJECT_ID` is unset | `watsonx:<model> needs an IBM Cloud API key: set WATSONX_AI_APIKEY, …` or `… needs a project: set WATSONX_AI_PROJECT_ID, …`, when the run starts |
+| IBM Cloud refuses the key | `Model provider watsonx:<model> failed to get an IBM Cloud IAM token: <status> <body>`; the body has the API key and other secret shapes masked and is cut to 500 characters, or reads `[body withheld]` when the key is still in it after masking |
+| watsonx.ai answers with an HTTP error, such as `404` for a model your region does not have | `Model provider watsonx:<model> failed: <status> <body>`; a `401` is retried once with a fresh token first |
+| watsonx.ai does not answer in time | The call is aborted once nothing has arrived for 300,000 ms, or `timeoutMs` |
+
+<details><summary>Source</summary>
+
+`packages/core/src/watsonx-chat.ts:183-198`, `packages/core/src/watsonx-iam.ts:37-57`, `packages/core/src/watsonx-chat.ts:226-230`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - CI replays scripted IBM Cloud and watsonx.ai responses, so a change in either API is not caught by these tests.
+> - Only IBM Cloud's API-key exchange is built in. IBM Cloud Pak for Data and other self-managed installs need the `token` option.
+> - Without a spend budget no `max_tokens` is sent from the prefix, so the length of an answer is the model's default.
+> - Omega has no price for watsonx.ai models: a spend budget needs your price for each model id.
+> - The `reasoning_content` a reasoning model returns is not read.
+> - `top_p`, stop sequences, `time_limit` and watsonx.ai's guardrails are not sent.
+> - The IAM error body screen does not find the API key base64-wrapped, echoed in part, or in an encoding the screen does not decode: such a body shows with only secret shapes masked.
+
+## Related
+
+<!-- cards cols=2 -->
+- [Models and providers](../../components/models-and-providers.md): how a model string picks a provider, retries and routing.
+- [Model providers](index.md): every route Omega has.
+- [OpenAI-compatible endpoints](openai-compatible.md): the provider this one builds on.
+- [Streaming](../../components/streaming.md#publication-after-checks): live text or publication after checks.
+<!-- /cards -->

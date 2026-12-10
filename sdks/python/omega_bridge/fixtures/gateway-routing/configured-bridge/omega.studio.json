@@ -1,0 +1,8 @@
+{
+  "name": "gateway-configured-bridge",
+  "entries": [],
+  "bridge": {
+    "command": ["node", "/srv/omega/node_modules/@omega/studio-adapter-bridge/dist/runtimes.js"],
+    "env": ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"]
+  }
+}

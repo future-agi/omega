@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://futureagi.com/schemas/omega-studio-project.v1.json",
+  "title": "omega.studio.json",
+  "description": "The entries one `omega dev` serves.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "env": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "A dotenv file relative to the manifest, or a map of variable names to values. Execution only."
+    },
+    "http": {
+      "type": "object",
+      "description": "Trusted custom route and middleware declarations validated by omega serve."
+    },
+    "auth": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^\\.\\/(?:(?!\\.{1,2}\\/)[A-Za-z0-9_.-]+\\/)*[A-Za-z0-9_.-]+(?:\\.mjs:[A-Za-z_$][A-Za-z0-9_$]*|\\.py:[A-Za-z_][A-Za-z0-9_]*)(?![\\s\\S])"
+        },
+        "storeScope": {
+          "type": "string",
+          "enum": [
+            "principal"
+          ],
+          "description": "Opt in to per-user store namespaces taken from the verified storeNamespacePrefix attribute."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "threads": {
+      "type": "object",
+      "properties": {
+        "ttlMinutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sweepMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Sweep interval in minutes (default 5)."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "module": {
+            "type": "string",
+            "minLength": 1
+          },
+          "export": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "inputSchema": {
+            "type": "object"
+          },
+          "env": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "A dotenv file relative to the manifest, or a map of variable names to values. Execution only."
+          },
+          "contextSchema": {
+            "type": "object"
+          },
+          "configurable": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "module",
+          "export"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "build": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "integer",
+          "enum": [
+            22,
+            24
+          ],
+          "description": "The Node.js major the deployed image runs (default 22)."
+        },
+        "imageDistro": {
+          "type": "string",
+          "enum": [
+            "debian",
+            "wolfi"
+          ],
+          "description": "Runtime distribution (default debian); Wolfi requires an operator-supplied pinned runtime image."
+        },
+        "systemPackages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "System packages installed with apt-get on Debian or apk add --no-cache on Wolfi; optionally pinned, such as curl=8.10.1-r0 for Wolfi."
+        },
+        "dockerfileLines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Extra Dockerfile instructions run after the system packages: RUN, ENV, ARG, LABEL, WORKDIR, ADD, COPY --from and EXPOSE; no FROM; detected secret names and shapes are refused."
+        },
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "Exec-form argv run after the project bundle is added, before its SBOM, with no implicit shell: 1 to 64 arguments of 1 to 4096 characters."
+        },
+        "install": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "Exec-form argv that replaces the frozen dependency install (the lockfile is still required), with no implicit shell: 1 to 64 arguments of 1 to 4096 characters."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "How `omega deploy` builds the project's image. Studio does not read it."
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "additionalProperties": false
+}

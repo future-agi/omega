@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop chat</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 38rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; background: #f5f7ff; }
+    #log { min-height: 12rem; border: 1px solid #ccd3ee; border-radius: 8px; padding: 0.75rem; background: #fff; }
+    .you { color: #57606a; } .card { border: 1px solid #b6a6f4; background: #f3efff; padding: 0.5rem; border-radius: 6px; }
+    form { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+    input { flex: 1; padding: 0.5rem; border: 1px solid #ccd3ee; border-radius: 6px; }
+    button { padding: 0.5rem 1rem; border: 0; border-radius: 6px; background: #4b4bd8; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>Shop chat</h1>
+  <p>Ask about order A-1042 or A-1043, or ask to cancel one.</p>
+  <div id="log" aria-live="polite"></div>
+  <form id="chat">
+    <input id="message" autocomplete="off" placeholder="Where is my order A-1042?" required>
+    <button type="submit">Send</button>
+  </form>
+  <script>
+    const log = document.getElementById("log");
+    let threadId;
+    const line = (cls, text) => { const p = document.createElement("p"); p.className = cls; p.textContent = text; log.append(p); return p; };
+    async function decide(id, body, card) {
+      await fetch("/approvals/" + id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      card.remove();
+    }
+    function askApproval(data) {
+      const card = line("card", data.tool + " " + JSON.stringify(data.arguments) + " (" + data.reason + ")");
+      for (const [label, body] of [["Approve", { approved: true }], ["Store credit instead", { approved: true, arguments: { ...data.arguments, refundTo: "store_credit" } }], ["No", { approved: false }]]) {
+        const button = document.createElement("button"); button.textContent = label; button.type = "button";
+        button.onclick = () => decide(data.id, body, card); card.append(" ", button);
+      }
+    }
+    document.getElementById("chat").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("message"); const message = input.value; input.value = "";
+      line("you", "You: " + message);
+      const answer = line("bot", "Shop: ");
+      const response = await fetch("/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, threadId }) });
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buffer += value;
+        for (let end; (end = buffer.indexOf("\n\n")) >= 0; ) {
+          const [e, d] = buffer.slice(0, end).split("\n"); buffer = buffer.slice(end + 2);
+          const data = JSON.parse(d.slice(6));
+          if (e.slice(7) === "thread") threadId = data.threadId;
+          else if (e.slice(7) === "delta") answer.textContent += data;
+          else if (e.slice(7) === "approval") askApproval(data);
+          else if (e.slice(7) === "error") answer.textContent += data.message;
+        }
+      }
+    });
+  </script>
+</body>
+</html>

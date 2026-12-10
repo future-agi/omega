@@ -1,0 +1,877 @@
+[
+ {
+  "store": "FileOmegaDelegatedWorkerAdapterStore (packages/core/src/delegated-worker-adapter-store.ts, RC1 f036096425cdb3841c6089c93a50ca7572ba0203)",
+  "verdict": "BOTH",
+  "severity": "P1. Acknowledged records can be lost: save() returns the record at :107, but the file and the in-memory map can drop it. Same-instance concurrent saves only happen on the opt-in worker-pool admission path (delegated-work-admission-routing.ts:190 Promise.all, which needs --worker-runtime-admission* routes or auto flags/config). Losing data across processes or instances needs two explicit `omega delegated-work` writer commands (adapter-save, code-worker-admit, worker-runtime admit with --adapter-store, pool children) running at the same time. They do share the default path .omega/delegated-worker-adapters.json. No server, Studio, Agents or society default constructs this store, and no UI polls it. If the release lead counts \"two parallel adapter-save runs on the default file\" as a default path, upgrade to P0.",
+  "classLines": "The class runs from packages/core/src/delegated-worker-adapter-store.ts:91 to :159. Shared fields: `private loaded = false` (:92), a one-shot cache flag that is never reset, and `private records = new Map()` (:93). The constructor (:95) takes filePath. The file does not import a lock: imports at :1-14 include no withFileStoreLock, and no method in the class takes any lock. The InMemory sibling (:68-89) has no awaits and is not file-backed, so it is out of scope.",
+  "methods": [
+   {
+    "name": "save",
+    "line": "97-108",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get",
+    "line": "110-113",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list",
+    "line": "115-118",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "load (private)",
+    "line": "120-147",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush (private)",
+    "line": "149-158",
+    "lock": "none",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "reachability": [
+   {
+    "path": "omega delegated-work adapter-save (explicit command; default store .omega/delegated-worker-adapters.json)",
+    "fileLine": "packages/cli/src/delegated-work-adapter-command.ts:119 (path default :369-373; dispatched cli-main.ts:2472)",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "One new instance per process and a single save, so there is no in-instance race. Two of these processes running at once on the same file is a cross-process lost update: each does load, set, then a full-map rename, and the last rename wins. That needs the user or a script to run them in parallel."
+   },
+   {
+    "path": "omega delegated-work adapter-run --adapter-id / adapter-list / adapter-get",
+    "fileLine": "packages/cli/src/delegated-work-adapter-command.ts:138, :255, :277",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Read-only, one new instance per process. A reader in another process cannot corrupt a writer's instance."
+   },
+   {
+    "path": "omega delegated-work code-worker-admit (save, or get when --adapter-id is given)",
+    "fileLine": "packages/cli/src/delegated-work-code-worker-admit-command.ts:101, :126-128 (cli-main.ts:2484/2686)",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "One save per invocation. Parallel admits on the same file give the same cross-process lost update as adapter-save."
+   },
+   {
+    "path": "worker-pool run with worker-runtime admission routes/auto (resolveDelegatedWorkWorkerPoolRuntimeAdmissions)",
+    "fileLine": "packages/cli/src/delegated-work-admission-routing.ts:189-190 (Promise.all over workers -> saveDelegatedWorkWorkerRuntimeAdmissionAdapter :603-616 -> store.save); called from cli-main.ts:4159",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "One instance, N concurrent save() calls on a fresh instance, which is the RACE shape. Opt-in only: requires --worker-runtime-admission[-route]/--worker-admission[-route] (:569-573), per-worker workerRuntimeAdmissionRecordId config, or auto flags/config (:409-418). When auto-routes are used, admissionRecord is synchronous (:196-197), so every save starts in the same tick."
+   },
+   {
+    "path": "delegated-work run with worker-runtime admission routes (sequential)",
+    "fileLine": "packages/cli/src/delegated-work-admission-routing.ts:81, :85-105 (for-await loop); cli-main.ts:4084",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Saves run one after another on a single instance, so this path is safe within the process."
+   },
+   {
+    "path": "mailbox worker run (pool child processes get --adapter-store, cross-process)",
+    "fileLine": "packages/cli/src/delegated-work-mailbox-worker-helpers.ts:98-100 (get), :113 (save on remote delivery fallback); pool child args delegated-work-worker-pool-helpers.ts:198-205",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Pool children are separate processes that share the same adapter file. A child saves only on the remote-server delivery fallback. Parallel children that save are unlocked cross-process writers."
+   },
+   {
+    "path": "omega worker-runtime admit/save with --adapter-store",
+    "fileLine": "packages/cli/src/worker-runtime-command.ts:178, :216 -> :505-510",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Only runs when --adapter-store is passed (:505-507). One save per process."
+   },
+   {
+    "path": "server / studio / Agents / society / SDK",
+    "fileLine": "none: an in-memory scan of every packages/ blob at RC1 finds the class only in packages/core (definition, index.ts:314 re-export, its test) and packages/cli",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "No route or default runtime constructs this store, and no polling UI reads it."
+   }
+  ],
+  "defaultReachable": false,
+  "interleaving": "RACE, which is the durable-1 shape limited to the first-load window. load() is guarded by `if (this.loaded) return` (:121-123). After one load has finished, get/list never replace this.records again, so a long-lived instance that pollers hit after warm-up is not racy. Before loaded=true, every caller (save :98, get :111, list :116) starts its own readFile (:125). Each one that resolves replaces the shared map with `this.records = next` (:140) when the file exists; on ENOENT nothing is assigned (:141-145). flush() reads this.records only after `await mkdir` (:150), at :154, then awaits writeFile (:156) and rename (:157). Example on a fresh instance over an existing file: save(A) finishes load, so this.records=M1 with A set (:105), then suspends in mkdir (:150). get(x) or save(B), whose readFile was already in flight, then resolves and sets this.records=M2 (:140), a file snapshot without A. save(A)'s flush resumes and serializes M2 at :154, so A is missing from the file and from memory even though save(A) resolves with A (:107). With 30 concurrent saves on a fresh instance, every overlapping load overwrites the map the earlier saves wrote into. A get/list poller started in the same window does the same.\n\nUNLOCKED_WRITERS (a) cross-instance/process stale cache. `loaded` is never reset, so an instance never sees writes made by another instance or process after its first load. Instance P1 loads {S}. P2 loads {S}, saves B, and the file is {S,B}. P1 saves A and flushes its full map {S,A} (:154-157), so B, already acknowledged, is gone. No overlap is needed, only two instances alive at once. Concurrent processes get the same result: load, set, rename, last writer wins.\n\nUNLOCKED_WRITERS (b) same-instance concurrent flushes share one tmp path `${filePath}.${process.pid}.tmp` (:151). Two unserialized flushes can (i) both writeFile the tmp, then the first rename moves it and the second rename (:157) rejects with ENOENT, so that save() fails even though its record is in memory; or (ii) overlap their writes so the shorter payload lands last, either dropping a just-acknowledged record from the file or, when the two O_TRUNC opens interleave, leaving shorter-payload bytes followed by the tail of the longer one, which is invalid JSON. Every later load would then throw at :125 (not ENOENT, so it is rethrown at :142-143).",
+  "redTestOutline": "File: packages/core/src/delegated-worker-adapter-store-poll-race.test.ts (vitest; tmp dir via mkdtemp; build a valid manifest the same way packages/core/src/delegated-worker-adapter-store.test.ts does before its File store test at :77).\n\nTest 1, \"acknowledged saves survive concurrent first-load readers\" (RACE):\n- Seed: `await new FileOmegaDelegatedWorkerAdapterStore(p).save({ id: 'odwa-seed', manifest })`, so the file exists and load takes the assigning branch at :140.\n- `const store = new FileOmegaDelegatedWorkerAdapterStore(p)` (fresh, loaded=false).\n- Start 4 pollers on that same instance that loop until a `done` flag: two call `store.list()` and two call `store.get('odwa-seed')`, each with `await setImmediate`-style yields.\n- Fire `Promise.allSettled(Array.from({length:30},(_,i)=>store.save({ id:`odwa-race-${i}`, manifest, source:'race', tags:[`race-${i}`] })))` in the same tick as the pollers.\n- Set done and await the pollers.\n- Assert: every settled result is fulfilled (catches the ENOENT rename from the shared tmp at :151/:157).\n- Collect acknowledged ids, then `const reread = await new FileOmegaDelegatedWorkerAdapterStore(p).list()`.\n- Expect reread ids to contain 'odwa-seed' plus all 30 acknowledged ids, and `JSON.parse(readFile(p))` to succeed.\n- Also expect `await store.get(id)` to be defined for every acknowledged id (in-memory loss).\n- Expected red at RC1: concurrent loads replace this.records (:140) between set (:105) and the post-mkdir serialize (:154).\n\nTest 2, \"two instances do not drop each other's writes\" (UNLOCKED_WRITERS, deterministic):\n- `a = new File...(p)`, `b = new File...(p)`.\n- `await a.list(); await b.list()` to warm both caches.\n- `await a.save({id:'odwa-a', manifest})`, then `await b.save({id:'odwa-b', manifest})`.\n- Fresh `list()` must contain both ids.\n- Red at RC1: b flushes its stale cache, so odwa-a is lost.\n\nTest 3, \"concurrent writes on one instance\" (UNLOCKED_WRITERS):\n- `Promise.all` of 30 `store.save` calls on one warm instance (`await store.list()` first, so no load race), split 15 and 15 across two warm instances on the same path.\n- All must be fulfilled, a fresh read must have all 30 ids, and the file must be valid JSON.",
+  "fixOutline": "Follow the fw71 / FileDurableRunStore pattern (runs.ts:430-446). Readers get their own map, and only the locked writer assigns this.records. Drop the one-shot `loaded` cache so that a writer always re-reads under the lock and sees other processes' writes.\n\n1. Add `import { withFileStoreLock } from \"./file-store-lock.js\";` (file-store-lock.ts:8).\n2. Replace `private loaded = false;` (:92) with nothing, or keep a line-neutral comment. Keep `private records` (:93).\n3. Rewrite save (:97-108) as:\n   `return withFileStoreLock(this.filePath, \"delegated worker adapter store\", async () => { this.records = await this.readRecords(); const record = normalize(input); const current = this.records.get(record.id); if (current !== undefined) { assertIdentity(current, record); return current; } this.records.set(record.id, record); await this.flush(); return record; });`\n4. Make get (:111-112) `return (await this.readRecords()).get(id);`\n5. Make list (:116-117) `return filterOmegaDelegatedWorkerAdapterRecords(Array.from((await this.readRecords()).values()), filter);`\n6. Rename load to `private async readRecords(): Promise<Map<...>>` (:120-147). Delete the `loaded` guard (:121-123) and `this.loaded = true` (:146). Build `next` as today and `return next` instead of `this.records = next` (:140). On ENOENT return `new Map()`.\n7. Leave flush unchanged. It is now only reached under the lock, so the shared `${pid}.tmp` (:151) no longer collides inside a process, and the directory lock serializes processes.\n\nThe net line count is about the same: two lines of lock wrapper are added, and the loaded field and its guard lines are removed.",
+  "servedModel": "claude-opus-5-5",
+  "notes": "On await precision: the only read-side replace is load()'s `this.records = next` at :140, and it can only run before the first load completes (guard :121-123). After warm-up, get and list do not touch this.records, so a durable-1 style poller against a warm instance does no harm. The race needs concurrent first loads, which a fresh instance in the worker-pool Promise.all (admission-routing.ts:190) produces. When the file does not exist yet, load assigns nothing (:141-145). In that case the race reduces to the shared-tmp flush collision (:151/:157) plus the stale-cache problem. Callers were found by streaming `git ls-tree -r --name-only f036096 packages/` through `git cat-file --batch` with an in-memory python3 -I search. No grep -r or git grep was used, and no files were written."
+ },
+ {
+  "store": "FileWeakTaskDatasetStore",
+  "classLines": "packages/core/src/learning-dataset.ts:265-327",
+  "verdict": "RACE",
+  "severity": "P1 \u2014 explicit SDK opt-in exposure; no default product write path found. The built-in opt-in CLI commands only read and do not themselves exercise the loss.",
+  "defaultReachable": false,
+  "servedModel": "gpt-6.1-sol",
+  "methods": [
+   {
+    "name": "constructor(filePath) / field initialization",
+    "line": "packages/core/src/learning-dataset.ts:265-268",
+    "lock": "None. Initializes the mutable instance rows Map at line 266 and the private readonly filePath parameter property at line 268. No await.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "save(row)",
+    "line": "packages/core/src/learning-dataset.ts:270-282",
+    "lock": "withFileStoreLock(this.filePath, \"weak-task dataset store\", callback), line 271, covers reload, deduplication, Map mutation and flush. Replaces rows through reload at line 272; reads rows after that await at line 274; mutates rows at line 278; calls flush at line 279, which reads rows after awaiting mkdir. A duplicate fingerprint returns at line 276 without flushing.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get(fingerprint)",
+    "line": "packages/core/src/learning-dataset.ts:284-287",
+    "lock": "None. Awaited reload at line 285 replaces shared rows through line 313; reads that shared Map at line 286 after the await.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list(filter?)",
+    "line": "packages/core/src/learning-dataset.ts:289-292",
+    "lock": "None. Awaited reload at line 290 replaces shared rows through line 313; reads rows.values() at line 291 after the await.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "reload() [private]",
+    "line": "packages/core/src/learning-dataset.ts:294-314",
+    "lock": "Does not acquire a lock. Inherits save's lock only when invoked from save; get/list invoke it unlocked. Builds a local next Map at line 295, awaits readFile at line 297, normalizes/deduplicates local rows at lines 298-306, then unconditionally replaces this.rows at line 313, including on ENOENT. Does not read the previous shared rows Map.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush() [private]",
+    "line": "packages/core/src/learning-dataset.ts:316-326",
+    "lock": "Does not acquire a lock; its only class caller is locked save at line 279. Awaits mkdir at line 317, then reads filePath at line 318 and shared rows at line 322 to construct a local payload. JSON serialization occurs synchronously when evaluating writeFile arguments at line 324, before awaiting writeFile. Rename is awaited at line 325. No shared rows assignment.",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "interleaving": "At packages/core/src/learning-dataset.ts:272, writer W finishes reload with persisted snapshot S. An unlocked get/list reload starts reading the old file S (lines 285/290, 297). W inserts unique row X into this.rows at line 278 and enters flush, yielding at mkdir on line 317. The reader's readFile resolves with S; reload replaces this.rows with its independently built stale Map at line 313. W resumes and constructs payload.rows from the replaced Map at line 322, serializes it at line 324, renames it over the file at line 325, and returns normalized X successfully at line 280. X is acknowledged but absent from disk. The vulnerable gap is specifically between set at line 278 and the snapshot at line 322; a reader replacing rows after payload construction cannot alter that already-created payload. This is not UNLOCKED_WRITERS: save holds withFileStoreLock throughout (line 271). Its resolved-path promise queue and directory-lock execution are packages/core/src/file-store-lock.ts:13-23,31-45,64-68. The demonstrated interference requires a reader on the same instance; a reader on another instance/process has a different rows Map and cannot cause this replacement.",
+  "reachability": [
+   {
+    "path": "Explicit CLI: omega learn cohort --dataset <file> / omega learn export --dataset <file>",
+    "fileLine": "packages/cli/src/cli-main.ts:1158-1160; packages/cli/src/learn-command.ts:30-38,42-68,72-79",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Explicit command and --dataset are required. The gate branch returns before dataset construction. Cohort/export construct a fresh FileWeakTaskDatasetStore and call list exactly once at line 77; they never call its save. Their export file writes at lines 97-98 and 107 are not store.save operations. Concurrent CLI readers on separate instances cannot replace an SDK writer's in-memory Map."
+   },
+   {
+    "path": "Explicit CLI: omega learn loop --dataset <file> ...",
+    "fileLine": "packages/cli/src/cli-main.ts:1153-1155; packages/cli/src/learn-loop-command.ts:53-77,122-124",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Explicit command and --dataset are required; retention/imitate branches return before this construction. The dataset store is freshly constructed for a single list at line 77. The downstream learning loop receives the resulting rows array, not the store. No store.save call or shared-instance polling is present."
+   },
+   {
+    "path": "SDK: explicit new FileWeakTaskDatasetStore(filePath), then concurrent save/get/list on that instance",
+    "fileLine": "packages/core/src/index.ts:77; packages/core/package.json:2,7-11; packages/core/src/learning-dataset.ts:268-291",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "The class is exported from @omega/core. A consumer explicitly constructing it can concurrently call its public methods and hit the race. This is SDK opt-in, not an observed default wiring or a CLI writer command."
+   },
+   {
+    "path": "Server/Studio routes and Agents/society defaults",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "No construction/reference found in the exhaustive RC1 packages blob search for FileWeakTaskDatasetStore, WeakTaskDatasetStore and learning-dataset imports. The only non-test construction sites found were the two CLI list-only sites cited above. Consequently no default server polling, agent tool-call or society write/read path is established. This is a bounded negative search result, not a claim about external SDK consumers."
+   },
+   {
+    "path": "Existing persistence test",
+    "fileLine": "packages/core/src/learning-dataset.test.ts:387-412",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Constructs file stores and calls save/get/list sequentially. It demonstrates persistence/idempotence but does not cover overlapping reload and flush."
+   }
+  ],
+  "redTestOutline": "Proposed test file, not written or run: packages/core/src/learning-dataset-poll-race.test.ts. In vitest, create a temporary dataset file and one FileWeakTaskDatasetStore(filePath). Build rows row(i) with { protocol: OMEGA_WEAK_TASK_DATASET_ROW_PROTOCOL, rowId: `wtd-${i}`, fingerprint: `fp-${i}`, createdAt: '2026-10-31T00:00:00.000Z', capability: 'poll-race', judgeKind: 'test', taskInput: `input-${i}`, correction: `correction-${i}`, failedJudge: { kind: 'test', reason: 'failed' }, evidenceRefs: [], sourceExperienceId: `exp-${i}` }; required fields and validator are packages/core/src/learning-dataset.ts:44-59,186-204. First await store.save(row(-1)) to seed the file. Run four asynchronous pollers on this same instance: two repeatedly await store.get('fp--1'), and two repeatedly await store.list({ capability: 'poll-race' }). Meanwhile sequentially await 30 store.save(row(i)) calls for i=0..29 and record every returned fingerprint. For a reliably red test rather than probabilistic scheduling, use gated real-fs wrappers in vi.mock('node:fs/promises'): capture a reader's actual old-file read result and defer returning it; let the writer's reload finish; hold the mkdir inside flush at line 317 after set at line 278; deliver the stale reader result and await that poll read completing; then release flush's mkdir. Distinguish flush's parent mkdir from the lock helper's earlier parent mkdir and lock-directory mkdir, so the lock itself is not blocked. Repeat controlled poll/write rounds if desired. Always stop and await all pollers and restore mocks in finally. Finally use a fresh FileWeakTaskDatasetStore(filePath), await fresh.list(), and assert every acknowledged fingerprint AND rowId is present, with all 30 unique newly saved rows retained. RC1 loses the gated write despite save resolving; the local-read-map fix preserves it. No unlocked-writer lock addition is needed because save is already locked.",
+  "fixOutline": "Minimal fw71-style fix in packages/core/src/learning-dataset.ts, achievable without changing the class's line count: line 272 becomes `this.rows = await this.readRows();`; rename reload at line 294 to `private async readRows(): Promise<Map<string, OmegaWeakTaskDatasetRow>>`; replace line 313 with `return next;`. At lines 285-286 use `const rows = await this.readRows();` then `return rows.get(fingerprint);`. At lines 290-291 use `const rows = await this.readRows();` then `return filterWeakTaskDatasetRows(Array.from(rows.values()), filter);`. Preserve save's withFileStoreLock and flush. Afterward only locked save replaces/mutates the shared Map; get/list normalize and inspect independent snapshots and cannot clobber flush's source Map. The critical serialization remains at lines 319-324, but unlocked readers no longer modify its input.",
+  "notes": "Read-only static analysis at RC1 f036096425cdb3841c6089c93a50ca7572ba0203. Whole class inspected. All source citations refer to that commit, not the mutable worktree. No files changed, builds/tests run, network used or agents contacted. Severity treats explicit concurrent SDK adoption as the opt-in path: there is a concrete data-loss interleaving, but no confirmed default product loss. Built-in CLI reachability alone does not demonstrate the race because both constructors are read-only and separate-instance readers do not mutate the writer's rows."
+ },
+ {
+  "store": "packages/core/src/workflow-dispatch-policy-receipt-store.ts \u2014 FileWorkflowDispatchPolicyPromotionReceiptStore",
+  "classLines": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:60-132 at RC1 f036096425cdb3841c6089c93a50ca7572ba0203",
+  "verdict": "BOTH",
+  "severity": "P1 \u2014 acknowledged receipts can be lost through the explicit workflow dispatch-policy-receipt save/record command or explicit SDK construction; no automatic/default product constructor was found. The command has a default filename, but invoking this feature is itself opt-in.",
+  "defaultReachable": false,
+  "servedModel": "gpt-6.1-sol",
+  "methods": [
+   {
+    "name": "constructor",
+    "line": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:61-64 \u2014 initializes loaded=false, receipts=new Map(), and readonly filePath. No await.",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "save(input)",
+    "line": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:66-79 \u2014 awaits load() at 69, reads receipts at 71, mutates receipts at 76, awaits flush() at 77. load() can replace receipts and set loaded; flush() subsequently serializes the shared map after its own await. Duplicate identities return at 74 without flushing.",
+    "lock": "none \u2014 no withFileStoreLock or other lock",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get(receiptId)",
+    "line": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:81-84 \u2014 awaits load() at 82, reads shared receipts at 83. A cold load can replace receipts and set loaded.",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list(filter?)",
+    "line": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:86-89 \u2014 awaits load() at 87, reads shared receipts.values() at 88. A cold load can replace receipts and set loaded.",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "load() [private]",
+    "line": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:91-118 \u2014 reads loaded before awaiting, returns immediately if already true (92-94); otherwise awaits readFile at 96, builds a local next map (102-110), replaces shared receipts at 111, and sets loaded=true at 117. It does not recheck loaded after readFile. ENOENT leaves receipts unchanged (112-115) but still sets loaded. It does not read the shared receipts field after an await; it writes that field after an await.",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush() [private]",
+    "line": "packages/core/src/workflow-dispatch-policy-receipt-store.ts:120-131 \u2014 awaits mkdir at 121, then reads shared receipts.values() at 125 and builds a local payload. JSON.stringify is evaluated synchronously as part of the writeFile call at 129; rename is awaited at 130. No shared-field assignment.",
+    "lock": "none",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "reachability": [
+   {
+    "path": "Explicit CLI workflow dispatch-policy-receipt / dispatch-policy-receipts command",
+    "fileLine": "packages/cli/src/cli-main.ts:1516-1521,1545-1546; packages/cli/src/workflow-dispatch-policy-receipt-command.ts:17-35",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "The workflow dispatcher explicitly routes this named subcommand. Its save/record branch constructs a new store and saves at command.ts:39-67; list constructs a new store at 72-82; get at 87-99; materialize-memory/memory/promote-memory reads a receipt using a new store at 107-130. Each invocation uses its own instance. Parallel explicit CLI invocations can read/write the same file; two save invocations can lose updates. Separate-process reads cannot replace a writer's in-memory map, so CLI read/write concurrency alone is not the same-instance durable-1 race."
+   },
+   {
+    "path": "CLI filename selection",
+    "fileLine": "packages/cli/src/workflow-dispatch-policy-receipt-command.ts:169-174",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "The explicit command accepts --store, --receipt-store, or --dispatch-policy-receipt-store and otherwise shares .omega/workflow-dispatch-policy-promotion-receipts.json. No --store flag is needed for concurrent explicit commands to collide. This default filename is not evidence that the store is constructed on an automatic/default runtime path."
+   },
+   {
+    "path": "Public core SDK exports; consumer explicitly constructs the class",
+    "fileLine": "packages/core/src/index.ts:186; packages/core/package.json:128-130; packages/core/src/workflow-dispatch-policy-receipt-store.ts:60-89",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Both the core barrel and dedicated receipt-store subpath export the store. An SDK consumer can explicitly construct one instance and concurrently call save(), get(), and list(), exposing the cold-load map-replacement race, or construct multiple instances sharing a file and expose unlocked/stale-cache writers. No built-in SDK polling/default consumer was found."
+   },
+   {
+    "path": "Server/Studio routes and Agent/society defaults",
+    "fileLine": "packages/cli/src/workflow-dispatch-policy-receipt-command.ts:67,75,99,130; packages/cli/src/cli-main.ts:396",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "RC1 package-blob reference search found no store construction in server/Studio routes or Agent/society defaults. All non-test constructions found are the four explicit CLI calls above. cli-main.ts:396 is an import, not construction. Thus no default polling UI/server route or concurrent default tool-call path is established. This is a static-reference-search conclusion, not a runtime test."
+   }
+  ],
+  "interleaving": "RACE (cold existing-file case): begin with a valid seed file and loaded=false. A poller's get()/list() enters load(), passes the guard at store.ts:92, and starts readFile at 96, capturing the seed snapshot but delaying its continuation. A save(A) also entered load before initialization finished; its read completes first, assigns the seed map at 111, sets loaded at 117, then inserts A at 76 and suspends in flush's mkdir at 121. The earlier poller's read now resumes and assigns its stale seed-only next map at 111; loaded is not rechecked after the read. Writer resumes and serializes receipts at 125, now missing A, writes/renames at 129-130, and returns A at 78. A was acknowledged but never persisted. All store.ts references here mean packages/core/src/workflow-dispatch-policy-receipt-store.ts. This requires overlapping cold loads: after initialization finishes and no cold loads remain pending, get/list only hit the loaded guard and cannot replace the map. An initially missing file does not itself supply the stale-map replacement because ENOENT skips assignment at 111.\nUNLOCKED_WRITERS: in two processes/instances sharing an existing file, both save(A) and save(B) can read the same seed snapshot at 69/96, independently insert their receipt at 76, and flush seed+A and seed+B. Different processes have distinct PID tmp names (122), so A can write/rename/return successfully, followed by B write/rename/return successfully (129-130,78); the final file contains B but not acknowledged A. The loaded cache also permits a simpler stale-instance overwrite: pre-load both instances with list(), await A.save(A), then await B.save(B); B does not reload (92-94) and overwrites A even without simultaneous flushes. On one instance, concurrent cold writer loads can likewise replace a map containing another writer's insertion; concurrent flushes also reuse the same PID-based tmp filename at 122 and may fail rename with ENOENT. No lock is taken anywhere in class lines 60-132.",
+  "redTestOutline": "Proposed file, not created or executed: packages/core/src/workflow-dispatch-policy-receipt-store-poll-race.test.ts.\nUse a valid input factory input(i) = { receiptId: `receipt-${i}`, candidateId: `candidate-${i}`, promotedAt: '2026-01-01T00:00:00.000Z', policyPatch: 'Require acknowledgement.', evidence: 'Replay improved.', promotionGate: 'Replay passes.', expectedScore: 72, scoreDelta: 18 }. Required fields are defined/validated at packages/core/src/workflow-dispatch-policy-receipts.ts:5-19,61-73.\nPoll-race test: create a temporary file containing a valid seed receipt via a separate store.save(input('seed')), then construct a fresh target store without warming it. Use Vitest fs/promises pass-through mocks and deferred barriers, not timing sleeps. Start one cold poller with target.get('receipt-seed'); capture its real readFile bytes and delay returning those bytes to load(). Start the first target.save(input(0)). Once that writer's own load has completed, hold its flush mkdir(parentDir) before it resolves; do not hold the lock helper's earlier mkdir calls in the fixed implementation. Start the other three pollers, alternating target.list() and target.get('receipt-seed'). Release the delayed cold read and await its get() completion, then release writer flush. Continue four asynchronous, event-loop-yielding pollers while sequentially awaiting 30 save(input(i)) calls, recording every successfully returned receiptId. Stop and await pollers. Read using new FileWorkflowDispatchPolicyPromotionReceiptStore(file).list(); assert seed and all 30 acknowledged IDs are present, and verify with fresh.get(id) as desired. RC1 deterministically loses receipt-0 at the gated interleaving; a fresh-map reader does not. Seeding is important: an ENOENT load does not replace receipts, and warming the target before starting all readers would miss this cold-load race.\nUnlocked-writer test: on one target instance, call await Promise.all(Array.from({length:30}, (_,i) => target.save(input(i)))); require all 30 calls to fulfill, then assert a fresh instance lists every returned receiptId. Do not swallow rename failures: same-PID tmp collisions are also a failure. Add a deterministic stale-cache regression: construct A and B for the same seeded file; await Promise.all([A.list(), B.list()]); await A.save(input('A')); await B.save(input('B')); assert a fresh instance contains seed, A, and B. This last test fails RC1 with both saves acknowledged and also rejects a lock-only fix that retains the loaded cache. For a deterministic single-instance cold-writer schedule, gate later save-load readFile continuations until the preceding save resolves, while capturing their original seed bytes before releasing them; then use Promise.all for the writes. The fixed locked writer will instead read fresh contents only after its predecessor completes.",
+  "fixOutline": "In place in packages/core/src/workflow-dispatch-policy-receipt-store.ts: replace load() (91-118) with readReceipts(): Promise<Map<string, WorkflowDispatchPolicyPromotionReceipt>>, retaining parsing/normalization/identity checks but returning a local map (empty on ENOENT), never assigning this.receipts or loaded. Remove loaded at 61 and its cache guard at 92-94. Change get/list (81-89) to read and query a fresh local map. Import withFileStoreLock from './file-store-lock.js' and wrap the complete save read/identity-check/set/flush sequence (69-78) in withFileStoreLock(this.filePath, 'Workflow dispatch policy promotion receipt store', async () => { this.receipts = await this.readReceipts(); ...existing normalize/check/set/await flush/return... }). Reload inside every locked write, not only the first write: otherwise previously loaded instances can still overwrite each other's acknowledged updates. Only locked writers then assign/mutate this.receipts, so flush may safely read it after mkdir. The path-keyed in-process queue is implemented at packages/core/src/file-store-lock.ts:8-23; the cross-process directory lock and release are at 26-68. Both fresh-map reads AND locked, fresh-reloading writers are needed. Keep the existing class/file and parsing logic; exact line-count preservation is secondary to fixing both defects.",
+  "notes": "Read-only static triage at the pinned RC1 revision; no files written, HEAD/index changes, builds, tests, installs, or network operations. Shared mutable fields are loaded and receipts at packages/core/src/workflow-dispatch-policy-receipt-store.ts:61-62; filePath is a readonly constructor parameter-property at 64. Method assignment flags include indirect load() assignments and receipts.set mutations. readsSharedAfterAwait includes reads after await load(), not only reads after mutations. The decisive durability window is set at 76 followed by await mkdir at 121 and shared-map serialization at 125; payload construction/stringification after that point is synchronous before writeFile yields at 129. Existing file-store coverage only exercises sequential reload/save behavior at packages/core/src/workflow-dispatch-policy-receipt-store.test.ts:62-128. P1 is based on the task's explicit-opt-in-command criterion, not the mere presence of a default filename."
+ },
+ {
+  "store": "FileOmegaWorkerRuntimeAdmissionStore \u2014 packages/core/src/worker-runtime-admission-store.ts",
+  "classLines": "102-170 at RC1 f036096425cdb3841c6089c93a50ca7572ba0203. Shared mutable fields: loaded=false (103) and records=Map<string, OmegaWorkerRuntimeAdmissionRecord> (104); immutable constructor parameter property filePath (106).",
+  "verdict": "BOTH",
+  "severity": "P1 \u2014 acknowledged admissions can disappear through explicitly enabled local admission persistence; no default persistence or default concurrent read/write product path was found.",
+  "defaultReachable": false,
+  "servedModel": "gpt-6.1-sol",
+  "methods": [
+   {
+    "name": "constructor(filePath)",
+    "line": "packages/core/src/worker-runtime-admission-store.ts:103-106",
+    "lock": "None; initializes loaded, records and readonly filePath.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "save(input)",
+    "line": "packages/core/src/worker-runtime-admission-store.ts:108-119",
+    "lock": "None. Calls load at 109; reads records at 111 after that await; checks identity/returns existing at 112-115; mutates records at 116; awaits flush at 117. Can replace records and set loaded indirectly through load.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get(id)",
+    "line": "packages/core/src/worker-runtime-admission-store.ts:121-124",
+    "lock": "None. Calls load at 122, potentially replacing records and setting loaded; reads records after the await at 123.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list(filter?)",
+    "line": "packages/core/src/worker-runtime-admission-store.ts:126-129",
+    "lock": "None. Calls load at 127, potentially replacing records and setting loaded; reads records after the await at 128.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "load() [private]",
+    "line": "packages/core/src/worker-runtime-admission-store.ts:131-158",
+    "lock": "None. Reads loaded before any await at 132 and returns when true. Otherwise awaits readFile at 136, builds a local next map at 142-150, replaces records at 151, then sets loaded=true at 157. ENOENT does not replace records (152-156). No post-await read of records or loaded, and no recheck of loaded after readFile.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush() [private]",
+    "line": "packages/core/src/worker-runtime-admission-store.ts:160-169",
+    "lock": "None. Awaits mkdir at 161, then snapshots shared records at 165. Payload serialization/writeFile invocation at 167 is synchronous until the writeFile await; subsequent rename awaits at 168. Uses a PID-only temporary filename at 162. Does not assign records or loaded.",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "interleaving": "RACE, specifically during cold initialization: start get('seed') or list() on a cold instance; its load sees loaded=false and begins reading old file snapshot S (packages/core/src/worker-runtime-admission-store.ts:121-151). Before that reader finishes, save({id:'a', admission}) starts another load and completes it, then inserts a at 116 and suspends in flush's mkdir at 161. The previously started reader completes its old read and replaces records with S at 151, despite loaded already being true; there is no post-read guard. The writer resumes, snapshots S at 165, writes/renames it at 167-168, and returns a successfully at 118 although a is absent from disk. Once loaded=true and all initial loads have drained, newly started readers do not replace the map; ordinary warmed polling alone does NOT reproduce this race (132-134).\nUNLOCKED_WRITERS: independent processes A and B load the same snapshot S (109, 136-151), add different ids a/b to their independent maps (116), and serialize S+a / S+b (165-167). A renames and acknowledges; B then renames and acknowledges, replacing A's committed file and losing a (168, 118). Different PIDs give different temporary paths (162), so both can succeed. Concurrent initial saves on one cold instance can also replace each other's maps via overlapping loads. Same-process concurrent flushes additionally share the identical temporary pathname (162), allowing ENOENT on rename or conflicting writes; do not mistake those failures for guaranteed acknowledged loss. Even serialized operations on two persistent instances can lose updates because loaded prevents refresh: both list() S, A saves a successfully, then B saves b using cached S and overwrites a (108-168).",
+  "reachability": [
+   {
+    "path": "CLI worker-runtime admit / admission-save / admission-list / admission-get",
+    "fileLine": "packages/cli/src/worker-runtime-command.ts:132-177,206-261,461-496,528-538",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Local writer construction is at 475, save at 478-484; local reader construction is at 533 and calls at 241-242 / 261. admission-save requires --admission-store or --store when no --server is used (471-473,536-537). admit skips persistence without a store/server option (493-496). Parallel explicitly enabled CLI processes can read/write the same file; parallel local save/admit processes can lose acknowledged writes. Separate reader instances do not replace the writer's in-memory map, so the CLI process-level data-loss mechanism is unlocked writers, not same-instance reader replacement. CLI family dispatch is packages/cli/src/cli-main.ts:1004-1005."
+   },
+   {
+    "path": "CLI delegated-work dispatch routing and runtime-mesh-plan",
+    "fileLine": "packages/cli/src/delegated-work-admission-routing.ts:42-91,287-296,363-419,564-584",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Constructs file stores at 80 and 380; calls get at 91 and list at 389. Explicit route flags are parsed at 564-584; absent explicit routes or enabled auto-selection it returns without constructing the store (63-68,375-377). Auto-selection requires a flag or explicit config boolean (404-419). Default filename .omega/worker-runtime-admissions.json (296) is only a filename fallback after opting into admission routing, not default persistence. These read-only instances can overlap a separate explicitly enabled CLI writer on the same file. Concrete callers: packages/cli/src/delegated-work-dispatch-command.ts:330-336 and packages/cli/src/delegated-work-runtime-mesh-command.ts:104-109, bridged by packages/cli/src/cli-main.ts:4074-4091."
+   },
+   {
+    "path": "CLI delegated-work worker-pool admission routing",
+    "fileLine": "packages/cli/src/delegated-work-admission-routing.ts:157-200",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "No route means early return (180-185). Explicit worker config admission id, explicit routes, or enabled auto-selection leads to construction at 188 and parallel get calls on one instance through Promise.all at 190-200. This path writes the adapter store, not the admission store (207-216), so it supplies parallel readers but no same-instance admission writer. Separate explicitly enabled persistence processes may write the same admission file concurrently. Concrete caller: packages/cli/src/delegated-work-worker-pool-command.ts:218-223, bridged by packages/cli/src/cli-main.ts:4150-4165."
+   },
+   {
+    "path": "Core SDK export / explicit consumer construction",
+    "fileLine": "packages/core/src/index.ts:316; packages/core/src/worker-runtime-admission-store.ts:102-129",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "The barrel exports the class. An SDK consumer can explicitly construct it and overlap save with get/list or additional saves. This exposes the cold-reader RACE and unlocked-writer defects, but is not evidence that Agents/society instantiate it by default."
+   },
+   {
+    "path": "Server / Studio routes / Agents and society defaults",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "No construction or integration of this file-store class was found in those paths in the RC1 package blob scan. Remote client endpoint strings are not server implementations: packages/cli/src/omega-server-client.ts:411,453,468-469. In local CLI helpers, --server explicitly bypasses file-store construction (packages/cli/src/worker-runtime-command.ts:467-475 and packages/cli/src/delegated-work-admission-routing.ts:80,188,380). No default polling UI/server sharing this instance with a writer was established."
+   }
+  ],
+  "redTestOutline": "Proposed file only; do not create or execute during this triage: packages/core/src/worker-runtime-admission-store-poll-race.test.ts.\n1. Obtain one valid admission fixture using the existing createReadyAdmission pattern (packages/core/src/worker-runtime-admission-store.test.ts:167-201); distinct record ids can reuse that admission. Seed the target through a separate FileOmegaWorkerRuntimeAdmissionStore(filePath).save({id:'seed', admission, source:'poll-race'}), then construct a NEW cold shared instance.\n2. Use Vitest's node:fs/promises mock with real underlying I/O and deferred gates scoped only to this data file. Start four pollers on that cold instance: two repeatedly call get('seed'), two repeatedly call list({source:'poll-race'}), yielding with setImmediate between iterations. For their initial four readFile calls, capture the old seed-only contents but hold resolution. This cold-start arrangement is essential: prewarming the shared instance would bypass replacement at load's loaded guard.\n3. Start a sequential loop of 30 calls save({id:`ack-${i}`, admission, source:'poll-race'}) for i=0..29, recording each fulfilled id. Permit the first writer's load to complete. Hold its first flush mkdir after insertion, release all four delayed reader snapshots and let their public calls complete, then release mkdir. This forces replacement before the serialization point at packages/core/src/worker-runtime-admission-store.ts:165. Continue all 30 writes with pollers running, then stop/join pollers. Assert all 30 saves fulfilled and a fresh new FileOmegaWorkerRuntimeAdmissionStore(filePath).list({source:'poll-race'}) contains every acknowledged id. RC1 deterministically omits ack-0 after the forced initial overlap; fixed readers use private maps and cannot erase it.\n4. Separate unlocked-writer regression: on one NEW cold instance call Promise.all(Array.from({length:30}, (_,i)=>store.save({id:`parallel-${i}`, admission, source:'parallel'}))). Require every save to fulfill, then use a fresh instance's list({source:'parallel'}) to assert all 30 ids. RC1 can fail from shared-PID temp collisions or overlapping cold loads; do not silently discard rejected writes. Add two-instance coverage, because one-instance Promise.all alone does not prove disk reload correctness: create A and B for one file, await Promise.all([A.list(),B.list()]), then await A.save({id:'a',admission}) and B.save({id:'b',admission}); a fresh list must contain both. RC1 deterministically loses a even though both saves acknowledge. Also overlap A.save({id:'a2',admission}) / B.save({id:'b2',admission}) with Promise.all to exercise the shared per-file lock across instances. No tests were run.",
+  "fixOutline": "In packages/core/src/worker-runtime-admission-store.ts, import withFileStoreLock from './file-store-lock.js'. Wrap the ENTIRE save read/check/set/flush operation (108-119) in return withFileStoreLock(this.filePath, 'worker runtime admission store', async () => { ... }); normalize may remain inside. The existing lock queues by resolved pathname and adds a cross-process directory lock (packages/core/src/file-store-lock.ts:8-23,26-68).\nFollow fw71's state separation: remove loaded and its guard; extract current parsing/validation/deduplication into readRecords(): Promise<Map<string, OmegaWorkerRuntimeAdmissionRecord>>, returning next or an empty Map on ENOENT without assigning shared state. Make writer-only load do this.records = await this.readRecords() on EVERY locked save, so another instance/process's committed admissions are incorporated. Change get to return (await this.readRecords()).get(id), and list to filterOmegaWorkerRuntimeAdmissionRecords(Array.from((await this.readRecords()).values()), filter). Only the locked save/load path then replaces or mutates this.records. This matches the existing read-isolation pattern in packages/core/src/runs.ts:429-448. Keep flush under that writer lock; it can retain its mkdir-before-snapshot shape because readers no longer assign shared state and writers are serialized. Locking save alone is insufficient while reads can replace the map; retaining loaded is insufficient across instances/processes. A fully correct local fix needs some additional lines rather than forcing identical line count.",
+  "notes": "Read-only static triage at the supplied RC1 commit; no files edited, builds/tests/install/network performed, or HEAD/index changes made. Reachability scan listed packages/ paths with git ls-tree and searched their TypeScript/TSX/JavaScript blobs in memory using git cat-file --batch; negative construction findings are bounded to that scan, not a claim about uninspected external SDK consumers. BOTH distinguishes a real but cold-start-only unlocked-reader replacement race from unconditional absence of writer locking. The snapshot point is records.values() at line 165, not the later rename: a replacement after payload creation cannot retroactively alter that payload."
+ },
+ {
+  "store": "FileArchitectureGraphProposalQueueStore",
+  "servedModel": "gpt-6.1-sol",
+  "classLines": "packages/core/src/architecture-graph-proposal-queue.ts:156-241 at RC1 f036096425cdb3841c6089c93a50ca7572ba0203. Mutable shared fields: loaded=false at line 157 and records=Map at line 158. Immutable instance configuration: constructor parameter property filePath at line 160. No method in this class takes any lock.",
+  "verdict": "BOTH",
+  "severity": "P1 \u2014 acknowledged loss is possible through explicit opt-in use of the exported @omega/core class. No default product construction or runnable opt-in CLI command was found at RC1; this is library opt-in, not evidence of default-path/P0 exposure.",
+  "defaultReachable": false,
+  "methods": [
+   {
+    "name": "constructor",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:157-160",
+    "lock": "none; initializes loaded, records, and readonly filePath",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "saveProposal(input)",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:162-175",
+    "lock": "none. Calls load at 165, which can replace records and set loaded during initialization; reads records after that await at 167, mutates records at 172, and calls flush at 173. flush reads records after its mkdir await at 232-236. Existing-proposal branch returns without flushing at 168-170.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "reviewProposal(proposalId, input)",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:177-190",
+    "lock": "none. Calls load at 181; reads records after the await at 182; mutates records at 187; flush at 188 reads records after its own await at 232-236.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get(proposalId)",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:192-195",
+    "lock": "none. Calls load at 193, so a cold read can replace records via line 222 and set loaded via line 228. Reads records after awaiting load at 194. Once loaded=true, newly started reads do not reload.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list(filter?)",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:197-200",
+    "lock": "none. Calls load at 198, so a cold read can replace records via line 222 and set loaded via line 228. Reads records after awaiting load at 199. Once loaded=true, newly started reads do not reload.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "load()",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:202-229",
+    "lock": "none. Checks shared loaded only before awaiting readFile at 203-207; builds a local next map at 213-220; assigns shared records at 222 and loaded at 228. Does not recheck loaded after readFile. ENOENT skips records replacement but still sets loaded. No read of mutable shared records/loaded after the await; accesses to next are local.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush()",
+    "line": "packages/core/src/architecture-graph-proposal-queue.ts:231-240",
+    "lock": "none. Awaits mkdir at 232, then reads shared records and constructs its JSON payload at 234-238; awaits writeFile and rename at 238-239. Does not assign records/loaded. Temporary path at 233 is shared by all same-process writers to the same file.",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "interleaving": "RACE, specifically cold initialization, not steady-state polling: seed an existing valid file containing {version:1,records:[]}. On the same new instance, reader R enters get/list, passes loaded=false, and starts readFile; its old file contents are captured but delivery is delayed. Writer W also passes loaded=false, finishes its load, assigns an empty map, sets loaded=true, inserts proposal A, and enters flush's await mkdir. R's already-started read then completes; load does not recheck loaded, so R assigns its stale empty map at line 222. W resumes, serializes that replacement map at line 236, renames the empty payload, and returns A successfully at line 174. A is absent on fresh reload. The replacement really can occur between mutation and serialization because of await mkdir; it cannot occur through a newly started read after initialization has completed. Sources: packages/core/src/architecture-graph-proposal-queue.ts:165-174,192-228,231-239. UNLOCKED_WRITERS: two different processes/instances load the same snapshot S, independently insert A and B, serialize S+A and S+B, and rename in that order. Both saveProposal calls can resolve, but the final file lacks A. Different processes have different PID temporary paths, so this example does not depend on a temporary-file error. Same-instance concurrent cold saves can also replace each other's maps through load; additionally, overlapping flushes share the PID temporary file and can fail or overwrite it. Sources: same file:162-175,202-239. Separate-instance stale caching is an additional issue even without overlap: initialize two instances from S, let the first acknowledge A, then let the second save B; loaded prevents rereading A, and B overwrites it (203-205).",
+  "reachability": [
+   {
+    "path": "Explicit @omega/core library construction",
+    "fileLine": "packages/core/src/index.ts:266; packages/core/package.json:268-270; packages/core/src/architecture-graph-proposal-queue.ts:160,162-200",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Exported through the core barrel and the architecture-graph-proposal-queue subpath. A consumer explicitly constructing this class can call get/list and saveProposal/reviewProposal concurrently or construct multiple instances for one file. This is an available library path, not an in-repository default product caller."
+   },
+   {
+    "path": "CLI: unused imports and disabled personal hosting",
+    "fileLine": "packages/cli/src/cli-main.ts:381,580,4793-4803,9083",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "The class name occurs only in its import at 381; the store interface is imported at 580. No CLI constructor/use was found. Although a retained help-template line at 9083 mentions --architecture-graph-proposal-store, personal start/supervise/service return unavailable at 4801-4803. That text does not establish executable opt-in reachability. No runnable opt-in CLI command was found."
+   },
+   {
+    "path": "Server/studio routes and Agents/society defaults",
+    "fileLine": "packages/core/src/architecture-graph-proposal-queue.ts:156; packages/cli/src/cli-main.ts:381,580",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Complete RC1 packages/ blob search for the class, interface, queue module and queue naming found no production constructors beyond the declaration; the CLI occurrences are imports only. Consequently no server polling route, Studio route, Agents/society default, or parallel CLI writer path to this class is established. This absence is a search result, not a claim attributable to one source line."
+   },
+   {
+    "path": "Curated @omega/sdk facade",
+    "fileLine": "packages/sdk/src/index.ts:23-93",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "The complete explicit export list does not export this class; no SDK constructor/use appeared in the packages/ blob search. Distinguish the explicitly available @omega/core class from the curated @omega/sdk facade."
+   },
+   {
+    "path": "Existing persistence test only",
+    "fileLine": "packages/core/src/architecture-graph-proposal-queue.test.ts:154-172",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "The only located new FileArchitectureGraphProposalQueueStore expressions are at 158 and 162. They save and review sequentially, then reload; they do not exercise concurrent initialization or writes."
+   }
+  ],
+  "redTestOutline": "Proposed file: packages/core/src/architecture-graph-proposal-queue-poll-race.test.ts. Outline only; not written or run. Use the valid proposal fixture from packages/core/src/architecture-graph-proposal-queue.test.ts:13-36. Define proposalFor(i) as {...fixture, proposalId:`poll-${i}`, fingerprint:`proposal-fingerprint-${i}`, targetId:`tool-${i}`}; retain the fixture's protocol, timestamp, agentId, blueprintId, action, targetKind, label, summary, baseFingerprint, afterFingerprint and rollback. Cold-read regression: seed the target file with {version:1,records:[]}, construct one store, and start four unlocked polling loops alternating store.list() and store.get('poll-0'), with setImmediate yielding between iterations. Do not warm the store before this case. Use a narrowly scoped node:fs/promises mock wrapping real I/O: capture the first target-file read snapshot from each poller and delay returning those four snapshots. After all four have captured old contents, start a sequential writer loop of 30 await store.saveProposal({proposal:proposalFor(i),source:'poll-race'}), recording each returned proposalId as acknowledged. Allow the writer's target-file read to complete, then hold the following dirname(filePath) mkdir used by its first flush. Release the four stale reader snapshots and await completion of those initial get/list calls; then release the flush mkdir. Filter the hook to the target file/directory and arm the flush gate only after the writer's target-file snapshot has returned, so a fixed implementation's earlier lock-directory mkdir is not blocked. Continue pollers until all 30 writes acknowledge, stop/join them, and use a fresh FileArchitectureGraphProposalQueueStore(filePath).list() to assert every acknowledged proposalId is present and there are 30 unique records. At RC1 the stale readers can erase poll-0 before its acknowledged flush; warming the store would hide this specific race because load short-circuits at lines 203-205. Writer-lock regression in the same test file: seed the file, construct one cold instance, and call await Promise.all(Array.from({length:30},(_,i)=>store.saveProposal({proposal:proposalFor(i),source:'parallel-writes'}))). Require all 30 operations to fulfill; fresh-instance list() must contain all 30 returned IDs. This exercises cold competing load replacements and the same-PID temporary-file collision, without assuming an exact loss count or accepting rejections as success. Add a cross-instance freshness regression: instantiate a and b for one seeded file, await a.list() and b.list(), await a.saveProposal({proposal:proposalFor(0)}), then await b.saveProposal({proposal:proposalFor(1)}); a fresh instance must contain both IDs. This catches the inadequate fix of adding locks while preserving the loaded cache. Also cover reviewProposal(proposalFor(0).proposalId,{review: matchingReview}) against a concurrent distinct-proposal save; matchingReview can be adapted from the existing fixture at test lines 38-57 with proposalId/proposalFingerprint updated. Its acknowledged review must survive fresh reload.",
+  "fixOutline": "In packages/core/src/architecture-graph-proposal-queue.ts:1-3 import withFileStoreLock from './file-store-lock.js'. Wrap each entire saveProposal and reviewProposal read-modify-flush body (162-190) in return withFileStoreLock(this.filePath, 'architecture graph proposal queue store', async () => { ... }); acquisition must precede reading the file. Remove loaded (157) and the cache guard/set (203-205,228), because writer locks alone do not fix stale snapshots across instances/processes. Extract the current file parsing/normalization into private readRecords(): Promise<Map<string, ArchitectureGraphProposalQueueRecord>>, returning next rather than assigning this.records and returning a new empty Map on ENOENT. Make load only this.records = await this.readRecords(), and call it only inside locked writers. Change get to return (await this.readRecords()).get(proposalId) and list to filter Array.from((await this.readRecords()).values()); unlocked reads must never assign writer state. flush at 231-240 can remain as-is once all writer mutations/flushes share the lock and reads own their maps. This follows the established pattern in packages/core/src/runs.ts:429-446. The required lock supplies per-resolved-path in-process serialization and a directory lock across processes: packages/core/src/file-store-lock.ts:8-23,26-67. A same-line-count change is not sufficient if it merely wraps the writers or merely isolates the readers; both initialization replacement and cached unlocked read-modify-write need correction.",
+  "notes": "Read-only static triage at the supplied RC1 commit. Read the entire class and inspected package blobs through git ls-tree and git cat-file --batch; no checkout/index changes, files authored, builds, tests, installs, network requests, nested agents, or messages. All line citations are RC1, not the current worktree. BOTH includes an initialization-only reader/writer race: ordinary reads started after loaded=true do not repeatedly replace the map. The loss interleavings are statically justified, not newly executed reproductions. Severity treats explicitly constructing the exported core class as library opt-in; no runnable opt-in CLI or default product exposure is claimed."
+ },
+ {
+  "store": "FileOmegaProofReceiptStore (packages/core/src/proof-receipt-store.ts:137-208 at RC1 f036096425cdb3841c6089c93a50ca7572ba0203; unchanged at fw71 head c09388e5 per git diff --stat)",
+  "verdict": "BOTH",
+  "severity": "P0 under the stated rubric, because acknowledged records can be lost on default CLI commands run as parallel processes. The P0 comes from the UNLOCKED_WRITERS cross-process lost update. It does not come from the durable-1 RACE shape: that race is only reachable by SDK users who share one instance (no product path does this), which on its own would be P2. Proof receipts have deterministic ids (opr-<fingerprint>, line 224), so a lost record can be recreated by saving it again, but the save already reported success, so the loss is silent.",
+  "classLines": "137-208 (class), shared fields: `private loaded = false` (138), `private records = new Map<string, OmegaProofReceiptRecord>()` (139); filePath readonly ctor param (144). Doc comment 133-136 says 'read once on first use and rewritten atomically on each new record'.",
+  "methods": [
+   {
+    "name": "save",
+    "line": "146-157",
+    "lock": "none (no withFileStoreLock anywhere in the file; imports at 7-17 do not include it)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get",
+    "line": "159-162",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list",
+    "line": "164-167",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "load (private)",
+    "line": "169-196",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush (private)",
+    "line": "198-207",
+    "lock": "none",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "reachability": [
+   {
+    "path": "omega proof save|record / list|ls / get|show (CLI): fresh FileOmegaProofReceiptStore per command via withProofReceiptStore/openProofReceiptStore. It defaults to the file store unless the path is .sqlite/.sqlite3/.db or --store-sqlite/--proof-store-sqlite is passed. Default --store is .omega/proof-receipts.json",
+    "fileLine": "packages/cli/src/proof-command.ts:41-51, 96, 123-126, 149, 239, 247, 257-268",
+    "defaultPath": true,
+    "concurrentReadWritePossible": true,
+    "note": "Each process makes one call on a fresh instance, so the same-instance RACE cannot happen. Two parallel processes (e.g. CI jobs or an agent running shell tools in parallel) both doing `omega proof save` to the default file give a last-writer-wins lost update. A parallel `proof list` process is only a reader of the file and causes no loss."
+   },
+   {
+    "path": "omega runtime-adapter admit: proof save is ON by default (opt-out --no-proof-save); default path .omega/proof-receipts.json",
+    "fileLine": "packages/cli/src/runtime-adapter-command.ts:222-224, 946-948 -> packages/core/src/runtime-adapter-admissions.ts:243-244",
+    "defaultPath": true,
+    "concurrentReadWritePossible": true,
+    "note": "One awaited save per process. Losing data needs parallel admit processes, or admit running at the same time as `omega proof save` on the same file."
+   },
+   {
+    "path": "omega model conformance / model smoke-suite proof saving",
+    "fileLine": "packages/cli/src/model-command.ts:737, 758-762, 780-805, 832-836",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Opt-in only: needs --proof-store/--proof-receipt-store or --save-proof/--save-proof-receipt(s). smoke-suite saves are sequential and awaited (784, 805), so there is no same-instance concurrency. Cross-process loss is possible only when it runs in parallel with other writers."
+   },
+   {
+    "path": "omega memory consolidation rollback apply proof saving",
+    "fileLine": "packages/cli/src/memory-command.ts:1849, 1938-1942",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Opt-in only (--proof-store/--proof-receipt-store/--save-proof/--save-proof-receipt). One save per process."
+   },
+   {
+    "path": "cli-main proofReceiptStoreFromPath helper",
+    "fileLine": "packages/cli/src/cli-main.ts:8476-8480",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Dead code at RC1: the only match in cli-main.ts is the definition itself; nothing calls it."
+   },
+   {
+    "path": "SDK export",
+    "fileLine": "packages/core/src/index.ts:188",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "The only way to reach the same-instance RACE: an embedder who shares one instance across concurrent save/get/list. No server, studio, Agents or society default constructs this store. My search of packages/ (all .ts/.js blobs at RC1, scanned in memory) found no other constructor sites."
+   }
+  ],
+  "defaultReachable": true,
+  "interleaving": "RACE (the durable-1 shape, but only while an instance does its first load). this.records is assigned in one place only, load() at 189. load() is memoized: it returns early when this.loaded is true (170-172) and sets loaded=true only at 195, after the await on readFile at 174. Every caller that enters load() before loaded flips awaits its own readFile and later assigns its own snapshot at 189.\nSequence, with the file already existing (the ENOENT path at 190-193 never assigns): save(A) and a get()/list() (or a second save) all enter load() while loaded=false and await readFile at 174. Save's read resolves first: it assigns at 189, sets loaded at 195, normalizes, does this.records.set(A) at 154 and calls flush(), which awaits mkdir at 199. The reader's readFile then resolves and assigns a stale map (without A) at 189. flush reads this.records at 203, after the await at 199, and writes a payload without A. save still returns A as acknowledged (156). If the stale assignment lands after 203 but before the next flush, the file briefly holds A, but memory has lost it and the instance's next save rewrites the file without A.\nAfter warm-up (loaded=true), get/list never assign, so reads cannot race. That is the only reason the race is bounded.\n\nUNLOCKED_WRITERS. save() takes no lock (146-157).\n(a) Cross-process, the default CLI paths: P1 and P2 each construct a fresh store and load R0 (174-189). P1 does set(A) and flush, writing <file>.<pid1>.tmp then renaming over the file (200-206). P2 does set(B) and flush with its own R0+B map, then renames over the file. The file ends as R0+B and P1's acknowledged A is lost. The loaded cache (170-172) also means any longer-lived instance never re-reads and overwrites other writers' records.\n(b) Same process, same instance (SDK only; PLAUSIBLE): concurrent saves share tmpPath `${filePath}.${process.pid}.tmp` (200). Two writeFile calls (205) to the same tmp, then two renames (206): the second rename can fail with ENOENT, so that save rejects even though its record sits in memory. If the shorter payload is written after the longer one into the same truncated tmp, the file can be left as invalid JSON, and then every later load rethrows at 191-193.",
+  "redTestOutline": "File: packages/core/src/proof-receipt-store-poll-race.test.ts (vitest; use mkdtemp/tmpdir/rm and the valid `receipt` fixture pattern from proof-receipt-store.test.ts:97-125).\n\nTest 1, 'acknowledged saves survive unlocked pollers' (the RACE):\n1. Pre-seed the file: `await new FileOmegaProofReceiptStore(p).save({receipt, id:'seed', createdAt:'2026-05-30T10:00:00.000Z'})`. Without a seed, load takes the ENOENT path and never assigns, and the test stays green.\n2. `const store = new FileOmegaProofReceiptStore(p)`, a fresh instance with loaded=false.\n3. In ONE synchronous block, without awaiting: start `const first = store.save({receipt, id:'r-0', createdAt: iso(0)})` FIRST, then start 4 pollers. Each poller loops until a `done` flag is set, alternating `await store.list()`, `await store.get('r-0')` and `await store.list({tag:'proof-receipt'})`. This makes all five calls enter load() before loaded flips.\n4. `await first`, then save r-1..r-29 sequentially (`await store.save({receipt, id:'r-'+i, createdAt: iso(i)})`) while the pollers run. That is 30 acknowledged writes. Then set done and `await Promise.all(pollers)`.\n5. Assert that `await store.get('r-0')` is defined on the same instance. Then `const fresh = new FileOmegaProofReceiptStore(p)` and assert that `(await fresh.list()).map(r=>r.id)` contains 'seed' and every r-0..r-29 (31 ids), and that a raw JSON.parse of the file has records.length === 31.\n6. libuv completion order is not guaranteed, so wrap steps 1-5 in a loop of about 10 iterations, each with a fresh tmp dir, or use 16 pollers, so the test is reliably red at RC1.\n\nTest 2, 'concurrent saves on one instance are serialized' (UNLOCKED_WRITERS):\nPre-seed as above. Then `await Promise.all(Array.from({length:30},(_,i)=>store.save({receipt, id:'w-'+i, createdAt: iso(i)})))` on ONE fresh instance. The same receipt under distinct ids is fine, because the identity check at 150-151 only fires for the same id with a different fingerprint. Assert that every promise resolves (no ENOENT from the shared tmp at 200/206) and that a fresh instance lists the seed plus w-0..w-29 (31 ids). At RC1 each save's own load() assignment drops most ids, and renames may reject. Optional cross-instance variant: 30 saves spread over 3 separate instances on the same path with Promise.all, which simulates separate processes; assert 31 ids. This one goes green only once the lock re-reads inside the critical section.",
+  "fixOutline": "Follow the fw71 pattern used by FileDurableRunStore (runs.ts:439-446 at RC1: reads use their own map, and only locked writers assign this.records). Add `import { withFileStoreLock } from \"./file-store-lock.js\";` (signature at file-store-lock.ts:8-12 is (filePath, storeName, operation)).\n- Delete `private loaded = false` (138).\n- Rename load() to `private async readRecords(): Promise<Map<string, OmegaProofReceiptRecord>>`. Remove the loaded check at 170-172 and loaded=true at 195. Build `next` as now (174-188) and `return next` instead of assigning at 189; on ENOENT `return new Map()`, and keep the rethrow at 191-193.\n- get (159-162): `return (await this.readRecords()).get(id);`\n- list (164-167): `return filterOmegaProofReceiptRecords(Array.from((await this.readRecords()).values()), filter);`\n- save (146-157): `return withFileStoreLock(this.filePath, \"proof-receipts\", async () => { this.records = await this.readRecords(); const record = normalize...; const current = this.records.get(record.id); if (current !== undefined) { assertProofReceiptRecordIdentity(current, record); return current; } this.records.set(record.id, record); await this.flush(); return record; });` Normalizing (148) can stay before the lock so validation errors do not take the lock.\n- flush is unchanged. It now runs only under the lock, so the shared pid tmp path (200) is serialized in-process, and the directory lock serializes other processes.\n- Update the class doc comment (133-136): 'reads the file on every call; saves re-read and rewrite it under a file lock'.\nThe change is roughly line-neutral: -3 (loaded field, check, set), +2 (lock wrapper open/close plus import).",
+  "servedModel": "claude-opus-5-5",
+  "notes": "Exact await analysis:\n- save awaits load (147); inside load, readFile (174). Then synchronous normalize/get/set (148-154). Then flush, which awaits mkdir (199) BEFORE reading this.records at 203, then writeFile (205) and rename (206). So a replacement can land between set (154) and the serialize point (203).\n- The only replacer is load():189, and it fires only for load() calls that started while loaded=false. The durable-1 race is therefore confined to an instance's first-load window, and it also needs the file to exist already, since ENOENT skips 189.\n- After warm-up, get/list are pure reads of this.records with no assignment, so 4 pollers polling a warm instance cannot cause loss. The red test has to start the pollers in the same tick as the first save.\n- The in-process cross-instance case (two instances on one path) is the same as the cross-process case: each instance's cached map is never refreshed (170-172), so whoever flushes last wins.\n\nReachability caveats:\n- No product path shares one instance concurrently. proof-command uses one op per fresh instance; runtime-adapter admit does one save; model/memory are opt-in, with sequential awaited saves.\n- So the RACE is SDK-only. The P0 rests entirely on parallel default CLI writers (`omega proof save`, `omega runtime-adapter admit` with its default-on proof save) racing on .omega/proof-receipts.json.\n- I searched packages/ only (ls-tree at RC1, all .ts/.tsx/.js/.mjs/.cjs blobs, scanned in memory). No server, studio or Agents/society construction sites were found.\n- The fw71 head c09388e5 does not touch proof-receipt-store.ts.\n\nThe SqliteOmegaProofReceiptStore (sqlite.ts:1959) is the alternative for .sqlite/.db paths or --store-sqlite. I did not analyze it.\n\nHousekeeping: early on I briefly created a helper script at /tmp/showr.sh by mistake. It was never run and was removed in the next command. No other files were written."
+ },
+ {
+  "store": "FileAgentMailboxStore (packages/core/src/agent-mailbox.ts @ RC1 f036096425cdb3841c6089c93a50ca7572ba0203)",
+  "verdict": "RACE",
+  "severity": "P2: the class has the durable-1 race, but at RC1 no product path in packages/ (default or opt-in) runs an unlocked read at the same time as a write on one instance. Fix it anyway, because it is exported public API and any future poller would lose data.",
+  "classLines": "packages/core/src/agent-mailbox.ts:381-566. Shared mutable fields: `private sessions = new Map<string, AgentMailboxSession>()` (382) and `private deliveries = new Map<string, AgentMailboxDelivery>()` (383); both are non-readonly and are replaced wholesale by reload() at 526-527. filePath is readonly (385). The lock is withFileStoreLock(this.filePath, \"agent mailbox store\", ...) (import at 4; used at 388, 413, 425, 458, 478).",
+  "methods": [
+   {
+    "name": "saveSession",
+    "line": "387-400",
+    "lock": "withFileStoreLock (388)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "getSession",
+    "line": "402-405",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "listSessions",
+    "line": "407-410",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "closeSession",
+    "line": "412-422",
+    "lock": "withFileStoreLock (413)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "appendDelivery",
+    "line": "424-441",
+    "lock": "withFileStoreLock (425)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "getDelivery",
+    "line": "443-446",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "listDeliveries",
+    "line": "448-451",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "claimNextDelivery",
+    "line": "453-471",
+    "lock": "withFileStoreLock (458)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "acknowledgeDelivery",
+    "line": "473-491",
+    "lock": "withFileStoreLock (478)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "snapshot",
+    "line": "493-496",
+    "lock": "none",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "reload (private)",
+    "line": "498-528",
+    "lock": "none of its own (inherits the caller's)",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "flush (private)",
+    "line": "530-540",
+    "lock": "none of its own (always called inside a locked writer)",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "requireSession (private, sync)",
+    "line": "542-548",
+    "lock": "inherits caller",
+    "assignsShared": false,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "requireDelivery (private, sync)",
+    "line": "550-556",
+    "lock": "inherits caller",
+    "assignsShared": false,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "deliveriesForSession (private, sync)",
+    "line": "558-560",
+    "lock": "inherits caller",
+    "assignsShared": false,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "touchSession (private, sync)",
+    "line": "562-565",
+    "lock": "inherits caller",
+    "assignsShared": false,
+    "readsSharedAfterAwait": false
+   }
+  ],
+  "interleaving": "This is the same shape as durable-1. All five writers hold the lock: saveSession 388, closeSession 413, appendDelivery 425, claimNextDelivery 458 and acknowledgeDelivery 478. Each one runs `await this.reload()` (389/414/426/459/479), mutates this.sessions/this.deliveries synchronously (396 / 418 / 436+437 / 465+466 / 486+487; touchSession 562-565 is sync), and then runs `await this.flush()`. Inside flush(), the only await before the shared maps are read is `await mkdir(...)` at 531. The maps are then serialized at 535-536 with `Array.from(this.sessions.values())` and `Array.from(this.deliveries.values())`.\n\nThe five readers take no lock: getSession 403, listSessions 408, getDelivery 444, listDeliveries 449 and snapshot 494. Each calls `await this.reload()`, which builds fresh maps from readFile (502) and then REPLACES the shared fields at 526-527 (`this.sessions = nextSessions; this.deliveries = nextDeliveries;`).\n\nInterleaving on one instance:\n(1) Writer W(N) holds the lock, reloads, and runs `this.deliveries.set(dN)` at 436.\n(2) W(N) awaits mkdir at 531.\n(3) Unlocked poller P's readFile, which opened the file before W(N) renamed anything, resolves. P assigns stale maps without dN at 526-527.\n(4) mkdir resolves and W(N) serializes P's stale maps at 535-536, writes them (538) and renames them over the file (539).\n\nappendDelivery(dN) has already resolved to the caller, so the acknowledged write is gone from disk.\n\nTwo-write variant: P's readFile opens the file before W(N) commits and resolves during W(N+1)'s mkdir await. W(N+1)'s flush then writes a map that is missing both dN and dN+1.\n\nA swap that lands during the writeFile/rename awaits (538-539) does not change the output, because the payload was already built at 533-537. That window is not a race. A swap during the writer's own reload await (389 etc.) is also harmless, because the writer's reload assigns after P's, and the mutation follows synchronously.\n\nDifferent processes on the same file are safe. A reader in process B only replaces B's own instance maps. Writers in different processes are serialized by withFileStoreLock (file-store-lock.ts:8: in-process queue plus directory lock), and each one re-reads under the lock (389/414/426/459/479). Only concurrency on the same instance triggers the loss.\n\nTwo writers on one instance are also safe. The second queues on the lock and only reloads after the first has renamed. That is why the verdict is RACE, not BOTH.\n\nreload() also cannot tear a single reader's view, because 526-527 are adjacent synchronous assignments.",
+  "reachability": [
+   {
+    "path": "CLI `omega agent-mailbox open/send/claim/ack/close/list/show` (agent-mailbox-command.ts)",
+    "fileLine": "packages/cli/src/agent-mailbox-command.ts:70,91,107,118,146,176,192,238,263",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Explicit command. One instance per invocation, and every call is awaited in sequence (e.g. 71 saveSession then 84 snapshot; 120 getSession then 125 appendDelivery; 264 closeSession then 272 snapshot). Several CLI processes on one file are safe, because each process has its own instance and writers are locked."
+   },
+   {
+    "path": "CLI `delegated-work mailbox-run` (--watch polling loop)",
+    "fileLine": "packages/cli/src/delegated-work-mailbox-run-command.ts:197 (loop 216-251, reads 217, writes 221/264/309/317/400/427)",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "This is the only polling loop. Polling is opt-in via --watch, and each poll is getSession (217) awaited before claimNextDelivery (221). The worker-event appends (264, 309) need --parse-worker-events. They are serialized by the parser's promise chain (delegated-work-mailbox-events.ts:107-111), and close() is awaited at 371 before the loop continues, so no unlocked read on this instance overlaps them."
+   },
+   {
+    "path": "CLI `code-worker` with --mailbox-store bridge",
+    "fileLine": "packages/cli/src/code-worker-mailbox-bridge.ts:127 (175 getSession then saveSession, 209 appendDelivery), 577, 591; code-worker-mailbox-transport.ts:45,60,73; code-worker-command.ts:576,617,621; code-worker-interactive-session.ts:83; code-worker-continuity.ts:81-83",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Opt-in through --mailbox-store or --agent-mailbox-store (bridge.ts:106,119-125). Calls are sequential awaits, and most sites build a new instance per call."
+   },
+   {
+    "path": "CLI delegated-work dispatch / interactive-session / runtime-mesh / code-worker-admit / worker-pool",
+    "fileLine": "packages/cli/src/delegated-work-dispatch-command.ts:401(407-411),529(530),595; delegated-work-interactive-session-command.ts:114,464(466,470); delegated-work-runtime-mesh-command.ts:214,221(223); delegated-work-code-worker-admit-command.ts:102(163,181,245); delegated-work-worker-pool-command.ts:200,282,325; delegated-work-worker-pool-helpers.ts:361(400, inside a sequential for loop 363-402; default path .omega/agent-mailboxes.json at 414)",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Explicit delegated-work commands. Every use of a shared instance is a sequential await chain. No Promise.all touches the mailbox store."
+   },
+   {
+    "path": "CLI `workers apply-recovery`",
+    "fileLine": "packages/cli/src/workers-recovery-command.ts:97 into core applyOmegaWorkerRecoveryPlan (worker-recovery-execution.ts:245-272)",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Needs --mailbox-store (88). The executor runs a sequential `for ... of` loop with await getDelivery (246, 258) then await appendDelivery (272). Reads and writes never overlap."
+   },
+   {
+    "path": "Core defaults (Agents / society / room / scheduler)",
+    "fileLine": "packages/core/src/agent-orchestration-scheduler.ts:311; agent-room.ts:611-612; society-runtime.ts:2883",
+    "defaultPath": true,
+    "concurrentReadWritePossible": false,
+    "note": "All three default to InMemoryAgentMailboxStore, not FileAgentMailboxStore."
+   },
+   {
+    "path": "Server / Studio / gateway / hub routes",
+    "fileLine": "none: no FileAgentMailboxStore or AgentMailboxStore reference in packages/agent-server, studio*, gateway or hub at RC1",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "No HTTP route in packages/ builds this store, so there is no polling UI or route. The --server remote mailbox path goes over HTTP to a service outside packages/."
+   },
+   {
+    "path": "SDK / public API",
+    "fileLine": "packages/core/src/index.ts:297 (`export * from \"./agent-mailbox.js\"`); @omega/core package.json is \"private\": true; packages/sdk/src/index.ts does not re-export it (32-33, 67-90 export only createOmega/agent/tool/runAgent and harness-os subpaths)",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "An embedder holding one instance that polls listDeliveries/snapshot while appending would hit the bug. No such caller exists in packages/ at RC1. Test files (bench/src/chaos-suite.test.ts:140-221) are not product paths."
+   }
+  ],
+  "defaultReachable": false,
+  "redTestOutline": "File: packages/core/src/agent-mailbox-poll-race.test.ts (vitest).\n\nSetup:\n- dir = await mkdtemp(join(tmpdir(), \"mbx-race-\")); file = join(dir, \"mailbox.json\").\n- store = new FileAgentMailboxStore(file).\n- await store.saveSession({ id: \"s1\", objective: \"poll race\", participants: [{ endpoint: { id: \"agent:main\", kind: \"agent\" }, role: \"main\" }, { endpoint: { id: \"agent:worker\", kind: \"agent\" }, role: \"worker\" }] }). Leave policy unset: assertAgentMailboxPolicyAdmitsDelivery returns early when policy is undefined (agent-mailbox-policy.ts:74-75), and appendDelivery needs the session to exist (428).\n\nPollers:\n- let stop = false. Start 4 unlocked pollers on the SAME instance, without awaiting them:\n  - p1: `while (!stop) await store.listDeliveries({ sessionId: \"s1\" })`\n  - p2: `while (!stop) await store.snapshot(\"s1\")`\n  - p3: `while (!stop) await store.getSession(\"s1\")`\n  - p4: `while (!stop) await store.getDelivery(\"d-0\")`\n  Each loop body yields with `await new Promise(r => setImmediate(r))`.\n\nWrites:\n- acked = []. For i in 0..29: `const d = await store.appendDelivery({ id: \\`d-${i}\\`, sessionId: \"s1\", message: { from: { id: \"agent:main\", kind: \"agent\" }, to: { id: \"agent:worker\", kind: \"agent\" }, intent: \"delegation\", content: \\`m${i}\\` } })`, then `acked.push(d.id)`. That is 30 acknowledged writes, awaited one after another. AgentMessage only needs from/to/intent/content; id and timestamp are filled in.\n- Then stop = true and `await Promise.all([p1, p2, p3, p4])`.\n\nAssertions:\n- fresh = new FileAgentMailboxStore(file); ids = new Set((await fresh.listDeliveries({ sessionId: \"s1\" })).map(d => d.id)).\n- `expect(acked.filter(id => !ids.has(id))).toEqual([])`.\n- `expect(ids.size).toBe(30)`.\n- `expect((await fresh.snapshot(\"s1\")).deliveries).toHaveLength(30)`.\n\nOptional second case: 15 appendDelivery calls followed by 15 acknowledgeDelivery calls (after claimNextDelivery) under the same pollers. Assert that every acknowledged delivery reads back from a fresh instance with status \"acknowledged\". This catches status rollback, not just lost inserts.\n\nControl case, which must stay green before and after the fix: `await Promise.all` of 30 appendDelivery calls on one instance with no pollers. All 30 persist because writers are serialized by the lock, which shows there is no UNLOCKED_WRITERS problem. Expected result: red at RC1 (several of the 30 missing), green after the fix.",
+  "fixOutline": "Follow the fw71 / FileDurableRunStore pattern: readers use their own fresh maps, and only locked writers assign this.*.\n\n1. Rename the body of reload() (498-528) to `private async readState(): Promise<{ sessions: Map<string, AgentMailboxSession>; deliveries: Map<string, AgentMailboxDelivery> }>`. Replace 526-527 with `return { sessions: nextSessions, deliveries: nextDeliveries };`. The missing-file catch at 521-525 falls through to the same return.\n\n2. Keep a small `private async reload(): Promise<void> { const s = await this.readState(); this.sessions = s.sessions; this.deliveries = s.deliveries; }`. Only the five locked writers call it (389, 414, 426, 459, 479); those lines do not change.\n\n3. Change the unlocked readers so they never touch this.*:\n- getSession 403-404: `return (await this.readState()).sessions.get(id);`\n- listSessions 408-409: `const { sessions } = await this.readState(); return filterAgentMailboxSessions(Array.from(sessions.values()), filter);`\n- getDelivery 444-445: `return (await this.readState()).deliveries.get(id);`\n- listDeliveries 449-450: `const { deliveries } = await this.readState(); return filterAgentMailboxDeliveries(Array.from(deliveries.values()), filter);`\n- snapshot 494-495: `const { sessions, deliveries } = await this.readState(); const session = sessions.get(sessionId); if (session === undefined) throw new Error(\\`Agent mailbox session not found: ${sessionId}\\`); return createAgentMailboxSnapshot(session, filterAgentMailboxDeliveries(Array.from(deliveries.values()), { sessionId }));`. It must stop calling requireSession/deliveriesForSession, which read this.*.\n\nThe reader changes are line-for-line in place apart from the error throw in snapshot. In total this adds about 4 lines (the reload wrapper plus snapshot's inline lookup). flush() and the writers need no change, and no new lock is required because all five mutators already use withFileStoreLock(this.filePath, \"agent mailbox store\", ...).\n\nA smaller alternative with the same effect is `private async reload(assign = true)`, which returns the maps and assigns them only when assign is true, with readers calling `reload(false)`. The separate readState() is clearer.",
+  "notes": "Verdict RACE, not BOTH: every mutator is locked (388/413/425/458/478) and writers re-read under the lock, so concurrent writes on one instance or across processes do not lose updates. The only unsafe pair is an unlocked reader's reload assignment (526-527) landing during a locked writer's `await mkdir` (531), before the serialize step (535-536).\n\nSeverity is P2 because I found no product path that can overlap the two on one instance:\n- All CLI uses are sequential awaits.\n- The --watch poller in mailbox-run awaits each read before it writes.\n- Worker-event appends are chained, and the chain is drained (events.ts:107-111, run-command:371).\n- Recovery is a sequential for loop.\n- Core defaults use InMemoryAgentMailboxStore.\n- No server or Studio route constructs this store.\n\nIt is still a correctness hazard for any embedder of @omega/core (index.ts:297) that polls while writing. Raise it to P1/P0 if a server route or Studio poller is ever backed by FileAgentMailboxStore.\n\nThe callers were found with an in-memory scan of `git cat-file --batch` blobs over `git ls-tree packages/` at RC1, excluding dist, node_modules and *.test.* files. No files were written.",
+  "servedModel": "claude-opus-5-5"
+ },
+ {
+  "store": "FileOmegaDelegatedWorkArtifactStore",
+  "classLines": "packages/core/src/delegated-work-store.ts:185-250 at RC1 f036096425cdb3841c6089c93a50ca7572ba0203. Shared mutable field: records, initialized at line 186. Constructor parameter property filePath is readonly at line 188. No other instance fields appear in this class.",
+  "verdict": "RACE",
+  "severity": "P2 \u2014 confirmed durable-1-shaped defect in the explicitly constructed/shared @omega/core store API, but no shipped same-instance overlapping read/write caller was established in RC1. The ordinary CLI does default to this file implementation, and concurrent commands can access the same file, but they construct separate instances; that alone does NOT trigger this race. Therefore neither default-path acknowledged data loss (P0) nor an identified opt-in-command loss path (P1) is established.",
+  "defaultReachable": false,
+  "servedModel": "gpt-6.1-sol",
+  "methods": [
+   {
+    "name": "constructor(filePath) and field initialization",
+    "line": "packages/core/src/delegated-work-store.ts:186-188",
+    "lock": "None; synchronous initialization.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "save(input)",
+    "line": "packages/core/src/delegated-work-store.ts:190-203",
+    "lock": "withFileStoreLock(this.filePath, \"delegated-work artifact store\", ...), line 191, enclosing reload, identity check, map mutation, and flush. The per-resolved-path promise queue and directory lock are implemented at packages/core/src/file-store-lock.ts:8-23,26-68.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "get(id)",
+    "line": "packages/core/src/delegated-work-store.ts:205-208",
+    "lock": "None. Calls reload at line 206, which replaces records at line 237, then reads records.get(id) after that await at line 207.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "list(filter?)",
+    "line": "packages/core/src/delegated-work-store.ts:210-213",
+    "lock": "None. Calls reload at line 211, which replaces records at line 237, then reads records.values() after that await at line 212.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": true
+   },
+   {
+    "name": "private reload()",
+    "line": "packages/core/src/delegated-work-store.ts:215-238",
+    "lock": "No internal lock. Runs under save's lock when called at line 192, but unlocked when called by get/list at lines 206/211. Builds local next at line 216, awaits readFile at line 218, normalizes/deduplicates locally at lines 224-230, and unconditionally assigns this.records = next at line 237, including the ENOENT case. Does not read the existing shared map.",
+    "assignsShared": true,
+    "readsSharedAfterAwait": false
+   },
+   {
+    "name": "private flush()",
+    "line": "packages/core/src/delegated-work-store.ts:240-249",
+    "lock": "No internal lock; its only call in this class is save at line 200, under the writer lock. Awaits mkdir at line 241 BEFORE reading this.records at line 245. Materializes record JSON synchronously at line 245 and JSON.stringify synchronously in writeFile's argument at line 247; subsequent reader replacements cannot alter that already-created payload. Writes temporary file then renames at lines 247-248.",
+    "assignsShared": false,
+    "readsSharedAfterAwait": true
+   }
+  ],
+  "interleaving": "All references in this interleaving are to packages/core/src/delegated-work-store.ts. (1) Disk contains S. save({ id: 'record-0', artifact: validArtifact }) acquires the writer lock (191), awaits reload (192), reads its current entry after the await (194), and inserts the new record into this.records (199). (2) save calls flush (200); flush suspends on mkdir (241), before snapshotting records. (3) Concurrent get('seed') or list() on THE SAME INSTANCE runs unlocked (205-213); reload reads the still-old disk S (218) and replaces this.records with a new map containing only S (237). (4) flush resumes and snapshots that replacement map at 245, serializes it at 247, and renames it onto the destination at 248. (5) save returns its local record at 201 even though the acknowledged id is absent from disk. This is RACE, not UNLOCKED_WRITERS: save is the only public writer and is locked. A read on a separate instance/process cannot replace this instance's map; two separate-instance saves are serialized by packages/core/src/file-store-lock.ts:8-23,26-68.",
+  "reachability": [
+   {
+    "path": "packages/cli/src/delegated-work-artifact-store.ts",
+    "fileLine": "packages/cli/src/delegated-work-artifact-store.ts:7-30",
+    "defaultPath": true,
+    "concurrentReadWritePossible": false,
+    "note": "Only production direct constructor found in the RC1 packages blob audit: non-.sqlite/.sqlite3/.db paths construct FileOmegaDelegatedWorkArtifactStore at line 12; matching extensions select SQLite at line 11. withDelegatedWorkArtifactStore creates a NEW instance for each invocation at line 19 and awaits its callback at line 21. It does not cache or share the map between commands."
+   },
+   {
+    "path": "packages/cli/src/delegated-work-artifact-command.ts",
+    "fileLine": "packages/cli/src/delegated-work-artifact-command.ts:93-148,204-212,345-348; packages/cli/src/cli-main.ts:2441-2442,2552-2556",
+    "defaultPath": true,
+    "concurrentReadWritePossible": true,
+    "note": "omega delegated-work save/list/get reach the factory. Without --store or --delegated-work-store, the path is .omega/delegated-work.json (345-348). Thus no opt-in store flag is needed within these explicit operator commands, and parallel commands can read/write the SAME FILE. However each operation gets a distinct instance (factory line 19), so these parallel processes do not reproduce the shared-map defect. The lease-transition callback reads first and only then saves (204-212). This true concurrency flag means same-file concurrency, NOT established default-path data loss."
+   },
+   {
+    "path": "packages/cli/src/delegated-work-optimization-command.ts",
+    "fileLine": "packages/cli/src/delegated-work-optimization-command.ts:84-109,128; packages/cli/src/delegated-work-eval-command.ts:181-206,284-307,355-376; packages/cli/src/delegated-work-interactive-session-command.ts:331-340",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Explicit delegated-work optimization/evaluation commands can reuse one callback-local instance for reads and a save. In particular optimization has concurrent get calls, but awaits the whole Promise.all at 85-93, awaits policy reads at 105-109, and only subsequently saves at 128. Those parallel reads must not be mistaken for overlapping read/write calls."
+   },
+   {
+    "path": "packages/cli/src/delegated-work-receipt-command.ts",
+    "fileLine": "packages/cli/src/delegated-work-receipt-command.ts:254-264,322,358-383,450,552-577,628,656-681,728-758,792-794,883; packages/cli/src/delegated-work-run-command.ts:137,175-183,213,260-261,293,484-526",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Further explicit delegated-work receipt/run commands use the factory. Their inspected multi-operation paths await their reads before writes; patch-release-gate passes get/save callbacks into its helper, whose source/receipt reads are awaited. No same-instance polling writer overlap was established in these callers."
+   },
+   {
+    "path": "packages/cli/src/code-worker-chat-persistence.ts",
+    "fileLine": "packages/cli/src/code-worker-chat-persistence.ts:32-56; packages/cli/src/code-worker-continuity-read-model.ts:59,69,80,101-120; packages/cli/src/code-worker-command.ts:528,762-763,875,1061; packages/cli/src/code-worker-interactive-session.ts:131,235-237,364; packages/cli/src/code-worker-repl-command.ts:475; packages/cli/src/code-worker-supervisor-answer-persistence.ts:120",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Code-worker persistence/read-model surfaces also reach the factory. Chat file persistence requires an explicit --store/--delegated-work-store; without it and without a server, target selection returns undefined (chat-persistence 48-50). Its saver invokes the wrapper afresh per save (55). Continuity reads similarly invoke wrappers afresh for a storePath (59/69/80/104/120). These can overlap on a file, but do not inherently share this.records. The injected source.store option at read-model 101 is a caller-supplied instance, not a default construction."
+   },
+   {
+    "path": "packages/cli/src/delegated-work-dispatch-command.ts",
+    "fileLine": "packages/cli/src/delegated-work-dispatch-command.ts:290,402,598-600,673; packages/cli/src/delegated-work-worker-pool-command.ts:234,328,451; packages/cli/src/delegated-work-mailbox-run-command.ts:381; packages/cli/src/delegated-work-adapter-command.ts:225; packages/cli/src/delegated-work-runtime-mesh-command.ts:160,204; packages/cli/src/delegated-work-code-worker-admit-command.ts:208,243,284,310",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "Additional explicit delegated-work dispatch/pool/mailbox/adapter/runtime-mesh/admit paths invoke the same per-call factory. Multiple lanes can therefore access the same file; cited wrapper invocations themselves do not establish a long-lived shared-instance read/write race."
+   },
+   {
+    "path": "packages/cli/src/cli-main.ts",
+    "fileLine": "packages/cli/src/cli-main.ts:2805,2888,3918-3920,6942; packages/cli/src/bench-readiness-command.ts:4573-4580; packages/cli/src/release-command.ts:2748-2753; packages/cli/src/workers-recovery-command.ts:311,462",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "Other factory consumers are profile/memory and benchmark patch handling, benchmark-readiness evidence reads, release evidence reads, and worker-recovery reads/saves. These are command-triggered, per-wrapper instances. No cited caller establishes concurrent polling and saving on the same instance."
+   },
+   {
+    "path": "packages/core/src/index.ts",
+    "fileLine": "packages/core/src/index.ts:311-312; packages/core/src/delegated-work-store.ts:185-212",
+    "defaultPath": false,
+    "concurrentReadWritePossible": true,
+    "note": "@omega/core publicly re-exports the class. A consumer can explicitly construct one instance and call save concurrently with get/list, which directly reaches the confirmed race. No Agents/society default constructor of this class was found in the RC1 packages production-blob audit. This explicit shared-instance API use is the demonstrated reachability, not an identified default product polling route."
+   },
+   {
+    "path": "packages/sdk/src/index.ts",
+    "fileLine": "packages/sdk/src/index.ts:23-93; packages/cli/src/cli-main.ts:764-766,9214-9215; packages/studio/src/routes/index.ts:37-49",
+    "defaultPath": false,
+    "concurrentReadWritePossible": false,
+    "note": "The curated @omega/sdk export list does not export this store. No server/Studio constructor or delegated-artifact polling route using it was found in the RC1 packages blob audit; the only direct production constructor found was the CLI factory. The public CLI's local-server unavailability function and help distinguish hosted runtime APIs from Studio. Private hosted-server implementation is outside the inspected tree and must not be assumed to hold this store by default."
+   }
+  ],
+  "redTestOutline": "Proposed file, not written or run: packages/core/src/delegated-work-store-poll-race.test.ts. Use vitest and a temporary delegated-work.json. Build valid artifacts with createOmegaWorktreeLease({ leaseId: `lease-${i}`, createdAt: '2026-06-01T10:00:00.000Z', owner: createAgentEndpoint({ id: 'agent:poll-race', kind: 'agent', agentId: 'poll-race' }), paths: ['packages/core/src/delegated-work-store.ts'], conflictPolicy: 'block' }); existing valid fixture precedent is packages/core/src/delegated-work-store.test.ts:98-105. Seed one instance with await store.save({ id: 'seed', artifact: makeLease('seed'), source: 'seed' }). Then perform 30 sequential public writes await store.save({ id: `record-${i}`, artifact: makeLease(i), source: 'poll-race' }); collect the returned ids only after each promise resolves. Run four readers on THAT SAME INSTANCE: get('seed'), get('record-0'), list(), and list({ kind: 'worktree_lease' }), repeatedly while writes are in flight. For a deterministic red rather than scheduler-dependent stress, use a passthrough mock of node:fs/promises.mkdir to suspend each writer at flush's parent-directory mkdir before it resolves (packages/core/src/delegated-work-store.ts:241). Distinguish this from lock acquisition: withFileStoreLock first mkdir's the parent and then the .lock directory (packages/core/src/file-store-lock.ts:32,38); for each seeded sequential save, gate the second mkdir of the target parent, not the first or the .lock mkdir. While each flush is gated, require all four public readers to complete at least one read, then release the writer. Stop and await the pollers after all 30 acknowledgments. Construct a fresh FileOmegaDelegatedWorkArtifactStore(filePath), call list({ source: 'poll-race' }), and assert its sorted ids equal the 30 acknowledged ids and its length is 30; optionally freshly get each acknowledged id. RC1 can acknowledge every write while this controlled interleaving omits it from disk; the fresh-map fix must retain all 30. Do not assert only against the writer's map.",
+  "fixOutline": "Minimal fw71-style in-place fix, preserving the existing number of lines in packages/core/src/delegated-work-store.ts: replace line 192 with `this.records = await this.readRecords();`; replace lines 206-207 with `const records = await this.readRecords();` and `return records.get(id);`; replace lines 211-212 with `const records = await this.readRecords();` and `return filterOmegaDelegatedWorkArtifactRecords(Array.from(records.values()), filter);`; rename the line-215 helper to `private async readRecords(): Promise<Map<string, OmegaDelegatedWorkArtifactRecord>> {`; replace line 237 with `return next;`. Keep the local parsing, validation, identity checks, and ENOENT behavior at 216-236 unchanged. Keep save's existing withFileStoreLock at 191 and flush unchanged. Afterward, only the locked writer assigns/mutates the shared records map; unlocked reads use their own fresh map. This follows the already-safe read pattern at packages/core/src/runs.ts:439-446. Adding another writer lock is unnecessary; the missing protection is against unlocked readers replacing writer-owned state.",
+  "notes": "Read-only static triage at the specified RC1 commit; no code changes, builds, tests, installs, or network calls. defaultReachable=false means DEFAULT ACKNOWLEDGED-LOSS reachability was not established, not that the file implementation is opt-in: delegated-work commands default to JSON and can overlap on the same file without flags. The critical requirement is SAME-INSTANCE overlap, since separate readers cannot replace a writer's records map. Explicit command reachability alone is not sufficient evidence for P1 data loss, and the existence of a JSON default alone is not sufficient evidence for P0. All six class members, including both private helpers and constructor initialization, were inspected."
+ }
+]

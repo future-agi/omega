@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/multi-agent/run-a-heavy-swarm.md": {
+      "packages/core/src/heavy-swarm.ts:129-163": [{ "text": "const app = ownField(options, \"app\");", "sha": "722d714053a7" }],
+      "packages/core/src/heavy-swarm.ts:183": [{ "text": "assertGuarded();", "sha": "63a822f74e11" }],
+      "packages/core/src/heavy-swarm.ts:188-192": [{ "text": "const runGenerated = async (spec: AgentSpec, data: JsonObject, session: string | undefined): Promise<string> => {", "sha": "14b20cf42823" }],
+      "packages/core/src/heavy-swarm.ts:199-207": [{ "text": "let planText: string;", "sha": "bcb398d36912" }],
+      "packages/core/src/heavy-swarm.ts:20-26": [{ "text": "/** research, analysis, alternatives and verification. Extra rounds use the role named `verification`. */", "sha": "cfd29a4581f7" }],
+      "packages/core/src/heavy-swarm.ts:209-226": [{ "text": "const results: HeavySwarmRoleResult[] = new Array(roles.length);", "sha": "99958b19a334" }],
+      "packages/core/src/heavy-swarm.ts:226": [{ "text": "if (!results.some(succeeded)) return fail(\"ALL_ROLES_FAILED\", results);", "sha": "d0f8c3e45cf2" }],
+      "packages/core/src/heavy-swarm.ts:243-245": [{ "text": "} catch (cause) {", "sha": "84bb9dd1a53a" }],
+      "packages/core/src/heavy-swarm.ts:248": [{ "text": "assertGuarded();", "sha": "63a822f74e11" }],
+      "packages/core/src/heavy-swarm.ts:248-279": [{ "text": "assertGuarded();", "sha": "d872573e94d2" }],
+      "packages/core/src/heavy-swarm.ts:266": [{ "text": "assertGuarded();", "sha": "63a822f74e11" }],
+      "packages/core/src/heavy-swarm.ts:28-57": [{ "text": "export interface HeavySwarmOptions {", "sha": "bdeccf578b55" }],
+      "packages/core/src/heavy-swarm.ts:314-316": [{ "text": "if (typeof name !== \"string\" || !regExpTest(/^[a-z][a-z0-9_-]{0,47}$/, name)) throw new TypeError(\"Heavy swarm role names must match /^[a-z][a-z0-9_-]{0,47}$/.\");", "sha": "e15050877f90" }],
+      "packages/core/src/heavy-swarm.ts:333-347": [{ "text": "type Scope = Pick<RunInput, \"userId\" | \"orgId\" | \"workspaceId\" | \"sessionId\" | \"metadata\" | \"signal\" | \"traceParent\">;", "sha": "b2fddbf1ff9c" }],
+      "packages/core/src/heavy-swarm.ts:369-387": [{ "text": "function parsePlan(text: string, schema: JsonObject, names: readonly string[]): Map<string, string> | Error {", "sha": "9ecd8abc86e1" }],
+      "packages/core/src/heavy-swarm.ts:59-85": [{ "text": "export type HeavySwarmRoleResult =", "sha": "fc23a920a595" }],
+      "packages/core/src/heavy-swarm.ts:71-76": [{ "text": "/**", "sha": "a7db51152923" }],
+      "packages/core/src/heavy-swarm.ts:87-95": [{ "text": "export type HeavySwarmErrorCode = \"PLANNER_FAILED\" | \"INVALID_PLAN\" | \"ALL_ROLES_FAILED\" | \"SYNTHESIZER_FAILED\";", "sha": "a6b184b520db" }],
+      "packages/core/src/heavy-swarm.ts:9": [{ "text": "export const HEAVY_SWARM_LIMITS = Object.freeze({ roles: 16, maxRounds: 3, concurrency: 16, question: 32_768, subQuestion: 8_192 });", "sha": "c99747779381" }],
+      "packages/core/src/heavy-swarm.ts:97-109": [{ "text": "export interface HeavySwarm {", "sha": "fe72eec4e78a" }]
+    }
+  }
+}

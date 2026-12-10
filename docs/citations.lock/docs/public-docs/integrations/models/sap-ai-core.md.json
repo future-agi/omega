@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/sap-ai-core.md": {
+      "packages/core/src/native-protocol-routes.ts:32-45": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "b2310df0ebb3" }],
+      "packages/core/src/native-provider-support.ts:112-128": [{ "text": "async get(signal) {", "sha": "f20a89d43679" }],
+      "packages/core/src/sap-ai-core-auth.ts:145-150": [{ "text": "if (!isJsonObject(first) || typeof first.id !== \"string\") {", "sha": "729a65b3d5a3" }],
+      "packages/core/src/sap-ai-core-auth.ts:154-159": [{ "text": "found ??= lookup().catch((error: unknown) => {", "sha": "9534b0016932" }],
+      "packages/core/src/sap-ai-core-auth.ts:39-65": [{ "text": "export function parseSapAiCoreServiceKey(value: string | SapAiCoreServiceKey, providerId: string): SapAiCoreServiceKey {", "sha": "50b3104dfb62" }, { "text": "export function parseSapAiCoreServiceKey(value: string | SapAiCoreServiceKey, providerId: string): SapAiCoreServiceKey {", "sha": "50b3104dfb62" }],
+      "packages/core/src/sap-ai-core-auth.ts:72-160": [{ "text": "export function createSapAiCoreTokenSource(options: {", "sha": "1bc2a41e2362" }],
+      "packages/core/src/sap-ai-core-auth.ts:88-94": [{ "text": "if (!response.ok) {", "sha": "5fca3fe59b8b" }],
+      "packages/core/src/sap-ai-core-chat.ts:133-220": [{ "text": "export class SapAiCoreChatProvider implements ModelProvider {", "sha": "1d2a57b9e56a" }],
+      "packages/core/src/sap-ai-core-chat.ts:147-156": [{ "text": "constructor(options: SapAiCoreChatProviderOptions) {", "sha": "dfb46a258ac1" }],
+      "packages/core/src/sap-ai-core-chat.ts:233-254": [{ "text": "export function createSapAiCoreProviderFromModelSpec(", "sha": "64bfb678df18" }],
+      "packages/core/src/sap-ai-core-chat.ts:238-244": [{ "text": "): SapAiCoreChatProvider {", "sha": "7459eec55607" }],
+      "packages/core/src/sap-ai-core-chat.ts:260-326": [{ "text": "function sapTransport(transport: {", "sha": "05b837277071" }],
+      "packages/core/src/sap-ai-core-chat.ts:279-285": [{ "text": "let response = await send();", "sha": "ed2871dc05a3" }],
+      "packages/core/src/sap-ai-core-chat.ts:279-286": [{ "text": "let response = await send();", "sha": "885b35322f7b" }],
+      "packages/core/src/sap-ai-core-chat.ts:292-351": [{ "text": "function sapCompletionBody(chat: Record<string, unknown>, settings: EnvelopeSettings): JsonObject {", "sha": "e2c529086327" }],
+      "packages/core/src/sap-ai-core-chat.ts:389-393": [{ "text": "if (chunk.error !== undefined) {", "sha": "76b866246369" }],
+      "packages/core/src/sap-ai-core-chat.ts:407-414": [{ "text": "function sapErrorText(error: JsonValue): string {", "sha": "a2d9ed76fca8" }],
+      "packages/core/src/sap-ai-core-chat.ts:56-119": [{ "text": "export interface SapAiCoreChatProviderOptions {", "sha": "bd65247a8f6f" }]
+    }
+  }
+}

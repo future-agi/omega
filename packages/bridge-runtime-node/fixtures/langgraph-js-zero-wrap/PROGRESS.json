@@ -1,0 +1,9 @@
+{
+  "status": "DONE_PREPARATION_ONLY",
+  "scope": "Tests-only fixture preparation; no adapter, docs, commit, install, local validation or cloud run",
+  "gate": "GO agent",
+  "inputs": "All supplied SHA-256 bindings matched; unpinned metadata inputs hashed before reading",
+  "completed": ["Named inputs hash-bound before use", "Unchanged source and licenses copied", "Pinned cloud-only build step", "Real ChatAnthropic HTTP JSON/SSE model boundary", "15 named cases with 5 BASE passes and 10 expected adapter REDs", "Public provenance and manifest payload prepared"],
+  "remaining": ["Parent tests-only commit before product authoring", "Parent adapter implementation and review", "One parent-owned cloud proof with exact per-case partitions and emitted artifact hashes"],
+  "validation": "NOT_RUN_CLOUD_ONLY"
+}

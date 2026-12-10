@@ -1,0 +1,57 @@
+{
+  "subcommandFlags": {
+    "add": {
+      "--dir": "The directory to copy the entry into."
+    },
+    "new": {
+      "--dir": "The directory to create the entry in.",
+      "--kind": "The kind of entry to create."
+    },
+    "index": {
+      "--out": "The file to write the catalog to."
+    },
+    "run": {
+      "--live": "Run with this model, as `vendor:model`, using your keys."
+    },
+    "check": {
+      "--live": "Run one entry's live path once with this model."
+    },
+    "login": {
+      "--registry": "The registry to sign in to. Without it: `OMEGA_HUB_REGISTRY`, then the registry of your last login, then the Future AGI Hub registry.",
+      "--token-stdin": "Read the Hub token from standard input. The token is never printed.",
+      "--token-file": "Read the Hub token from this file. The token is never printed."
+    },
+    "outdated": {
+      "--fix": "Rewrite the lock's references to entries that moved. It never upgrades a version and never changes a copied folder."
+    },
+    "publish": {
+      "--notes": "Notes sent with the submission, at most 500 characters.",
+      "--wait": "Wait until the automated checks on the submission finish.",
+      "--token-file": "Read the Hub token from this file instead of `OMEGA_HUB_TOKEN`, `OMEGA_HUB_TOKEN_FILE` or the stored login."
+    }
+  },
+  "flags": {
+    "--from": "Where to read entries from: this checkout (the default), or `github:<owner>/<repo>@<sha-or-tag>`.",
+    "--kind": "List only entries of this kind: app, agent, team, skill, plugin, mcp or workflow.",
+    "--tag": "List only entries with this tag.",
+    "--keyless": "List only entries that run without an API key.",
+    "--install": "Also install the entry's packages.",
+    "--force": "Overwrite files that already exist.",
+    "--any-model": "With `--live`, allow a model the entry does not list.",
+    "--env-file": "Read the entry's keys from this file.",
+    "--author": "The author handle recorded in the new entry.",
+    "--all": "Check every entry.",
+    "--record": "Rewrite the entry's recorded demo from a fresh keyless run.",
+    "--jobs": "How many checks to run at once.",
+    "--base": "Also run the pull-request rules against this base ref.",
+    "--pr-author": "The pull request author, for the pull-request rules.",
+    "--pr-labels": "The pull request labels, comma-separated, for the pull-request rules.",
+    "--stamp": "With `--live`, record today's date as the last live check of that model in the entry.",
+    "--commit": "The commit to record in the catalog."
+  },
+  "arguments": {
+    "id": "The entry id. `omega hub list` shows them.",
+    "words": "The words to search for.",
+    "ids...": "The entries to check."
+  }
+}

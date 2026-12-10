@@ -1,0 +1,47 @@
+/* The Events drawer of the task tree and society screens (their ⋯ > Events): over the bottom of the canvas, above the
+   step strip; internal names, small type. The agent workspace has no drawer: its events are the Raw level, below. */
+.main { position: relative; }
+.events-drawer {
+  position: absolute; left: 0; right: 0; bottom: 44px; height: 42%; z-index: 15; display: flex; flex-direction: column;
+  background: var(--surface); border-top: 1px solid var(--border); box-shadow: var(--shadow);
+}
+/* A turn's event stream in the Raw level: in the story, under its turn (never over anything); internal names, small type.
+   Laid out in full, never a box that scrolls (verdict S1-r9 #5: a scrolling list with nothing focusable in it is one a
+   keyboard cannot scroll, and a Tab stop of its own would break the density budget): the story scrolls it. Each event
+   wraps onto lines of its own, so nothing runs past the edge at 390 px (P10) and no detail is cut (calm rule 15). */
+.event-stream { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.event-stream .events-list { overflow: visible; }
+.event-stream .events-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 4px 16px; }
+.event-stream .events-row > span { min-width: 0; overflow-wrap: anywhere; }
+.event-stream .events-detail { flex-basis: 100%; white-space: pre-wrap; overflow: visible; text-overflow: clip; }
+.event-stream .events-row-json { display: block; }
+.events-options { display: flex; align-items: center; gap: 12px; padding: 4px 16px; flex-wrap: wrap; }
+.events-said { font-size: 12px; }
+/* An earlier turn read raw: its copy buttons and stream options show on hover or keyboard focus, as its action row does
+   (STUDIO-10X §6.4 item 7), so a story read raw stays inside the density budget (calm rule 14). */
+.turn[data-at-rest="false"] .raw-copy, .turn[data-at-rest="false"] .events-options-toggle { opacity: 0; }
+.turn[data-at-rest="false"]:hover .raw-copy, .turn[data-at-rest="false"]:focus-within .raw-copy,
+.turn[data-at-rest="false"]:hover .events-options-toggle, .turn[data-at-rest="false"]:focus-within .events-options-toggle { opacity: 1; }
+.events-row-json { display: block; }
+.events-json { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.events-head { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.events-head .panel-title { margin: 0; }
+.events-modes { display: flex; gap: 4px; flex-wrap: wrap; }
+.events-mode {
+  height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-2);
+  font-size: 12px; cursor: pointer;
+}
+.events-mode[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--text); }
+.events-filter { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); margin-left: auto; }
+.events-list { margin: 0; padding: 0; list-style: none; overflow: auto; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.events-row {
+  display: grid; grid-template-columns: 48px 88px minmax(80px, 160px) minmax(140px, 240px) minmax(60px, 120px) minmax(0, 1fr);
+  gap: 8px; padding: 2px 16px; border-bottom: 1px solid var(--surface-2);
+}
+.events-seq, .events-mode-tag, .events-ns { color: var(--muted); }
+.events-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.events-payload { grid-column: 1 / -1; min-width: 0; }
+.events-payload .value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.events-empty { padding: 12px 16px; margin: 0; }
+.events-empty .text-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.event-stream:focus-visible, .events-drawer:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

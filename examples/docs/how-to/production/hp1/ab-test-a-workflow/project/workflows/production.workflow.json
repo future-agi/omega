@@ -1,0 +1,50 @@
+{
+  "id": "support-reply",
+  "name": "Support reply: draft, then review",
+  "entryNodeIds": ["input"],
+  "outputNodeId": "reply",
+  "nodes": [
+    { "id": "input", "kind": "input", "label": "Customer message" },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "label": "Draft a reply",
+      "config": {
+        "role": "producer",
+        "agent": {
+          "id": "reply-drafter",
+          "name": "Reply drafter",
+          "instructions": "Draft a short, friendly reply that answers the customer's question.",
+          "model": "echo",
+          "tools": []
+        }
+      }
+    },
+    {
+      "id": "review",
+      "kind": "agent",
+      "label": "Review the draft",
+      "config": {
+        "role": "reviewer",
+        "inputFrom": "nodes.draft.content",
+        "agent": {
+          "id": "reply-reviewer",
+          "name": "Reply reviewer",
+          "instructions": "Check the draft for promises we cannot keep, then return it.",
+          "model": "echo",
+          "tools": []
+        }
+      }
+    },
+    {
+      "id": "reply",
+      "kind": "output",
+      "config": { "input": { "reply": "{{nodes.review.content}}" } }
+    }
+  ],
+  "edges": [
+    { "id": "input-draft", "source": "input", "target": "draft" },
+    { "id": "draft-review", "source": "draft", "target": "review" },
+    { "id": "review-reply", "source": "review", "target": "reply" }
+  ]
+}

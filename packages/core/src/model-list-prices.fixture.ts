@@ -1,0 +1,338 @@
+/**
+ * A pinned snapshot of the vendor price pages `model-list-prices.ts` cites, as read signed out on
+ * 2026-10-24 (UTC). `model-list-prices.test.ts` compares every list price with these values, and checks
+ * that every value here is printed in its row's quoted text. Not shipped (the build excludes
+ * `*.fixture.ts`).
+ *
+ * Each page records the address it was read from, the time, and the SHA-256 of the bytes received. A page
+ * with two tables the list reads (Google Cloud's: Gemini 3 Standard, and GLM's models) appears once per
+ * table, with the same address, time and SHA-256: one reading of the page.
+ * Each row quotes the page's own text (whitespace collapsed, Markdown table cells joined with ` | `),
+ * gives the values read from it in US dollars per million tokens, and the provider ids it prices. For
+ * Anthropic, the provider ids come from each model's page (`idSource`). Each page also says WHERE in a
+ * row each kind of price is printed (`priceCells`): the table column it sits under (`columns`, the
+ * page's own headings), or, on a page that states prices in a sentence, the words beside it. So a value
+ * is checked at its own column, never only somewhere in its row: a 1-hour cache-write price cannot pass
+ * for the 5-minute one the list carries.
+ *
+ * To refresh: read each page again signed out, replace a row's `quote` and values with what it prints,
+ * set the page's `accessedAt` and `sha256`, then move the matching entries of `OMEGA_MODEL_LIST_PRICES`
+ * (and their `source.accessed`) until this test passes.
+ */
+
+export interface VendorPriceRowSnapshot {
+  /** Matches `source.row` of the list entries this row prices. */
+  readonly row: string;
+  /** The page's text for this row. */
+  readonly quote: readonly string[];
+  /** The provider ids this row prices. */
+  readonly ids: readonly string[];
+  /** A model page that names the API id, where the price page names only the model. */
+  readonly idSource?: { readonly url: string; readonly quote: string };
+  /** The same prices in the vendor's machine-readable list, in US dollars per token, as printed there. */
+  readonly perToken?: {
+    readonly url: string;
+    readonly sha256: string;
+    readonly id: string;
+    readonly pricing: { readonly prompt: string; readonly completion: string; readonly input_cache_read?: string; readonly input_cache_write?: string };
+  };
+  readonly inputPerMillionUsd: number;
+  readonly outputPerMillionUsd: number;
+  readonly cacheReadPerMillionUsd?: number;
+  readonly cacheWritePerMillionUsd?: number;
+}
+
+/** The four prices a row carries, by their field names in `OmegaModelPrice`. */
+export type VendorPriceField = "inputPerMillionUsd" | "outputPerMillionUsd" | "cacheReadPerMillionUsd" | "cacheWritePerMillionUsd";
+
+/**
+ * Where one kind of price is printed in a row: the row's `quote[line]`; in it, the cell under `column` (one
+ * of the page's `columns`) when given; in that text, the first `$` amount, or the first capture of
+ * `pattern` (a regular expression) when given.
+ */
+export interface VendorPriceCell {
+  readonly line: number;
+  readonly column?: string;
+  readonly pattern?: string;
+}
+
+export interface VendorPricePageSnapshot {
+  readonly vendor: string;
+  /** The page the list cites (the address the request ended at). */
+  readonly url: string;
+  /** The address requested, when it redirected. */
+  readonly requestedUrl?: string;
+  /** When the page was read (UTC). */
+  readonly accessedAt: string;
+  /** SHA-256 of the bytes received. */
+  readonly sha256: string;
+  /** The page's column headings for the rows below, in its own words. */
+  readonly header: string;
+  /**
+   * The table's column headings, one per cell, as a row's cells line up under them (a row's cells are its
+   * `quote` line split at ` | `, a leading and a trailing `|` dropped). Each is in `header`. Absent for a page
+   * that states its prices in a sentence.
+   */
+  readonly columns?: readonly string[];
+  /** Where each kind of price is printed in every row of this page. */
+  readonly priceCells: Partial<Record<VendorPriceField, VendorPriceCell>>;
+  readonly rows: readonly VendorPriceRowSnapshot[];
+}
+
+const ANTHROPIC_ROW = "Model pricing: Base input tokens, 5m cache writes, Cache hits and refreshes, Output tokens";
+const OPENAI_ROW = "Standard: Input, Output, Cached input";
+
+function anthropicIds(model: string): string[] {
+  return [`anthropic:${model}`, `claude:${model}`];
+}
+
+function anthropicModelPage(slug: string, quote: string): { readonly url: string; readonly quote: string } {
+  return { url: `https://platform.claude.com/docs/en/models/${slug}/overview.md`, quote };
+}
+
+const ANTHROPIC_CURRENT_IDS = "| Claude API ID | `claude-fable-5-1` | `claude-opus-5-5` | `claude-sonnet-5-5` | `claude-haiku-5-5` |";
+
+export const VENDOR_PRICE_PAGES: readonly VendorPricePageSnapshot[] = [
+  {
+    vendor: "Google Cloud",
+    url: "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing",
+    requestedUrl: "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+    accessedAt: "2026-10-24T04:07:51Z",
+    sha256: "39ae204653d5af08fea8e4717fea75143ba51087a002b706d978c1cfb94491fd",
+    header: "Gemini 3 Standard | Model | Type | Region | Price (/1M tokens) <= 200K input tokens | Price (/1M tokens) > 200K input tokens | Price (/1M tokens) <= 200K cached input tokens | Price (/1M tokens) > 200K cached input tokens",
+    columns: [
+      "Model", "Type", "Region",
+      "Price (/1M tokens) <= 200K input tokens", "Price (/1M tokens) > 200K input tokens",
+      "Price (/1M tokens) <= 200K cached input tokens", "Price (/1M tokens) > 200K cached input tokens"
+    ],
+    // The input line carries the input and cached-input prices; the output line prints its price in the first price column.
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Price (/1M tokens) <= 200K input tokens" },
+      cacheReadPerMillionUsd: { line: 0, column: "Price (/1M tokens) <= 200K cached input tokens" },
+      outputPerMillionUsd: { line: 1, column: "Price (/1M tokens) <= 200K input tokens" }
+    },
+    rows: [
+      {
+        row: "Gemini 3 Standard: Gemini 3.5 Flash, Global (input, cached input, text output)",
+        quote: [
+          "| Gemini 3.5 Flash | Input (text, image, video, audio) | Global | $1.50 | $1.50 | $0.15 | $0.15",
+          "| | Text output (response and reasoning) | Global | $9.00 | $9.00 | N/A | N/A"
+        ],
+        ids: ["vertex:gemini-3.5-flash", "vertex:gemini-3.5-flash@global"],
+        inputPerMillionUsd: 1.5,
+        outputPerMillionUsd: 9,
+        cacheReadPerMillionUsd: 0.15
+      },
+      {
+        row: "Gemini 3 Standard: Gemini 3.5 Flash, Non-global (input, cached input, text output)",
+        quote: [
+          "| | | Non-global * | $1.65 | $1.65 | $0.165 | $0.165",
+          "| | | Non-global * | $9.90 | $9.90 | N/A | N/A",
+          "* For non-global endpoints, pricing will go into effect for the Generally available Gemini 3 and later families of all Google models starting on July 1, 2026."
+        ],
+        ids: ["vertex:gemini-3.5-flash@<region>"],
+        inputPerMillionUsd: 1.65,
+        outputPerMillionUsd: 9.9,
+        cacheReadPerMillionUsd: 0.165
+      }
+    ]
+  },
+  {
+    // The same reading of the same page as the entry above, at its "GLM's models" table (Partner models).
+    vendor: "Google Cloud",
+    url: "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing",
+    requestedUrl: "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+    accessedAt: "2026-10-24T04:07:51Z",
+    sha256: "39ae204653d5af08fea8e4717fea75143ba51087a002b706d978c1cfb94491fd",
+    header: "GLM's models Show discount options | Model | Type | Price /1M (USD)",
+    columns: ["Model", "Type", "Price /1M (USD)"],
+    // One price per line: input, output, then the cache hit.
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Price /1M (USD)" },
+      outputPerMillionUsd: { line: 1, column: "Price /1M (USD)" },
+      cacheReadPerMillionUsd: { line: 2, column: "Price /1M (USD)" }
+    },
+    rows: [
+      {
+        row: "GLM's models: GLM-5 (Input, Output, Cache Hit)",
+        quote: ["| GLM-5 | Input | $1.00", "| | Output | $3.20", "| | Cache Hit | $0.10"],
+        // The page names the model; the agent harness's vertex-maas: route serves it as zai-org/glm-5-maas, global by default.
+        ids: ["vertex-maas:zai-org/glm-5-maas", "vertex-maas:zai-org/glm-5-maas@global"],
+        inputPerMillionUsd: 1,
+        outputPerMillionUsd: 3.2,
+        cacheReadPerMillionUsd: 0.1
+      }
+    ]
+  },
+  {
+    vendor: "OpenRouter",
+    url: "https://openrouter.ai/google/gemini-3.5-flash",
+    accessedAt: "2026-10-24T04:08:55Z",
+    sha256: "40f1a1580ad502ddb7854ad13bdfd64f4b8affb709479f97a12ed4a81afd9c69",
+    header: "How much does Gemini 3.5 Flash cost?",
+    priceCells: {
+      inputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M input tokens" },
+      outputPerMillionUsd: { line: 0, pattern: "\\$([0-9.]+)/M output tokens" },
+      cacheReadPerMillionUsd: { line: 0, pattern: "Cache Read at \\$([0-9.]+)/M tokens" },
+      cacheWritePerMillionUsd: { line: 0, pattern: "Cache Write at \\$([0-9.]+)/M tokens" }
+    },
+    rows: [
+      {
+        row: "How much does Gemini 3.5 Flash cost? (input, output, Cache Read, Cache Write)",
+        quote: [
+          "Gemini 3.5 Flash costs $1.50/M input tokens and $9.00/M output tokens, with separate rates for Cache Read at $0.15/M tokens, Cache Write at $0.08333/M tokens,"
+        ],
+        perToken: {
+          url: "https://openrouter.ai/api/v1/models",
+          sha256: "bdcea6b4ec26142dd3a933fdd96983a51877485ab291230625a1030746d01d9a",
+          id: "google/gemini-3.5-flash",
+          pricing: { prompt: "0.0000015", completion: "0.000009", input_cache_read: "0.00000015", input_cache_write: "0.0000000833333333333333" }
+        },
+        ids: ["openrouter:google/gemini-3.5-flash"],
+        inputPerMillionUsd: 1.5,
+        outputPerMillionUsd: 9,
+        cacheReadPerMillionUsd: 0.15,
+        // The page prints $0.08333; the machine-readable list gives 1/12 of a dollar per million (rounded on the page).
+        cacheWritePerMillionUsd: 0.08333
+      }
+    ]
+  },
+  {
+    vendor: "Anthropic",
+    url: "https://platform.claude.com/docs/en/about-claude/pricing",
+    requestedUrl: "https://docs.claude.com/en/docs/about-claude/pricing",
+    accessedAt: "2026-10-24T04:08:55Z",
+    sha256: "f71573e3b8280316d567a310cdc9a469c6c56a3a0c13d9156446e4af340be39e",
+    header: "Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens",
+    columns: ["Model", "Base input tokens", "5m cache writes", "1h cache writes", "Cache hits and refreshes", "Output tokens"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Base input tokens" },
+      cacheWritePerMillionUsd: { line: 0, column: "5m cache writes" },
+      cacheReadPerMillionUsd: { line: 0, column: "Cache hits and refreshes" },
+      outputPerMillionUsd: { line: 0, column: "Output tokens" }
+    },
+    rows: [
+      {
+        row: `${ANTHROPIC_ROW}: Claude Fable 5.1`,
+        quote: ["Claude Fable 5.1 | $10 / MTok | $12.50 / MTok | $20 / MTok | $0.25 / MTok<sup>1</sup> | $50 / MTok"],
+        ids: anthropicIds("claude-fable-5-1"),
+        idSource: { url: "https://platform.claude.com/docs/en/models/overview.md", quote: ANTHROPIC_CURRENT_IDS },
+        inputPerMillionUsd: 10, outputPerMillionUsd: 50, cacheWritePerMillionUsd: 12.5, cacheReadPerMillionUsd: 0.25
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Fable 5`,
+        quote: ["Claude Fable 5 | $10 / MTok | $12.50 / MTok | $20 / MTok | $1 / MTok | $50 / MTok"],
+        ids: anthropicIds("claude-fable-5"),
+        idSource: anthropicModelPage("fable-5", "| Claude API | `claude-fable-5` |"),
+        inputPerMillionUsd: 10, outputPerMillionUsd: 50, cacheWritePerMillionUsd: 12.5, cacheReadPerMillionUsd: 1
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Opus 5.5`,
+        quote: ["Claude Opus 5.5 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok<sup>2</sup> | $20 / MTok"],
+        ids: anthropicIds("claude-opus-5-5"),
+        idSource: { url: "https://platform.claude.com/docs/en/models/overview.md", quote: ANTHROPIC_CURRENT_IDS },
+        inputPerMillionUsd: 4, outputPerMillionUsd: 20, cacheWritePerMillionUsd: 5, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Opus 5`,
+        quote: ["Claude Opus 5 | $5 / MTok | $6.25 / MTok | $10 / MTok | $0.50 / MTok | $25 / MTok"],
+        ids: anthropicIds("claude-opus-5"),
+        idSource: anthropicModelPage("opus-5", "| Claude API | `claude-opus-5` |"),
+        inputPerMillionUsd: 5, outputPerMillionUsd: 25, cacheWritePerMillionUsd: 6.25, cacheReadPerMillionUsd: 0.5
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Opus 4.8`,
+        quote: ["Claude Opus 4.8 | $5 / MTok | $6.25 / MTok | $10 / MTok | $0.50 / MTok | $25 / MTok"],
+        ids: anthropicIds("claude-opus-4-8"),
+        idSource: anthropicModelPage("opus-4-8", "| Claude API | `claude-opus-4-8` |"),
+        inputPerMillionUsd: 5, outputPerMillionUsd: 25, cacheWritePerMillionUsd: 6.25, cacheReadPerMillionUsd: 0.5
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Sonnet 5.5`,
+        quote: ["Claude Sonnet 5.5 | $2 / MTok | $2.50 / MTok | $4 / MTok | $0.10 / MTok<sup>2</sup> | $10 / MTok"],
+        ids: anthropicIds("claude-sonnet-5-5"),
+        idSource: { url: "https://platform.claude.com/docs/en/models/overview.md", quote: ANTHROPIC_CURRENT_IDS },
+        inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.1
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Sonnet 5`,
+        quote: [
+          "Claude Sonnet 5 | $2 / MTok<sup>3</sup> | $2.50 / MTok | $4 / MTok | $0.20 / MTok | $10 / MTok<sup>3</sup>",
+          "3 The $2/$10 per million input/output token pricing for Claude Sonnet 5, announced at launch as introductory pricing through August 31, 2026, is now the standard price."
+        ],
+        ids: anthropicIds("claude-sonnet-5"),
+        idSource: anthropicModelPage("sonnet-5", "| Claude API | `claude-sonnet-5` |"),
+        inputPerMillionUsd: 2, outputPerMillionUsd: 10, cacheWritePerMillionUsd: 2.5, cacheReadPerMillionUsd: 0.2
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Sonnet 4.6`,
+        quote: ["Claude Sonnet 4.6 | $3 / MTok | $3.75 / MTok | $6 / MTok | $0.30 / MTok | $15 / MTok"],
+        ids: anthropicIds("claude-sonnet-4-6"),
+        idSource: anthropicModelPage("sonnet-4-6", "| Claude API | `claude-sonnet-4-6` |"),
+        inputPerMillionUsd: 3, outputPerMillionUsd: 15, cacheWritePerMillionUsd: 3.75, cacheReadPerMillionUsd: 0.3
+      },
+      {
+        row: `${ANTHROPIC_ROW}: Claude Haiku 4.5`,
+        quote: ["Claude Haiku 4.5 | $1 / MTok | $1.25 / MTok | $2 / MTok | $0.10 / MTok | $5 / MTok"],
+        ids: [...anthropicIds("claude-haiku-4-5"), ...anthropicIds("claude-haiku-4-5-20251001")],
+        idSource: anthropicModelPage("haiku-4-5", "| Claude API | `claude-haiku-4-5-20251001` |\n| Claude API alias | `claude-haiku-4-5` |"),
+        inputPerMillionUsd: 1, outputPerMillionUsd: 5, cacheWritePerMillionUsd: 1.25, cacheReadPerMillionUsd: 0.1
+      }
+    ]
+  },
+  {
+    vendor: "OpenAI",
+    url: "https://developers.openai.com/api/docs/pricing",
+    requestedUrl: "https://platform.openai.com/docs/pricing",
+    accessedAt: "2026-10-24T04:08:55Z",
+    // The page's Markdown form, https://developers.openai.com/api/docs/pricing.md.
+    sha256: "606acc6693f882253e203e30da2fbfd23f28b02540a98f26fce93c5cdc04e9dd",
+    header: "Standard | Model | Input | Output | Cached input",
+    columns: ["Model", "Input", "Output", "Cached input"],
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Input" },
+      outputPerMillionUsd: { line: 0, column: "Output" },
+      cacheReadPerMillionUsd: { line: 0, column: "Cached input" }
+    },
+    rows: [
+      { row: `${OPENAI_ROW}: gpt-5`, quote: ["gpt-5 | $1.25 | $10.00 | $0.125"], ids: ["openai:gpt-5"], inputPerMillionUsd: 1.25, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 0.125 },
+      { row: `${OPENAI_ROW}: gpt-5-mini`, quote: ["gpt-5-mini | $0.25 | $2.00 | $0.025"], ids: ["openai:gpt-5-mini"], inputPerMillionUsd: 0.25, outputPerMillionUsd: 2, cacheReadPerMillionUsd: 0.025 },
+      { row: `${OPENAI_ROW}: gpt-5-nano`, quote: ["gpt-5-nano | $0.05 | $0.40 | $0.005"], ids: ["openai:gpt-5-nano"], inputPerMillionUsd: 0.05, outputPerMillionUsd: 0.4, cacheReadPerMillionUsd: 0.005 },
+      { row: `${OPENAI_ROW}: gpt-4.1`, quote: ["gpt-4.1 | $2.00 | $8.00 | $0.50"], ids: ["openai:gpt-4.1"], inputPerMillionUsd: 2, outputPerMillionUsd: 8, cacheReadPerMillionUsd: 0.5 },
+      { row: `${OPENAI_ROW}: gpt-4.1-mini`, quote: ["gpt-4.1-mini | $0.40 | $1.60 | $0.10"], ids: ["openai:gpt-4.1-mini"], inputPerMillionUsd: 0.4, outputPerMillionUsd: 1.6, cacheReadPerMillionUsd: 0.1 },
+      { row: `${OPENAI_ROW}: gpt-4.1-nano`, quote: ["gpt-4.1-nano | $0.10 | $0.40 | $0.025"], ids: ["openai:gpt-4.1-nano"], inputPerMillionUsd: 0.1, outputPerMillionUsd: 0.4, cacheReadPerMillionUsd: 0.025 },
+      { row: `${OPENAI_ROW}: gpt-4o`, quote: ["gpt-4o | $2.50 | $10.00 | $1.25"], ids: ["openai:gpt-4o"], inputPerMillionUsd: 2.5, outputPerMillionUsd: 10, cacheReadPerMillionUsd: 1.25 },
+      { row: `${OPENAI_ROW}: gpt-4o-mini`, quote: ["gpt-4o-mini | $0.15 | $0.60 | $0.075"], ids: ["openai:gpt-4o-mini"], inputPerMillionUsd: 0.15, outputPerMillionUsd: 0.6, cacheReadPerMillionUsd: 0.075 },
+      { row: `${OPENAI_ROW}: o4-mini`, quote: ["o4-mini | $1.10 | $4.40 | $0.275"], ids: ["openai:o4-mini"], inputPerMillionUsd: 1.1, outputPerMillionUsd: 4.4, cacheReadPerMillionUsd: 0.275 }
+    ]
+  },
+  {
+    vendor: "Google AI for Developers",
+    url: "https://ai.google.dev/gemini-api/docs/pricing",
+    accessedAt: "2026-10-24T04:08:55Z",
+    // The page's Markdown form, https://ai.google.dev/gemini-api/docs/pricing.md.txt.
+    sha256: "d80f45c51ef14335bc31ade14fbc13a5a69beafa779fa70379f15c1bb9900f56",
+    header: "Gemini 2.5 Flash | Standard | | Free Tier | Paid Tier, per 1M tokens in USD",
+    columns: ["", "Free Tier", "Paid Tier, per 1M tokens in USD"],
+    // One line per price; the paid cell's first amount is the text / image / video rate.
+    priceCells: {
+      inputPerMillionUsd: { line: 0, column: "Paid Tier, per 1M tokens in USD" },
+      outputPerMillionUsd: { line: 1, column: "Paid Tier, per 1M tokens in USD" },
+      cacheReadPerMillionUsd: { line: 2, column: "Paid Tier, per 1M tokens in USD" }
+    },
+    rows: [
+      {
+        row: "Gemini 2.5 Flash, Standard, Paid Tier (input and context caching: text / image / video; output)",
+        quote: [
+          "Input price | Free of charge | $0.30 (text / image / video) $1.00 (audio)",
+          "Output price (including thinking tokens) | Free of charge | $2.50",
+          "Context caching price | Not available | $0.03 (text / image / video) $0.1 (audio) $1.00 / 1,000,000 tokens per hour (storage price)"
+        ],
+        ids: ["google:gemini-2.5-flash", "gemini:gemini-2.5-flash"],
+        inputPerMillionUsd: 0.3,
+        outputPerMillionUsd: 2.5,
+        cacheReadPerMillionUsd: 0.03
+      }
+    ]
+  }
+];

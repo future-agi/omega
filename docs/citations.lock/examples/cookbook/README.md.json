@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/README.md": {
+      "examples/cookbook/run-all.mjs:113-119": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "68790728dc37" }],
+      "examples/cookbook/run-all.mjs:113-123": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "bb5fb810c568" }],
+      "examples/cookbook/run-all.mjs:20-21": [{ "text": "* Nothing is skipped silently. A folder here that is not `_shared` and not named `<nn>-<slug>`, a", "sha": "0508904c58c7" }],
+      "examples/cookbook/run-all.mjs:53-63": [{ "text": "", "sha": "72e4dd4489ea" }],
+      "examples/cookbook/run-all.mjs:64-88": [{ "text": "", "sha": "b073ca798b2b" }],
+      "packages/core/src/model-route-description.ts:77-125": [{ "text": "/**", "sha": "543867004feb" }],
+      "packages/core/src/models.ts:6846-6855": [{ "text": "package: options.packageId,", "sha": "5d7ecfea5fc7" }],
+      "packages/core/src/testing/call-budget.ts:50-141": [{ "text": "", "sha": "762ffdc19796" }],
+      "packages/core/src/testing/live-model.ts:165": [{ "text": "return createProviderFromModel(spec, { env: { ...env }, ...fetchOption, ...(options.retry !== undefined ? { retry: options.retry } : {}) });", "sha": "1fe049c6d1e0" }],
+      "packages/core/src/testing/live-model.ts:180-190": [{ "text": "/**", "sha": "5f3c1f571c07" }],
+      "packages/core/src/testing/live-model.ts:192-197": [{ "text": "/** `env` without `OMEGA_LIVE_MODEL` when it says it is a `node --test` process. */", "sha": "2fbc79667929" }],
+      "packages/core/src/testing/live-model.ts:23-166": [{ "text": "/**", "sha": "a203bedcc412" }]
+    }
+  }
+}

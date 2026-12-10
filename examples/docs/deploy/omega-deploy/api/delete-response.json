@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "omega-workspace-deployments/v1",
+  "deployment": {
+    "id": "dep-4b1f0c8e2a9d7f36",
+    "name": "support-bot"
+  },
+  "operation": {
+    "id": "del-9c3e5a7b1d2f4086",
+    "kind": "delete",
+    "status": "deleting",
+    "idempotencyKey": "omega-teardown-<uuid>",
+    "acceptedAt": "2026-11-02T09:08:00.000Z"
+  }
+}

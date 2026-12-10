@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/pinecone.md": {
+      "packages/memory/src/backends/memory-pinecone.ts:113-140": [{ "text": "export function createPineconeFetchClient(options: PineconeFetchClientOptions): PineconeTransport {", "sha": "dbde761ef010" }],
+      "packages/memory/src/backends/memory-pinecone.ts:143-176": [{ "text": "export interface PineconeStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "de1f51fd7f99" }],
+      "packages/memory/src/backends/memory-pinecone.ts:194-196": [{ "text": "export function pineconeVectorId(embedderId: string, recordId: string): string {", "sha": "c379ef3384f3" }],
+      "packages/memory/src/backends/memory-pinecone.ts:226-254": [{ "text": "private constructor(client: PineconeTransport, private readonly options: PineconeStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "412f10e79292" }],
+      "packages/memory/src/backends/memory-pinecone.ts:229-231": [{ "text": "const prefix = ownField(options, \"namespacePrefix\") ?? \"omega_memory\";", "sha": "efab78e9595b" }],
+      "packages/memory/src/backends/memory-pinecone.ts:259-272": [{ "text": "static async open(options: PineconeStoreOptions = {}): Promise<PineconeMemoryStore> {", "sha": "e2ba92b70207" }],
+      "packages/memory/src/backends/memory-pinecone.ts:259-285": [{ "text": "static async open(options: PineconeStoreOptions = {}): Promise<PineconeMemoryStore> {", "sha": "7237743f4e6e" }],
+      "packages/memory/src/backends/memory-pinecone.ts:289-293": [{ "text": "private placeholderVector(): number[] {", "sha": "7b7cd986c1df" }],
+      "packages/memory/src/backends/memory-pinecone.ts:375-377": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-pinecone.ts:383-400": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "999e10b66536" }],
+      "packages/memory/src/backends/memory-pinecone.ts:407-421": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "f3e12574fd00" }],
+      "packages/memory/src/backends/memory-pinecone.ts:425-467": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "031165753307" }],
+      "packages/memory/src/backends/memory-pinecone.ts:483-533": [{ "text": "async indexVectors(): Promise<number> {", "sha": "17e050d40343" }],
+      "packages/memory/src/backends/memory-pinecone.ts:548-581": [{ "text": "const space = this.embedder.id ?? \"unknown\";", "sha": "f7b050730973" }],
+      "packages/memory/src/backends/memory-pinecone.ts:550-565": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.dimension) {", "sha": "bb344e6a8afb" }],
+      "packages/memory/src/backends/memory-pinecone.ts:65-82": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "262e839e19ea" }],
+      "packages/memory/src/backends/memory-pinecone.ts:94-110": [{ "text": "export interface PineconeFetchClientOptions {", "sha": "0cc15ac5aae3" }],
+      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }]
+    }
+  }
+}

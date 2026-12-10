@@ -1,0 +1,15 @@
+{
+  "schema": "omega-studio-bootstrap/v1",
+  "generation": 1,
+  "admittedRoots": [
+    "/opt/omega-fixture/project",
+    "/opt/omega-fixture/installed-runtime"
+  ],
+  "installedRuntimeDir": "/opt/omega-fixture/installed-runtime",
+  "permittedStartupTokens": [
+    "--enable-source-maps",
+    "--max-old-space-size=4096"
+  ],
+  "hookFreeze": true,
+  "inspect": false
+}

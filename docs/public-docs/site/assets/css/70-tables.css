@@ -1,0 +1,25 @@
+/* position:relative makes this the containing block of the .sr-only spans in matrix cells
+   (position:absolute), so they scroll with the table instead of widening the page. */
+.table-scroll{position:relative;overflow-x:auto;margin:0 0 1.15em;border:1px solid var(--border);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:9px 13px;border-bottom:1px solid var(--border);vertical-align:top}
+th{background:var(--bg-soft);font-weight:650;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+.table-scroll td code,.table-scroll th code{overflow-wrap:normal}
+.table-scroll :is(th,td):first-child{position:sticky;left:0;z-index:1;background:var(--bg);
+  box-shadow:inset -1px 0 0 var(--border)}
+.table-scroll th:first-child{background:var(--bg-soft)}
+/* <!-- table: stack -->: on a phone each row becomes a block, the first cell its title and every
+   other cell labelled by its column (blocks/table.mjs writes the labels in data-label). */
+@media (max-width:600px){
+.table-scroll.stack{overflow-x:visible}
+.table-scroll.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.table-scroll.stack :is(table,tbody,tr,td){display:block;width:auto}
+.table-scroll.stack tr{padding:10px 13px;border-bottom:1px solid var(--border)}
+.table-scroll.stack tbody tr:last-child{border-bottom:0}
+.table-scroll.stack td{padding:3px 0;border:0;overflow-wrap:anywhere}
+.table-scroll.stack td:first-child{position:static;box-shadow:none;background:none;font-weight:600}
+.table-scroll.stack td:not(:first-child)::before{content:attr(data-label);display:block;margin-top:5px;
+  font-size:12px;font-weight:650;color:var(--fg-soft)}
+.table-scroll.stack td code{overflow-wrap:anywhere}
+}

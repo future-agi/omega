@@ -1,0 +1,80 @@
+{{- if .Values.schemaJob.enabled }}
+{{- include "omega-multinode-node.validate" . -}}
+# `CREATE TABLE IF NOT EXISTS` is NOT concurrency-safe in Postgres - it checks the catalog and then
+# creates. N replicas starting at the same instant against an empty database means one survives and
+# the rest exit 1. So the schema is created ONCE, here, and every replica's initContainer blocks
+# until it exists. Measured on the docker lane at three replicas; see examples/multinode/deploy/README.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "omega-multinode-node.fullname" . }}-schema
+  labels:
+    {{- include "omega-multinode-node.labels" . | nindent 4 }}
+data:
+  migrate.mjs: |
+    import { pathToFileURL } from "node:url";
+    const core = await import(pathToFileURL("/app/packages/core/dist/index.js").href);
+    const { createPsqlQueryClient } = await import(pathToFileURL("/app/examples/multinode/pg-client.mjs").href);
+    const connectionString = (process.env["OMEGA_LEASE_PG"] ?? "").trim();
+    if (connectionString.length === 0) { console.error("OMEGA_LEASE_PG is required"); process.exit(2); }
+    const client = createPsqlQueryClient({ connectionString, renderSql: core.renderSql, parseRows: core.parseRows });
+    const store = core.createTenantLeasePostgresStore({ client });
+    const rows = client.query(
+      "SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ($1, $2)",
+      ["omega_tenant_leases", "omega_tenant_lease_journal"]
+    );
+    const found = Number(rows[0]?.n ?? 0);
+    store.close();
+    if (found !== 2) { console.error("expected 2 tables, found " + found); process.exit(1); }
+    console.log("OMEGA_LEASE_SCHEMA_READY " + JSON.stringify({ tables: found }));
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Revision-suffixed: a Job's spec is IMMUTABLE, so `helm upgrade` has to create a new one
+  # rather than patch this one. Without the suffix every upgrade fails on a field-immutable error.
+  name: {{ include "omega-multinode-node.fullname" . }}-schema-{{ .Release.Revision }}
+  labels:
+    {{- include "omega-multinode-node.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "omega-multinode-node.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: wait-for-postgres
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              for i in $(seq 1 90); do
+                if pg_isready -d "$OMEGA_LEASE_PG" >/dev/null 2>&1; then echo "postgres ready after ${i} probe(s)"; exit 0; fi
+                sleep 2
+              done
+              echo "postgres never became ready" >&2; exit 1
+          envFrom:
+            - secretRef:
+                name: {{ include "omega-multinode-node.leaseSecretName" . }}
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "/schema/migrate.mjs"]
+          envFrom:
+            - secretRef:
+                name: {{ include "omega-multinode-node.leaseSecretName" . }}
+          volumeMounts:
+            - name: schema
+              mountPath: /schema
+              readOnly: true
+      volumes:
+        - name: schema
+          configMap:
+            name: {{ include "omega-multinode-node.fullname" . }}-schema
+{{- end }}

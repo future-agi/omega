@@ -1,0 +1,9 @@
+{
+  "flags": {
+    "--repin": "Record the plugin's current fingerprint again when it still matches an older install's files."
+  },
+  "arguments": {
+    "dir": "A directory that contains `omega.plugin.json`.",
+    "id": "The plugin id. `omega plugins list` shows them."
+  }
+}

@@ -1,0 +1,641 @@
+{
+  "x-omega-fragment": "memory-project",
+  "paths": {
+    "/studio/v1/memory/records": {
+      "get": {
+        "operationId": "listProjectMemoryRecords",
+        "summary": "List the records of the project memory store, newest first, each with its session and kind; masked values stay as stored.",
+        "tags": [
+          "Memory"
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "description": "Only records of this workspace.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "required": false,
+            "description": "Only records of this owner.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "query",
+            "required": false,
+            "description": "Only records this chat session wrote (the record's own session, else the one its metadata names).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Only records of this scope.",
+            "schema": {
+              "enum": [
+                "global",
+                "org",
+                "workspace",
+                "agent",
+                "user",
+                "session"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "At most this many (1–500, default 100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The matching records, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioProjectMemoryRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter is malformed or out of bounds (invalid_request).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No project memory store is configured (memory_store_not_configured): omega serve opens one with --memory-store <path>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The project memory store could not be read or written (storage_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/memory/blocks": {
+      "get": {
+        "operationId": "listProjectMemoryBlocks",
+        "summary": "List the shared memory blocks of the project memory store, with each block's limit, length and version.",
+        "tags": [
+          "Memory"
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": false,
+            "description": "Only blocks of this workspace.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The matching blocks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioProjectMemoryBlocks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter is malformed (invalid_request).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No project memory store is configured (memory_store_not_configured): omega serve opens one with --memory-store <path>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The project memory store could not be read or written (storage_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/memory/erase": {
+      "post": {
+        "operationId": "eraseProjectMemory",
+        "summary": "Erase every record of the project memory store whose owner is ownerId, whose workspace is workspaceId or whose session is in sessionIds, as one set erase; answer a deletion receipt per record and how many verified.",
+        "tags": [
+          "Memory"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioProjectMemoryErase"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replaying the same key returns the original answer and receipt; another request with it gets 422.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set erase's receipts, one per selected record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioProjectMemoryErased"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body names no selector, has a field it does not define, or the Idempotency-Key is invalid (invalid_request).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No project memory store is configured (memory_store_not_configured): omega serve opens one with --memory-store <path>.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A request with this Idempotency-Key is still being handled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The Idempotency-Key was already used for another request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The project memory store could not be read or written (storage_unavailable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioProjectMemoryRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scope",
+        "kind",
+        "content",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "global",
+            "org",
+            "workspace",
+            "agent",
+            "user",
+            "session"
+          ]
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "workspaceId": {
+          "type": "string"
+        },
+        "ownerId": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "fact",
+            "user_turn",
+            "assistant_reply",
+            "other"
+          ]
+        },
+        "memoryKind": {
+          "enum": [
+            "working",
+            "episodic",
+            "semantic",
+            "procedural",
+            "preference"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "supersededBy": {
+          "type": "string"
+        },
+        "supersedes": {
+          "type": "string"
+        }
+      }
+    },
+    "StudioProjectMemoryRecords": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "records"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/components/schemas/StudioProjectMemoryRecord"
+          }
+        }
+      }
+    },
+    "StudioProjectMemoryBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "scope",
+        "length",
+        "version",
+        "content"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "global",
+            "org",
+            "workspace",
+            "agent",
+            "user",
+            "session"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "content": {
+          "type": "string"
+        }
+      }
+    },
+    "StudioProjectMemoryBlocks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blocks"
+      ],
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioProjectMemoryBlock"
+          }
+        }
+      }
+    },
+    "StudioProjectMemoryErase": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "ownerId"
+          ]
+        },
+        {
+          "required": [
+            "workspaceId"
+          ]
+        },
+        {
+          "required": [
+            "sessionIds"
+          ]
+        }
+      ],
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sessionIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "StudioProjectMemoryErased": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "erased",
+        "verified",
+        "receipts"
+      ],
+      "properties": {
+        "erased": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "receipts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "protocol",
+              "recordId",
+              "deletedAt",
+              "found",
+              "deleted",
+              "cascadedLinkIds",
+              "danglingLinkIds",
+              "auditEntriesRedacted",
+              "auditContentResidual",
+              "physicalResidual",
+              "verified"
+            ],
+            "properties": {
+              "protocol": {
+                "type": "string"
+              },
+              "recordId": {
+                "type": "string"
+              },
+              "deletedAt": {
+                "type": "string"
+              },
+              "found": {
+                "type": "boolean"
+              },
+              "deleted": {
+                "type": "boolean"
+              },
+              "contentSha256": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "global",
+                  "org",
+                  "workspace",
+                  "agent",
+                  "user",
+                  "session"
+                ]
+              },
+              "provenance": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "cascadedLinkIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "danglingLinkIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "auditEntriesRedacted": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "auditContentResidual": {
+                "type": "boolean"
+              },
+              "auditVerificationReason": {
+                "type": "string"
+              },
+              "physicalResidual": {
+                "type": "boolean"
+              },
+              "physicalResidualReason": {
+                "type": "string"
+              },
+              "physicalResidualReasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "tombstonesErased": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "verified": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requestedBy": {
+                "type": "string"
+              },
+              "setErase": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Memory",
+      "description": "The project memory store omega serve opens with --memory-store <path>: its records and blocks, and a set erase with a deletion receipt per record."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# Proof-only dependency image. No provider credentials or project code is baked in.
+ARG NODE_BASE
+FROM ${NODE_BASE}
+USER root
+RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 python3-venv libstdc++6 ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/p4-sdk
+COPY claude_agent_sdk-0.2.182-py3-none-manylinux_2_17_x86_64.whl /tmp/claude_agent_sdk-0.2.182-py3-none-manylinux_2_17_x86_64.whl
+RUN /opt/p4-sdk/bin/pip install --no-cache-dir /tmp/claude_agent_sdk-0.2.182-py3-none-manylinux_2_17_x86_64.whl && rm /tmp/claude_agent_sdk-0.2.182-py3-none-manylinux_2_17_x86_64.whl
+ENV PATH=/opt/p4-sdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+USER 1000:1000
+WORKDIR /project

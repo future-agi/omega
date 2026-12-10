@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "kind": "TEXT_LEVEL_ONLY_NOT_A_RESOLVER",
+  "scope": "Every .mjs/.js/.cjs under packages/*/src and packages/*/e2e whose text names importUserModule, userModuleUrl or loadStudioProject.",
+  "entries": [
+    {
+      "file": "packages/studio/src/user-code-load-secrets.fixture.mjs",
+      "matchingLines": [
+        {
+          "line": 10,
+          "text": "import { discoverStudioProject, loadStudioProject, startStudioServer, StudioWorkerHost } from \"../dist/index.js\";"
+        },
+        {
+          "line": 387,
+          "text": "    const loaded = await loadStudioProject(discoverStudioProject(fixture.root));"
+        },
+        {
+          "line": 402,
+          "text": "    const loaded = await loadStudioProject(discoverStudioProject(fixture.root));"
+        }
+      ],
+      "class": "TEST_ONLY",
+      "invokedBy": "packages/studio/src/user-code-load-secrets.test.ts"
+    },
+    {
+      "file": "packages/studio/src/project-core-resolver.fixture.mjs",
+      "matchingLines": [
+        {
+          "line": 57,
+          "text": "      try { scope.userModuleUrl(held, fixture.root); } catch (caught) { error = caught; }"
+        },
+        {
+          "line": 65,
+          "text": "    try { scope.userModuleUrl(PUBLISHED, fixture.root); } catch (caught) { error = caught; }"
+        }
+      ],
+      "class": "TEST_ONLY",
+      "invokedBy": "packages/studio/src/project-core-bridge.test.ts"
+    }
+  ]
+}

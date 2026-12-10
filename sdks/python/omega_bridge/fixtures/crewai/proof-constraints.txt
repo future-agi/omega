@@ -1,0 +1,7 @@
+# External proof constraints only. The official project's pyproject is unchanged.
+# This is not a full transitive lock; environment.json records actual resolution.
+crewai==1.15.41
+crewai-core==1.15.41
+crewai-cli==1.15.41
+crewai-tools==1.15.41
+pytest==8.3.5

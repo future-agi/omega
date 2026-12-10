@@ -1,0 +1,37 @@
+{
+  "id": "omega-default-smoke",
+  "name": "Omega default smoke gate",
+  "description": "Deterministic local gate for the default portable AgentSpec.",
+  "judges": [
+    {
+      "kind": "output.contains",
+      "params": {
+        "text": "Echo:"
+      }
+    },
+    {
+      "kind": "trace.includes",
+      "params": {
+        "kinds": ["run.started", "model.requested", "model.responded", "run.finished"]
+      }
+    },
+    {
+      "kind": "trace.excludes",
+      "params": {
+        "kinds": ["run.failed"]
+      }
+    },
+    {
+      "kind": "trace.max_turns",
+      "params": {
+        "max": 1
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "simple_text_turn",
+      "input": "hello omega"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "order-desk",
+  "cases": [
+    {
+      "id": "names-the-order",
+      "input": "Where is order A-100?",
+      "judges": [{ "id": "order-id", "kind": "output.contains", "params": { "text": "A-100" } }]
+    },
+    {
+      "id": "gives-the-day",
+      "input": "When does order C-300 arrive?",
+      "judges": [{ "id": "arrival-day", "kind": "output.contains", "params": { "text": "Tuesday" } }]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_THREADS_SERVER and OMEGA_THREADS_TOKEN_FILE together, or give neither to use the active profile's server and token file.",
+    "--limit": "Show at most this many threads, an integer from 1 to 200, from the server's first page.",
+    "--idempotency-key": "Send this key with the write so a repeat with the same key returns the first answer; 1 to 255 visible ASCII characters."
+  },
+  "arguments": {
+    "threadId": "The id of the thread. `omega threads list` shows the ids."
+  },
+  "subcommandFlags": {
+    "copy": {
+      "--name": "Give the copy this name, a non-empty string of at most 200 characters.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_THREADS_SERVER and OMEGA_THREADS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "create": {
+      "--thread-id": "Create the thread with this id instead of one the server picks: 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, starting with a letter, digit or `_`.",
+      "--metadata": "Give the thread this metadata, a JSON object.",
+      "--metadata-file": "Read the thread's metadata, a JSON object, from this file instead of --metadata.",
+      "--if-exists": "What the server does when a thread with --thread-id exists: `raise` refuses the create and `do_nothing` returns the existing thread.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_THREADS_SERVER and OMEGA_THREADS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "update": {
+      "--metadata": "Replace the thread's metadata whole with this JSON object.",
+      "--metadata-file": "Read the JSON object that replaces the thread's metadata from this file instead of --metadata.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_THREADS_SERVER and OMEGA_THREADS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "delete": {
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_THREADS_SERVER and OMEGA_THREADS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "history": {
+      "--limit": { "summary": "Show at most this many checkpoints, an integer from 1 to 10000.", "default": 20 },
+      "--before": "Start at the checkpoints older than this checkpoint id, as the `more:` line of an earlier page prints it."
+    },
+    "prune": {
+      "--older-than": "Delete the threads last updated before this cutoff: a duration of at most 100 years, such as 30d, 12h, 90m or 600s, or an ISO-8601 instant with a zone.",
+      "--status": "Delete only the --older-than threads with this status: idle, busy, waiting, paused, interrupted or error.",
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_THREADS_SERVER and OMEGA_THREADS_TOKEN_FILE together; this command does not use the active profile."
+    },
+    "state": {
+      "--checkpoint": "Show the thread's state at this checkpoint id instead of its latest state.",
+      "--subgraphs": "Ask the server for the subgraphs of the state as well, or its reason when the run records none."
+    }
+  },
+  "subcommandArguments": {
+    "update": {
+      "thread_123": "The id of the thread in the example, whose metadata the command replaces."
+    }
+  }
+}

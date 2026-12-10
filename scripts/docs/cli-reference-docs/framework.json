@@ -1,0 +1,16 @@
+{
+  "flags": {
+    "--spec": "The agent spec to bundle.",
+    "--workflow": "A workflow to include in the bundle.",
+    "--out-dir": {
+      "summary": "The directory to write the bundle to.",
+      "default": ".omega/framework/<bundle-id>"
+    },
+    "--script": "Print the commands as a shell script.",
+    "--require-complete": "Exit 1 unless every command in the plan has a receipt.",
+    "--require-integrity": "Fail a receipt that states a result but records no sha256 digest."
+  },
+  "arguments": {
+    "omega.framework.json": "The framework bundle manifest."
+  }
+}

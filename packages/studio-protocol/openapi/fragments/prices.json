@@ -1,0 +1,281 @@
+{
+  "x-omega-fragment": "prices",
+  "paths": {
+    "/studio/v1/prices": {
+      "get": {
+        "operationId": "getPrices",
+        "summary": "Every model price Studio uses to price calls: built in (with the day and page each was read from) and the ones you set, in US dollars per million input and output tokens. A row you set wins over a built-in one for the same model.",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "The price table.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPriceTable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/prices/{model}": {
+      "put": {
+        "operationId": "setPrice",
+        "summary": "Sets your price for a model (kept in .omega/studio/prices.json). Calls recorded from now on are priced with it; calls already recorded keep the cost they were recorded with.",
+        "tags": [
+          "Server"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPriceRates"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "description": "The model id as calls name it, URL-encoded (vertex%3Agemini-3.5-flash).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The table with your row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPriceTable"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The model id or a rate is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Your prices file could not be read (code prices_file_invalid), so it is not overwritten; fix or remove it first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removePrice",
+        "summary": "Removes your price for a model; a built-in price for it, if any, applies again.",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "description": "The model id as calls name it, URL-encoded (vertex%3Agemini-3.5-flash).",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The table without your row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPriceTable"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "You set no price for this model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioPriceRates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputPerMillionUsd",
+        "outputPerMillionUsd"
+      ],
+      "properties": {
+        "inputPerMillionUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outputPerMillionUsd": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "StudioModelPrice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "inputPerMillionUsd",
+        "outputPerMillionUsd",
+        "source",
+        "asOf",
+        "url"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputPerMillionUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outputPerMillionUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "enum": [
+            "built-in",
+            "you"
+          ]
+        },
+        "asOf": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "StudioPriceTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prices",
+        "file",
+        "problem"
+      ],
+      "properties": {
+        "prices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioModelPrice"
+          }
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

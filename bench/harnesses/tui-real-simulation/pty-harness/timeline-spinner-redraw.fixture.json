@@ -1,0 +1,31 @@
+{
+  "cols": 72,
+  "rows": 10,
+  "frames": [
+    [
+      "▌ you",
+      "  Update the account.",
+      "",
+      "▌ omega",
+      "  ⠋ Contacting service"
+    ],
+    [
+      "▌ you",
+      "  Update the account.",
+      "",
+      "▌ omega",
+      "  ⠙ Contacting service"
+    ],
+    [
+      "▌ omega",
+      "  ⠹ Waiting for response"
+    ],
+    [
+      "▌ you",
+      "  Update the account.",
+      "",
+      "▌ omega",
+      "  Account updated."
+    ]
+  ]
+}

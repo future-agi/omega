@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "swe-bench-verified",
+    "dataset": "princeton-nlp/SWE-bench_Verified",
+    "revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+    "config": "default",
+    "rowsApi": "https://datasets-server.huggingface.co/rows",
+    "pageSize": 100,
+    "splits": {
+      "test": {
+        "records": 500,
+        "parquetPath": "data/test-00000-of-00001.parquet",
+        "parquetSha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd"
+      }
+    },
+    "runtime": "swe-bench-task-runtime/v1",
+    "grading": "official SWE-bench hidden tests via evaluateSWEbenchEnvironment (swebench-environment.mjs); pass iff the pinned TestSpec test command exits 0 after the hidden test_patch is applied",
+    "notes": "500 human-validated instances; every row ships FAIL_TO_PASS + test_patch. 499/500 are materially identical to princeton-nlp/SWE-bench test-split rows already in corpus-10k.json (astropy__astropy-7606 differs: Verified pruned PASS_TO_PASS); corpus integration must add this family before the swe-bench fill so material-fingerprint dedup retires the twins."
+  }
+}

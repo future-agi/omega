@@ -1,0 +1,6 @@
+{
+  "$comment": "Extra sentences scripts/docs/generate-package-reference.mjs adds under a package page's 'Documented in' list. Keep each to facts a reader can check in the repository.",
+  "bench": [
+    "The CLI drives this package through `omega bench`: `benchSmoke` in `packages/cli/src/cli-main.ts` runs `omega bench smoke`, and `omega bench policy-presets` lists the policy presets. The Python runner is `bench/bench.py`. [Benchmarking](../../production/benchmarking.md) walks through both."
+  ]
+}

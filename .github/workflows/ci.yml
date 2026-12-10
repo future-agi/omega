@@ -1,0 +1,806 @@
+name: Omega OSS CI
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: omega-oss-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 240
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the docs build dates each page from git log
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      # Node 22 at 22.15 or later in every job (module.registerHooks, --frozen-intrinsics); the firewall step checks that
+      # floor on the Node it runs and writes the exact version into the job summary (check-ci-workflows.test.mjs).
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install PTY release-gate dependencies
+        run: npm ci --ignore-scripts --prefix bench/harnesses/tui-real-simulation/pty-harness
+
+      - name: Assert clean Docker residue baseline
+        run: node scripts/check-docker-residue.mjs --ci
+
+      - name: Check Docker residue gate behavior
+        run: node --test scripts/check-docker-residue.test.mjs
+
+      - name: Check module-evaluation import order
+        run: pnpm check:late-imports
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - name: Check Terminal-Bench Python adapter
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -B examples/terminal-bench/omega_tb_agent_selftest.py
+
+      - name: Compile isolated Harbor verifier without runtime dependencies
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 -B - <<'PY'
+          from pathlib import Path
+
+          path = Path("examples/terminal-bench/omega_harbor_isolated_verifier.py")
+          source = path.read_text(encoding="utf-8")
+          compile(source, str(path), "exec")
+          PY
+
+      # The bridge's ASGI tests run real uvicorn and Starlette, installed only from their hash lock.
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Prepare the hash-locked ASGI test venv
+        run: bash scripts/python-fixtures/setup-venvs.sh "$RUNNER_TEMP/python-fixtures" asgi asgi-nouvicorn
+
+      - name: Verify OSS workspace
+        env:
+          # `pnpm verify` runs `pnpm build`: tsc of packages/cli exceeds Node's default heap (~2 GB).
+          NODE_OPTIONS: --max-old-space-size=6144
+          ASGI_TEST_VENV: ${{ runner.temp }}/python-fixtures/asgi
+          ASGI_NOUVICORN_VENV: ${{ runner.temp }}/python-fixtures/asgi-nouvicorn
+        run: OMEGA_MACHINE_EXEC_DOCKER_TEST=1 pnpm verify
+
+      # Blocking: the Node floor, then the self-edit firewall: it must agree with both selftests, keep
+      # rsi/runtime/omega-org/ default-deny, list no grading, gating, oracle, verifier, promotion, ledger or firewall module
+      # as editable, and keep the loop's file hints off denied paths. Node only; no model or network. It runs after the build:
+      # the runner its constitution-gate selftest starts freezes the built-in prototypes from the built @omega/core.
+      - name: Check the RSI source-path firewall
+        run: node scripts/check-node-floor.mjs 22.15.0 && pnpm check:rsi-firewall
+
+      - name: Check Terminal-Bench receipt schema and forgery rejection
+        run: npm --prefix bench/harnesses/tui-real-simulation/pty-harness run test:terminal-bench-release-receipt-schema
+
+      - name: Check Final-50 freeze foundation
+        run: pnpm check:final50
+
+      - name: Check contract drift
+        run: pnpm check:contract-drift
+
+      - name: Check env contract
+        run: pnpm check:env-contract
+
+      - name: Check developer-guide examples
+        run: pnpm check:guide-examples
+
+      - name: Check memory citations
+        run: pnpm check:memory-citations
+
+      - name: Check memory snippets
+        run: pnpm check:memory-snippets
+
+      # `pnpm verify` builds the packages used by the remaining docs gates. Executable docs and
+      # output blocks run in the independent docs-examples and docs-outputs jobs below.
+      - name: Check public docs (includes, citations, citation lock, links, CLI families)
+        run: pnpm docs:check
+
+      # The generic Python reference extractor fixtures use griffe. The
+      # interpreter is only used through REFERENCE_PYTHON; python3 for the later steps is set further down.
+      - name: Set up Python for the API reference extractor
+        id: reference-python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          update-environment: false
+
+      - name: Install griffe for the API reference extractor (pinned with hashes)
+        env:
+          REFERENCE_PYTHON_PATH: ${{ steps.reference-python.outputs.python-path }}
+        run: |
+          "$REFERENCE_PYTHON_PATH" -m venv "$RUNNER_TEMP/reference-python"
+          "$RUNNER_TEMP/reference-python/bin/pip" install --require-hashes -r scripts/reference/python/requirements.txt
+
+      - name: Check generated reference pages are current
+        env:
+          # Naming the interpreter makes a missing griffe an error here, not the local-only skip.
+          REFERENCE_PYTHON: ${{ runner.temp }}/reference-python/bin/python
+        run: pnpm docs:generated-check
+
+      - name: Check .dockerignore keeps secrets out of the image
+        run: pnpm test:dockerignore
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Check the Python deployment client
+        run: pnpm test:python-client
+      - name: Check the Python package removal boundary
+        run: node --test scripts/python-sdk-removed.test.mjs
+
+      - name: Check the benchmark tooling (bench/tests, bench/sources/tests)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: pnpm test:bench
+
+      - name: Run the SDK examples
+        run: pnpm test:sdk-examples
+
+      # tsc type-checks examples/docs/** strictly against the built .d.ts. The cookbook checkJs error
+      # count it also prints is a report, not a gate.
+      - name: Type-check the docs snippets (strict) and count cookbook checkJs errors (report only)
+        run: pnpm docs:typecheck
+
+      - name: Check the docs evidence tools and the weekly link checker
+        run: node --test "scripts/docs/evidence/*.test.mjs"
+
+      - name: Check the local docs MCP server and its client configs
+        run: pnpm docs:mcp-test
+
+      # The RSI runners and the two checks they start freeze the built-in prototypes (P-POLL ruling 51); a genome's
+      # policy env passes only its allowlist; the freeze imports no module a source promotion can edit (ruling 59 (7)).
+      - name: Check the self-improvement runners freeze the built-in prototypes
+        run: pnpm test:rsi-hardening
+
+      # The G1 entry: the learned-block cut, the line-channel client, the generation loop through the dev stub and the
+      # entry's start refusals and import closure. Node only, no model and no network. The cases against the hand-over
+      # fake adapter skip here because OMEGA_G1_FAKE_ADAPTER_DIR is not set.
+      - name: Check the RSI G1 entry
+        run: pnpm test:rsi-g1
+
+      # The ubuntu-24.04 image has a Docker daemon: run the live container suites in real containers. First
+      # DockerSandbox's opt-in tests (network none, the memory and cpus limits); then the container
+      # sandbox provider's suites, which need the Linux workspace-deletion capability: a 0700 workspace
+      # base owned by this runner's uid and a root-owned, read-only marker that authorises that uid and
+      # base. OMEGA_REQUIRE_LIVE_CONTAINER_TESTS=1 makes a live test that cannot run fail instead of
+      # skip. The residue check below then proves nothing leaked.
+      - name: Run the live container sandbox tests in real containers
+        env:
+          OMEGA_SANDBOX_DOCKER_LIVE: "1"
+          OMEGA_REQUIRE_LIVE_CONTAINER_TESTS: "1"
+        run: |
+          docker pull --quiet alpine:3.19
+          docker pull --quiet alpine:latest
+          base="$RUNNER_TEMP/omega-container-workspaces"
+          mkdir -p "$base"
+          chmod 700 "$base"
+          base="$(realpath "$base")"
+          # Every ancestor of the marker must be root-owned and not group/world writable: /etc is.
+          marker=/etc/omega-ci/container-workspace-deletion.json
+          sudo install -d -o root -g root -m 755 /etc/omega-ci
+          printf '{"protocol":"omega-container-workspace-deletion/v1","expectedUid":%s,"baseDir":"%s"}\n' "$(id -u)" "$base" \
+            | sudo tee "$marker" > /dev/null
+          sudo chown root:root "$marker"
+          sudo chmod 644 "$marker"
+          stat -c '%U:%G %a %n' / /etc /etc/omega-ci "$marker" "$base"
+          export OMEGA_TEST_CONTAINER_DELETION_BASE="$base"
+          export OMEGA_TEST_CONTAINER_DELETION_MARKER="$marker"
+          uid="$(id -u)"
+          export OMEGA_TEST_CONTAINER_DELETION_UID="$uid"
+          pnpm --filter @omega/core exec vitest run src/sandbox.test.ts -t "live Docker"
+          pnpm --filter @omega/core exec vitest run src/harness-os-sandbox-docker.test.ts
+
+      - name: Check for leaked managed Docker resources
+        if: ${{ always() }}
+        run: node scripts/check-docker-residue.mjs --ci
+
+  # Run executable docs beside verify. Each job builds its own packages, so none waits for another.
+  docs-examples:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 150
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history: the docs build dates each page from git log
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      # Serial: this test rebuilds core and replays setup against the provisioned browser cache.
+      - name: Verify documented setup commands offline
+        run: node --test examples/docs/_shared/setup-commands.test.mjs
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      # The Python bridge fixtures the docs include: each at its bound pins (installed only from its hash lock), run
+      # through its own driver and model stand-in, with no key and no model network.
+      - name: Prepare the hash-locked Python bridge fixture venvs
+        env:
+          # The Command fixture binds to 3.12.3, Ubuntu 24.04's system Python.
+          LANGGRAPH_FIXTURE_PYTHON: /usr/bin/python3.12
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3.12-venv
+          bash scripts/python-fixtures/setup-venvs.sh "$RUNNER_TEMP/python-fixtures"
+      - name: Run the Python bridge fixtures the docs include
+        env:
+          OMEGA_PYTHON_FIXTURE_VENVS: ${{ runner.temp }}/python-fixtures
+        run: pnpm test:python-fixtures
+
+      # One result per keyless test file, then evidence collection and the site build, in order.
+      - name: Run every cookbook keyless
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/omega-node-compile-cache
+        run: pnpm docs:cookbooks --results "$RUNNER_TEMP/docs-results/cookbooks.json"
+
+      - name: Install the pinned LangGraph SDK for the resumable chat example
+        run: |
+          mkdir -p "$RUNNER_TEMP/langgraph-docs-sdk"
+          cd "$RUNNER_TEMP/langgraph-docs-sdk"
+          npm init -y
+          npm install --save-exact --ignore-scripts --no-audit --no-fund @langchain/langgraph-sdk@1.17.0
+
+      # Explicitly use both cores: the runner's default cpus-1 selects one worker on GitHub's runner.
+      - name: Run every docs snippet keyless (wire replay, no network)
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/omega-node-compile-cache
+          LANGGRAPH_JS_SDK_DIR: ${{ runner.temp }}/langgraph-docs-sdk
+        run: pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets.json" --jobs 2
+
+      # check:guide-examples remains a blocking gate in verify for the same commit.
+      - name: Collect the docs test evidence for this commit
+        run: node scripts/docs/evidence/collect.mjs --results "$RUNNER_TEMP/docs-results/cookbooks.json" --results "$RUNNER_TEMP/docs-results/snippets.json" --passed-step "check:guide-examples=docs/developer-guide/examples/run-all.mjs,docs/developer-guide/examples/0*.mjs" --out "$RUNNER_TEMP/docs-evidence.json"
+
+      - name: Build the docs site (fails on a broken link or anchor)
+        run: pnpm docs:site --evidence "$RUNNER_TEMP/docs-evidence.json"
+
+      - name: Check the docs site builder, sidebar and cookbook index
+        run: pnpm docs:site-test
+
+      - name: Keep the docs test evidence of this run
+        if: ${{ always() }}
+        # Keeping the evidence is best effort: a full artifact store must not fail a run whose checks passed.
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: docs-evidence
+          path: |
+            ${{ runner.temp }}/docs-evidence.json
+            ${{ runner.temp }}/docs-results/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  docs-outputs:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 150
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # output-of wrappers may inspect the checkout's git history
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      # Output commands use browser and Python examples. Conservatively retain the original PTY
+      # harness setup; Docker examples use stand-ins and do not need pulled images.
+      - name: Install PTY release-gate dependencies
+        run: npm ci --ignore-scripts --prefix bench/harnesses/tui-real-simulation/pty-harness
+
+      # Every output-of block runs keyless, with a scrubbed environment, and must match the page.
+      - name: Check the expected output shown in the docs
+        run: pnpm docs:outputs
+
+  # Subagents on Windows: the core subagent runner and the `omega subagent` command, on a Windows runner.
+  # It runs on every pull request and keeps each suite's JSON result as the subagents-windows-results artifact.
+  # It reports without gating merges (continue-on-error) until it has passed there; then drop that line.
+  subagents-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI's workspace dependencies
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter "@omega/cli^..." build
+
+      - name: Run the core subagent tests
+        run: pnpm --filter @omega/core exec vitest run src/subagents.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-core.json"
+
+      - name: Run the CLI subagent command tests
+        # Runs even when the core step failed, so one run reports both suites.
+        if: ${{ always() }}
+        run: pnpm --filter @omega/cli exec vitest run src/subagent-command.test.ts --reporter=default --reporter=json "--outputFile.json=${{ runner.temp }}/subagents-windows-cli.json"
+
+      - name: Keep the Windows subagent results of this run
+        if: ${{ always() }}
+        # Keeping the result is best effort: a full artifact store must not fail a run whose tests passed.
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: subagents-windows-results
+          path: |
+            ${{ runner.temp }}/subagents-windows-core.json
+            ${{ runner.temp }}/subagents-windows-cli.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The PostgreSQL work-queue event store against a real server. The unit tests stand in for the client;
+  # this job runs packages/core/src/harness-os-process-queue.postgres.integration.test.ts, which is
+  # skipped wherever OMEGA_TEST_POSTGRES_URL is unset. psql comes with the ubuntu-24.04 image.
+  postgres:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.15-alpine3.24@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea # 16-alpine on 2026-09-21
+        env:
+          POSTGRES_PASSWORD: omega-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build core and its dependencies
+        run: pnpm --filter "@omega/core..." build
+
+      - name: Check psql
+        run: psql --version
+
+      - name: Run the work-queue Postgres store against PostgreSQL
+        env:
+          OMEGA_TEST_POSTGRES_URL: postgresql://postgres:omega-ci@localhost:5432/postgres?sslmode=disable
+        run: pnpm --filter @omega/core exec vitest run src/harness-os-process-queue.postgres.integration.test.ts src/harness-os-process-queue-writers.test.ts
+
+  # The container sandbox tests skip themselves without a Docker daemon and a dedicated test uid, so
+  # the verify job above never runs them. This job gives them both on the runner's Docker, then
+  # check-live-container-tests.mjs fails the job unless every live group RAN and passed.
+  live-containers:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build core and its dependencies
+        run: pnpm --filter "@omega/core..." build
+
+      - name: Pull the test images
+        run: |
+          docker pull alpine:3.19
+          docker pull alpine:latest
+
+      # The provider accepts only a non-empty, root-owned, non-writable JSON marker that names this
+      # uid and the canonical base (an empty marker fails every gated group instead of running it).
+      - name: Prepare the dedicated-uid deletion capability
+        run: |
+          node --test scripts/live-container-deletion-marker.test.mjs
+          base="$RUNNER_TEMP/omega-container-base"
+          mkdir -p "$base"
+          chmod 0700 "$base"
+          base="$(realpath "$base")"
+          marker=/etc/omega-test-container-deployment
+          node scripts/live-container-deletion-marker.mjs --base "$base" --uid "$(id -u)" | sudo tee "$marker" > /dev/null
+          sudo chown root:root "$marker"
+          sudo chmod 0644 "$marker"
+          {
+            echo "OMEGA_TEST_CONTAINER_DELETION_BASE=$base"
+            echo "OMEGA_TEST_CONTAINER_DELETION_MARKER=$marker"
+            echo "OMEGA_TEST_CONTAINER_DELETION_UID=$(id -u)"
+          } >> "$GITHUB_ENV"
+
+      - name: Run the live container tests
+        env:
+          OMEGA_SANDBOX_DOCKER_LIVE: "1"
+          OMEGA_TEST_DOCKER_IMAGE: alpine:latest
+        run: >-
+          pnpm --filter @omega/core exec vitest run
+          src/sandbox.test.ts
+          src/harness-os-sandbox-docker.test.ts
+          src/harness-os-sandbox-conformance.test.ts
+          src/harness-os-managed-sandbox.test.ts
+          --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-live.json"
+
+      - name: Check the live container tests ran instead of skipping
+        run: |
+          node --test scripts/check-live-container-tests.test.mjs
+          node scripts/check-live-container-tests.mjs --report "$RUNNER_TEMP/vitest-live.json"
+
+      # The computer-use desktop: build its image, then drive the real container with scripted
+      # models (no key). REQUIRED=1 makes a missing image fail instead of skip.
+      - name: Run the computer-use desktop tests in a real container
+        env:
+          OMEGA_COMPUTER_USE_DOCKER_LIVE: "1"
+          OMEGA_REQUIRE_LIVE_CONTAINER_TESTS: "1"
+        run: |
+          docker build --quiet -t omega-computer-use:local docker/computer-use
+          pnpm --filter @omega/computer-use-provider build
+          pnpm --filter @omega/computer-use-provider exec vitest run src/desktop.docker.test.ts
+          node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/tutorials/computer-use/checkpoints.test.ts
+
+      - name: Check for leaked managed Docker resources
+        if: ${{ always() }}
+        run: node scripts/check-docker-residue.mjs --ci
+
+  memory-postgres:
+    # The Postgres memory event store's default psql bridge against a real server
+    # (packages/memory/src/event-log/postgres-store.docker.test.ts). REQUIRED=1 fails the job
+    # instead of skipping when the service does not answer.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.15-bookworm@sha256:0ea6700a3b4f0ae6ce746519073558aed4d88a79d8d07622a9a644946c7319c4 # Debian 16, pushed 2026-10-06
+        env:
+          POSTGRES_PASSWORD: omega
+          POSTGRES_DB: omega_memory
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install psql
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      - name: Postgres event store against a real server
+        env:
+          OMEGA_TEST_EVENTLOG_PG_URL: postgresql://postgres:omega@127.0.0.1:5432/omega_memory
+          OMEGA_TEST_EVENTLOG_PG_REQUIRED: "1"
+        run: pnpm --filter @omega/memory exec vitest run src/event-log/postgres-store.docker.test.ts
+
+  # The CLI image: build the Dockerfile and run it, so a change that breaks the image fails CI. A
+  # separate job, so the image build runs beside the checks above, and it leaves no image behind.
+  docker-image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the CLI image
+        run: docker build -t omega-cli-ci .
+
+      - name: Run the image (help, version, non-root user)
+        run: |
+          docker run --rm -e NODE_NO_WARNINGS=1 omega-cli-ci help | grep -F "omega — terminal-first agent framework"
+          docker run --rm -e NODE_NO_WARNINGS=1 omega-cli-ci --version
+          test "$(docker run --rm --entrypoint id omega-cli-ci -un)" = "node"
+
+      - name: Remove the image
+        if: ${{ always() }}
+        run: docker image rm -f omega-cli-ci || true
+
+  # The Omega Hub (hub/<id>/): every entry's rules R1-R15 with omega hub check, exactly as a
+  # contributor runs it, under the runner preload (sign-in guard and network guard). No secrets: entry
+  # code from pull requests runs here. The pull request rules need the base, the author and the
+  # labels; on push and merge_group all three are empty and omega hub check skips those rules.
+  hub:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read # the pull request rules read its labels (gh api .../labels)
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the pull request rules diff hub/ against the base
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium
+
+      - name: Test the hub format, the runner preload and the Discussions script
+        run: |
+          pnpm --filter @omega/hub test
+          node --test scripts/hub/preload.test.mjs scripts/hub/ensure-discussions.test.mjs scripts/hub/check-scaffolded-templates.test.mjs
+
+      - name: Type-check every entry
+        run: pnpm exec tsc -p hub/tsconfig.json --noEmit
+
+      - name: Read the pull request labels now
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        # Not from the event payload: a re-run replays the payload, so a label added after the push would never show.
+        run: echo "HUB_PR_LABELS=$(gh api "repos/$GITHUB_REPOSITORY/issues/$HUB_PR_NUMBER/labels" --jq '[.[].name] | join(",")')" >> "$GITHUB_ENV"
+
+      - name: Check every entry (omega hub check)
+        env:
+          HUB_BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+          HUB_PR_AUTHOR: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login || '' }}
+        run: node packages/cli/dist/index.js hub check --all --jobs 2 --base "${HUB_BASE_REF:+origin/$HUB_BASE_REF}" --pr-author "$HUB_PR_AUTHOR" --pr-labels "$HUB_PR_LABELS"
+
+      - name: Check the hub templates, scaffolded (omega hub check)
+        run: node scripts/hub/check-scaffolded-templates.mjs
+
+      - name: Build the catalog
+        run: node packages/cli/dist/index.js hub index --out "$RUNNER_TEMP/hub-catalog.json"
+
+  # The browser package's allowedOrigins boundary in Chromium and Firefox (redirect hops, page-created popups, the
+  # managed per-session path, WebRTC, the egress proxies and their upstream), and WebKit's refusal of it, with a WebKit
+  # page's STUN request as the control. OMEGA_BROWSER_ENGINES_REQUIRED
+  # makes a missing engine fail these files instead of skipping them. Every server is a loopback server a test starts.
+  browser-engines:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the browser package and its dependencies
+        run: pnpm --filter "@omega/browser-tools-provider..." build
+
+      - name: Install Playwright Chromium, Firefox and WebKit
+        run: pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium firefox webkit
+
+      - name: Run the allowed-origin boundary in Chromium and Firefox, and its refusal in WebKit
+        env:
+          OMEGA_BROWSER_ENGINES_REQUIRED: "1"
+        run: pnpm --filter @omega/browser-tools-provider exec vitest run src/origin-policy-proxy.test.ts src/egress-proxy-environment.test.ts src/origin-policy-live.test.ts src/origin-policy-redirect-live.test.ts src/origin-policy-popup-live.test.ts src/origin-policy-webrtc-live.test.ts src/origin-policy-egress-live.test.ts src/egress-private-address-live.test.ts src/egress-deny-configuration.test.ts src/egress-fail-closed.test.ts
+
+  # install.sh's bundle, built for real and proved with the real install.sh. bundle.mjs fails on a load site
+  # outside packages/studio/src/module-scope.ts. installer-update-proof.mjs installs the packed bundle with the
+  # real install.sh (its OMEGA_INSTALL_TEST_BUNDLE_DIR seam); a release server on 127.0.0.1 serves only
+  # latest.json and the tarball at the newer version's URL. omega update --yes swaps in that newer
+  # version and keeps the copy it replaced, omega update rollback puts that copy back, and a second rollback
+  # returns. The proof plants four user files (in the install directory, in a directory beside the CLI under
+  # node_modules/@omega, next to the command and in the working directory) and checks that each keeps its type,
+  # mode and sha256 through the swap and both rollbacks; then install.sh uninstall must remove the command link
+  # and the kept copy. A required check, so the job always runs; its scope step
+  # (scripts/ci/cli-bundle-update-scope.mjs) runs the build and the proof on every push to main and every manual
+  # run, and on a pull request or merge group that changes a workspace package the bundle inlines, an
+  # installer, scripts/release, the scope script, or the CI, release or publish workflow. release.yml runs the
+  # same build and proof in its manual dry run.
+  cli-bundle-update:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the scope step lists this change against its base commit
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      # Prints run=false only when a pull request or merge group touches none of its paths; every later step runs
+      # unless it says false, so a scope step that prints nothing still builds and proves the bundle.
+      - name: Decide whether this change builds and proves install.sh's bundle
+        id: scope
+        env:
+          BUNDLE_EVENT: ${{ github.event_name }}
+          BUNDLE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/ci/cli-bundle-update-scope.mjs >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        if: steps.scope.outputs.run != 'false'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the CLI closure
+        if: steps.scope.outputs.run != 'false'
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm --filter '@omega/cli...' --sort build
+
+      - name: Build install.sh's bundle (bundle.mjs runs the release's load-site check)
+        if: steps.scope.outputs.run != 'false'
+        run: node packages/cli/scripts/bundle.mjs
+
+      - name: install.sh's bundle updates, keeps the copy it replaced, rolls back and returns, and four planted user files keep their type, mode and sha256
+        if: steps.scope.outputs.run != 'false'
+        run: node scripts/release/installer-update-proof.mjs --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/installer-proof" --receipt "$RUNNER_TEMP/installer-update-proof.json"
+
+      - name: Keep the installer proof receipt of this run
+        if: ${{ always() && steps.scope.outputs.run != 'false' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: installer-update-proof
+          path: ${{ runner.temp }}/installer-update-proof.json
+          if-no-files-found: ignore
+          retention-days: 14

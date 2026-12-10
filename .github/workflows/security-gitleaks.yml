@@ -1,0 +1,60 @@
+# gitleaks over the working tree with the repository's own configuration (.gitleaks.toml), on every
+# push to main, pull request and merge group. Inline `gitleaks:allow` comments suppress nothing.
+# security.yml's `secrets` job is the gate with the reviewed baseline (scripts/ci/security); this one
+# is the plain gitleaks run a contributor can repeat locally:
+#
+#   gitleaks detect --source . --no-git --config .gitleaks.toml --ignore-gitleaks-allow --redact
+name: gitleaks
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: gitleaks over the working tree
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      # The pinned, sha256-checked gitleaks of scripts/ci/security/tools.lock.json.
+      - name: Install gitleaks
+        run: node scripts/ci/security/install.mjs --tools "$RUNNER_TEMP/tools" --only gitleaks
+
+      - name: Scan the working tree
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/receipts"
+          "$RUNNER_TEMP/tools/bin/gitleaks" detect --source . --no-git --config .gitleaks.toml \
+            --ignore-gitleaks-allow --redact --no-banner --exit-code 1 \
+            --report-format json --report-path "$RUNNER_TEMP/receipts/gitleaks-tree.json"
+
+      - name: Keep the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: gitleaks-tree
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: ignore
+          retention-days: 30

@@ -1,0 +1,134 @@
+/**
+ * Model rows for the two-level model picker (M1), DERIVED at call time from the connect backbone:
+ * `VENDOR_PROFILES[vendor].defaultModel`, the canonical targets of the vendor's model-name shorthands
+ * (`src/connect/model-aliases.ts`), AND the live models.dev catalog (`src/connect/models-dev.ts`) — a
+ * dated snapshot of REAL ids refreshed from https://models.dev/api.json. No hand-written model table
+ * lives here (W1-15): the connect tables + models.dev are the single sources, so a picker row can never
+ * drift from what `/model` resolves. Vendors with no catalog entry (e.g. local Ollama) still get their
+ * default plus a "type a custom model id" escape hatch — we never ship invented ids; once a probe has
+ * found the local server running, they list the models it has installed instead. Selecting a row
+ * routes through the REAL `/model <id>` switch.
+ */
+import { VENDOR_PROFILES, isCodexBackend } from "../../connect/backend.js";
+import { codexSupportedModels } from "../../connect/codex-models.js";
+import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
+import { catalogModelIdsForVendor, catalogRatesForVendor } from "../../connect/models-dev.js";
+import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
+import type { ConnectVendor } from "../../connect/store.js";
+import {
+  cliModelRatesForVendor,
+  estimateModelDailyCost,
+  type ModelRate,
+  type ModelRateTable,
+  type ModelCostEstimate,
+  type UsageVolume
+} from "../model-cost.js";
+
+/** Sentinel row: lets the operator type an arbitrary model id the catalog doesn't list. */
+export const CUSTOM_MODEL_ENTRY = "+ type a custom model id…";
+
+function isConnectVendor(vendor: string): vendor is ConnectVendor {
+  return vendor in VENDOR_PROFILES;
+}
+
+/**
+ * Canonical known model ids for a vendor: the alias-table targets FIRST (curated, memorable ids like
+ * `claude-opus-4-8`), then the live models.dev catalog ids (a dated real snapshot, refreshed at
+ * runtime). Deduped, deterministic order. Vendors with neither (e.g. local Ollama) yield `[]`.
+ */
+export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+  if (!isConnectVendor(vendor)) {
+    return [];
+  }
+  // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
+  // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there
+  // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
+  // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
+  if (isCodexBackend(vendor, authMode)) {
+    return [...codexSupportedModels()];
+  }
+  const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
+  return [...new Set([...aliasIds, ...catalogModelIdsForVendor(vendor)])];
+}
+
+/**
+ * The model rows to show for a vendor: the caller's configured default first, then the vendor's
+ * CURRENT connect default, then the alias-derived + models.dev catalog (deduped), then the custom-id
+ * sentinel. Pure + testable (reads the SYNC catalog accessor, which serves the bundled snapshot merged
+ * with any live refresh).
+ */
+export function modelsForVendor(vendor: string, defaultModel: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+  // A local server (Ollama, LM Studio) that a probe found lists the models it really has installed
+  // (connect/local-server-probe.ts), not a profile default it may not have.
+  const installed = rememberedLocalServerModels(vendor, defaultModel);
+  if (installed !== undefined) {
+    return [...installed, CUSTOM_MODEL_ENTRY];
+  }
+  // On the Codex backend the vendor's api-key profile default (gpt-4o) is NOT usable, so don't seed it
+  // — the caller's (auth-aware) defaultModel + the Codex-supported list are the only valid rows.
+  const profileDefault = isConnectVendor(vendor) && !isCodexBackend(vendor, authMode) ? VENDOR_PROFILES[vendor].defaultModel : "";
+  const ordered = [defaultModel, profileDefault, ...catalogModelsForVendor(vendor, authMode)].filter((m) => m.length > 0);
+  return [...new Set(ordered), CUSTOM_MODEL_ENTRY];
+}
+
+/**
+ * The rate table to price a vendor's picker rows: every models.dev rate for that vendor, with the vendor
+ * list prices `@omega/core` carries for that vendor's own route ({@link cliModelRatesForVendor}) layered
+ * ON TOP, so a price read from the vendor's page wins for any id it covers (models.dev only fills the
+ * gaps). This is what makes the expensive-switch cost guard fire across ALL vendors. Every models.dev
+ * rate is marked `provisional`; a vendor list price is not.
+ */
+export function ratesForVendor(vendor: string): ModelRateTable {
+  const rows: Record<string, ModelRate> = {};
+  for (const [id, pair] of Object.entries(catalogRatesForVendor(vendor))) {
+    const inputPer1MUsd = pair[0];
+    const outputPer1MUsd = pair[1];
+    if (typeof inputPer1MUsd === "number" && typeof outputPer1MUsd === "number") {
+      rows[id] = { inputPer1MUsd, outputPer1MUsd, provisional: true };
+    }
+  }
+  // The vendor's own list price wins over the models.dev catalog for the ids it covers.
+  return { ...rows, ...cliModelRatesForVendor(vendor) };
+}
+
+/** Whether a picked row is the custom-id sentinel (vs a real model id). */
+export function isCustomModelEntry(row: string): boolean {
+  return row === CUSTOM_MODEL_ENTRY;
+}
+
+/**
+ * A picker row plus its cost-aware annotation (W3-10). `id` is the same value {@link modelsForVendor}
+ * yields; `custom` flags the type-a-custom-id sentinel; `cost` is a projected `≈ $/day` at the
+ * operator's metered volume — present ONLY for a real, priced model when a usage volume is supplied
+ * (see {@link estimateModelDailyCost}), so a row never shows an invented figure.
+ */
+export interface ModelCatalogRow {
+  readonly id: string;
+  readonly custom: boolean;
+  readonly cost?: ModelCostEstimate;
+}
+
+/**
+ * The picker rows for a vendor, in the same order as {@link modelsForVendor}, each annotated with a
+ * cost estimate when `usageVolume` is provided. The connect tables remain the single source of model
+ * ids — this only decorates them; no hand-written model table is reintroduced. Pure + testable.
+ */
+export function modelRowsForVendor(
+  vendor: string,
+  defaultModel: string,
+  usageVolume?: UsageVolume,
+  rates?: ModelRateTable,
+  authMode?: "oauth" | "apiKey"
+): readonly ModelCatalogRow[] {
+  // Default the rate table to the vendor's models.dev-backed rates so a cost estimate can appear for
+  // any priced model, not only the two hand-priced house entries. An explicit `rates` (e.g. the
+  // ratified billing table) still wins.
+  const rateTable = rates ?? ratesForVendor(vendor);
+  return modelsForVendor(vendor, defaultModel, authMode).map((id) => {
+    if (isCustomModelEntry(id)) {
+      return { id, custom: true };
+    }
+    const cost = estimateModelDailyCost(id, usageVolume, rateTable);
+    return cost !== undefined ? { id, custom: false, cost } : { id, custom: false };
+  });
+}

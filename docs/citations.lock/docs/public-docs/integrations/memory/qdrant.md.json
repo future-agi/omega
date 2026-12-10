@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/qdrant.md": {
+      "packages/memory/src/backends/memory-qdrant.docker.test.ts:17-24": [{ "text": "*   docker run -d --name omega-integrations-qdrant -p 56333:6333 qdrant/qdrant:v1.15.1", "sha": "4eeeb6bc03f5" }],
+      "packages/memory/src/backends/memory-qdrant.ts:124-161": [{ "text": "export interface QdrantStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "719b7a7edf7c" }],
+      "packages/memory/src/backends/memory-qdrant.ts:169-172": [{ "text": "export function qdrantPointId(recordId: string): string {", "sha": "1299249244ab" }],
+      "packages/memory/src/backends/memory-qdrant.ts:199-204": [{ "text": "private constructor(client: QdrantHttpClient, private readonly options: QdrantStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "e573f9e98222" }],
+      "packages/memory/src/backends/memory-qdrant.ts:199-229": [{ "text": "private constructor(client: QdrantHttpClient, private readonly options: QdrantStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "e779d5cc2471" }],
+      "packages/memory/src/backends/memory-qdrant.ts:232-261": [{ "text": "static async open(options: QdrantStoreOptions = {}): Promise<QdrantMemoryStore> {", "sha": "f88932c99f6c" }],
+      "packages/memory/src/backends/memory-qdrant.ts:253-261": [{ "text": "private async ensureCollection(name: string, vectors: Record<string, unknown>): Promise<void> {", "sha": "fb7fa9a459bd" }],
+      "packages/memory/src/backends/memory-qdrant.ts:315-317": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-qdrant.ts:321-338": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "b357026959f8" }],
+      "packages/memory/src/backends/memory-qdrant.ts:345-358": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "b14e0f57bbb1" }],
+      "packages/memory/src/backends/memory-qdrant.ts:362-405": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "ad061688cb3a" }],
+      "packages/memory/src/backends/memory-qdrant.ts:410-453": [{ "text": "async indexVectors(): Promise<number> {", "sha": "f32659795ff0" }],
+      "packages/memory/src/backends/memory-qdrant.ts:475-521": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "5b208c66b594" }],
+      "packages/memory/src/backends/memory-qdrant.ts:488-499": [{ "text": "if (this.mode === \"ann\" && this.dimensions !== undefined) {", "sha": "2aeba0b847ab" }],
+      "packages/memory/src/backends/memory-qdrant.ts:56-66": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "d2179ca8f160" }],
+      "packages/memory/src/backends/memory-qdrant.ts:78-92": [{ "text": "export interface QdrantFetchClientOptions {", "sha": "a98b31acee2c" }],
+      "packages/memory/src/backends/memory-qdrant.ts:95-121": [{ "text": "export function createQdrantFetchClient(options: QdrantFetchClientOptions = {}): QdrantHttpClient {", "sha": "2ec58d134c51" }],
+      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+/* The fork's result (the edited fields and the state after the fork) fits a phone: nothing in it scrolls sideways. */
+.fork-stage { min-width: 0; }
+.fork-stage pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; }
+.readable-state { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: 100%; }
+.readable-state-fields { display: grid; grid-template-columns: minmax(72px, 30%) minmax(0, 1fr); gap: 4px 12px; margin: 0; width: 100%; font-size: 13px; }
+.readable-state-fields dt { color: var(--text-2); overflow-wrap: anywhere; }
+.readable-state-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.readable-state .json-field { align-self: stretch; }
+@media (max-width: 640px) {
+  .fork-stage .field-diff-values { grid-template-columns: minmax(0, 1fr); }
+  .readable-state-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .readable-state-fields dd { padding: 0 0 6px 8px; }
+}

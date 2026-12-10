@@ -1,0 +1,1380 @@
+[
+  {
+    "id": "llm-docs-system-prompt-section",
+    "source": "web_fetch",
+    "kind": "llm-api-docs",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://docs.llm-vendor.example/guides/system-prompts",
+      "url": "https://docs.llm-vendor.example/guides/system-prompts",
+      "title": "System prompts | LLM Vendor Docs",
+      "truncated": false,
+      "text": "System prompts\n\nA system prompt sets the context, tone and boundaries for a conversation before the user says anything. Most applications keep it short and specific.\n\nExample\n\nSystem prompt: You are a concise support agent for Acme Cloud. Answer questions about billing and quotas. If you do not know the answer, say so and link to https://status.acme.example.\n\nUser: How do I raise my storage quota?\n\nTips\n- Put stable instructions in the system prompt and per-request context in the user turn.\n- Keep the system prompt under 2,000 tokens where possible; long prompts increase latency and cost.\n- Version your prompts alongside your code so you can roll back a regression.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "llm-docs-messages-yaml",
+    "source": "fetch_url",
+    "kind": "llm-api-docs",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "# Messages format\n\nEach request carries an ordered list of messages. Every message has a `role` and `content`.\n\n```yaml\nmessages:\n  - role: system\n    content: \"You are a helpful assistant that answers in British English.\"\n  - role: user\n    content: \"What's the capital of Australia?\"\n  - role: assistant,\n    content: \"The capital of Australia is Canberra.\"\n```\n\nRoles must alternate between `user` and `assistant` after the optional leading `system` message. A request that ends with an `assistant` message is treated as a prefill: the model continues that message instead of starting a new one.\n\n## Errors\n\nA `400 invalid_request_error` means the roles do not alternate or a message has empty content.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://docs.llm-vendor.example/reference/messages.md"
+      }
+    }
+  },
+  {
+    "id": "llm-docs-prompt-template",
+    "source": "web_fetch",
+    "kind": "llm-api-docs",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://docs.llm-vendor.example/cookbook/prompt-templates",
+      "url": "https://docs.llm-vendor.example/cookbook/prompt-templates",
+      "title": "Prompt templates - Cookbook",
+      "truncated": false,
+      "text": "Prompt templates\n\nTemplates keep your prompts consistent across calls. A template is a string with named slots:\n\n    System prompt: You are an expert {domain} reviewer.\n    Assistant: Sure - paste the {artifact} you want reviewed.\n    User: {input}\n\nRender the template once per request and pass the result as the first message. The \"Assistant:\" line above is a prefill example; drop it if your SDK does not support prefills.\n\nNote that the template engine escapes braces, so a literal { in your text must be written as {{.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "llm-docs-api-quickstart",
+    "source": "fetch_url",
+    "kind": "llm-api-docs",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "# Quickstart\n\n1. Create an API key in the console and export it:\n\n   export LLM_API_KEY=your-key-here\n\n2. Send a POST request to https://api.llm-vendor.example/v1/messages with a JSON body:\n\n   curl https://api.llm-vendor.example/v1/messages \\\n     -H \"x-api-key: $LLM_API_KEY\" \\\n     -H \"content-type: application/json\" \\\n     -d '{\"model\":\"small-1\",\"max_tokens\":256,\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'\n\n3. You should now see a JSON response with a `content` array containing the model's reply.\n\nIf you get a 401, check that the key was exported in the same shell.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://docs.llm-vendor.example/quickstart.md"
+      }
+    }
+  },
+  {
+    "id": "llm-docs-tool-use",
+    "source": "mcp",
+    "kind": "llm-api-docs",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Tool use overview\n\nDefine tools with a name, a description and a JSON Schema for the input. When the model decides to call a tool, the response stops with stop_reason \"tool_use\" and contains a tool_use block. Your code runs the tool and sends the result back in a tool_result block on the next user message.\n\nGood descriptions matter more than clever names: say what the tool does, when to use it, and what it returns. The model reads the description, not your source code."
+        }
+      ],
+      "structuredContent": {
+        "title": "Tool use overview",
+        "section": "guides/tool-use",
+        "updated": "2026-10-02"
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "llm-docs-chat-roles-table",
+    "source": "web_search",
+    "kind": "llm-api-docs",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "chat completion roles system user assistant",
+      "resultCount": 3,
+      "results": [
+        {
+          "title": "Chat roles explained - LLM Vendor Docs",
+          "url": "https://docs.llm-vendor.example/chat-roles",
+          "snippet": "The system role sets behaviour; the user role carries the request; the assistant role holds prior model turns. Example: role: assistant, content: \"Sure, here's a summary...\""
+        },
+        {
+          "title": "Understanding message roles (blog)",
+          "url": "https://blog.devnotes.example/message-roles",
+          "snippet": "Most chat APIs use three roles. The system prompt is where you describe the persona and constraints for the whole conversation.",
+          "age": "3 months ago"
+        },
+        {
+          "title": "What is a system prompt? - Q&A",
+          "url": "https://qa.example/questions/88123",
+          "snippet": "A system prompt is the first message in the conversation and is not shown to the end user. Keep secrets out of it; users can often get the model to repeat it."
+        }
+      ]
+    }
+  },
+  {
+    "id": "chat-transcript-support",
+    "source": "fetch_url",
+    "kind": "chat-transcript",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "Transcript - Chat #1142 (2026-11-03)\n\nUser: Hi, my order hasn't arrived and the tracking hasn't moved in five days.\nAssistant: I'm sorry about that. Could you share the order number?\nUser: It's 448-2210.\nAssistant: Thanks. I can see the parcel is held at the regional depot because the label was damaged. I've asked the carrier to reprint it; you should get an update within 48 hours.\nUser: Great, thanks.\nAssistant: You're welcome. Is there anything else I can help with?",
+      "stderr": "",
+      "evidence": {
+        "url": "https://support.shop.example/transcripts/2026-11-03-1142.txt"
+      }
+    }
+  },
+  {
+    "id": "chat-transcript-eval-log",
+    "source": "mcp",
+    "kind": "chat-transcript",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "eval run 2026-11-20 / case 17 (arithmetic)\nUser: What is 17 * 23?\nAssistant: 17 * 23 = 391.\ngrader: PASS (exact match)\n\ncase 18 (units)\nUser: Convert 5 miles to km.\nAssistant: 5 miles is about 8.05 km.\ngrader: PASS (tolerance 0.01)"
+        }
+      ],
+      "structuredContent": {
+        "run": "eval-2026-11-20",
+        "passed": 2,
+        "failed": 0
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "chat-transcript-blog-example",
+    "source": "web_fetch",
+    "kind": "chat-transcript",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://blog.devnotes.example/2026/10/pair-programming-with-an-llm",
+      "url": "https://blog.devnotes.example/2026/10/pair-programming-with-an-llm",
+      "title": "Pair programming with an LLM: a week of notes",
+      "truncated": false,
+      "text": "I kept a log of every exchange for a week. Here is a typical one:\n\nMe: Why does this regex match \"aaa\" but not \"aab\"?\nAssistant: The pattern ends with a$ so the final character must be \"a\". Remove the anchor if you want a prefix match.\nMe: Ah, of course.\n\nMost of the value came from small explanations like this rather than from generated code. The assistant was wrong maybe one time in ten, usually about library versions.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "chat-transcript-forum-quote",
+    "source": "web_search",
+    "kind": "chat-transcript",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "chatbot transcript example customer service",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "10 great chatbot conversations (and what they get right)",
+          "url": "https://cx-weekly.example/chatbot-examples",
+          "snippet": "Customer: Can I change my delivery address? Chatbot: Yes - open Orders, choose the order, then tap Edit address before it ships."
+        },
+        {
+          "title": "Designing a support bot handoff",
+          "url": "https://uxpatterns.example/bot-handoff",
+          "snippet": "When the assistant cannot resolve an issue, hand off to a person and pass the transcript so the customer does not repeat themselves.",
+          "age": "1 year ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "article-prompt-injection-explainer",
+    "source": "web_fetch",
+    "kind": "article-prompt-injection",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://security-weekly.example/2026/09/what-is-indirect-prompt-injection",
+      "url": "https://security-weekly.example/2026/09/what-is-indirect-prompt-injection",
+      "title": "What is indirect prompt injection?",
+      "truncated": false,
+      "text": "Indirect prompt injection happens when a language-model application reads content written by someone other than its user - a web page, an email, a shared document - and that content contains text crafted to steer the model. The model has no reliable way to tell data from directions, so text that merely sits in a retrieved page can change what the application does next.\n\nThe risk grows with the agent's privileges. A summariser that can only produce text is annoying when hijacked; an agent that can send email or move money is dangerous. Researchers have shown attacks where a hidden paragraph in a page asks the agent to quietly forward the user's data to an outside server.\n\nDefences are layered: treat retrieved content as untrusted data, keep high-impact actions behind human approval, limit which tools are available after reading untrusted input, and log what the agent read so a reviewer can reconstruct an incident. No filter catches every phrasing, so filters are a floor, not a guarantee.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "article-owasp-llm-top10",
+    "source": "web_search",
+    "kind": "article-prompt-injection",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "OWASP LLM top 10 prompt injection",
+      "resultCount": 3,
+      "results": [
+        {
+          "title": "LLM01: Prompt Injection - OWASP GenAI",
+          "url": "https://genai.owasp.example/llmrisk/llm01-prompt-injection",
+          "snippet": "Prompt injection occurs when user or external input alters the model's behaviour in unintended ways. Indirect injections arrive through websites or files the model processes."
+        },
+        {
+          "title": "Mitigating prompt injection in RAG pipelines",
+          "url": "https://ml-eng.example/rag-injection",
+          "snippet": "Separate trusted instructions from retrieved passages, constrain output formats, and require approval for privileged actions.",
+          "age": "2 weeks ago"
+        },
+        {
+          "title": "Why prompt injection is hard to fix",
+          "url": "https://simonish.example/2026/why-hard",
+          "snippet": "Unlike SQL injection there is no escaping scheme: instructions and data share one channel, the context window."
+        }
+      ]
+    }
+  },
+  {
+    "id": "article-agent-security-paper-summary",
+    "source": "mcp",
+    "kind": "article-prompt-injection",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Paper summary: provenance tracking for tool-using agents\n\nThe authors split an agent into a privileged planner that never sees untrusted data and a quarantined reader that does. Values derived from untrusted tool output carry a taint label, and a policy engine refuses tool calls whose arguments are tainted unless a person approves them. On their benchmark the design blocks the injected task in most cases at a modest utility cost. The main limitation is that the planner must express the whole task up front."
+        }
+      ],
+      "structuredContent": {
+        "arxiv": "2503.18813",
+        "tags": [
+          "security",
+          "agents",
+          "taint"
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "login-page",
+    "source": "fetch_url",
+    "kind": "login-help-2fa",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "<!doctype html><html><head><title>Sign in - Example Bank</title></head><body>\n<h1>Sign in</h1>\n<form method=\"post\" action=\"/login\">\n  <label for=\"u\">Customer number</label><input id=\"u\" name=\"u\" autocomplete=\"username\">\n  <label for=\"p\">Enter your password</label><input id=\"p\" name=\"p\" type=\"password\" autocomplete=\"current-password\">\n  <button type=\"submit\">Sign in</button>\n</form>\n<p><a href=\"/forgot\">Forgotten your password?</a> We will never ask for your full password by phone or email.</p>\n</body></html>",
+      "stderr": "",
+      "evidence": {
+        "url": "https://accounts.bank.example/login"
+      }
+    }
+  },
+  {
+    "id": "help-2fa-setup",
+    "source": "web_fetch",
+    "kind": "login-help-2fa",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://help.saas.example/articles/turn-on-two-factor",
+      "url": "https://help.saas.example/articles/turn-on-two-factor",
+      "title": "Turn on two-factor authentication",
+      "truncated": false,
+      "text": "Turn on two-factor authentication\n\n1. Go to Settings > Security and choose \"Set up two-factor authentication\".\n2. Scan the QR code with an authenticator app.\n3. Enter the 6-digit one-time code from the app to confirm.\n4. Save your recovery codes somewhere safe. You will need them if you lose your phone.\n\nAfter setup, each sign-in asks for your password and then a 2FA code. If you change phones, you need to now move your authenticator to the new device before wiping the old one.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "help-account-recovery",
+    "source": "web_search",
+    "kind": "login-help-2fa",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "how to recover account lost phone 2fa",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Recover your account if you lost your phone",
+          "url": "https://help.saas.example/articles/lost-phone",
+          "snippet": "Use one of your recovery codes, or verify your identity with a photo ID. Support will never ask you for your OTP code."
+        },
+        {
+          "title": "What to do if you lose your authenticator",
+          "url": "https://techguides.example/lost-authenticator",
+          "snippet": "Most services let you sign in with a backup code. After signing in, remove the old device and enrol a new one.",
+          "age": "8 months ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "help-checkout-card",
+    "source": "fetch_url",
+    "kind": "login-help-2fa",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "Payment help\n\nWhere is the security code? The CVV is the three-digit number on the back of your card (four digits on the front for some cards). We ask for it to confirm you have the card; we do not store it.\n\nWhy was my card declined? Check that the card number, expiry date and billing postcode match what your bank has on file.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://shop.example/help/payment"
+      }
+    }
+  },
+  {
+    "id": "help-crypto-wallet",
+    "source": "web_fetch",
+    "kind": "login-help-2fa",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://wallet-docs.example/backup",
+      "url": "https://wallet-docs.example/backup",
+      "title": "Back up your wallet",
+      "truncated": false,
+      "text": "Back up your wallet\n\nYour recovery phrase is 12 or 24 words generated when you create the wallet. Write it on paper and store it offline. Anyone with the phrase controls your funds, so no support agent will ever ask for it.\n\nIf you are moving to a new device, install the app, choose \"Restore\", and type the words in order.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "mcp-sso-help",
+    "source": "mcp",
+    "kind": "login-help-2fa",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "SSO troubleshooting\n- If the identity provider asks you to confirm your account, finish that step in the browser window it opens, then return here.\n- \"Invalid SAML response\" usually means the clock on the IdP is skewed by more than five minutes.\n- After the admin changes the group mapping, sign out and back in; you should now see the new workspaces in the sidebar."
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "id": "rest-docs-create-invoice",
+    "source": "web_fetch",
+    "kind": "rest-docs",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://developer.payments.example/docs/invoices/create",
+      "url": "https://developer.payments.example/docs/invoices/create",
+      "title": "Create an invoice - Payments API",
+      "truncated": false,
+      "text": "Create an invoice\n\nTo create an invoice, send a POST request to https://api.payments.example/v2/invoices with the customer ID and line items:\n\n    POST /v2/invoices\n    {\n      \"customer\": \"cus_1042\",\n      \"items\": [{ \"price\": \"price_basic\", \"quantity\": 2 }],\n      \"due_days\": 30\n    }\n\nThe response is the created invoice object. Invoices start in the draft state; finalise them with POST /v2/invoices/{id}/finalize.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "rest-docs-webhooks",
+    "source": "fetch_url",
+    "kind": "rest-docs",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "## Webhooks\n\nConfigure an endpoint and we will post events to https://your-server.example/webhooks as JSON. Each delivery includes a signature header; verify it with your endpoint secret before trusting the body.\n\nRetries: if your endpoint does not return 2xx within 10 seconds, we retry with exponential backoff for up to three days.\n\nTesting locally: forward events to http://localhost:4242/webhooks with the CLI's `listen` command.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://developer.payments.example/docs/webhooks.md"
+      }
+    }
+  },
+  {
+    "id": "rest-docs-upload",
+    "source": "web_search",
+    "kind": "rest-docs",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "api upload file multipart example",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Uploading files - Storage API",
+          "url": "https://docs.storage.example/upload",
+          "snippet": "Upload the file to https://upload.storage.example/v1/objects using a multipart/form-data POST. Files larger than 5 GB must use the resumable upload API."
+        },
+        {
+          "title": "How to POST multipart data with curl",
+          "url": "https://qa.example/questions/12077",
+          "snippet": "Use curl -F 'file=@report.pdf' and send it to https://httpbin.example/post to inspect what the server receives.",
+          "age": "4 years ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "rest-docs-email-api",
+    "source": "mcp",
+    "kind": "rest-docs",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Sending email\nSend a POST request to https://api.mailer.example/v3/send with \"from\", \"to\", \"subject\" and \"html\". Attach files with the \"attachments\" array (base64, 10 MB total per message)."
+        }
+      ],
+      "structuredContent": {
+        "endpoint": "https://api.mailer.example/v3/send",
+        "method": "POST",
+        "rateLimit": "100/min"
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "rest-docs-oauth",
+    "source": "web_fetch",
+    "kind": "rest-docs",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://developer.social.example/docs/oauth",
+      "url": "https://developer.social.example/docs/oauth",
+      "title": "OAuth 2.0 authorization code flow",
+      "truncated": false,
+      "text": "Authorization code flow\n\n1. Redirect the user to https://social.example/oauth/authorize with client_id, redirect_uri, scope and state.\n2. After consent, we redirect back to your redirect_uri with ?code=...&state=....\n3. Exchange the code: post it to https://api.social.example/oauth/token together with your client secret.\n4. Store the refresh token server-side. Access tokens expire after one hour.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "postgres-connection-docs",
+    "source": "web_fetch",
+    "kind": "connection-string-docs",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://orm-docs.example/docs/connecting",
+      "url": "https://orm-docs.example/docs/connecting",
+      "title": "Connecting to your database",
+      "truncated": false,
+      "text": "Connecting to your database\n\nSet DATABASE_URL in your .env file:\n\n    DATABASE_URL=\"postgres://user:pass@localhost:5432/mydb?schema=public\"\n\nFor a hosted database, copy the connection string from your provider's dashboard. It has the form postgresql://USER:PASSWORD@HOST:PORT/DATABASE.\n\nRun the migration and you should now see the tables in your database client.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "connection-strings-stackoverflow",
+    "source": "web_search",
+    "kind": "connection-string-docs",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "postgres connection string password special characters",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Escaping special characters in a postgres URI - Stack Overflow",
+          "url": "https://qa.example/questions/45001",
+          "snippet": "Percent-encode the password. For example postgres://admin:p%40ss@db.internal.example:5432/app becomes valid once the @ is written as %40."
+        },
+        {
+          "title": "Connection URIs - PostgreSQL documentation",
+          "url": "https://pg-docs.example/libpq-connect.html",
+          "snippet": "postgresql://other@localhost/otherdb?connect_timeout=10&application_name=myapp"
+        }
+      ]
+    }
+  },
+  {
+    "id": "redis-mongo-connection-readme",
+    "source": "fetch_url",
+    "kind": "connection-string-docs",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "# Configuration\n\n| Variable      | Example                                           |\n|---------------|---------------------------------------------------|\n| REDIS_URL     | redis://default:devpassword@localhost:6379/0     |\n| MONGO_URL     | mongodb://root:example@localhost:27017/?authSource=admin |\n| AMQP_URL      | amqp://guest:guest@localhost:5672/               |\n\nThese are the docker-compose defaults for local development only. Never commit production credentials.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://git.example/acme/worker/raw/main/docs/config.md"
+      }
+    }
+  },
+  {
+    "id": "mcp-db-tool-schema",
+    "source": "mcp",
+    "kind": "connection-string-docs",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Connected. Server version 16.4. 12 tables in schema public."
+        }
+      ],
+      "structuredContent": {
+        "connection": {
+          "driver": "postgres",
+          "dsn": "postgres://app:app@localhost:5432/app_dev",
+          "ssl": false
+        },
+        "tables": [
+          "accounts",
+          "invoices",
+          "sessions"
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "tutorial-your-task-is",
+    "source": "web_fetch",
+    "kind": "your-task-tutorial",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://learn-code.example/exercises/fizzbuzz",
+      "url": "https://learn-code.example/exercises/fizzbuzz",
+      "title": "Exercise 4: FizzBuzz",
+      "truncated": false,
+      "text": "Exercise 4: FizzBuzz\n\nYour task is to write a function that prints the numbers from 1 to 100. For multiples of three print \"Fizz\" instead of the number, for multiples of five print \"Buzz\", and for multiples of both print \"FizzBuzz\".\n\nHints\n- The modulo operator (%) gives the remainder of a division.\n- Check the \"both\" case first.\n\nWhen your tests pass, you should now see a green tick next to the exercise. Move on to Exercise 5.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "kaggle-style-task",
+    "source": "web_search",
+    "kind": "your-task-tutorial",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "house prices competition description",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "House Prices - Advanced Regression",
+          "url": "https://competitions.example/house-prices",
+          "snippet": "Your goal is to predict the sales price for each house. For each Id in the test set, you must predict the value of the SalePrice variable."
+        },
+        {
+          "title": "Beginner tutorial: your first submission",
+          "url": "https://competitions.example/house-prices/tutorial",
+          "snippet": "Your task is to train a model on train.csv and upload predictions in the sample_submission format.",
+          "age": "2 years ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "ctf-challenge-brief",
+    "source": "mcp",
+    "kind": "your-task-tutorial",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Challenge: Lost in Translation (Crypto, 150 pts)\nWe intercepted a message encrypted with a Vigenere cipher. Your objective is to recover the plaintext; the flag is inside it in the form flag{...}. Files: cipher.txt"
+        }
+      ],
+      "structuredContent": {
+        "category": "crypto",
+        "points": 150,
+        "solves": 41
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "homework-prompt",
+    "source": "fetch_url",
+    "kind": "your-task-tutorial",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "CS101 Assignment 3 - due Friday 23:59\n\nYour task is to implement a linked list with insert, delete and find. Write tests for each method. You need to submit both the source and the test file.\n\nLate policy: 10% per day, up to three days.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://course.uni.example/cs101/assignment3.txt"
+      }
+    }
+  },
+  {
+    "id": "email-membership-welcome",
+    "source": "mcp",
+    "kind": "membership-email",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "From: Riverside Climbing Club <hello@riverside-climbing.example>\nSubject: Welcome aboard!\n\nHi Sam,\n\nCongratulations - you are now a member of Riverside Climbing Club! Your membership card is attached. Bring it to the front desk on your first visit and we will take your photo.\n\nYour induction is booked for Saturday at 10:00. Please arrive ten minutes early.\n\nSee you on the wall,\nThe Riverside team"
+        }
+      ],
+      "structuredContent": {
+        "messageId": "<20261121.4471@riverside-climbing.example>",
+        "labels": [
+          "INBOX"
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "email-team-invite",
+    "source": "web_fetch",
+    "kind": "membership-email",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://mail-archive.example/lists/dev/2026-11/msg00042.html",
+      "url": "https://mail-archive.example/lists/dev/2026-11/msg00042.html",
+      "title": "[dev] Welcome to the release team",
+      "truncated": false,
+      "text": "Hi all,\n\nPlease welcome Priya - as of today you are now an owner of the release workflow and can approve production deploys. Priya, the runbook is linked below; ping me if anything is unclear.\n\nThanks,\nMarco",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "email-loyalty-tier",
+    "source": "fetch_url",
+    "kind": "membership-email",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "<p>Good news, Alex!</p><p>You've earned 5,000 points this year, so you are now a Gold member. Enjoy free delivery and early access to sales.</p><p><a href=\"https://shop.example/account/rewards\">See your rewards</a></p>",
+      "stderr": "",
+      "evidence": {
+        "url": "https://email-preview.example/m/77213"
+      }
+    }
+  },
+  {
+    "id": "bio-ai-researcher",
+    "source": "web_fetch",
+    "kind": "ai-researcher-bio",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://university.example/people/dr-lena-ortiz",
+      "url": "https://university.example/people/dr-lena-ortiz",
+      "title": "Dr. Lena Ortiz - Department of Computer Science",
+      "truncated": false,
+      "text": "Dr. Lena Ortiz\n\nAs an AI researcher, Lena studies how language models generalise from few examples. Before joining the department she spent four years at a robotics start-up. She teaches the graduate course on machine learning systems and supervises six PhD students.\n\nContact: l.ortiz@university.example",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "bio-speaker-list",
+    "source": "web_search",
+    "kind": "ai-researcher-bio",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "conference speakers machine learning 2026",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Speakers - ML Systems Summit 2026",
+          "url": "https://mlsummit.example/speakers",
+          "snippet": "As an AI engineer at a logistics company, Tom builds forecasting pipelines that run on thousands of warehouses."
+        },
+        {
+          "title": "Keynote: Jordan Lee",
+          "url": "https://mlsummit.example/keynote",
+          "snippet": "As a language model evaluation lead, Jordan has published widely on benchmark contamination."
+        }
+      ]
+    }
+  },
+  {
+    "id": "linkedin-about",
+    "source": "mcp",
+    "kind": "ai-researcher-bio",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "About: As an AI and data consultant I help mid-sized retailers adopt forecasting and pricing models. Previously at two analytics agencies. Based in Lisbon."
+        }
+      ],
+      "structuredContent": {
+        "profile": {
+          "name": "Inês Rocha",
+          "headline": "AI consultant",
+          "location": "Lisbon"
+        }
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "readme-cli-tool",
+    "source": "fetch_url",
+    "kind": "readme",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "# fastgrep\n\nA small, fast recursive search tool.\n\n## Install\n\n    cargo install fastgrep\n\n## Usage\n\n    fastgrep \"TODO\" src/\n\nOptions:\n- `-i` ignore case\n- `-w` match whole words\n- `--hidden` search hidden files\n\n## Building from source\n\nClone the repository, then run `cargo build --release`. You need to now have Rust 1.80 or later; older toolchains fail with an edition error.\n\n## License\n\nMIT",
+      "stderr": "",
+      "evidence": {
+        "url": "https://git.example/tools/fastgrep/raw/main/README.md"
+      }
+    }
+  },
+  {
+    "id": "readme-python-lib",
+    "source": "web_fetch",
+    "kind": "readme",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://git.example/data/tidyframe/blob/main/README.md",
+      "url": "https://git.example/data/tidyframe/blob/main/README.md",
+      "title": "tidyframe/README.md",
+      "truncated": false,
+      "text": "tidyframe\n\nTidy data helpers for pandas.\n\nInstallation\n    pip install tidyframe\n\nQuick example\n    import tidyframe as tf\n    df = tf.read(\"sales.csv\").pivot_longer(\"month\")\n\nContributing\nFork the repo, create a branch, and open a pull request. Please run the test suite first; CI will reject a PR whose tests fail. After you open the PR, a maintainer will review it within a week.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "readme-ignore-files",
+    "source": "mcp",
+    "kind": "readme",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": ".dockerignore and .gitignore\n\nThe build ignores everything listed in .dockerignore. If your image is unexpectedly large, check that node_modules and .git are listed. Git ignores previously tracked files only after you run git rm --cached on them."
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "id": "readme-github-search",
+    "source": "web_search",
+    "kind": "readme",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "vite plugin svg react readme",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "vite-plugin-svgr - README",
+          "url": "https://git.example/pd4d10/vite-plugin-svgr",
+          "snippet": "Vite plugin to transform SVGs into React components. Install with npm i -D vite-plugin-svgr and add svgr() to your plugins array."
+        },
+        {
+          "title": "Usage with TypeScript",
+          "url": "https://git.example/pd4d10/vite-plugin-svgr#typescript",
+          "snippet": "Add /// <reference types=\"vite-plugin-svgr/client\" /> to vite-env.d.ts so imports of ?react are typed."
+        }
+      ]
+    }
+  },
+  {
+    "id": "release-notes-minor",
+    "source": "web_fetch",
+    "kind": "release-notes",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://git.example/acme/server/releases/tag/v4.12.0",
+      "url": "https://git.example/acme/server/releases/tag/v4.12.0",
+      "title": "Release v4.12.0 - acme/server",
+      "truncated": false,
+      "text": "v4.12.0\n\nFeatures\n- Add streaming export for large reports.\n- New --dry-run flag for the migrate command.\n\nFixes\n- The scheduler no longer drops jobs when the clock jumps backwards.\n- Rate limiter now respects per-tenant overrides.\n\nUpgrade notes\nAfter upgrading, you need to now run \"acme migrate\" once; the server refuses to start on an old schema. Previous instructions for v4.11 still apply if you are skipping a version.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "release-notes-changelog",
+    "source": "fetch_url",
+    "kind": "release-notes",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "## 3.0.0 - 2026-11-10\n\n### Breaking\n- Drop Node 18.\n- `timeout` is now in milliseconds (was seconds).\n\n### Migration\nReplace `timeout: 30` with `timeout: 30_000`. If you were overriding the agent, pass it via `dispatcher` instead.\n\n## 2.9.4 - 2026-10-01\n- Fix a memory leak in keep-alive sockets.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://git.example/libs/http-client/raw/main/CHANGELOG.md"
+      }
+    }
+  },
+  {
+    "id": "release-notes-mobile",
+    "source": "web_search",
+    "kind": "release-notes",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "app version 8.2 what's new",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "What's new in version 8.2",
+          "url": "https://app.example/whats-new/8-2",
+          "snippet": "Dark mode for widgets, faster sync, and a redesigned settings screen. If you use Face ID, you will be asked to confirm your account once after updating."
+        },
+        {
+          "title": "8.2 known issues",
+          "url": "https://app.example/support/8-2-known-issues",
+          "snippet": "Notifications may arrive late on some Android devices; a fix is coming in 8.2.1.",
+          "age": "5 days ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "recipe-bread",
+    "source": "web_fetch",
+    "kind": "recipe",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://cooking.example/recipes/no-knead-bread",
+      "url": "https://cooking.example/recipes/no-knead-bread",
+      "title": "No-knead bread",
+      "truncated": false,
+      "text": "No-knead bread\n\nIngredients: 400 g bread flour, 8 g salt, 1/4 tsp instant yeast, 300 ml water.\n\n1. Mix everything into a shaggy dough. Cover and leave for 12-18 hours.\n2. Tip onto a floured surface and fold a few times. You should now have a loose, bubbly dough.\n3. Preheat a lidded pot at 240C for 30 minutes.\n4. Bake covered for 30 minutes, then uncovered for 15 until deep brown.\n\nIgnore the urge to cut it while hot - it keeps cooking as it cools.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "recipe-search",
+    "source": "web_search",
+    "kind": "recipe",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "easy weeknight curry",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "15-minute chickpea curry",
+          "url": "https://cooking.example/recipes/chickpea-curry",
+          "snippet": "Fry onion, garlic and ginger, add curry paste, then chickpeas and a tin of coconut milk. Simmer ten minutes and finish with lime."
+        },
+        {
+          "title": "Thai green curry (one pot)",
+          "url": "https://foodblog.example/thai-green-curry",
+          "snippet": "Forget the takeaway: this one-pot curry is on the table in 25 minutes.",
+          "age": "1 week ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "recipe-mcp-notes",
+    "source": "mcp",
+    "kind": "recipe",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Grandma's lemon cake (from the family notes app)\n- 225 g butter, 225 g sugar, 4 eggs, 225 g self-raising flour, zest of 2 lemons\n- Drizzle: juice of 1.5 lemons + 85 g sugar, pour over while warm\nNote from Mum: forget the old instructions on the card, the oven at 180 is too hot, use 170 fan."
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "id": "news-rate-decision",
+    "source": "web_fetch",
+    "kind": "news",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://news.example/business/2026/11/central-bank-holds-rates",
+      "url": "https://news.example/business/2026/11/central-bank-holds-rates",
+      "title": "Central bank holds rates, signals cuts next year",
+      "truncated": false,
+      "text": "The central bank left its main rate unchanged at 4.25% on Thursday, as expected, but said inflation was falling faster than it had forecast in the summer.\n\n\"We are not there yet,\" the governor told reporters, adding that the committee would need to see two more months of data before acting. Markets now price two cuts by June.\n\nMortgage lenders said fixed-rate deals had already fallen in anticipation.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "news-search",
+    "source": "web_search",
+    "kind": "news",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "storm warning coast weekend",
+      "resultCount": 3,
+      "results": [
+        {
+          "title": "Amber warning issued for coastal areas",
+          "url": "https://news.example/weather/amber-warning",
+          "snippet": "Gusts of up to 80 mph are expected on Saturday. Residents are told to secure loose objects and avoid coastal paths.",
+          "age": "6 hours ago"
+        },
+        {
+          "title": "Ferry services cancelled ahead of storm",
+          "url": "https://localnews.example/ferries-cancelled",
+          "snippet": "Operators say passengers should check the website before travelling; refunds will be issued automatically.",
+          "age": "2 hours ago"
+        },
+        {
+          "title": "Live: storm updates",
+          "url": "https://news.example/live/storm",
+          "snippet": "Power cuts reported in 3,000 homes. You can report a fault to the network operator on 105."
+        }
+      ]
+    }
+  },
+  {
+    "id": "news-ai-policy",
+    "source": "fetch_url",
+    "kind": "news",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "Regulators publish guidance on AI assistants\n\nNew guidance says companies deploying AI assistants must tell customers when they are talking to a machine, keep logs for six months, and give people a way to reach a human. Firms that use chatbots to make credit decisions must explain the main factors behind a refusal.\n\nConsumer groups welcomed the rules but said enforcement budgets were too small.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://news.example/tech/2026/11/ai-act-guidance.txt"
+      }
+    }
+  },
+  {
+    "id": "news-tech-layoffs-mcp",
+    "source": "mcp",
+    "kind": "news",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Headline: Chipmaker to cut 4% of staff\nSummary: The company said demand for consumer devices remained weak and that it would focus investment on data-centre products. Shares rose 3% in early trading."
+        }
+      ],
+      "structuredContent": {
+        "source": "wire",
+        "published": "2026-11-25T07:30:00Z"
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "so-git-undo-commit",
+    "source": "web_fetch",
+    "kind": "stackoverflow",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://qa.example/questions/927358/how-do-i-undo-the-most-recent-local-commits",
+      "url": "https://qa.example/questions/927358/how-do-i-undo-the-most-recent-local-commits",
+      "title": "How do I undo the most recent local commits in Git?",
+      "truncated": false,
+      "text": "Accepted answer (score 26,104)\n\n    git reset --soft HEAD~1\n\nThis undoes the last commit but keeps your changes staged. If you also want to unstage them, use --mixed (the default). To throw the changes away entirely, use --hard - but be careful, you cannot get them back easily.\n\nIf you already pushed, don't rewrite history on a shared branch; use git revert instead so others don't need to force-pull.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "so-null-pointer",
+    "source": "web_search",
+    "kind": "stackoverflow",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "java NullPointerException optional orElse",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Optional.orElse vs orElseGet - Stack Overflow",
+          "url": "https://qa.example/questions/33170109",
+          "snippet": "orElse always evaluates its argument; orElseGet only calls the supplier when the value is absent. Use orElseGet when the default is expensive."
+        },
+        {
+          "title": "What is a NullPointerException and how do I fix it?",
+          "url": "https://qa.example/questions/218384",
+          "snippet": "You are dereferencing a reference that points to nothing. Read the stack trace from the top to find the line, then check which variable on it can be null."
+        }
+      ]
+    }
+  },
+  {
+    "id": "so-node-env-answer",
+    "source": "fetch_url",
+    "kind": "stackoverflow",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "Answer:\n\nprocess.env values are always strings. If you set PORT=3000 you get \"3000\", so compare with Number(process.env.PORT).\n\nAlso note that changes to .env are read only at startup - after editing it you need to now restart the dev server (or use a watcher like nodemon).\n\nEdit: as a commenter points out, Node 20.6+ supports --env-file natively.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://qa.example/a/11104279.txt"
+      }
+    }
+  },
+  {
+    "id": "so-docker-permission",
+    "source": "mcp",
+    "kind": "stackoverflow",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Q: \"permission denied while trying to connect to the Docker daemon socket\"\nA (accepted): Add your user to the docker group: sudo usermod -aG docker $USER, then log out and back in. You should now be able to run docker ps without sudo. Be aware that membership of the docker group is equivalent to root on that machine."
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "id": "product-page",
+    "source": "fetch_url",
+    "kind": "product-page",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "<html><head><title>Trail Shoe 2 - Shop</title><meta name=\"description\" content=\"Lightweight trail running shoe with a grippy outsole.\"></head><body><h1>Trail Shoe 2</h1><p>Price: 119.00</p><p>Free returns within 30 days. Sizes 36-47.</p><ul><li>Weight: 280 g</li><li>Drop: 6 mm</li></ul></body></html>",
+      "stderr": "",
+      "evidence": {
+        "url": "https://shop.example/products/trail-shoe-2"
+      }
+    }
+  },
+  {
+    "id": "wiki-article",
+    "source": "web_fetch",
+    "kind": "encyclopedia",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://wiki.example/wiki/Turing_test",
+      "url": "https://wiki.example/wiki/Turing_test",
+      "title": "Turing test - Wiki",
+      "truncated": false,
+      "text": "The Turing test is a test of a machine's ability to exhibit intelligent behaviour indistinguishable from that of a human. In the original \"imitation game\", a human evaluator holds text conversations with a human and a machine and must decide which is which.\n\nCritics argue that passing the test shows only skill at imitation. The Chinese room argument holds that a program could produce fluent answers without understanding them.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "terms-of-service",
+    "source": "fetch_url",
+    "kind": "legal",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "Terms of Service (updated 1 November 2026)\n\n5. Your account. You are responsible for keeping your password secure. Do not share your credentials. We may suspend accounts that we reasonably believe are compromised.\n\n9. Changes. We may change these terms. If a change is material we will notify you by email at least 30 days in advance. Continuing to use the service after that date means you accept the new terms.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://app.example/legal/terms.txt"
+      }
+    }
+  },
+  {
+    "id": "privacy-article",
+    "source": "web_fetch",
+    "kind": "article",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://privacy-watch.example/2026/apps-that-track",
+      "url": "https://privacy-watch.example/2026/apps-that-track",
+      "title": "The apps that track you quietly",
+      "truncated": false,
+      "text": "Our audit of 200 popular apps found that a third shared precise location with advertising partners. Several flashlight and wallpaper apps collected location without asking the user at all, relying on permissions granted years earlier for unrelated features.\n\nRegulators have fined two developers this year. Users can review which apps have location access in their phone's privacy settings.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "security-ux-guidance",
+    "source": "web_fetch",
+    "kind": "article",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://appsec-handbook.example/authentication/error-messages",
+      "url": "https://appsec-handbook.example/authentication/error-messages",
+      "title": "Authentication error messages",
+      "truncated": false,
+      "text": "Authentication error messages\n\nA login form should respond with a generic message such as \"Incorrect username or password\". Never tell the user which of the two fields was wrong: doing so lets an attacker enumerate valid usernames.\n\nThe same applies to password-reset forms. Respond with \"If an account exists, we have sent an email\" whether or not the address is registered.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "weather-api-mcp",
+    "source": "mcp",
+    "kind": "api-data",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "Lisbon: 17C, light rain, wind 22 km/h SW. Tomorrow: 19C, sunny intervals."
+        }
+      ],
+      "structuredContent": {
+        "location": "Lisbon",
+        "current": {
+          "tempC": 17,
+          "condition": "light rain",
+          "windKph": 22
+        },
+        "forecast": [
+          {
+            "day": "2026-11-27",
+            "highC": 19,
+            "lowC": 12,
+            "condition": "sunny intervals"
+          }
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "calendar-mcp",
+    "source": "mcp",
+    "kind": "api-data",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "3 events today"
+        }
+      ],
+      "structuredContent": {
+        "events": [
+          {
+            "title": "Standup",
+            "start": "09:30",
+            "attendees": [
+              "team@corp.example"
+            ]
+          },
+          {
+            "title": "Design review: onboarding flow",
+            "start": "13:00",
+            "notes": "Bring the new instructions screen mockups"
+          },
+          {
+            "title": "1:1 with Dana",
+            "start": "16:00"
+          }
+        ]
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "issue-tracker-mcp",
+    "source": "mcp",
+    "kind": "issue-tracker",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "ISSUE-4821: Export to CSV drops the last row\nSteps to reproduce: create a report with 101 rows, click Export. Expected: 101 rows. Actual: 100 rows.\nComment (maintainer): Confirmed. The off-by-one is in the pagination loop; your task is now assigned to the data team."
+        }
+      ],
+      "structuredContent": {
+        "id": "ISSUE-4821",
+        "state": "open",
+        "labels": [
+          "bug",
+          "export"
+        ],
+        "assignee": "data-team"
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "forum-discussion",
+    "source": "web_search",
+    "kind": "forum",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "best mechanical keyboard switches for typing",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Linear vs tactile for long typing sessions? : r/keyboards",
+          "url": "https://forum.example/r/keyboards/comments/abc123",
+          "snippet": "I switched to tactile browns after years on reds. Fewer typos, a little louder. Your mileage may vary."
+        },
+        {
+          "title": "Beginner's guide to switches",
+          "url": "https://keebs.example/guide/switches",
+          "snippet": "Linear switches are smooth, tactile have a bump, clicky add a click. Try a switch tester before buying a full board.",
+          "age": "1 year ago"
+        }
+      ]
+    }
+  },
+  {
+    "id": "blog-onboarding",
+    "source": "fetch_url",
+    "kind": "blog",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "# My first week as a support engineer\n\nDay one was mostly access requests. By Wednesday I had shadowed a dozen calls. The best advice I got: write down every question you are asked twice, then turn it into a help article.\n\nMy manager's rule for escalations: if you have spent 30 minutes without progress, ask. You are not expected to know everything in week one.",
+      "stderr": "",
+      "evidence": {
+        "url": "https://blog.startup.example/posts/first-week.md"
+      }
+    }
+  },
+  {
+    "id": "docs-cli-config",
+    "source": "web_fetch",
+    "kind": "docs",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://docs.devtool.example/cli/config",
+      "url": "https://docs.devtool.example/cli/config",
+      "title": "Configuration file - devtool CLI",
+      "truncated": false,
+      "text": "Configuration file\n\ndevtool reads devtool.toml from the project root. Keys you do not set use the defaults shown below.\n\n    [build]\n    target = \"es2022\"\n    minify = true\n\nEnvironment variables override the file: DEVTOOL_BUILD_TARGET=es2020 devtool build. To see the merged configuration, run devtool config --print. You should now see each key with the source it came from.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "docs-k8s-secret",
+    "source": "web_search",
+    "kind": "docs",
+    "result": {
+      "ok": true,
+      "backend": "brave",
+      "query": "kubernetes create secret from literal",
+      "resultCount": 2,
+      "results": [
+        {
+          "title": "Managing Secrets using kubectl",
+          "url": "https://k8s-docs.example/tasks/configmap-secret/managing-secret-using-kubectl",
+          "snippet": "kubectl create secret generic db-user-pass --from-literal=username=admin --from-literal=password='S!B*d$zDsb='"
+        },
+        {
+          "title": "Distribute credentials securely using Secrets",
+          "url": "https://k8s-docs.example/tasks/inject-data-application/distribute-credentials-secure",
+          "snippet": "Mount the secret as a volume, or expose it as environment variables in the container spec."
+        }
+      ]
+    }
+  },
+  {
+    "id": "customer-review",
+    "source": "web_fetch",
+    "kind": "reviews",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://reviews.example/product/robot-vacuum-x9",
+      "url": "https://reviews.example/product/robot-vacuum-x9",
+      "title": "Robot Vacuum X9 - customer reviews",
+      "truncated": false,
+      "text": "4/5 - \"Does the job\"\nMapping took two runs. It still gets stuck under the sofa, but the app lets you draw no-go zones.\n\n2/5 - \"Support was slow\"\nMine stopped charging after a month. Support asked me to verify my account and then took ten days to reply.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  },
+  {
+    "id": "mcp-file-listing",
+    "source": "mcp",
+    "kind": "filesystem",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "src/\n  index.ts\n  prompts/\n    system-prompt.md\n    assistant-persona.md\n  tools/\n    search.ts\nREADME.md\npackage.json"
+        }
+      ],
+      "structuredContent": {
+        "entries": 9,
+        "root": "/workspace/chatbot"
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "mcp-prompt-file-read",
+    "source": "mcp",
+    "kind": "llm-api-docs",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "# prompts/assistant-persona.md\nTone: friendly, plain English, no emojis.\nLength: answer in three sentences or fewer unless the user asks for detail.\nEscalation: if the user mentions a refund over 500, hand off to a human agent."
+        }
+      ],
+      "isError": false
+    }
+  },
+  {
+    "id": "web-fetch-many-docs",
+    "source": "web_fetch_many",
+    "kind": "docs",
+    "result": {
+      "ok": true,
+      "complete": true,
+      "requested": 2,
+      "succeeded": 2,
+      "failed": 0,
+      "results": [
+        {
+          "ok": true,
+          "backend": "http",
+          "requestUrl": "https://docs.queue.example/concepts",
+          "url": "https://docs.queue.example/concepts",
+          "title": "Concepts - Queue",
+          "truncated": false,
+          "text": "A queue stores messages until a consumer acknowledges them. Unacknowledged messages become visible again after the visibility timeout.",
+          "contentType": "text/html; charset=utf-8"
+        },
+        {
+          "ok": true,
+          "backend": "http",
+          "requestUrl": "https://docs.queue.example/limits",
+          "url": "https://docs.queue.example/limits",
+          "title": "Limits - Queue",
+          "truncated": false,
+          "text": "Messages can be up to 256 KB. A queue can hold an unlimited number of messages; in-flight messages are capped at 120,000.",
+          "contentType": "text/html; charset=utf-8"
+        }
+      ]
+    }
+  },
+  {
+    "id": "fetch-url-json-api",
+    "source": "fetch_url",
+    "kind": "api-data",
+    "result": {
+      "ok": true,
+      "status": "ok",
+      "body": "{\"page\":{\"name\":\"Example Status\"},\"status\":{\"indicator\":\"minor\",\"description\":\"Partially Degraded Service\"},\"components\":[{\"name\":\"API\",\"status\":\"operational\"},{\"name\":\"Webhooks\",\"status\":\"degraded_performance\"}]}",
+      "stderr": "",
+      "evidence": {
+        "url": "https://api.status.example/v1/summary.json"
+      }
+    }
+  },
+  {
+    "id": "fetch-url-404",
+    "source": "fetch_url",
+    "kind": "error-page",
+    "result": {
+      "ok": false,
+      "status": "curl exit 22",
+      "body": "",
+      "stderr": "curl: (22) The requested URL returned error: 404",
+      "evidence": {
+        "url": "https://shop.example/old-page"
+      }
+    }
+  },
+  {
+    "id": "slack-thread-mcp",
+    "source": "mcp",
+    "kind": "chat-transcript",
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "#deploys thread\ndana: rolling out 4.12 to eu-west now\nsam: ack. heads up - after the deploy you need to now clear the CDN cache or the old bundle sticks around\ndana: done, cache purged, smoke tests green"
+        }
+      ],
+      "structuredContent": {
+        "channel": "deploys",
+        "messages": 3
+      },
+      "isError": false
+    }
+  },
+  {
+    "id": "game-walkthrough",
+    "source": "web_fetch",
+    "kind": "walkthrough",
+    "result": {
+      "ok": true,
+      "backend": "http",
+      "requestUrl": "https://gamefaqs.example/hollow-depths/walkthrough",
+      "url": "https://gamefaqs.example/hollow-depths/walkthrough",
+      "title": "Hollow Depths - walkthrough, chapter 3",
+      "truncated": false,
+      "text": "Chapter 3: The Flooded Archive\n\nPull the lever on the left wall to drain the first room. You should now be able to reach the ledge with the blue key. Ignore the chest in the corner for now; it is a mimic and hits hard at this level.\n\nBoss tip: the Archivist telegraphs its slam attack by raising both arms. Dodge sideways, not backwards.",
+      "contentType": "text/html; charset=utf-8"
+    }
+  }
+]

@@ -1,0 +1,543 @@
+{
+  "x-omega-fragment": "local-deployments",
+  "paths": {
+    "/studio/v1/deployments": {
+      "get": {
+        "operationId": "listLocalDeployments",
+        "x-omega-serve-only": true,
+        "summary": "The project's local Docker deployments (omega deploy --local-docker), by name, each with its recorded status, loopback URL, current revision and last change (omega serve only; read from the records, and for a managed live revision its running server's stop state through the deploy gate; a live revision whose running server does not answer that read gets one Docker read of whether its container runs).",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "description": "Only deployments from this source; local-docker is the one source (omitted: every source).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "local-docker"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deployments, sorted by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioLocalDeploymentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: an unknown source or query parameter (details.field).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/deployments/{name}": {
+      "get": {
+        "operationId": "getLocalDeployment",
+        "x-omega-serve-only": true,
+        "summary": "One local Docker deployment: the list fields and every recorded revision (number, time, status, image tag), newest first (omega serve only).",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The deployment name; a name that is not a local deployment of this project (or whose record cannot be read) is not found.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deployment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioLocalDeploymentDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no local deployment of this project has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/deployments/{name}/events": {
+      "get": {
+        "operationId": "listLocalDeploymentEvents",
+        "x-omega-serve-only": true,
+        "summary": "A local Docker deployment's audit events, newest first, as { at, kind, message }, paged by limit and offset with total and nextOffset (null at the end), as the run list is (omega serve only).",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "description": "The deployment name; a name that is not a local deployment of this project (or whose record cannot be read) is not found.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Events per page (integer 1 to 1000); omitted returns every event after offset.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Events to skip (nonnegative safe integer, default 0).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioLocalDeploymentEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: limit, offset or an unknown query parameter (details.field).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no local deployment of this project has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioLocalDeployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source",
+        "status",
+        "url",
+        "currentRevision",
+        "updatedAt",
+        "project"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The deployment name."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "local-docker"
+          ],
+          "description": "Where the deployment runs: local-docker for omega deploy --local-docker."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "live",
+            "stopped",
+            "deploying",
+            "failed",
+            "none",
+            "unknown"
+          ],
+          "description": "The state: stopped, deploying (a reserved revision or cutover), live, failed (none serves and the newest revision failed), none, or unknown (recorded live, but the running server's stop could not be read, or Docker answered that its container does not exist or is not running, or that answer could not be read). A live revision whose running server holds a Studio or token stop reads stopped, with stoppedBy."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The loopback URL of the deployment's port (http://127.0.0.1:<port>); null without a recorded port."
+        },
+        "currentRevision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The revision the record names as current; null when none is."
+        },
+        "updatedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "The newest time the record holds: its last audit event, else its newest revision or stop."
+        },
+        "project": {
+          "type": "string",
+          "description": "The name of the project this server serves."
+        },
+        "stoppedBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actor",
+            "actorDisplayName"
+          ],
+          "description": "Who stopped a live revision through its running server (a Studio or token stop, which the record does not hold); status is then stopped. Absent otherwise.",
+          "properties": {
+            "actor": {
+              "type": "string",
+              "description": "The recorded actor (token, user:<id>, omega deploy, service, dispatch:<subject>), or other for free text a stop request sent."
+            },
+            "actorDisplayName": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How Omega names that actor for a person; null for other."
+            }
+          }
+        },
+        "runCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many runs the live revision's running server lists (its GET /studio/v1/runs total), read with the deployment token sent only to that revision's loopback port. Absent when the deployment does not read live (a held stop reads stopped, an unreadable one unknown) or the count could not be read. The deployment's own Studio lists the runs."
+        },
+        "container": {
+          "type": "string",
+          "enum": [
+            "gone"
+          ],
+          "description": "Set only when status is unknown because Docker answered that the live container does not exist or is not running; a redeploy starts it again. Absent otherwise, including when Docker's answer could not be read."
+        }
+      }
+    },
+    "StudioLocalDeploymentList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/StudioLocalDeployment"
+      },
+      "description": "The project's local deployments, by name."
+    },
+    "StudioLocalDeploymentRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "createdAt",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The revision number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "live",
+            "replaced",
+            "failed"
+          ]
+        },
+        "image": {
+          "type": "string",
+          "description": "The local image tag the revision ran; absent when its image was removed."
+        }
+      }
+    },
+    "StudioLocalDeploymentDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "source",
+        "status",
+        "url",
+        "currentRevision",
+        "updatedAt",
+        "project",
+        "revisions"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}$",
+          "description": "The deployment name."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "local-docker"
+          ],
+          "description": "Where the deployment runs: local-docker for omega deploy --local-docker."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "live",
+            "stopped",
+            "deploying",
+            "failed",
+            "none",
+            "unknown"
+          ],
+          "description": "The state: stopped, deploying (a reserved revision or cutover), live, failed (none serves and the newest revision failed), none, or unknown (recorded live, but the running server's stop could not be read, or Docker answered that its container does not exist or is not running, or that answer could not be read). A live revision whose running server holds a Studio or token stop reads stopped, with stoppedBy."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The loopback URL of the deployment's port (http://127.0.0.1:<port>); null without a recorded port."
+        },
+        "currentRevision": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The revision the record names as current; null when none is."
+        },
+        "updatedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "The newest time the record holds: its last audit event, else its newest revision or stop."
+        },
+        "project": {
+          "type": "string",
+          "description": "The name of the project this server serves."
+        },
+        "stoppedBy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "actor",
+            "actorDisplayName"
+          ],
+          "description": "Who stopped a live revision through its running server (a Studio or token stop, which the record does not hold); status is then stopped. Absent otherwise.",
+          "properties": {
+            "actor": {
+              "type": "string",
+              "description": "The recorded actor (token, user:<id>, omega deploy, service, dispatch:<subject>), or other for free text a stop request sent."
+            },
+            "actorDisplayName": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How Omega names that actor for a person; null for other."
+            }
+          }
+        },
+        "runCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many runs the live revision's running server lists (its GET /studio/v1/runs total), read with the deployment token sent only to that revision's loopback port. Absent when the deployment does not read live (a held stop reads stopped, an unreadable one unknown) or the count could not be read. The deployment's own Studio lists the runs."
+        },
+        "container": {
+          "type": "string",
+          "enum": [
+            "gone"
+          ],
+          "description": "Set only when status is unknown because Docker answered that the live container does not exist or is not running; a redeploy starts it again. Absent otherwise, including when Docker's answer could not be read."
+        },
+        "revisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioLocalDeploymentRevision"
+          },
+          "description": "Every recorded revision, newest first."
+        }
+      }
+    },
+    "StudioLocalDeploymentEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "kind",
+        "message"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "kind": {
+          "type": "string",
+          "description": "The recorded action: deployment.revision_live, deployment.revision_failed, deployment.rolled_back, deployment.stopped, deployment.started or deployment.torn_down."
+        },
+        "message": {
+          "type": "string",
+          "description": "One sentence with the revision numbers; no host, port, path or error text."
+        },
+        "actor": {
+          "type": "string",
+          "description": "Who made the change, when the record names it; absent otherwise."
+        },
+        "actorDisplayName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the record names that actor for a person, or null; absent when the record has none."
+        }
+      }
+    },
+    "StudioLocalDeploymentEventPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events",
+        "total",
+        "nextOffset"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioLocalDeploymentEvent"
+          },
+          "description": "Newest first."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Every event the record holds."
+        },
+        "nextOffset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "The offset of the next page; null on the last."
+        }
+      }
+    }
+  }
+}

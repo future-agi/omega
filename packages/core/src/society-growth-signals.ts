@@ -1,0 +1,258 @@
+/**
+ * society-growth-signals.ts — omega-society-growth-signals/v0
+ *
+ * Derives the requisite-variety growth signals that decideGrowth (society-tree.ts) reads from a
+ * completed run's trace + redelegation record. Pure + deterministic: the same trace yields the
+ * same signals, so each derivation is unit-testable without running a society.
+ *
+ * The run's trace is the only structured per-subtask source runSociety exposes:
+ *   - agent.task.delegated events embed the AgentTask whose metadata carries { workItemId, title,
+ *     dependsOn } — the full subtask set with its dependency edges and role (title is
+ *     `Complete <role> lane`).
+ *   - agent.message.sent events whose message.metadata carries a subtaskId are per-member
+ *     deliveries; the artifact reaches 'done' unless it carries a failure marker.
+ *
+ * Signals target the REMAINING FRONTIER: clusters and chain length are computed over the subtasks
+ * that did NOT reach done, since growth acts on unfinished work.
+ *
+ * @module society-growth-signals
+ */
+
+import type { InteractionTrace } from "./agent-communication.js";
+import { SOCIETY_FAILURE_ARTIFACT_MARKERS } from "./society-runtime.js";
+import type { JsonObject, JsonValue } from "./types.js";
+
+// A delivery reaches 'done' only when its artifact carries none of the runtime's failure markers
+// (shared export — classifyArtifact and this detection read the same list).
+const FAILURE_ARTIFACT_MARKERS = SOCIETY_FAILURE_ARTIFACT_MARKERS;
+
+/** One delegated subtask reconstructed from a run's trace. */
+export interface GrowthWorkItem {
+  readonly id: string;
+  /** Role/capability the lane was chartered for (parsed from the delegation title); "" when unknown. */
+  readonly role: string;
+  readonly dependsOn: readonly string[];
+  /** True when some delivery for this subtask reached 'done'. */
+  readonly completed: boolean;
+  /** The member whose delivery reached 'done' (absent when the subtask never completed). */
+  readonly completedBy?: string;
+}
+
+/** The four signals decideGrowth reads that the call site otherwise stubs. */
+export interface DerivedGrowthSignals {
+  readonly independentClusters: readonly (readonly string[])[];
+  readonly maxDepLen: number;
+  readonly uncoveredCapabilities: readonly string[];
+  readonly recurringSelfSolved?: { readonly memberId: string; readonly capability: string };
+}
+
+// ---------------------------------------------------------------------------
+// Trace-metadata readers (the trace is loosely typed JSON at the leaves)
+// ---------------------------------------------------------------------------
+
+function readString(source: JsonObject | undefined, key: string): string | undefined {
+  const value = source?.[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function readStringArray(source: JsonObject | undefined, key: string): readonly string[] {
+  const value = source?.[key];
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is string => typeof entry === "string");
+}
+
+/** `Complete <role> lane` → `<role>`; falls back to the raw title. */
+export function parseLaneRole(title: string | undefined): string {
+  if (title === undefined) return "";
+  const match = /^Complete (.+) lane$/.exec(title.trim());
+  return (match?.[1] ?? title).trim();
+}
+
+function artifactReachedDone(content: JsonValue | readonly unknown[] | undefined): boolean {
+  if (typeof content !== "string") return false;
+  if (content.trim().length === 0) return false;
+  return !FAILURE_ARTIFACT_MARKERS.some((marker) => content.startsWith(marker));
+}
+
+// ---------------------------------------------------------------------------
+// Extraction
+// ---------------------------------------------------------------------------
+
+/**
+ * Reconstruct the run's subtask set from its trace: seed the full set (with dependsOn + role) from
+ * the delegation tasks, then mark which subtasks reached done from the member deliveries.
+ */
+export function deriveGrowthWorkItems(trace: InteractionTrace | undefined): readonly GrowthWorkItem[] {
+  if (trace === undefined) return [];
+  const items = new Map<string, { -readonly [K in keyof GrowthWorkItem]: GrowthWorkItem[K] }>();
+
+  for (const event of trace.events) {
+    if (event.kind !== "agent.task.delegated") continue;
+    const meta = event.task?.metadata;
+    const id = readString(meta, "workItemId");
+    if (id === undefined || items.has(id)) continue;
+    items.set(id, {
+      id,
+      role: parseLaneRole(readString(meta, "title")),
+      dependsOn: readStringArray(meta, "dependsOn"),
+      completed: false,
+    });
+  }
+
+  for (const event of trace.events) {
+    if (event.kind !== "agent.message.sent") continue;
+    const message = event.message;
+    const id = readString(message?.metadata, "subtaskId");
+    if (id === undefined) continue;
+    const item = items.get(id);
+    if (item === undefined) continue;
+    if (artifactReachedDone(message?.content)) {
+      item.completed = true;
+      const completedBy = message?.from.id;
+      if (completedBy !== undefined) item.completedBy = completedBy;
+    }
+  }
+
+  return [...items.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Pure graph helpers over the incomplete frontier
+// ---------------------------------------------------------------------------
+
+/**
+ * Connected components of the INCOMPLETE subtasks, where an edge joins two incomplete items linked
+ * by a dependsOn relation (either direction). An edge to a completed dependency is satisfied and
+ * links nothing. Each cluster is a group of remaining work with no cross-dependency.
+ */
+export function incompleteDependencyClusters(items: readonly GrowthWorkItem[]): readonly (readonly string[])[] {
+  const incomplete = items.filter((item) => !item.completed);
+  const ids = new Set(incomplete.map((item) => item.id));
+
+  const parent = new Map<string, string>();
+  for (const id of ids) parent.set(id, id);
+  const find = (x: string): string => {
+    let root = x;
+    while (parent.get(root) !== root) root = parent.get(root)!;
+    let cursor = x;
+    while (parent.get(cursor) !== root) {
+      const next = parent.get(cursor)!;
+      parent.set(cursor, root);
+      cursor = next;
+    }
+    return root;
+  };
+  const union = (a: string, b: string): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+
+  for (const item of incomplete) {
+    for (const dep of item.dependsOn) {
+      if (ids.has(dep)) union(item.id, dep);
+    }
+  }
+
+  const groups = new Map<string, string[]>();
+  for (const id of ids) {
+    const root = find(id);
+    const group = groups.get(root);
+    if (group === undefined) groups.set(root, [id]);
+    else group.push(id);
+  }
+
+  return [...groups.values()]
+    .map((group) => [...group].sort())
+    .sort((a, b) => b.length - a.length || compareStrings(a[0]!, b[0]!));
+}
+
+/**
+ * Longest dependency chain (node count) among the INCOMPLETE subtasks. 1 ⇒ the frontier is a flat
+ * parallelizable fan-out (no incomplete item depends on another incomplete item); higher ⇒ a
+ * sequential chain that must NOT be split.
+ */
+export function maxIncompleteDependencyChain(items: readonly GrowthWorkItem[]): number {
+  const incomplete = items.filter((item) => !item.completed);
+  const ids = new Set(incomplete.map((item) => item.id));
+  const deps = new Map<string, readonly string[]>();
+  for (const item of incomplete) deps.set(item.id, item.dependsOn.filter((dep) => ids.has(dep)));
+
+  const memo = new Map<string, number>();
+  const inStack = new Set<string>();
+  const depth = (id: string): number => {
+    const cached = memo.get(id);
+    if (cached !== undefined) return cached;
+    if (inStack.has(id)) return 1; // cycle guard: a back-edge does not extend the chain
+    inStack.add(id);
+    let longest = 1;
+    for (const dep of deps.get(id) ?? []) longest = Math.max(longest, 1 + depth(dep));
+    inStack.delete(id);
+    memo.set(id, longest);
+    return longest;
+  };
+
+  let max = 0;
+  for (const id of ids) max = Math.max(max, depth(id));
+  return max;
+}
+
+/**
+ * Roles of incomplete subtasks that were redelegated: the item was reassigned to a second member
+ * and still did not complete — an uncovered disturbance class no current member can absorb.
+ */
+export function uncoveredCapabilitiesFrom(
+  items: readonly GrowthWorkItem[],
+  redelegatedSubtaskIds: readonly string[]
+): readonly string[] {
+  const redelegated = new Set(redelegatedSubtaskIds);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    if (item.completed || !redelegated.has(item.id) || item.role.length === 0 || seen.has(item.role)) continue;
+    seen.add(item.role);
+    out.push(item.role);
+  }
+  return out;
+}
+
+/**
+ * A member that completed two or more subtasks sharing the same role — a durable specialization
+ * the society should reinforce. Returns the first such member+role in trace order (deterministic).
+ */
+export function recurringSelfSolvedMember(
+  items: readonly GrowthWorkItem[]
+): { readonly memberId: string; readonly capability: string } | undefined {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    if (!item.completed || item.completedBy === undefined || item.role.length === 0) continue;
+    const key = JSON.stringify([item.completedBy, item.role]);
+    const next = (counts.get(key) ?? 0) + 1;
+    counts.set(key, next);
+    if (next >= 2) return { memberId: item.completedBy, capability: item.role };
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Facade
+// ---------------------------------------------------------------------------
+
+/** Derive the four otherwise-stubbed decideGrowth signals from a run's trace + redelegation record. */
+export function deriveGrowthSignals(input: {
+  readonly trace: InteractionTrace | undefined;
+  readonly redelegatedSubtaskIds: readonly string[];
+}): DerivedGrowthSignals {
+  const items = deriveGrowthWorkItems(input.trace);
+  const recurring = recurringSelfSolvedMember(items);
+  return {
+    independentClusters: incompleteDependencyClusters(items),
+    maxDepLen: maxIncompleteDependencyChain(items),
+    uncoveredCapabilities: uncoveredCapabilitiesFrom(items, input.redelegatedSubtaskIds),
+    ...(recurring !== undefined ? { recurringSelfSolved: recurring } : {}),
+  };
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}

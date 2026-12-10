@@ -1,0 +1,201 @@
+/**
+ * Expired-lesson purge — a TTL is invisibility, not deletion.
+ *
+ * `recordOperationalLesson` stamps every machine-written lesson with `metadata.expiresAt`, and the
+ * admission law consults it (`memoryAdmissionVerdict`, gate `"expired"`). That is the whole of what
+ * expiry does today: an elapsed lesson is withheld from recall and is **still on disk**. It is still in
+ * every linear scan, still in every export, still in every backup, and still counted in "how much of my
+ * store is machine chatter". Two consequences, and the second is the one that bites:
+ *
+ *   HYGIENE.  "31.8% junk" does not fall when a lesson expires. It falls when the lesson is removed.
+ *   LATENCY.  Recall is O(n) in stored items with every acceleration leg off — 500 ms at 100k records,
+ *             5.5 s at 1M. Expiry without removal makes the scan visit the record and then throw the
+ *             work away, so a TTL is a pure cost.
+ *
+ * WHAT THIS MODULE DOES. `planExpiredPurge` reports what would be removed, writing nothing;
+ * `purgeExpired` removes it. Both are deliberately narrow in three ways:
+ *
+ *   1. ONE DEFINITION OF EXPIRY. Expiry is decided by {@link memoryRecordTtlExpired}, the same predicate
+ *      the store's admission law uses. A second copy of "what does expired mean" is exactly the drift
+ *      this program exists to remove, and this file was written after finding the store already carried
+ *      two private copies of that predicate.
+ *
+ *   2. OPERATIONAL LESSONS ONLY, in v1. A record qualifies only if it carries
+ *      `OMEGA_OPERATIONAL_LESSON_PROTOCOL`. `metadata.expiresAt` is not owned by lessons — a context
+ *      lease carries one too (`context-lease.ts`) — so a general "delete every expired record" pass has a
+ *      far larger blast radius than the row this serves. Widening the filter is a separate decision with
+ *      its own evidence; {@link ExpiredPurgeOptions.protocols} is the seam, and it is opt-in.
+ *
+ *   3. NON-DESTRUCTIVE BY DEFAULT. `apply` defaults to false. This deletes from a user's memory, and the
+ *      house rule is that a destructive default is not acceptable.
+ *
+ * INTERRUPTION (Article XI). A purge only ever deletes, and it deletes one record at a time through
+ * `MemoryStore.delete`, so an interruption at any instant leaves the store in a state the purge could
+ * legitimately have produced: the records deleted so far are gone, the rest are untouched, and nothing is
+ * duplicated or half-written. There is no delete-then-write window here — that shape belongs to the
+ * migration in `memory-operational-lesson-sweep.ts`, and it is why this is a separate module rather than
+ * another mode of that one. Re-running after an interruption resumes: the plan is recomputed from the
+ * store, so already-purged records are simply absent.
+ *
+ * CONCURRENCY. The store's own mutation serialization is the contract; this module adds none. A record
+ * deleted by another writer between plan and apply is reported in `missing`, not as a failure — losing a
+ * race to delete something is the outcome the caller wanted.
+ */
+
+import { OMEGA_OPERATIONAL_LESSON_PROTOCOL } from "./memory-operational-lessons.js";
+import { memoryRecordTtlExpired, supportsMemoryOperationRedaction, type MemoryStore } from "./stores/memory.js";
+import type { MemoryRecord } from "./types.js";
+import { memoryRecordExplicitlyHumanAuthored } from "./memory-record-authorship.js";
+import { operationalLessonClassification } from "./memory-operational-lesson-sweep.js";
+
+/** Stamped on this module's own reporting so a receipt can name the shape it was produced by. */
+export const OMEGA_EXPIRED_PURGE_PROTOCOL = "omega-expired-purge/v1" as const;
+
+/** Options for planning and running a purge of TTL-expired records. */
+export interface ExpiredPurgeOptions {
+  /**
+   * Which record protocols (`metadata.protocol`) may be purged. The default covers operational lessons only,
+   * because other records, such as context leases, also carry `expiresAt`; widen it only when you accept
+   * deleting those too. A record whose metadata names no protocol, or that a human wrote, is never purged.
+   *
+   * @default ["omega-operational-lesson/v0"]
+   */
+  readonly protocols?: readonly string[];
+  /** A clock returning milliseconds since the epoch, used to decide what has expired. Defaults to `Date.now()`. */
+  readonly now?: () => number;
+  /**
+   * Maximum number of records one pass removes. When omitted, there is no cap. Expired records past the cap
+   * stay in place, and the plan reports `truncated`.
+   */
+  readonly limit?: number;
+}
+
+/** One record the purge would remove, carrying the expiry that qualified it. */
+export interface ExpiredPurgeCandidate {
+  readonly id: string;
+  readonly scope: MemoryRecord["scope"];
+  readonly protocol: string;
+  /** The `metadata.expiresAt` that has elapsed. */
+  readonly expiresAt: string;
+  /** How long ago it elapsed, in ms, against the injected clock. */
+  readonly expiredForMs: number;
+}
+
+/** Read-only purge candidates with inspected/live counts and a candidate-limit truncation flag. */
+export interface ExpiredPurgePlan {
+  readonly protocol: typeof OMEGA_EXPIRED_PURGE_PROTOCOL;
+  readonly candidates: readonly ExpiredPurgeCandidate[];
+  /**
+   * Records carrying one of the named protocols that have NOT expired. With {@link inspected} this gives
+   * a percentage a denominator, so "purged 7" can be read as "7 of 22" rather than as a bare count.
+   */
+  readonly liveInScope: number;
+  /** Every record in the store, expired or not, in scope or not. */
+  readonly inspected: number;
+  /** True when {@link ExpiredPurgeOptions.limit} truncated the candidate list. */
+  readonly truncated: boolean;
+}
+
+/** Purge plan plus application status, deletion count, already-missing ids and per-record failures. */
+export interface ExpiredPurgeResult extends ExpiredPurgePlan {
+  readonly applied: boolean;
+  readonly deleted: number;
+  /** Candidates the store reported as already gone — a lost delete race, not an error. */
+  readonly missing: readonly string[];
+  readonly failures: readonly { readonly id: string; readonly error: string }[];
+}
+
+function recordProtocol(record: MemoryRecord): string | undefined {
+  const protocol = record.metadata?.operationalLessonProtocol;
+  return typeof protocol === "string" ? protocol : undefined;
+}
+
+function expiresAtOf(record: MemoryRecord): string | undefined {
+  const expiresAt = record.metadata?.expiresAt;
+  return typeof expiresAt === "string" ? expiresAt : undefined;
+}
+
+/**
+ * What {@link purgeExpired} would remove, with no writes at all.
+ *
+ * Proven by file hash in the acceptance walk: a plan over a store leaves the store's bytes identical.
+ */
+export async function planExpiredPurge(store: MemoryStore, options: ExpiredPurgeOptions = {}): Promise<ExpiredPurgePlan> {
+  const protocols = new Set(options.protocols ?? [OMEGA_OPERATIONAL_LESSON_PROTOCOL]);
+  const nowMs = options.now?.() ?? Date.now();
+  const records = await store.list();
+
+  const candidates: ExpiredPurgeCandidate[] = [];
+  let liveInScope = 0;
+  let truncated = false;
+
+  for (const record of records) {
+    if (memoryRecordExplicitlyHumanAuthored(record)) continue;
+    const protocol = recordProtocol(record);
+    if (protocol === undefined || !protocols.has(protocol)) continue;
+    if (protocol === OMEGA_OPERATIONAL_LESSON_PROTOCOL && operationalLessonClassification(record) !== "native") continue;
+
+    if (!memoryRecordTtlExpired(record.metadata, nowMs)) {
+      liveInScope += 1;
+      continue;
+    }
+    if (options.limit !== undefined && candidates.length >= options.limit) {
+      truncated = true;
+      continue;
+    }
+    const expiresAt = expiresAtOf(record);
+    // `memoryRecordTtlExpired` returned true, so the metadata carries a parseable expiry; the fallback
+    // exists so a shape change upstream degrades into a reported candidate rather than a thrown plan.
+    const expiryMs = expiresAt !== undefined ? Date.parse(expiresAt) : nowMs;
+    candidates.push({
+      id: record.id,
+      scope: record.scope,
+      protocol,
+      expiresAt: expiresAt ?? "",
+      expiredForMs: Math.max(0, nowMs - expiryMs)
+    });
+  }
+
+  return { protocol: OMEGA_EXPIRED_PURGE_PROTOCOL, candidates, liveInScope, inspected: records.length, truncated };
+}
+
+/**
+ * Remove expired records physically.
+ *
+ * `apply` is false by default: the same call with no flag is a plan, so a caller who forgets the flag
+ * gets a report rather than a deletion. Failures are collected per record rather than aborting the pass —
+ * one unremovable record must not strand two hundred removable ones, and it must not vanish either.
+ */
+export async function purgeExpired(
+  store: MemoryStore,
+  options: ExpiredPurgeOptions & { readonly apply?: boolean } = {}
+): Promise<ExpiredPurgeResult> {
+  const plan = await planExpiredPurge(store, options);
+  const apply = options.apply ?? false;
+  if (!apply) {
+    return { ...plan, applied: false, deleted: 0, missing: [], failures: [] };
+  }
+
+  const missing: string[] = [];
+  const failures: { id: string; error: string }[] = [];
+  let deleted = 0;
+
+  for (const candidate of plan.candidates) {
+    try {
+      const removed = await store.delete(candidate.id, { redactContent: true });
+      if (!removed) {
+        missing.push(candidate.id);
+        continue;
+      }
+      // The record's earlier log entries still hold its content; scrub them where the store can.
+      if (supportsMemoryOperationRedaction(store)) {
+        await store.redactMemoryOperations(candidate.id);
+      }
+      deleted += 1;
+    } catch (error) {
+      failures.push({ id: candidate.id, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  return { ...plan, applied: true, deleted, missing, failures };
+}

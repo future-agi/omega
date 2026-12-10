@@ -1,0 +1,50 @@
+{
+  "id": "human-approved-release",
+  "name": "Human-approved release",
+  "entryNodeIds": ["input"],
+  "nodes": [
+    { "id": "input", "kind": "input" },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "label": "Draft the release notes",
+      "config": { "agentId": "release-writer", "input": "Version {{input.version}}. Changes: {{input.changes}}" }
+    },
+    {
+      "id": "approval",
+      "kind": "approval",
+      "label": "Release manager sign-off",
+      "config": {
+        "approvalId": "release-approval",
+        "reason": "Read the release notes, then approve or reject the release.",
+        "inputFrom": "nodes.draft.content"
+      }
+    },
+    {
+      "id": "publish",
+      "kind": "output",
+      "config": {
+        "input": { "action": "publish", "version": "{{input.version}}", "notes": "{{nodes.draft.content}}", "approvedBecause": "{{nodes.approval.reason}}" }
+      }
+    },
+    {
+      "id": "hold",
+      "kind": "output",
+      "config": {
+        "input": { "action": "hold", "version": "{{input.version}}", "rejectedBecause": "{{nodes.approval.reason}}" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "input-draft", "source": "input", "target": "draft" },
+    { "id": "draft-approval", "source": "draft", "target": "approval" },
+    {
+      "id": "approved",
+      "source": "approval",
+      "target": "publish",
+      "kind": "branch",
+      "condition": { "path": "output.approved", "equals": true }
+    },
+    { "id": "otherwise", "source": "approval", "target": "hold", "kind": "fallback" }
+  ]
+}

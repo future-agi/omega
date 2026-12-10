@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "omega-workspace-deployments/v1",
+  "error": {
+    "code": "revision_conflict",
+    "message": "Revision 3 is live now.",
+    "detail": {
+      "liveRevision": 3
+    }
+  }
+}

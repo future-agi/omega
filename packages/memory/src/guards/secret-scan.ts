@@ -1,0 +1,390 @@
+/**
+ * Deterministic secret + PII detectors for the memory write path (PM-PRD 4B.3).
+ *
+ * WHY: secrets-in-memory is memory poisoning with a different payload - a credential appended
+ * today resurfaces in a future context window and exfiltrates itself. The PRD is explicit:
+ * writes matching configured secret detectors are refused by the default gate before append to a queue
+ * or log surface. That forces two properties on this file: (1) detection is PURE and LOCAL - no
+ * network, no model, only high-signal shapes (provider key prefixes, PEM armor, JWT structure,
+ * credentials embedded in URLs) plus basic PII (email, E.164 phone, Luhn-valid card numbers);
+ * (2) every finding carries only a truncated preview, and {@link redactFindings} produces a copy
+ * of the input with every secret/PII span replaced, so downstream surfaces (refusal events,
+ * quarantine records, the appended redacted copy) contain masked detected spans; unrecognized values can remain.
+ *
+ * Honest limits: shape-based detection cannot catch entropy-only secrets (a random hex blob with
+ * no prefix and no secret-like name next to it; named assignments are caught by assignedSecretDetector),
+ * and PII detection here is the basic tier (email/phone/card), not a full policy
+ * engine. That is why 4B.3 composes with source-based trust ceilings - a clean scan is never a
+ * trust grant.
+ */
+
+import type { GuardDetector, GuardFinding, GuardSpan } from "./types.js";
+
+/** How many leading characters of a match a preview may reveal. */
+const PREVIEW_PREFIX = 4;
+/** Matches shorter than this reveal no prefix at all (too much of the value would leak). */
+const MIN_LENGTH_FOR_PREFIX = 9;
+
+/** Build the safe preview for a matched value: short prefix + length, never the full value. */
+export function redactedPreviewOf(value: string): string {
+  if (value.length < MIN_LENGTH_FOR_PREFIX) {
+    return `…(${value.length} chars)`;
+  }
+  return `${value.slice(0, PREVIEW_PREFIX)}…(${value.length} chars)`;
+}
+
+/** Luhn checksum used to separate real card-number shapes from arbitrary digit runs. */
+export function luhnValid(digits: string): boolean {
+  if (!regExpTest(/^\d{13,19}$/, digits)) {
+    return false;
+  }
+  let sum = 0;
+  let double = false;
+  for (let index = digits.length - 1; index >= 0; index -= 1) {
+    let digit = digits.charCodeAt(index) - 48;
+    if (double) {
+      digit *= 2;
+      if (digit > 9) {
+        digit -= 9;
+      }
+    }
+    sum += digit;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+/** Build a detector from a regex whose every match is a finding. */
+function regexDetector(id: string, klass: "secret" | "pii", pattern: RegExp): GuardDetector {
+  return {
+    id,
+    class: klass,
+    scan(text: string): readonly GuardFinding[] {
+      const findings: GuardFinding[] = [];
+      // regExpMatchAll matches on its own copy of the pattern, made through the getters captured at load.
+      for (const match of regExpMatchAll(text, pattern)) {
+        const value = match[0];
+        if (match.index === undefined || value.length === 0) {
+          continue;
+        }
+        findings.push({
+          detector: id,
+          class: klass,
+          span: { start: match.index, end: match.index + value.length },
+          redactedPreview: redactedPreviewOf(value)
+        });
+      }
+      return findings;
+    }
+  };
+}
+
+/**
+ * Credit-card detector: digit runs (optionally space/dash separated) of 13-19 digits that pass
+ * Luhn. Luhn is what keeps ordinary long ids/order numbers from flagging.
+ */
+const creditCardDetector: GuardDetector = {
+  id: "pii.credit-card",
+  class: "pii",
+  scan(text: string): readonly GuardFinding[] {
+    const findings: GuardFinding[] = [];
+    for (const match of regExpMatchAll(text, /(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g)) {
+      const raw = match[0];
+      if (match.index === undefined) {
+        continue;
+      }
+      const digits = regExpReplace(raw, /[ -]/g, "");
+      if (!luhnValid(digits)) {
+        continue;
+      }
+      findings.push({
+        detector: "pii.credit-card",
+        class: "pii",
+        span: { start: match.index, end: match.index + raw.length },
+        redactedPreview: `${digits.slice(0, 4)}…(${digits.length} digits)`
+      });
+    }
+    return findings;
+  }
+};
+
+/**
+ * PEM private-key detector: matches the whole armored block when the END marker is present,
+ * otherwise from BEGIN to end-of-input, so redaction always covers the key material.
+ */
+const pemPrivateKeyDetector: GuardDetector = {
+  id: "secret.pem-private-key",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    const findings: GuardFinding[] = [];
+    const pattern = /-----BEGIN ([A-Z ]*)PRIVATE KEY-----(?:[\s\S]*?-----END \1PRIVATE KEY-----|[\s\S]*$)/g;
+    for (const match of regExpMatchAll(text, pattern)) {
+      if (match.index === undefined) {
+        continue;
+      }
+      findings.push({
+        detector: "secret.pem-private-key",
+        class: "secret",
+        span: { start: match.index, end: match.index + match[0].length },
+        redactedPreview: `-----BEGIN ${match[1] ?? ""}PRIVATE KEY…(${match[0].length} chars)`
+      });
+    }
+    return findings;
+  }
+};
+
+/** Names whose value is a credential: `secret`, `token`, `password`, `api key`, `access key`, ... (not `max_tokens`). */
+const SECRET_NAME = String.raw`[A-Za-z0-9_.-]{0,128}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|credential|tokens?(?![a-z])|_tokens?)[A-Za-z0-9_.-]{0,128}`;
+const ASSIGNED_VALUE = new RegExp(
+  String.raw`(?<![A-Za-z0-9_.-])(${SECRET_NAME})(["']?\s*[:=]\s*["']?)([A-Za-z0-9+/_.~!@#$%^&*-]{8,}={0,2})`,
+  "gi"
+);
+const PLACEHOLDER = /^(?:changeme|change[-_]me|example|your[-_.]|<|\$|process\.|env\.|null|none|true|false|string|undefined|xxxx|\*{4}|redacted)/i;
+
+function shannonEntropy(value: string): number {
+  const counts = new Map<string, number>();
+  for (const char of value) {
+    counts.set(char, (counts.get(char) ?? 0) + 1);
+  }
+  let entropy = 0;
+  for (const count of counts.values()) {
+    const p = count / value.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
+/** A value that looks generated: a digit or symbol plus mixed classes and enough entropy; never a plain word or call. */
+function looksLikeSecretValue(value: string, passwordName: boolean): boolean {
+  const words = splitOnNameSeparators(value);
+  if (isMemberAccess(value) || (words.length >= 3 && words.filter((w) => isShortWord(w)).length * 3 >= words.length * 2)) {
+    return false; // member access (`cfg.accessKeyId`) or a hyphenated phrase (`Choose-a-strong-password`), not a generated value
+  }
+  if (isPlaceholder(value) || hasBracket(value) || isWordChain(value) || isBenignStructuredValue(value) || !hasDigit(value)) {
+    return false;
+  }
+  const classes = [hasLower, hasUpper, hasDigit, hasSymbol].filter((has) => has(value)).length;
+  if (value.length >= 20) {
+    return shannonEntropy(value) >= 3.3 && classes >= 2;
+  }
+  if (value.length >= 12) {
+    return shannonEntropy(value) >= 3.0 && classes >= 2;
+  }
+  return passwordName && classes >= 3 && shannonEntropy(value) >= 2.8;
+}
+
+/**
+ * Unprefixed credentials: a high-entropy value assigned to a secret-like name (`aws_secret_access_key = ...`,
+ * `"client_secret": "..."`, `GITLAB_TOKEN=...`, `password: ...`) in env, ini, YAML, JSON or key=value text.
+ * Only the value is flagged; the name stays so the line still reads. Values must mix character classes,
+ * include a digit and clear an entropy floor, so prose, placeholders, env references and type names pass.
+ */
+const assignedSecretDetector: GuardDetector = {
+  id: "secret.assigned-value",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    const findings: GuardFinding[] = [];
+    for (const match of regExpMatchAll(text, ASSIGNED_VALUE)) {
+      const [whole, name, separator, value] = match;
+      if (match.index === undefined || name === undefined || separator === undefined || value === undefined) {
+        continue;
+      }
+      if (endsWithIdentifierWord(name) && !endsWithSecretWord(name)) {
+        continue; // a config identifier next to a secret-like word (`secretName`, `credential_path`), not the secret
+      }
+      if (text[match.index + whole.length] === "(") {
+        continue; // a call such as `secret: base64FromString(credential)`
+      }
+      if (!looksLikeSecretValue(value, isPasswordName(name))) {
+        continue;
+      }
+      const start = match.index + whole.length - value.length;
+      findings.push({
+        detector: "secret.assigned-value",
+        class: "secret",
+        span: { start, end: start + value.length },
+        redactedPreview: `…(${value.length} chars)`
+      });
+    }
+    return findings;
+  }
+};
+
+/** An AWS access key id (long-lived `AKIA`, temporary `ASIA`). */
+const AWS_ACCESS_KEY_ID = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
+/**
+ * An AWS secret access key: exactly 40 characters of `[A-Za-z0-9/+=]`, not part of a longer run. Only the first character
+ * is tested against its left neighbour, so a long run is read once.
+ */
+const AWS_SECRET_RUN = /(?<![A-Za-z0-9/+_-])[A-Za-z0-9/+][A-Za-z0-9/+=]{39}(?![A-Za-z0-9/+=_-])/g;
+/**
+ * A key name (`secret`, `secret_access_key`, `aws_secret_access_key`, `SecretAccessKey`, `secret access key`, any case), an
+ * optional quote (a backslash may come before it, as in JSON inside a JSON string), a separator (`=`, `:` or white space, up to 16
+ * characters each side) and an optional quote, then the run. The run does not start with `=`, so a 39-character value after `secret=` is
+ * not read as a run that takes the separator.
+ * Every quantifier is bounded, so the scan stays linear in the text.
+ */
+const AWS_SECRET_AFTER_NAME = /secret(?:[_ -]?access)?(?:[_ -]?key)?(?=\\?["'\s:=])(?:\\?["'])?\s{0,16}[:=]?\s{0,16}(?:\\?["'])?([A-Za-z0-9/+][A-Za-z0-9/+=]{39})(?![A-Za-z0-9/+=_-])/gi;
+const AWS_SECRET_LENGTH = 40;
+
+/**
+ * AWS secret access keys. A 40-character run is flagged only with context, not alone (a bare run is also a sha1, a git
+ * sha or base64 data): (1) after a key name on the same line or the line break after it, or (2) anywhere after an access
+ * key id in the same text (the record rule, which counts a run on the line after the key id). A match is one token of
+ * run characters, so a line break does not join two tokens, and a second pair after a space, a newline or a no-break space is
+ * found on its own. The value is flagged and the name stays, as the assigned-value detector does.
+ */
+const awsSecretAccessKeyDetector: GuardDetector = {
+  id: "secret.aws-secret-access-key",
+  class: "secret",
+  scan(text: string): readonly GuardFinding[] {
+    const starts = new Set<number>();
+    for (const match of regExpMatchAll(text, AWS_SECRET_AFTER_NAME)) {
+      starts.add(match.index + match[0].length - AWS_SECRET_LENGTH);
+    }
+    const firstKeyId = regExpMatchAll(text, AWS_ACCESS_KEY_ID)[0];
+    if (firstKeyId !== undefined) {
+      const after = firstKeyId.index + firstKeyId[0].length;
+      for (const match of regExpMatchAll(text, AWS_SECRET_RUN)) {
+        if (match.index >= after) {
+          starts.add(match.index);
+        }
+      }
+    }
+    return [...starts].sort((a, b) => a - b).map((start) => ({
+      detector: "secret.aws-secret-access-key",
+      class: "secret" as const,
+      span: { start, end: start + AWS_SECRET_LENGTH },
+      redactedPreview: `…(${AWS_SECRET_LENGTH} chars)`
+    }));
+  }
+};
+
+/**
+ * The built-in secret/PII detector set. Ordered secrets-first so overlapping spans (e.g. a
+ * basic-auth URL whose credentials also look like an email) are attributed to the secret class.
+ */
+export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [
+  // AWS access key ids: AKIA (long-lived) / ASIA (temporary).
+  regexDetector("secret.aws-access-key-id", "secret", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g),
+  // The 40-character secret access key that goes with it (after a key id or a key name, not alone).
+  awsSecretAccessKeyDetector,
+  // Google API keys.
+  regexDetector("secret.gcp-api-key", "secret", /\bAIza[0-9A-Za-z_-]{35}\b/g),
+  // GitHub classic (ghp_/gho_/ghu_/ghs_/ghr_) and fine-grained (github_pat_) tokens.
+  regexDetector("secret.github-token", "secret", /\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})\b/g),
+  // Stripe live and restricted API keys and webhook signing secrets.
+  regexDetector("secret.stripe-key", "secret", /\b(?:[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,})\b/g),
+  // Slack bot/app/legacy tokens.
+  regexDetector("secret.slack-token", "secret", /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g),
+  // Anthropic keys (sk-ant-...), labelled apart from OpenAI's.
+  regexDetector("secret.anthropic-key", "secret", /\bsk-ant-[A-Za-z0-9_-]{16,}\b/g),
+  // OpenAI-style keys (sk-..., incl. sk-proj-...). Conservative: prefers a false flag over a leak.
+  regexDetector("secret.openai-key", "secret", /\bsk-(?!ant-[A-Za-z0-9_-]{16})[A-Za-z0-9_-]{20,}\b/g),
+  // Other model and platform vendors' keys: Groq, xAI, Stripe live/restricted keys and Hugging Face tokens.
+  regexDetector("secret.groq-key", "secret", /\bgsk_[A-Za-z0-9]{20,}\b/g),
+  regexDetector("secret.xai-key", "secret", /\bxai-[A-Za-z0-9]{20,}\b/g),
+  regexDetector("secret.huggingface-token", "secret", /\bhf_[A-Za-z0-9]{30,}\b/g),
+  pemPrivateKeyDetector,
+  assignedSecretDetector,
+  // JWTs: three base64url segments, the first starting with `eyJ` (base64 of `{"`).
+  regexDetector("secret.jwt", "secret", /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g),
+  // Credentials embedded in URLs: scheme://user:password@host...
+  regexDetector("secret.basic-auth-url", "secret", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi),
+  regexDetector("pii.email", "pii", /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g),
+  // E.164 phone numbers (+ country code, 8-15 digits total).
+  regexDetector("pii.phone-e164", "pii", /\+[1-9]\d{7,14}\b/g),
+  creditCardDetector
+];
+
+/** Run every built-in secret/PII detector over one string. Pure; no network, no model. */
+export function scanSecretsAndPii(text: string): readonly GuardFinding[] {
+  const findings: GuardFinding[] = [];
+  for (const detector of SECRET_AND_PII_DETECTORS) {
+    findings.push(...detector.scan(text));
+  }
+  return findings;
+}
+
+/**
+ * Replace every finding's span in `text` with `[REDACTED:<detector>]`. Overlapping spans are
+ * merged (first detector wins the label) so nested matches - an email inside a basic-auth URL -
+ * cannot resurrect any byte of the original value.
+ */
+export function redactFindings(text: string, findings: readonly GuardFinding[]): string {
+  const spans: { span: GuardSpan; detector: string }[] = [];
+  for (const finding of findings) {
+    if (finding.span !== undefined && finding.span.end > finding.span.start) {
+      spans.push({ span: finding.span, detector: finding.detector });
+    }
+  }
+  if (spans.length === 0) {
+    return text;
+  }
+  spans.sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end);
+  const merged: { start: number; end: number; detector: string }[] = [];
+  for (const { span, detector } of spans) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && span.start <= last.end) {
+      last.end = Math.max(last.end, span.end);
+    } else {
+      merged.push({ start: span.start, end: span.end, detector });
+    }
+  }
+  let output = "";
+  let cursor = 0;
+  for (const region of merged) {
+    output += text.slice(cursor, region.start);
+    output += `[REDACTED:${region.detector}]`;
+    cursor = region.end;
+  }
+  output += text.slice(cursor);
+  return output;
+}
+
+/** `value.split(/[-_.]/)` with no RegExp: the parts between each `-`, `_` and `.`. */
+function splitOnNameSeparators(value: string): string[] {
+  const words: string[] = [];
+  let start = 0;
+  for (let at = 0; at < value.length; at += 1) {
+    if (value[at] === "-" || value[at] === "_" || value[at] === ".") {
+      words.push(value.slice(start, at));
+      start = at + 1;
+    }
+  }
+  words.push(value.slice(start));
+  return words;
+}
+
+// Through the RegExp.prototype methods captured at load (no-proto-reads regexp-decision). Imported last so the
+// cited lines above keep their numbers.
+import { regExpMatchAll, regExpReplace, regExpTest, regExpTester } from "../internal/own-fields.js";
+
+// The per-value checks of the assigned-value detector, each built once through the methods captured at load. A copy per call
+// made a 1 MB text of short assignments cost more than a second.
+const isMemberAccess = regExpTester(/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$/);
+const isShortWord = regExpTester(/^[a-z]{1,10}$/i);
+const isPlaceholder = regExpTester(PLACEHOLDER);
+const hasBracket = regExpTester(/[(){}]/);
+const isWordChain = regExpTester(/^[a-z]+(?:[-_.][a-z]+)+$/i);
+const hasLower = regExpTester(/[a-z]/);
+const hasUpper = regExpTester(/[A-Z]/);
+const hasDigit = regExpTester(/\d/);
+const hasSymbol = regExpTester(/[^A-Za-z0-9]/);
+const endsWithIdentifierWord = regExpTester(/(?:name|id|path|file|ref|arn|url|limit|count|budget|length|size|window|rate|cost|price|usage|quota|ttl|expiry|expires|version|type|format|mode|header|prefix|scope|label|hint|policy|status|state|error|message|date|time|timestamp|at|ms|seconds|minutes|hours|days)$/i);
+const endsWithSecretWord = regExpTester(/(?:secret|token|key|password)$/i);
+const isPasswordName = regExpTester(/passw|pwd/i);
+const isIsoDateOrTimestamp = regExpTester(/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
+const isVersionString = regExpTester(/^v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/);
+const isFilePath = regExpTester(/^(?:\.{1,2}|~)?\/[A-Za-z0-9._/-]+\/[A-Za-z0-9._-]+$/);
+const isCredentialFreeUrl = regExpTester(/^https?:\/\/[^@\s]+$/i);
+
+function isBenignStructuredValue(value: string): boolean {
+  return isIsoDateOrTimestamp(value) || isVersionString(value) || isFilePath(value) || isCredentialFreeUrl(value);
+}
+
+/**
+ * The names the assigned-value detector reads as naming a credential (its `SECRET_NAME`), for the ingest screen's
+ * name anchor (OME-963), so the anchor and the detector read the same names. Internal: the guards index does not export it.
+ */
+export const SECRET_NAME_SOURCE = SECRET_NAME;

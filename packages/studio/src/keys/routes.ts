@@ -1,0 +1,101 @@
+// `/studio/v1` model keys: the providers Studio detects (`GET /model-keys`), a key given for the session
+// (`POST /model-keys`, checked with one cheap provider call first), forgetting it (`DELETE /model-keys/{provider}`),
+// and an entry's model need (`GET /entries/{entryId}/model-need`). A key travels only in the POST body over the
+// authenticated loopback API: it is never part of a response, an error, a log line or a file (session-keys.ts).
+// While Core's one-key route is there (one-key.ts), the one key is given, checked and forgotten here under its own
+// provider id, its check's catalogue is kept with it, and a model need first reads the catalogue of a one key found in
+// the environment; while it is not, that provider id is unknown here, as before.
+
+import { studioConfiguredModels } from "../models/configured.js";
+import {
+  parseStudioModelKeyRequest, StudioProtocolError, type StudioModelKeyResult, type StudioModelKeys, type StudioModels
+} from "@omega/studio-protocol";
+import { decodePathSegment, parseJsonBody, readBody } from "../http/body.js";
+import { entryFromRoute } from "../routes/entry-lookup.js";
+import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
+import { checkStudioKey } from "./key-check.js";
+import { modelNeedOf } from "./model-need.js";
+import { studioModelLeg } from "./model-leg.js";
+import { CORE_ONE_KEY_ROUTE_AVAILABLE, ONE_KEY_PROVIDER_ID, studioKeyProvider, studioKeyProviderOfModel } from "./one-key.js";
+import type { StudioProviderDefinition } from "./providers.js";
+
+function providerOf(id: string, oneKeyRoute: boolean): StudioProviderDefinition {
+  const provider = studioKeyProvider(id, oneKeyRoute);
+  if (provider === undefined) throw new StudioProtocolError("not_found", `Studio knows no model provider ${JSON.stringify(id)}.`, 404, { provider: id });
+  return provider;
+}
+
+function keys(context: StudioRouteContext): StudioModelKeys {
+  return { providers: context.state.calls.keys.statuses() };
+}
+
+/** Only execution registrations, in studioProviderLookup order; never prices or credential prefixes. */
+function models(context: StudioRouteContext): StudioModels {
+  const id = context.url.searchParams.get("entryId") ?? context.state.defaultEntryId;
+  if (id !== undefined && !context.state.entries.has(id)) {
+    throw new StudioProtocolError("entry_not_found", `No entry has the id ${JSON.stringify(id)}`, 404, { entryId: id });
+  }
+  const listed = studioConfiguredModels(id === undefined ? undefined : context.state.executions.get(id)?.fixture);
+  const keys = context.state.calls.keys as Partial<StudioRouteContext["state"]["calls"]["keys"]> | undefined;
+  const env = keys?.check?.env ?? process.env;
+  const oneKeyRoute = keys?.oneKeyRoute ?? CORE_ONE_KEY_ROUTE_AVAILABLE;
+  return { models: listed.map((model) => {
+    const leg = studioModelLeg(model.id, env, oneKeyRoute);
+    return leg === undefined ? model : { ...model, leg };
+  }) };
+}
+
+async function giveKey(context: StudioRouteContext): Promise<void> {
+  const request = parseStudioModelKeyRequest(parseJsonBody(await readBody(context.req, context.state.maxBodyBytes)));
+  const sessionKeys = context.state.calls.keys;
+  const provider = providerOf(request.provider, sessionKeys.oneKeyRoute);
+  const check = await checkStudioKey(provider, request.key, sessionKeys.check);
+  if (check.outcome === "invalid") throw new StudioProtocolError("invalid_request", check.why, 400, { field: "key", provider: provider.id });
+  // 422, never 401: a 401 means this API's own token is missing or wrong, and the page reconnects on one.
+  if (check.outcome === "refused") throw new StudioProtocolError("key_refused", check.why, 422, { provider: provider.id });
+  const variable = await sessionKeys.give(provider, request.key, check.outcome === "ok" ? check.catalogue : undefined,
+    check.outcome === "unreachable" ? check.why : undefined);
+  if (check.outcome === "unreachable") {
+    const kept = provider.id === ONE_KEY_PROVIDER_ID
+      ? "Your key is kept for this session. Paste it again after resolving this to re-check its model catalogue."
+      : "Your key is kept for this session; runs will try it.";
+    throw new StudioProtocolError("provider_unreachable", `${check.why} ${kept}`, 503,
+      { provider: provider.id, variable });
+  }
+  const body: StudioModelKeyResult = { provider: provider.id, kept: true, checked: true, variable };
+  context.reply.json(200, body);
+}
+
+export const keyRoutes: readonly StudioRoute[] = [
+  { method: "GET", path: "/studio/v1/models", group: "api", operationId: "getModels", handle: (context) => context.reply.json(200, models(context)) },
+  { method: "GET", path: "/studio/v1/model-keys", group: "api", operationId: "getModelKeys", handle: (context) => context.reply.json(200, keys(context)) },
+  { method: "POST", path: "/studio/v1/model-keys", group: "api", operationId: "setModelKey", handle: giveKey },
+  {
+    method: "DELETE", path: "/studio/v1/model-keys/{provider}", group: "api", operationId: "forgetModelKey",
+    handle: async (context) => {
+          const provider = providerOf(decodePathSegment(context.params.provider ?? "", "provider"), context.state.calls.keys.oneKeyRoute);
+      await context.state.calls.keys.forget(provider);
+      context.reply.json(200, keys(context));
+    }
+  },
+  {
+    method: "GET", path: "/studio/v1/entries/{entryId}/model-need", group: "api", operationId: "getEntryModelNeed",
+    handle: async (context) => {
+      const sessionKeys = context.state.calls.keys;
+      const entry = entryFromRoute(context);
+      // Under omega serve the need is read from variable names only: the deployment's gateway key is never sent to
+      // the gateway to read its catalogue (a read must not make a credentialed outbound call), so a one-key model
+      // counts as ready when the key is set and goes to a gateway URL Studio takes. The page treats the answer as
+      // advisory there.
+      const namesOnly = context.state.identity.mode === "serve";
+      if (!namesOnly) await sessionKeys.loadOneKeyCatalogue();
+      context.reply.json(200, modelNeedOf(
+        entry, (provider, model) => (namesOnly ? sessionKeys.heldByName(provider) : sessionKeys.ready(provider, model)),
+        (provider) => sessionKeys.setupCommand(provider),
+        (model) => studioKeyProviderOfModel(model, sessionKeys.oneKeyRoute),
+        (_provider, model) => (namesOnly ? undefined : sessionKeys.oneKeyNotReadyReason(model)),
+        (model) => studioModelLeg(model, sessionKeys.check.env ?? process.env, sessionKeys.oneKeyRoute)
+      ));
+    }
+  }
+];

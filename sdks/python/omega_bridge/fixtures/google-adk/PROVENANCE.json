@@ -1,0 +1,30 @@
+{
+  "what": "Google ADK's own Python quickstart agent, unchanged. The bridge serves it with no wrapper and no Omega manifest.",
+  "license": "Apache-2.0 (google/adk-docs and google/adk-python)",
+  "framework": {
+    "distribution": "google-adk",
+    "version": "2.14.0",
+    "pin": "requirements.txt"
+  },
+  "retrieved": "2026-11-15",
+  "files": {
+    "project/my_agent/agent.py": {
+      "source": "https://github.com/google/adk-docs/blob/main/docs/get-started/python.md",
+      "copied": "the python code block under 'Update your agent project', byte for byte, plus its final newline",
+      "sha256": "cbcce0c153e2ff647598a13ac3596edd5e4f17dd7a0c660d0534296747d5794a"
+    },
+    "project/my_agent/__init__.py": {
+      "source": "https://github.com/google/adk-python/blob/v2.14.0/src/google/adk/cli/cli_create.py",
+      "copied": "_INIT_PY_TEMPLATE, the package file `adk create my_agent` writes",
+      "sha256": "d47086f7d77b05516d8006dfbbcd1c7b8c8f56f1aeba77f3ae1d74616a810ed4"
+    }
+  },
+  "notCopied": {
+    ".env": "adk create writes the user's GOOGLE_API_KEY there; no sample stores a key, and the bridge never reads .env",
+    ".gitignore": "adk create's ignore list (.env, .adk/); it has no effect on how the agent runs"
+  },
+  "testOnly": [
+    "gemini_standin.py",
+    "test_google_adk_bridge.py"
+  ]
+}

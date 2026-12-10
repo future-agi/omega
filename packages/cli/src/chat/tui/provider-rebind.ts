@@ -1,0 +1,208 @@
+import { EchoModelProvider } from "@omega/core";
+import type {
+  ModelProvider,
+  OmegaAgent,
+  ToolDefinition,
+} from "@omega/core";
+import {
+  CONNECT_VENDORS,
+  resolveConnectBackend,
+  type ConnectBackendResolution,
+  type ResolveConnectBackendOptions,
+} from "../../connect/backend.js";
+import type { ConnectVendor } from "../../connect/store.js";
+import { chatAgent, chatToolsForProvider, type ChatOperatingEnvironment } from "../agent-runtime.js";
+import {
+  resolveCustomProviderBackend,
+  type CustomProviderBackendResolution,
+  type ResolveCustomProviderBackendOptions,
+} from "../custom-providers.js";
+import {
+  resolveVertexChatBackend,
+  type ResolveVertexChatBackendOptions,
+  type VertexChatBackendResolution,
+} from "../vertex-backend.js";
+
+export interface TuiResolvedProviderRebind {
+  readonly vendor: string;
+  readonly model: string;
+  readonly providerId: string;
+  readonly provider: ModelProvider;
+  readonly source: "connect" | "custom" | "vertex" | "builtin";
+}
+
+export type TuiProviderRebindResolution =
+  | { readonly ok: true; readonly rebind: TuiResolvedProviderRebind }
+  | { readonly ok: false; readonly reason: string };
+
+export interface ResolveTuiConnectProviderRebindOptions {
+  readonly vendor: string;
+  readonly model: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly fetch?: typeof fetch;
+  readonly readCustomProviders?: (path: string) => string;
+  readonly resolveBackend?: (options: ResolveConnectBackendOptions) => Promise<ConnectBackendResolution>;
+  readonly resolveCustomBackend?: (options: ResolveCustomProviderBackendOptions) => Promise<CustomProviderBackendResolution>;
+  readonly resolveVertexBackend?: (options: ResolveVertexChatBackendOptions) => Promise<VertexChatBackendResolution>;
+}
+
+export interface ApplyTuiProviderRebindOptions {
+  readonly rebind: TuiResolvedProviderRebind;
+  readonly tools: readonly ToolDefinition[];
+  readonly viewImageTool?: ToolDefinition;
+  readonly getProjectInstructionText: () => string | undefined;
+  /** Optional live session context for rebuilding an agent after a model switch. */
+  readonly getEnvironment?: () => ChatOperatingEnvironment;
+  readonly setModel: (model: string) => void;
+  readonly setActiveProviderId: (providerId: string) => void;
+  readonly setAgent: (agent: OmegaAgent) => void;
+  readonly setLiveProvider: (provider: ModelProvider) => void;
+  readonly setTools?: (tools: readonly ToolDefinition[]) => void;
+  readonly registerProvider?: (provider: ModelProvider) => void;
+  readonly registerAgent?: (agent: OmegaAgent) => void;
+}
+
+export interface AppliedTuiProviderRebind {
+  readonly agent: OmegaAgent;
+  readonly model: string;
+  readonly providerId: string;
+  readonly liveRebound: boolean;
+}
+
+export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
+  return (CONNECT_VENDORS as readonly string[]).includes(vendor);
+}
+
+/**
+ * `vertex` is a local built-in like `echo`/`gateway` (see `chat/vertex-backend.ts`), not a
+ * `ConnectVendor` — `isTuiConnectVendor` is correctly `false` for it. Without this check, a mid-
+ * session switch to the house model — now the picker's first row (`onboarding-wizard.ts`
+ * `houseProviderStatus`) — fell through to `resolveCustomProviderBackend` and failed closed with
+ * "unknown custom provider: vertex", the same defect class BLOCKER 1 fixed at chat startup.
+ */
+export function isTuiVertexBackend(vendor: string): boolean {
+  return vendor === "vertex";
+}
+
+export async function resolveTuiConnectProviderRebind(
+  options: ResolveTuiConnectProviderRebindOptions,
+): Promise<TuiProviderRebindResolution> {
+  if (!isTuiConnectVendor(options.vendor)) {
+    return {
+      ok: false,
+      reason: `provider is not a built-in Connect provider: ${options.vendor}`,
+    };
+  }
+  const resolveBackend = options.resolveBackend ?? resolveConnectBackend;
+  const resolved = await resolveBackend({
+    vendor: options.vendor,
+    model: options.model,
+    ...(options.env !== undefined ? { env: options.env } : {}),
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
+  }
+  return {
+    ok: true,
+    rebind: {
+      vendor: options.vendor,
+      model: resolved.model,
+      providerId: resolved.provider.id,
+      provider: resolved.provider,
+      source: "connect",
+    },
+  };
+}
+
+export async function resolveTuiVertexProviderRebind(
+  options: ResolveTuiConnectProviderRebindOptions,
+): Promise<TuiProviderRebindResolution> {
+  const resolveVertexBackend = options.resolveVertexBackend ?? resolveVertexChatBackend;
+  const resolved = await resolveVertexBackend({
+    model: options.model,
+    env: options.env ?? process.env,
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
+  }
+  return {
+    ok: true,
+    rebind: {
+      vendor: "vertex",
+      model: resolved.model,
+      providerId: resolved.provider.id,
+      provider: resolved.provider,
+      source: "vertex",
+    },
+  };
+}
+
+export async function resolveTuiProviderRebind(
+  options: ResolveTuiConnectProviderRebindOptions,
+): Promise<TuiProviderRebindResolution> {
+  if (options.vendor === "echo") {
+    const provider = new EchoModelProvider();
+    return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
+  }
+  if (isTuiConnectVendor(options.vendor)) {
+    return await resolveTuiConnectProviderRebind(options);
+  }
+  if (isTuiVertexBackend(options.vendor)) {
+    return await resolveTuiVertexProviderRebind(options);
+  }
+  const resolveCustomBackend = options.resolveCustomBackend ?? resolveCustomProviderBackend;
+  const resolved = await resolveCustomBackend({
+    vendor: options.vendor,
+    model: options.model,
+    ...(options.env !== undefined ? { env: options.env } : {}),
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    ...(options.readCustomProviders !== undefined ? { read: options.readCustomProviders } : {}),
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
+  }
+  return {
+    ok: true,
+    rebind: {
+      vendor: resolved.definition.id,
+      model: resolved.model,
+      providerId: resolved.provider.id,
+      provider: resolved.provider,
+      source: "custom",
+    },
+  };
+}
+
+export function applyTuiProviderRebind(
+  options: ApplyTuiProviderRebindOptions,
+): AppliedTuiProviderRebind {
+  // Construct and register every fallible runtime object before mutating the controller's visible
+  // binding. A registration failure may leave an unused provider entry, but it cannot leave the
+  // session split between old route metadata and a partially applied new model/agent/tool set.
+  const tools = chatToolsForProvider(
+    options.rebind.provider,
+    options.tools,
+    options.viewImageTool,
+  );
+  const agent = chatAgent(
+    options.rebind.providerId,
+    tools,
+    options.getProjectInstructionText(),
+    options.getEnvironment?.(),
+  );
+  options.registerProvider?.(options.rebind.provider);
+  options.registerAgent?.(agent);
+  options.setTools?.(tools);
+  options.setModel(options.rebind.model);
+  options.setActiveProviderId(options.rebind.providerId);
+  options.setLiveProvider(options.rebind.provider);
+  options.setAgent(agent);
+  return {
+    agent,
+    model: options.rebind.model,
+    providerId: options.rebind.providerId,
+    liveRebound: options.registerProvider !== undefined && options.registerAgent !== undefined,
+  };
+}

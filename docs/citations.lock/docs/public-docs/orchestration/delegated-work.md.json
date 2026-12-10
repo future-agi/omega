@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/orchestration/delegated-work.md": {
+      "packages/cli/src/delegated-work-dispatch-command.ts:296-315": [{ "text": "const worktreeScopeConflictEvaluatedAt =", "sha": "f70923e7520d" }],
+      "packages/core/src/code-merge-back.ts:173-219": [{ "text": "export function createLocalMergeBackEnvironment(options: LocalMergeBackEnvironmentOptions): MergeBackEnvironment {", "sha": "46c1505cecd6" }],
+      "packages/core/src/code-merge-back.ts:96-159": [{ "text": "export async function mergeBackForgedCode(", "sha": "caaca071acaa" }],
+      "packages/core/src/code-worker-patch-release-gate.ts:113-123": [{ "text": "const TRANSITIONS: ReadonlyArray<{", "sha": "f14428e2411b" }],
+      "packages/core/src/delegated-work.ts:1601-1629": [{ "text": "export function createOmegaWorktreeLease(input: CreateOmegaWorktreeLeaseInput): OmegaWorktreeLease {", "sha": "5262e8ec3d8d" }],
+      "packages/core/src/delegated-work.ts:1631-1671": [{ "text": "export function transitionOmegaWorktreeLease(input: TransitionOmegaWorktreeLeaseInput): OmegaWorktreeLease {", "sha": "8213a6dafc84" }],
+      "packages/core/src/delegated-work.ts:1673-1729": [{ "text": "export function evaluateOmegaWorktreeLeaseConflicts(", "sha": "7ed8e2da0079" }],
+      "packages/core/src/delegated-work.ts:1731-1793": [{ "text": "export function evaluateOmegaDelegatedWorkDispatchPlanWorktreeScopeConflicts(", "sha": "e4e49059500d" }],
+      "packages/core/src/delegated-work.ts:1795-1892": [{ "text": "export function evaluateOmegaWorktreeScopeHandoff(", "sha": "294b31d4191a" }],
+      "packages/core/src/delegated-work.ts:1894-2050": [{ "text": "export function createDelegatedWorkSession(input: CreateDelegatedWorkSessionInput): DelegatedWorkSession {", "sha": "3ffb7de07384" }],
+      "packages/core/src/delegated-work.ts:2052-2132": [{ "text": "export function createDelegatedWorkSessionFromSubagentSession(", "sha": "1fe1b4044e6b" }],
+      "packages/core/src/delegated-work.ts:2134-2190": [{ "text": "export function createDelegatedWorkSessionEvents(session: DelegatedWorkSession): readonly AgentInteractionEvent[] {", "sha": "52aae61c1406" }],
+      "packages/core/src/delegated-work.ts:2192-2255": [{ "text": "/**", "sha": "0b6de080086e" }],
+      "packages/core/src/delegated-work.ts:2286-2310": [{ "text": "const carriedPatchRefs = uniqueStrings([", "sha": "0eca2a519928" }],
+      "packages/core/src/delegated-work.ts:2439-2482": [{ "text": "export function createOmegaDelegatedWorkOrder(input: CreateOmegaDelegatedWorkOrderInput): OmegaDelegatedWorkOrder {", "sha": "2b7a1d2fceb9" }],
+      "packages/core/src/delegated-work.ts:2484-2538": [{ "text": "export function createOmegaDelegatedWorkDispatchPlan(input: CreateOmegaDelegatedWorkDispatchPlanInput): OmegaDelegatedWorkDispatchPlan {", "sha": "6e2a47f88d4a" }],
+      "packages/core/src/delegated-work.ts:2585-2662": [{ "text": "export function omegaDelegatedWorkDispatchPlanToMailboxInputs(", "sha": "77aee2dd4732" }],
+      "packages/core/src/delegated-work.ts:6070-6100": [{ "text": "function dispatchPlanItemsFromJson(", "sha": "b39d6a91b10e" }],
+      "packages/core/src/delegated-work.ts:6415-6431": [{ "text": "function restStatusFromEvidence(input: {", "sha": "69621ef051ea" }],
+      "packages/core/src/delegated-work.ts:6620-6666": [{ "text": "function worktreeLeaseOverlappingPaths(leftPaths: readonly string[], rightPaths: readonly string[]): string[] {", "sha": "242412d8adb8" }],
+      "packages/core/src/delegated-work.ts:6668-6673": [{ "text": "function worktreeLeaseConflictSeverity(", "sha": "2327f39aaf40" }],
+      "packages/core/src/main-worker-negotiation.ts:172-200": [{ "text": "/**", "sha": "2e7a1f3310ca" }],
+      "packages/core/src/main-worker-negotiation.ts:74-163": [{ "text": "/**", "sha": "1976fe084ec7" }],
+      "packages/core/src/patch-content-digest.ts:1-28": [{ "text": "import { createHash } from \"node:crypto\";", "sha": "e1395b0db48b" }],
+      "packages/core/src/worker-patch-capture.ts:308-336": [{ "text": "export const OMEGA_WORKER_PATCH_POLICY_DEFAULT_THRESHOLDS: Required<OmegaWorkerPatchPolicyThresholds> = {", "sha": "74f99df477b3" }],
+      "packages/core/src/worker-patch-capture.ts:445-472": [{ "text": "export function createOmegaWorkerPatchCaptureFromGit(", "sha": "a651bc3ad825" }],
+      "packages/core/src/worker-patch-capture.ts:557-598": [{ "text": "export function compareOmegaWorkerPatchCaptures(", "sha": "615df1f8ec6a" }],
+      "packages/core/src/worker-recovery-boot.ts:48-77": [{ "text": "/**", "sha": "de8dd83ebf3f" }],
+      "packages/core/src/worker-recovery-execution.ts:230-362": [{ "text": "/**", "sha": "a0711787f3cb" }],
+      "packages/core/src/worker-recovery-plan.ts:79-190": [{ "text": "/**", "sha": "8738eda47b17" }],
+      "packages/core/src/worker-runtimes.ts:1080-1089": [{ "text": "function workerRuntimeSessionEvalScore(metrics: OmegaWorkerRuntimeSessionEvalMetrics): number {", "sha": "790a5d9faea7" }],
+      "packages/core/src/worker-runtimes.ts:1231-1327": [{ "text": "function workerRuntimeAdmissionGates(", "sha": "b54c74a1d44e" }],
+      "packages/core/src/worker-runtimes.ts:301-343": [{ "text": "const DEFAULT_WORKER_RUNTIME_EVENT_PREFIXES = [\"OMEGA_TURN\", \"OMEGA_EVENT\"] as const;", "sha": "743ac61b3718" }],
+      "packages/core/src/worker-runtimes.ts:345-420": [{ "text": "export async function runOmegaWorkerRuntimeSession(", "sha": "fdf3b7da7d5f" }],
+      "packages/core/src/worker-runtimes.ts:572-609": [{ "text": "async function workerRuntimeControlState(", "sha": "16780acce8d0" }]
+    }
+  }
+}

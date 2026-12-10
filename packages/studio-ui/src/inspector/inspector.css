@@ -1,0 +1,41 @@
+/* The step view (STUDIO-10X §6.6, in the left column): a reading page, not a panel. 14 px body, 12 px labels, an 8 px
+   grid; one column at most 760 px wide, like the story's turns. Text wraps; nothing is cut (calm rule 15). */
+.step-view { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.step-view-head { display: flex; align-items: center; gap: 12px; min-height: 32px; flex-wrap: wrap; }
+.step-view-where { font-size: 13px; }
+.step-link { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.step-link-fallback { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
+.step-link-fallback input { width: 100%; min-width: 0; box-sizing: border-box; }
+/* The ⋯ sits at the head's end; its list opens leftward, inside the column. */
+.step-view-head .step-menu { margin-left: auto; }
+.step-view-head .step-menu .turn-menu-list { left: auto; right: 0; }
+/* A refused item (StepMenu.tsx): its label, then its reason on a line of its own inside the same row; the row grows with a reason
+   that wraps, so it never runs over the item under it. */
+.step-menu .turn-menu-item.menu-refused { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; white-space: normal; }
+.step-view-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; outline: none; }
+.step-view-title:focus-visible { box-shadow: 0 0 0 2px var(--focus); border-radius: 6px; }
+.step-view-title .node-kind { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.step-view-meta { margin: -8px 0 0; font-size: 13px; }
+.step-view-part { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+.step-view-part-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.step-view-part p { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.step-view-said { display: flex; flex-direction: column; gap: 4px; }
+.step-view-label { font-size: 12px !important; }
+.step-view-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-view-tools { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.step-view-actions { display: flex; flex-direction: column; gap: 8px; }
+.step-view-actions:empty { display: none; }
+.step-view-actions .fork-entry { margin: 0; }
+/* The verbs are links in a line of words; each is at least 24 × 24 px to hit (calm rule 10). */
+.step-view .link-button { min-height: 24px; display: inline-flex; align-items: center; vertical-align: middle; }
+.step-view-actions .dataset-add { margin-top: 0; }
+/* The raw record in full: it wraps and the column scrolls; no box of its own that scrolls (no extra Tab stop). */
+.step-view-raw-record { width: 100%; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-view-calls { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin-bottom: 16px; }
+.step-view-calls > .text-button { align-self: flex-start; }
+.state-diff-row { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.state-diff-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.state-diff-values > div { min-width: 0; }
+.state-diff-values pre { margin: 0; }
+.state-diff-values .text-button { align-self: flex-start; min-height: 24px; }
+@media (max-width: 520px) { .state-diff-values { grid-template-columns: minmax(0, 1fr); } }

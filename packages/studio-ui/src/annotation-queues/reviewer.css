@@ -1,0 +1,73 @@
+.reviewer { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.reviewer-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.reviewer-head h3, .reviewer-skipped h4 { margin: 0; overflow-wrap: anywhere; }
+.reviewer-instructions { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reviewer-counts, .reviewer-muted, .reviewer-session { margin: 0; font-size: 13px; color: var(--text-2); }
+.reviewer-run { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; min-width: 0; }
+.reviewer-run h4 { margin: 4px 0 0; font-size: 13px; }
+.reviewer-run dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
+.reviewer-run .link-button { align-self: flex-start; }
+.reviewer-run dd { margin: 0; overflow-wrap: anywhere; }
+.reviewer-position { margin: 0; overflow-wrap: anywhere; }
+.reviewer-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.reviewer-steps { margin: 0; padding-left: 20px; font-size: 13px; }
+.reviewer-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: 72px; scroll-padding-bottom: 72px; }
+.reviewer-form textarea { scroll-margin-bottom: 72px; }
+.reviewer-saved { margin: 0; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.reviewer-thumbs { display: flex; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.reviewer-thumbs button[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); }
+.reviewer-skipped { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow: auto; }
+.reviewer-skipped ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.reviewer-skipped li { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.reviewer-skipped-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.reviewer-steps-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.reviewer-step { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; min-height: 44px; }
+.reviewer-step[data-checked="true"] { background: var(--primary-soft); border-color: var(--primary); }
+.reviewer-step-number { font-weight: 600; }
+.reviewer-key-row legend { font-weight: 600; padding: 0; }
+.reviewer-key-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border: 0 solid var(--border); border-bottom-width: 1px; margin: 0; min-width: 0; }
+.reviewer-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.reviewer-run:focus { outline: none; }
+.reviewer-run:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.reviewer-form .reviewer-actions { position: sticky; bottom: 0; z-index: 1; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--border); }
+.reviewer-hint { margin: 0; font-size: 12px; color: var(--text-2); }
+/* A phone has no keyboard for the key list. */
+@media (max-width: 600px) { .reviewer-hint { display: none; } }
+@media (pointer: coarse) { .reviewer-hint { display: none; } }
+.reviewer button, .reviewer select, .reviewer textarea, .reviewer input { max-width: 100%; }
+@media (max-width: 899px) {
+  .reviewer button, .reviewer select, .reviewer input, .reviewer .link-button { min-height: 44px; }
+  .reviewer-actions button { flex: 1 1 0; }
+}
+.reviewer-messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.reviewer-fields { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.reviewer-fields div { display: block; }
+.reviewer-fields dt, .reviewer-fields dd { display: inline; margin: 0; }
+.reviewer-fields dt { font-weight: 600; }
+.reviewer-raw summary { cursor: pointer; font-size: 12px; color: var(--text-2); }
+.reviewer-raw pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-size: 12px; }
+.reviewer-reviewed { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow: auto; }
+.reviewer-reviewed h4 { margin: 0; }
+.reviewer-reviewed ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.reviewer-reviewed li { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.reviewer-reviewed-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .reviewer-reviewed .button { min-height: 44px; } }
+/* Blank Done: the alert takes its own line inside the pinned Done/Skip row, so a phone shows it beside the button pressed. */
+.reviewer-actions .reviewer-alert { flex: 1 0 100%; margin: 0; }
+/* A thing to rate brought into view after a blank Done stays above the pinned row (up to two 44px rows and its padding). */
+.reviewer-key-row { scroll-margin-bottom: 128px; }
+.reviewer-head > [data-testid="reviewer-add-runs-open"] { margin-left: auto; }
+.reviewer-pick { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
+.reviewer-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reviewer-pick-head h4 { margin: 0; }
+.reviewer-pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow: auto; }
+.reviewer-pick-row { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.reviewer-pick-row input { width: 1.25rem; height: 1.25rem; flex: none; }
+.reviewer-pick-text { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.reviewer-pick > .button, .reviewer-pick > .link-button { align-self: flex-start; }
+.reviewer-pick-result { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; scroll-margin: 56px 0 128px; }
+@media (max-width: 600px) { .reviewer-pick > .button { align-self: stretch; } }
+/* A phone keeps Reopen whole beside a long review: the text wraps below it rather than squeezing the button. */
+.reviewer-reviewed li { flex-wrap: wrap; }
+.reviewer-reviewed-text { flex: 1 1 12rem; }
+.reviewer-reviewed li > .button { flex: none; white-space: nowrap; }

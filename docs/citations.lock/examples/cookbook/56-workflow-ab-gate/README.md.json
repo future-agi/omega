@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/56-workflow-ab-gate/README.md": {
+      "packages/cli/src/cli-main.ts:2008": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:2027-2031": [{ "text": "function agentWorkflowShapeIssues(value: unknown): AgentWorkflowIssue[] {", "sha": "28c713416f9a" }],
+      "packages/cli/src/cli-main.ts:2048-2072": [{ "text": "// merged in (stubs, explicitly labelled); anything undeclared still blocks. See project-capabilities.ts.", "sha": "d3fa73e41fd1" }],
+      "packages/cli/src/cli-main.ts:2121-2126": [{ "text": "async function remoteWorkflowRun(args: string[], workflowPath: string, workflow: AgentWorkflow, serverUrl: string): Promise<number> {", "sha": "f5f6615a854c" }],
+      "packages/cli/src/cli-main.ts:2143-2148": [{ "text": "}", "sha": "03e256e2bf24" }],
+      "packages/cli/src/cli-main.ts:2251-2265": [{ "text": "const baselineId = valueAfter(args, \"--baseline\") ?? valueAfter(args, \"--from\") ?? positional[0];", "sha": "3256e1f54048" }],
+      "packages/cli/src/cli-main.ts:7509-7576": [{ "text": ": undefined;", "sha": "43f3ffec2fe6" }],
+      "packages/cli/src/cli-main.ts:9939": [{ "text": "omega hub index --out file [--commit sha]", "sha": "8b8410652716" }],
+      "packages/cli/src/cli-model-providers.ts:123": [{ "text": "const location = valueAfter(args, \"--location\") ?? env.GOOGLE_CLOUD_LOCATION ?? \"global\";", "sha": "358e3d78cc3f" }],
+      "packages/cli/src/cli-model-providers.ts:148": [{ "text": "const resolvedKey = apiKey ?? env.OPENAI_API_KEY?.trim();", "sha": "dea47a5b49d3" }],
+      "packages/cli/src/cli-model-providers.ts:151-160": [{ "text": "}", "sha": "6fd5537b41bd" }],
+      "packages/cli/src/contract-registries.ts:143-156": [{ "text": "export async function projectRuntimeCapabilities(input: {", "sha": "739f39f37882" }],
+      "packages/cli/src/contract-registries.ts:30-33": [{ "text": "export function createDefaultToolRegistry(): ToolRegistry {", "sha": "2489f8d780f1" }],
+      "packages/core/src/agent-tool-allowlist.ts:16-22": [{ "text": "export function explicitNoToolsRunOptions(", "sha": "c5fdb38d4efe" }],
+      "packages/core/src/agent-tool-allowlist.ts:24-33": [{ "text": "/**", "sha": "f47f16e90507" }],
+      "packages/core/src/eval-registry.ts:1271-1402": [{ "text": "export function compareWorkflowEvalRuns(", "sha": "582c05a01e0a" }],
+      "packages/core/src/eval-registry.ts:1366-1374": [{ "text": "addWorkflowEvalRunComparisonChange(changes, workflowEvalNumericComparisonChange({", "sha": "1b356eecd79f" }],
+      "packages/core/src/eval-registry.ts:1404-1413": [{ "text": "const improvements = changes.filter(workflowEvalComparisonChangeIsImprovement).length;", "sha": "b33a8104fa52" }],
+      "packages/core/src/eval-registry.ts:216-248": [{ "text": "export interface WorkflowEvalRunRecord {", "sha": "cecafe573384" }],
+      "packages/core/src/eval-registry.ts:2656-2688": [{ "text": "function workflowEvalNumericComparisonChange(input: {", "sha": "1cb04f0ac624" }],
+      "packages/core/src/eval-registry.ts:2690-2710": [{ "text": "function workflowEvalIdentityComparisonChange(", "sha": "93ed550f5049" }],
+      "packages/core/src/models.ts:324-329": [{ "text": "/** Returns the provider with this id. Throws `Unknown model provider: <id>` when there is none. */", "sha": "57cf2e64c7e5" }],
+      "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
+      "packages/core/src/workflow-evals.ts:37-89": [{ "text": "export type WorkflowEvalJudgeKind =", "sha": "320326131d22" }],
+      "packages/core/src/workflow-evals.ts:407-420": [{ "text": "function workflowEvalAgents(workflow: AgentWorkflow, agents: readonly AgentSpec[]): AgentSpec[] {", "sha": "bd22cdc26417" }],
+      "packages/core/src/workflow-evals.ts:5745-5762": [{ "text": "function validateWorkflowJudges(value: unknown, path: string): void {", "sha": "be38fd0d062e" }],
+      "packages/core/src/workflow-evals.ts:8176-8183": [{ "text": "function sequenceMode(value: JsonValue | undefined, path = \"params.mode\"): \"exact\" | \"prefix\" | \"subsequence\" {", "sha": "6cb68db11739" }],
+      "packages/core/src/workflow-optimization.ts:1503-1513": [{ "text": "function selectWorkflowCandidate(", "sha": "db8f5fcb0080" }],
+      "packages/core/src/workflow-optimization.ts:1515-1531": [{ "text": "function workflowOptimizationViolations(", "sha": "f68c65b58542" }],
+      "packages/core/src/workflow-optimization.ts:397-399": [{ "text": "const baseline = results[0]!;", "sha": "2b2abf98082b" }],
+      "packages/core/src/workflow.ts:2644-2647": [{ "text": "if (node.kind === \"agent\") {", "sha": "5074a30b65c6" }],
+      "packages/core/src/workflow.ts:2654-2657": [{ "text": "const hooked = await this.stepHooks?.agentRunOptions?.({ workflow, node, workflowRunId, traceId, input, nodeInput, agent, runInput });", "sha": "d09f2a1384d9" }]
+    }
+  }
+}

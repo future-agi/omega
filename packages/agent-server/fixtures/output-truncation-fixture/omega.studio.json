@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "output-truncation-fixture",
+  "entries": [
+    {
+      "id": "big",
+      "kind": "workflow",
+      "module": "./entries/big.ts",
+      "export": "workflow",
+      "label": "Big"
+    }
+  ]
+}

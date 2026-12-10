@@ -1,0 +1,29 @@
+/* Nested graph state reads over the page, as wide as the screen allows, not in the history's narrow column. */
+.sheet.nested-state-sheet { width: min(1040px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; gap: 12px; }
+.nested-state-head { display: flex; align-items: center; gap: 12px; position: sticky; top: -24px; background: var(--surface); padding: 4px 0; z-index: 1; }
+.nested-state-head .sheet-title { margin: 0; }
+.nested-state-head .button { margin-left: auto; min-height: 44px; min-width: 44px; }
+@media (max-width: 480px) { .sheet.nested-state-sheet { width: 100%; max-height: 100dvh; border-radius: 0; padding: 16px; } .nested-state-head { top: -16px; } }
+/* Each nested graph indents a little under a rail, not by the list's default 40px, so a graph three levels in keeps most
+   of the width and its text wraps at words across the line. The top level starts at the sheet's edge. */
+.subgraph-list { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--border); min-width: 0; }
+.subgraph-list.subgraph-top { padding-left: 0; border-left: 0; }
+.subgraph-list > li { margin: 0 0 8px; min-width: 0; overflow-wrap: break-word; }
+.subgraph-list ol { margin: 0 0 4px; padding-left: 20px; }
+.subgraph-head { margin: 0 0 4px; }
+/* The fold button of one nested graph or state key: a triangle that points down when open, its name as the label. */
+.subgraph-fold { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 6px 0 2px; border: 0; border-radius: var(--radius);
+  background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.subgraph-fold::before { content: ""; flex: none; border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 120ms; }
+.subgraph-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+.subgraph-fold:hover { background: var(--surface-2); }
+.subgraph-fold:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.history-value-fields dt > .subgraph-fold { font-weight: 400; color: var(--text-2); }
+.nested-state-sheet .history-value-fields { padding-left: 8px; }
+@media (pointer: coarse) { .subgraph-fold { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .subgraph-fold::before { transition: none; } }
+@media (max-width: 480px) {
+  .subgraph-list { padding-left: 6px; }
+  .subgraph-list ol { padding-left: 16px; }
+  .nested-state-sheet .history-value-fields { padding-left: 4px; }
+}

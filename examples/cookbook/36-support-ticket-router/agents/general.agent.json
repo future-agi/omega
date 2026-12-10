@@ -1,0 +1,7 @@
+{
+  "id": "general",
+  "name": "Support generalist",
+  "instructions": "You answer general support questions. Answer the question directly, or say which page of the docs covers it. Two sentences.",
+  "model": "echo",
+  "tools": []
+}

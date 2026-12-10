@@ -1,0 +1,20 @@
+{
+  "id": "ticket-summarizer-gate",
+  "name": "Ticket summarizer release gate",
+  "judges": [
+    { "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } },
+    { "kind": "trace.max_turns", "params": { "max": 1 } }
+  ],
+  "cases": [
+    {
+      "id": "keeps-the-error",
+      "input": "Ticket 4411: CSV export in Reports fails with error 500 since this morning.",
+      "judges": [{ "kind": "output.contains", "params": { "all": ["CSV export", "error 500"] } }]
+    },
+    {
+      "id": "keeps-the-product-area",
+      "input": "Ticket 4412: the Billing page shows an empty invoice list.",
+      "judges": [{ "kind": "output.contains", "params": { "text": "Billing" } }]
+    }
+  ]
+}

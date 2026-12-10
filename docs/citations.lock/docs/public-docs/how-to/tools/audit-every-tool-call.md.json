@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/tools/audit-every-tool-call.md": {
+      "packages/cli/src/audit-command.ts:104-108": [{ "text": "if (action === \"verify\") {", "sha": "193c884caab1" }],
+      "packages/cli/src/audit-command.ts:127-137": [{ "text": "const decision = valueAfter(args, \"--decision\");", "sha": "9acf96406c32" }],
+      "packages/cli/src/audit-command.ts:160-174": [{ "text": "/** `list` still prints the entries, but says on stderr (never inside --json output) when the chain does not hold. */", "sha": "4b1243d489ef" }],
+      "packages/cli/src/audit-command.ts:87-88": [{ "text": "const explicitStore = valueAfter(args, \"--store\");", "sha": "7608b5d99ae2" }],
+      "packages/cli/src/audit-command.ts:92-95": [{ "text": "if (explicitStore !== undefined && !existsSync(explicitStore)) {", "sha": "5ebe8e72c175" }],
+      "packages/cli/src/audit-command.ts:96-101": [{ "text": "const keyed = signingKeyFromEnv(valueAfter(args, \"--key-env\"));", "sha": "ccdc8e9e84c3" }],
+      "packages/core/src/audit-chain-verify.ts:91-119": [{ "text": "function verifyLinkage(entries: readonly OmegaAuditLogEntry[], key?: Buffer): OmegaAuditLogChainBreak | undefined {", "sha": "41049bf0e082" }],
+      "packages/core/src/audit-chain-verify.ts:96-98": [{ "text": "if (entry.alg === \"hmac-sha256\" && key === undefined) {", "sha": "b7d87d676ccb" }],
+      "packages/core/src/audit-log-store.ts:200-211": [{ "text": "export class InMemoryOmegaAuditLogStore implements OmegaAuditLogStore {", "sha": "0ab9122592b0" }],
+      "packages/core/src/audit-log-store.ts:242-306": [{ "text": "/** `signingKey` keys the chain with HMAC (insider-tamper-evident). Omit for the legacy unkeyed sha256 chain. */", "sha": "e040332ae5a5" }],
+      "packages/core/src/harness-os/syscall/capabilities.ts:19-50": [{ "text": "export function fullTrustCapabilitySet(): CapabilitySet {", "sha": "efe6a3d884e3" }],
+      "packages/core/src/harness-os/syscall/table.ts:1-15": [{ "text": "/**", "sha": "8a7160f7e87c" }],
+      "packages/core/src/harness-os/syscall/table.ts:129-130": [{ "text": "// Record EVERY decision (allow AND deny) to the shared hash-chained ledger before acting on it.", "sha": "aff762181091" }],
+      "packages/core/src/harness-os/syscall/table.ts:224-241": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "d7016c118f6b" }],
+      "packages/core/src/harness-os/syscall/table.ts:81-173": [{ "text": "/** Construct the syscall table. Thin factory so wiring reads as composition, not construction. */", "sha": "71de502f2002" }],
+      "packages/core/src/runtime.ts:7637-7678": [{ "text": "\"tool-result media is not persisted and cannot be replayed safely.\",", "sha": "02d0a3d8a5e7" }],
+      "packages/core/src/runtime.ts:7680-7728": [{ "text": "journalStepId: existing.stepId,", "sha": "2543819c7f07" }],
+      "packages/core/src/runtime.ts:7684": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "7066b65c24d1" }],
+      "packages/core/src/runtime.ts:7684-7694": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "f2542379bacc" }],
+      "packages/core/src/types.ts:1855-1874": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
+    }
+  }
+}

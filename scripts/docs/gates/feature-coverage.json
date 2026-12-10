@@ -1,0 +1,7951 @@
+{
+ "version": 1,
+ "about": "Compiled by scripts/docs/gates/_compile-ledger.mjs from the Docs v2 feature-placement ledger (docs-v2/critic/feature-placement.csv) and the inventory's entry field. The feature-coverage gate fails when a placed feature's identifiers are missing from the destination page. Recompile; do not edit rows by hand.",
+ "rows": [
+  {
+   "feature": "memory/F01",
+   "name": "InMemoryMemoryStore put/search/list/delete",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/memory InMemoryMemoryStore (stores/memory.ts)",
+   "identifiers": [
+    "InMemoryMemoryStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F02",
+   "name": "FileMemoryStore persistence",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "FileMemoryStore(filePath, opts)",
+   "identifiers": [
+    "FileMemoryStore",
+    "filePath"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F03",
+   "name": "SqliteVectorMemoryStore (node:sqlite)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "SqliteVectorMemoryStore.open(databasePath, options)",
+   "identifiers": [
+    "SqliteVectorMemoryStore",
+    "databasePath"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/memory/sqlite-vector"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F04",
+   "name": "createMemoryRecord / write validation",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createMemoryRecord, assertPersistableMemoryRecord",
+   "identifiers": [
+    "createMemoryRecord",
+    "assertPersistableMemoryRecord"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F05",
+   "name": "Fail-closed scope admission on search",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "MemoryQuery scopes/ownerId/orgId/workspaceId/agentId/sessionId (stores/memory.ts:9361-9392, agent_mismatch :9226)",
+   "identifiers": [
+    "MemoryQuery",
+    "ownerId",
+    "orgId",
+    "workspaceId",
+    "agentId",
+    "sessionId"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/scopes-and-tenancy"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F06",
+   "name": "list()/delete() tenancy",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "MemoryStore.list(scope?), delete(id)",
+   "identifiers": [
+    "MemoryStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F07",
+   "name": "Ranking base law + BM25 leg (opt-in)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "InMemoryMemoryStore({lexical:true}); DEFAULT_MEMORY_LEXICAL_LEG=false",
+   "identifiers": [
+    "InMemoryMemoryStore",
+    "DEFAULT_MEMORY_LEXICAL_LEG"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/retrieval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F08",
+   "name": "Rank fusion RRF/linear (opt-in)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "retrieval.rankFusion 'rrf'|'linear'; fuseRankedLegs; DEFAULT_MEMORY_RANK_FUSION=false",
+   "identifiers": [
+    "rankFusion",
+    "fuseRankedLegs",
+    "DEFAULT_MEMORY_RANK_FUSION"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/retrieval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F09",
+   "name": "Graph association leg",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "InMemoryMemoryStore({graph:true}); createMemoryGraphIndex",
+   "identifiers": [
+    "InMemoryMemoryStore",
+    "createMemoryGraphIndex"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/retrieval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F10",
+   "name": "Embedding leg with injected embedder",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "MemoryStoreEmbeddingOptions.embedder/embeddingWeight; createForgeEmbedder (core)",
+   "identifiers": [
+    "MemoryStoreEmbeddingOptions",
+    "embeddingWeight",
+    "createForgeEmbedder"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/retrieval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F11",
+   "name": "Retrieval strategies (auto + 5 named + off)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "retrieval.strategy; classifyMemoryQueryShape; MEMORY_RETRIEVAL_STRATEGIES",
+   "identifiers": [
+    "classifyMemoryQueryShape",
+    "MEMORY_RETRIEVAL_STRATEGIES"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/retrieval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F12",
+   "name": "Explain recall",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "explainMemoryRecall, formatMemoryRecallExplanation, createExplainableMemoryStore",
+   "identifiers": [
+    "explainMemoryRecall",
+    "formatMemoryRecallExplanation",
+    "createExplainableMemoryStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/explain-recall"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/explain-a-recall"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F13",
+   "name": "Opt-in retrieval knobs",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "retrieval.joinCompletion/replyPromotion/lexicalAssociation/termSpecificity/legInterleave/mode",
+   "identifiers": [
+    "joinCompletion",
+    "replyPromotion",
+    "lexicalAssociation",
+    "termSpecificity",
+    "legInterleave"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/retrieval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F14",
+   "name": "Write guards (secret/PII/poison/contradiction)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "scanSecretsAndPii, scanPoison, redactFindings, createMemoryWriteGate, detectContradictions",
+   "identifiers": [
+    "scanSecretsAndPii",
+    "scanPoison",
+    "redactFindings",
+    "createMemoryWriteGate",
+    "detectContradictions"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/write-guards"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/keep-secrets-out-of-memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F15",
+   "name": "Quarantine",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "memoryQuarantineVerdict, isQuarantinedMemoryRecord, includeQuarantined",
+   "identifiers": [
+    "memoryQuarantineVerdict",
+    "isQuarantinedMemoryRecord",
+    "includeQuarantined"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/write-guards"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F16",
+   "name": "Governed event log (hash chain, tamper, torn tail)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createMemoryEventLog({filePath})",
+   "identifiers": [
+    "createMemoryEventLog",
+    "filePath"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/event-log"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F17",
+   "name": "SQLite event store",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createMemorySqliteEventStore({databasePath})",
+   "identifiers": [
+    "createMemorySqliteEventStore",
+    "databasePath"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/event-log"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F18",
+   "name": "Postgres event store",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "createMemoryPostgresEventStore (psql via execFileSync)",
+   "identifiers": [
+    "createMemoryPostgresEventStore",
+    "execFileSync"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/event-log"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F19",
+   "name": "Truth tiers and promotion decisions",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "effectiveTier, createPromotionDecision, createGroundTruthReceipt",
+   "identifiers": [
+    "effectiveTier",
+    "createPromotionDecision",
+    "createGroundTruthReceipt"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/truth-and-promotion"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/store-only-verified-claims"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F20",
+   "name": "Bi-temporal as-of recall",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createBitemporalEnvelope, store.applyTemporalEnvelope, MemoryQuery.asOf",
+   "identifiers": [
+    "createBitemporalEnvelope",
+    "applyTemporalEnvelope",
+    "MemoryQuery"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/time-and-expiry"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/expire-stale-facts"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F21",
+   "name": "TTL expiry + purge",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "metadata.expiresAt, memoryRecordTtlExpired, planExpiredPurge, purgeExpired",
+   "identifiers": [
+    "expiresAt",
+    "memoryRecordTtlExpired",
+    "planExpiredPurge",
+    "purgeExpired"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/time-and-expiry"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/expire-stale-facts"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F22",
+   "name": "Operational lessons",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "recordOperationalLesson",
+   "identifiers": [
+    "recordOperationalLesson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/time-and-expiry"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/expire-stale-facts"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F23",
+   "name": "Verified erasure",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "verifiablyDeleteMemory, store.delete({redactContent}), redactMemoryOperations, CLI memory delete --verify",
+   "identifiers": [
+    "verifiablyDeleteMemory",
+    "redactContent",
+    "redactMemoryOperations"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/erasure-and-retention"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/erase-a-users-data"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F24",
+   "name": "Provenance stamping",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "createProvenanceStampingMemoryStore, stampMemoryProvenance, readMemoryProvenance",
+   "identifiers": [
+    "createProvenanceStampingMemoryStore",
+    "stampMemoryProvenance",
+    "readMemoryProvenance"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/truth-and-promotion"
+     ],
+     "anchor": "provenance"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F25",
+   "name": "Document/source ingestion + connectors",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "ingestMemoryDocument, ingestMemorySource, defaultMemoryConnectors (tabular/pdf/html/text)",
+   "identifiers": [
+    "ingestMemoryDocument",
+    "ingestMemorySource",
+    "defaultMemoryConnectors"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/ingestion"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/answer-questions-over-documents"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/index-a-website-or-database"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F26",
+   "name": "Chunkers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "chunkMemoryDocument, chunkProseDocument/Code/Json/Tabular",
+   "identifiers": [
+    "chunkMemoryDocument",
+    "chunkProseDocument"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/ingestion"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/answer-questions-over-documents"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/index-a-website-or-database"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F27",
+   "name": "Web crawl ingestion",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "crawlSite, crawlPuller, ingestMemoryFeed",
+   "identifiers": [
+    "crawlSite",
+    "crawlPuller",
+    "ingestMemoryFeed"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/ingestion"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/answer-questions-over-documents"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/index-a-website-or-database"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F28",
+   "name": "Database ingestion",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "databasePuller, nodeSqliteClient",
+   "identifiers": [
+    "databasePuller",
+    "nodeSqliteClient"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/ingestion"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/answer-questions-over-documents"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/index-a-website-or-database"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F29",
+   "name": "Extraction cascade + model stage",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "extractMemoryCascade, createModelExtractionStage, createModelCascadePasses",
+   "identifiers": [
+    "extractMemoryCascade",
+    "createModelExtractionStage",
+    "createModelCascadePasses"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/extraction-and-graph"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F30",
+   "name": "Ontology",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "defaultMemoryOntology, compileMemoryOntology",
+   "identifiers": [
+    "defaultMemoryOntology",
+    "compileMemoryOntology"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/extraction-and-graph"
+     ],
+     "anchor": "ontology"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F31",
+   "name": "Managed memory service (scope tree + ACL)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createManagedMemoryService, createMemoryScopeTree, createMemoryAcl",
+   "identifiers": [
+    "createManagedMemoryService",
+    "createMemoryScopeTree",
+    "createMemoryAcl"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/team-memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F32",
+   "name": "Read path / context packing",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "buildContextPack, renderContextPack, renderMemoryContext, packContext, renderCitations",
+   "identifiers": [
+    "buildContextPack",
+    "renderContextPack",
+    "renderMemoryContext",
+    "packContext",
+    "renderCitations"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/context-packs"
+     ]
+    },
+    {
+     "pages": [
+      "components/context-engineering"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F33",
+   "name": "Lifecycle on event log",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "applyRetentionPolicy, runConsolidationCycle, compactLowValueMemories, exportScope, importBundle",
+   "identifiers": [
+    "applyRetentionPolicy",
+    "runConsolidationCycle",
+    "compactLowValueMemories",
+    "exportScope",
+    "importBundle"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/consolidation-and-snapshots"
+     ]
+    },
+    {
+     "pages": [
+      "memory/erasure-and-retention"
+     ]
+    },
+    {
+     "pages": [
+      "deploy/memory-operations"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F34",
+   "name": "Portable memory bundle",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "exportPortableMemoryBundle(FromStore), verifyPortableMemoryBundle, importPortableMemoryBundle",
+   "identifiers": [
+    "exportPortableMemoryBundle",
+    "FromStore",
+    "verifyPortableMemoryBundle",
+    "importPortableMemoryBundle"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/portability"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/move-memory-between-backends"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F35",
+   "name": "Promotion queue (human review)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createMemoryPromotionQueue",
+   "identifiers": [
+    "createMemoryPromotionQueue"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/team-memory"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/review-team-memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F36",
+   "name": "Reconciliation / contradiction queue",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "reconcileMemory, buildMemoryContradictionQueue, formatContradictionBrief",
+   "identifiers": [
+    "reconcileMemory",
+    "buildMemoryContradictionQueue",
+    "formatContradictionBrief"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/team-memory"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/memory/review-team-memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F37",
+   "name": "Remote memory backend + HTTP handler",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "OmegaRemoteMemoryBackend, createMemoryBackendHttpHandler, memoryHandlerToFetch, Bm25MemoryBackend",
+   "identifiers": [
+    "OmegaRemoteMemoryBackend",
+    "createMemoryBackendHttpHandler",
+    "memoryHandlerToFetch",
+    "Bm25MemoryBackend"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/memory/custom-backend"
+     ],
+     "anchor": "serve-over-http"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F38",
+   "name": "Backend conformance kit",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runMemoryStoreConformance, seedMemoryStoreExact (@omega/memory/conformance)",
+   "identifiers": [
+    "runMemoryStoreConformance",
+    "seedMemoryStoreExact"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/portability"
+     ],
+     "anchor": "conformance"
+    },
+    {
+     "pages": [
+      "integrations/memory/custom-backend"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F39",
+   "name": "SaaS backends via shipped fakes",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "PineconeMemoryStore/TurbopufferMemoryStore + dist/backends/*-fake.js",
+   "identifiers": [
+    "PineconeMemoryStore",
+    "TurbopufferMemoryStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/memory/pinecone",
+      "integrations/memory/turbopuffer"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F40",
+   "name": "pgvector/Supabase via psql",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "PgVectorMemoryStore.open({psql:{connectionString}}), createPsqlBridge",
+   "identifiers": [
+    "PgVectorMemoryStore",
+    "connectionString",
+    "createPsqlBridge"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/memory/*"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F41",
+   "name": "FalkorDB (RESP) store",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "FalkorDbMemoryStore.open({client|redis|graphName})",
+   "identifiers": [
+    "FalkorDbMemoryStore",
+    "graphName"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/memory/*"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F42",
+   "name": "Daemon backends (redis/valkey/qdrant/chroma/weaviate/elastic/opensearch/mongo/cassandra/milvus/mysql/neo4j/memgraph/kuzu)",
+   "status": "not_run",
+   "placement": "E",
+   "entry": "@omega/memory/backends *MemoryStore.open",
+   "identifiers": [
+    "MemoryStore"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/memory/*"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F43",
+   "name": "LanceDB/FAISS/Kuzu-local",
+   "status": "not_run",
+   "placement": "E",
+   "entry": "LanceDbMemoryStore.open(uri), FaissMemoryStore.open(sidecarPath), KuzuLocalMemoryStore.open(databasePath)",
+   "identifiers": [
+    "LanceDbMemoryStore",
+    "FaissMemoryStore",
+    "sidecarPath",
+    "KuzuLocalMemoryStore",
+    "databasePath"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/memory/*"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F44",
+   "name": "Default embedder seam",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "setDefaultMemoryEmbedderSource, resolveDefaultMemoryEmbedder, DEFAULT_MEMORY_EMBEDDING_LEG=true",
+   "identifiers": [
+    "setDefaultMemoryEmbedderSource",
+    "resolveDefaultMemoryEmbedder",
+    "DEFAULT_MEMORY_EMBEDDING_LEG"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/embeddings"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F45",
+   "name": "Vertex semantic embedder",
+   "status": "untested_needs_live_model",
+   "placement": "E",
+   "entry": "createVertexEmbedder (@omega/core)",
+   "identifiers": [
+    "createVertexEmbedder"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/embeddings"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F46",
+   "name": "Offline memory eval harness",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "holdoutDataset, ingestCorpus, memoryStoreRanker, runRetrieval, oracleRanker, evaluateRetrieval (@omega/memory/eval; @omega/core/harness-os-memory-eval)",
+   "identifiers": [
+    "holdoutDataset",
+    "ingestCorpus",
+    "memoryStoreRanker",
+    "runRetrieval",
+    "oracleRanker",
+    "evaluateRetrieval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/evaluation"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F47",
+   "name": "Memory inside agents (createOmega + MemoryPolicy)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "AgentSpec.memory {enabled,scopes,writeUserMessages,...}; core contexts.ts/runtime.ts",
+   "identifiers": [
+    "AgentSpec",
+    "writeUserMessages"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/in-agents"
+     ]
+    },
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F48",
+   "name": "core SqliteMemoryStore as agent store",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/core SqliteMemoryStore (core/src/sqlite.ts:218)",
+   "identifiers": [
+    "SqliteMemoryStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/in-agents"
+     ]
+    },
+    {
+     "pages": [
+      "memory/stores"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F49",
+   "name": "CLI omega memory put/list/search",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "node packages/cli/dist/index.js memory put|list|search",
+   "identifiers": [
+    "omega memory put",
+    "omega memory list",
+    "omega memory search"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/cli"
+     ]
+    },
+    {
+     "pages": [
+      "reference/cli/memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F50",
+   "name": "CLI blocks/links/conflicts",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega memory block *, link *, conflicts, conflict policy|resolve",
+   "identifiers": [
+    "omega memory block"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/cli"
+     ]
+    },
+    {
+     "pages": [
+      "reference/cli/memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F51",
+   "name": "CLI snapshots",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega memory snapshot create|export|diff|review|replay|apply|restore",
+   "identifiers": [
+    "omega memory snapshot"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/cli"
+     ]
+    },
+    {
+     "pages": [
+      "reference/cli/memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F52",
+   "name": "CLI consolidation / rest-cycle",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega memory consolidation plan|pressure|cycle|receipt *|rollback *; rest-cycle",
+   "identifiers": [
+    "omega memory consolidation"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/cli"
+     ]
+    },
+    {
+     "pages": [
+      "reference/cli/memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F53",
+   "name": "CLI lessons",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega memory lessons plan|sweep|stats|purge-expired",
+   "identifiers": [
+    "omega memory lessons"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/cli"
+     ]
+    },
+    {
+     "pages": [
+      "reference/cli/memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F54",
+   "name": "CLI delete --verify/--erase",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega memory delete <id> --verify|--erase",
+   "identifiers": [
+    "omega memory delete"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/cli"
+     ]
+    },
+    {
+     "pages": [
+      "reference/cli/memory"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "memory/F55",
+   "name": "SDK harness event-log memory",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "@omega/sdk defineHarness().os.memory.append, defineMemoryView, os.reality.verify, os.promotion.decide",
+   "identifiers": [
+    "defineHarness",
+    "os.memory.append",
+    "defineMemoryView",
+    "os.reality.verify",
+    "os.promotion.decide"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/governed-processes"
+     ],
+     "anchor": "memory-views"
+    }
+   ]
+  },
+  {
+   "feature": "memory/F56",
+   "name": "SDK /os/memory HTTP client",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "@omega/sdk runtime-admin memory routes (runtime-admin.ts:842-886)",
+   "identifiers": [
+    "runtime-admin"
+   ],
+   "destinations": []
+  },
+  {
+   "feature": "memory/F57",
+   "name": "Docs gates",
+   "status": "works_partial",
+   "placement": "X",
+   "entry": "docs/memory/scripts/check-citations.mjs, check-snippets.mjs",
+   "identifiers": [
+    "docs/memory/scripts/check-citations.mjs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "contributing/writing-docs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-01",
+   "name": "Declared roster: harness.defineSociety",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/core defineHarness().start().defineSociety (packages/core/src/harness-os/sdk/define-society.ts)",
+   "identifiers": [
+    "defineHarness",
+    "defineSociety"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "declared-roster"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-02",
+   "name": "Society scheduler plane os.society(id)",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "harness.os.society(id) (packages/core/src/harness-os/society/scheduler.ts)",
+   "identifiers": [
+    "harness.os.society"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "scheduler-and-ledger"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-03",
+   "name": "Durable society ledger across boots",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "harness.os.societyLedger / societySummaries",
+   "identifiers": [
+    "societyLedger",
+    "harness.os.societyLedger",
+    "societySummaries"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "scheduler-and-ledger"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-04",
+   "name": "runSociety engine + termination defaults (GATE-CT-010)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runSociety (packages/core/src/society-runtime.ts:389-395,1493-1498,3852)",
+   "identifiers": [
+    "runSociety"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-05",
+   "name": "selectBid / consensus / weightedFusion",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "@omega/core selectBid, consensus, weightedFusion",
+   "identifiers": [
+    "selectBid",
+    "weightedFusion"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "choosing-a-result"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-06",
+   "name": "delegate_to_society tool (flat mode)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createDelegateSocietyTool (packages/core/src/delegate-society-tool.ts)",
+   "identifiers": [
+    "createDelegateSocietyTool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/multi-agent/let-a-model-delegate"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-07",
+   "name": "delegate_to_society fan-out admission (2-8 lanes)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createDelegateSocietyTool({fanOutAdmission:true})",
+   "identifiers": [
+    "createDelegateSocietyTool",
+    "fanOutAdmission"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/multi-agent/let-a-model-delegate"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-08",
+   "name": "Model-chosen delegation inside an agent loop",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createOmega + createDelegateSocietyTool + scripted provider",
+   "identifiers": [
+    "createOmega",
+    "createDelegateSocietyTool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/multi-agent/let-a-model-delegate"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-09",
+   "name": "Fan-out concurrency limits",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "resolveFanOutConcurrency, OMEGA_SOCIETY_FAN_OUT_CONCURRENCY (packages/core/src/fan-out-limits.ts)",
+   "identifiers": [
+    "resolveFanOutConcurrency",
+    "OMEGA_SOCIETY_FAN_OUT_CONCURRENCY"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "fan-out-limits"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-10",
+   "name": "Organ lifecycle runner (observe/advise/gate, lineage, budgets)",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "createTaskLifecycleRunner (packages/core/src/task-tree-lifecycle.ts)",
+   "identifiers": [
+    "createTaskLifecycleRunner"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "verified-task-trees"
+    },
+    {
+     "pages": [
+      "how-to/multi-agent/verify-a-task-tree"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-11",
+   "name": "Verified task tree with organ hooks",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "runVerifiedTaskTree (packages/core/src/verified-task-tree.ts)",
+   "identifiers": [
+    "runVerifiedTaskTree"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "verified-task-trees"
+    },
+    {
+     "pages": [
+      "how-to/multi-agent/verify-a-task-tree"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-12",
+   "name": "Recursive society tree",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runSocietyTree + createMock*Provider (packages/core/src/society-tree.ts)",
+   "identifiers": [
+    "runSocietyTree",
+    "createMock"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/multi-agent/scale-workers-elastically"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-13",
+   "name": "Elastic society",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runElasticSociety (packages/core/src/elastic-society.ts)",
+   "identifiers": [
+    "runElasticSociety"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/multi-agent/scale-workers-elastically"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-14",
+   "name": "Society mesh bus",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "createSocietyMeshBus, renderMeshInbox",
+   "identifiers": [
+    "createSocietyMeshBus",
+    "renderMeshInbox"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "mesh-bus"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-15",
+   "name": "Verified handoff",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "makeVerifiedHandoff, buildReconciliationPrompt",
+   "identifiers": [
+    "makeVerifiedHandoff",
+    "buildReconciliationPrompt"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/handoffs-and-teams"
+     ],
+     "anchor": "verified-handoff"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-16",
+   "name": "Sequential team: defineTeam + runWorkflow",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "defineTeam (packages/core/src/framework.ts; framework.d.ts:737), OmegaApp.runWorkflow",
+   "identifiers": [
+    "defineTeam",
+    "OmegaApp",
+    "runWorkflow"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/handoffs-and-teams"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-17",
+   "name": "RuntimeSociety.collaborate",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "RuntimeSociety (packages/core/src/runtime-society.ts)",
+   "identifiers": [
+    "RuntimeSociety"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "runtime-society"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-18",
+   "name": "Subagents CLI",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega subagent run|replay|replay-compare",
+   "identifiers": [
+    "omega subagent run",
+    "omega subagent replay",
+    "omega subagent replay-compare"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/subagents"
+     ]
+    },
+    {
+     "glob": "how-to/multi-agent/*"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-19",
+   "name": "Subagent library: spawn tool in an agent loop + SubagentSupervisor",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createShellSubagentProfile, createSubagentSpawnTool, SubagentSupervisor, LocalSandbox",
+   "identifiers": [
+    "createShellSubagentProfile",
+    "createSubagentSpawnTool",
+    "SubagentSupervisor",
+    "LocalSandbox"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/subagents"
+     ]
+    },
+    {
+     "glob": "how-to/multi-agent/*"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-20",
+   "name": "Agent mailbox CLI (A2A session bus)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega agent-mailbox open|send|deliveries|claim|ack|delivery|close|list|get",
+   "identifiers": [
+    "omega agent-mailbox open",
+    "omega agent-mailbox send",
+    "omega agent-mailbox deliveries",
+    "omega agent-mailbox claim",
+    "omega agent-mailbox ack",
+    "omega agent-mailbox delivery",
+    "omega agent-mailbox close",
+    "omega agent-mailbox list",
+    "omega agent-mailbox get"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/subagents"
+     ]
+    },
+    {
+     "glob": "how-to/multi-agent/*"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-21",
+   "name": "Delegated-work review/merge/rest loop",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega delegated-work run|from-subagent|list|get|review|merge|rest",
+   "identifiers": [
+    "omega delegated-work run",
+    "omega delegated-work from-subagent",
+    "omega delegated-work list",
+    "omega delegated-work get",
+    "omega delegated-work review",
+    "omega delegated-work merge",
+    "omega delegated-work rest"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/subagents"
+     ]
+    },
+    {
+     "glob": "how-to/multi-agent/*"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-22",
+   "name": "Worker recovery plan",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega workers recovery-plan",
+   "identifiers": [
+    "omega workers recovery-plan"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/subagents"
+     ]
+    },
+    {
+     "glob": "how-to/multi-agent/*"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-23",
+   "name": "Society formation/optimization CLI",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega society form|optimize",
+   "identifiers": [
+    "omega society form",
+    "omega society optimize"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/society"
+     ],
+     "anchor": "omega-society"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-24",
+   "name": "Orchestration scheduler cycle CLI",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "omega orchestrate run --plan|--plan-json",
+   "identifiers": [
+    "omega orchestrate run"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/index"
+     ],
+     "anchor": "orchestration-plans"
+    },
+    {
+     "pages": [
+      "how-to/multi-agent/run-an-orchestration-plan"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-25",
+   "name": "Experiment CLI",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "omega experiment run",
+   "identifiers": [
+    "omega experiment run"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/run-an-experiment"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-26",
+   "name": "Living agents CLI",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega living-agents deploy|record|history|list",
+   "identifiers": [
+    "omega living-agents deploy",
+    "omega living-agents record",
+    "omega living-agents history",
+    "omega living-agents list"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-27",
+   "name": "Anti-forgetting promotion gate CLI",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega learn gate",
+   "identifiers": [
+    "omega learn gate"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-28",
+   "name": "Learn cohort/export",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega learn cohort|export",
+   "identifiers": [
+    "omega learn cohort",
+    "omega learn export"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-29",
+   "name": "Agent self-modification",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "proposeAgentSpecModification/applyAgentSpecModification/rollbackAgentSpecModification (packages/core/src/agent-self-modification.ts)",
+   "identifiers": [
+    "proposeAgentSpecModification",
+    "applyAgentSpecModification",
+    "rollbackAgentSpecModification"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-30",
+   "name": "selfImproveAgentSpec",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "selfImproveAgentSpec (packages/core/src/self-improving-agent.ts)",
+   "identifiers": [
+    "selfImproveAgentSpec"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-31",
+   "name": "Branch population evolution (fleet-evolve primitive)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "evolveBranchPopulation, createInMemoryBranchStore, createInMemoryCapabilityPlane",
+   "identifiers": [
+    "evolveBranchPopulation",
+    "createInMemoryBranchStore",
+    "createInMemoryCapabilityPlane"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ],
+     "anchor": "evolution-primitives"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-32",
+   "name": "Chat genome evolution (chat-evolve primitive)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "evolveChatPopulation, createChatFitness (packages/core/dist/chat-evolution.js)",
+   "identifiers": [
+    "evolveChatPopulation",
+    "createChatFitness"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ],
+     "anchor": "evolution-primitives"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-33",
+   "name": "Graded self-improvement with hash-chained receipts",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runGradedSelfImprove, verifySelfImproveReceiptChain, assertGraderIsIndependent (packages/core/src/rsi-pr-gate.ts)",
+   "identifiers": [
+    "runGradedSelfImprove",
+    "verifySelfImproveReceiptChain",
+    "assertGraderIsIndependent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-34",
+   "name": "Local RSI rounds",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "runLocalRsi, runEvolutionaryRound, createLineageDag",
+   "identifiers": [
+    "runLocalRsi",
+    "runEvolutionaryRound",
+    "createLineageDag"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ],
+     "anchor": "evolution-primitives"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-35",
+   "name": "Tool forge (forge_tool)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createForgeTool, RuntimeToolForge (packages/core/src/forge-tool.ts, runtime-tool-forge.ts)",
+   "identifiers": [
+    "createForgeTool",
+    "RuntimeToolForge"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-36",
+   "name": "Benchmark self-improvement import/gate",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "omega bench self-improvement-import|self-improvement-gate",
+   "identifiers": [
+    "omega bench self-improvement-import",
+    "omega bench self-improvement-gate"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ],
+     "anchor": "self-improvement-import"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-37",
+   "name": "agent-harness CLI",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "packages/agent-harness/dist/cli.js models|run|bench list|bench run|bench report",
+   "identifiers": [
+    "agent-harness"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-38",
+   "name": "agent-harness library: createHarnessAgent, profiles, provider resolution",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createHarnessAgent, resolveProfile, fullProfile/leanProfile/societyProfile, listModelVendors, resolveModelProvider",
+   "identifiers": [
+    "createHarnessAgent",
+    "resolveProfile",
+    "fullProfile",
+    "leanProfile",
+    "societyProfile",
+    "listModelVendors",
+    "resolveModelProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-39",
+   "name": "Harness society profile (flat + verified modes)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createHarnessAgent({profile: societyProfile()}) / runSocietyTask / runVerifiedSocietyTask",
+   "identifiers": [
+    "createHarnessAgent",
+    "societyProfile",
+    "runSocietyTask",
+    "runVerifiedSocietyTask"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-40",
+   "name": "runBench library + scoring/report pipeline",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "runBench, createSmokeAdapter, scoreRun, buildFailureReport, writeReport",
+   "identifiers": [
+    "runBench",
+    "createSmokeAdapter",
+    "scoreRun",
+    "buildFailureReport",
+    "writeReport"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-41",
+   "name": "agent-harness bench run tb2",
+   "status": "not_run",
+   "placement": "K",
+   "entry": "agent-harness bench run tb2",
+   "identifiers": [
+    "agent-harness bench run tb2",
+    "tb2"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-42",
+   "name": "rsi/ components and public API",
+   "status": "works_partial",
+   "placement": "X",
+   "entry": "rsi/components/*.mjs --selftest, rsi/index.mjs",
+   "identifiers": [
+    "rsi/index.mjs"
+   ],
+   "destinations": []
+  },
+  {
+   "feature": "multi-agent/MA-43",
+   "name": "examples/fleet-evolve.mjs",
+   "status": "untested_needs_live_model",
+   "placement": "N",
+   "entry": "node examples/fleet-evolve.mjs",
+   "identifiers": [
+    "examples/fleet-evolve.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-44",
+   "name": "examples/chat-evolve.mjs",
+   "status": "untested_needs_live_model",
+   "placement": "N",
+   "entry": "npx tsx examples/chat-evolve.mjs",
+   "identifiers": [
+    "examples/chat-evolve.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-45",
+   "name": "examples/head-to-head-langgraph/omega_multiagent*.mjs",
+   "status": "untested_needs_live_model",
+   "placement": "N",
+   "entry": "node examples/head-to-head-langgraph/omega_multiagent.mjs",
+   "identifiers": [
+    "examples/head-to-head-langgraph/omega_multiagent.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-46",
+   "name": "examples/society/run-society-live.mjs",
+   "status": "untested_needs_live_model",
+   "placement": "N",
+   "entry": "node examples/society/run-society-live.mjs",
+   "identifiers": [
+    "examples/society/run-society-live.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-47",
+   "name": "examples/rsi/*.mjs",
+   "status": "untested_needs_live_model",
+   "placement": "N",
+   "entry": "node examples/rsi/<demo>.mjs",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-48",
+   "name": "SDK bare defineSociety export",
+   "status": "works_partial",
+   "placement": "K",
+   "entry": "@omega/sdk defineSociety",
+   "identifiers": [
+    "defineSociety"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/sdk/defineSociety"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-49",
+   "name": "Chat/TUI multi-agent surfaces",
+   "status": "not_run",
+   "placement": "N",
+   "entry": "omega chat --forge-tools/--rsi, /society, /delegate, /tasks, /route society",
+   "identifiers": [
+    "omega chat"
+   ],
+   "destinations": [
+    {
+     "glob": "chat/*"
+    }
+   ]
+  },
+  {
+   "feature": "multi-agent/MA-50",
+   "name": "Remaining Core area modules",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "runtime-society formRoster, agent-society-session, society-llm-emergence, society-evolution, society-scaling, society-answer-qualification, society-receipt-carry, society-child-handoff, society-criterion-contract, society-capability-plane, verified-tree-society-adapter, organ-admission, surface-organ-posture, agent-mailbox-guards, agent-communication, delegated-worker-adapters, goal-stack, plan-alignment, interpretation-diversity, adaptation-selector, distributed-rsi, rsi-goal-runtime, recursive-source-improvement, hierarchical-goal-rsi, bayesian-population-improvement, self-learning-loop, self-learning-replay-gate, agent-improvement-cycle, agent-version-promotion, tool-forge, tool-forge-loop, learning-propagation, model-evolution, social-learning, learning-genealogy",
+   "identifiers": [
+    "formRoster"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/core"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F01",
+   "name": "Docs greeter flow: validate, run, eval (echo)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega validate|run|eval (cli-main.ts:852, 1225, 5314)",
+   "identifiers": [
+    "omega validate",
+    "omega run",
+    "omega eval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "get-started/quickstart"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/project-structure"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/write-an-eval-suite"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F02",
+   "name": "Scaffold path: init, validate, run, eval",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega init greeter; omega eval --spec omega.agent.json --suite omega.eval.json",
+   "identifiers": [
+    "omega init greeter",
+    "omega eval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "get-started/quickstart"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/project-structure"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/write-an-eval-suite"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F03",
+   "name": "Eval failure path + --regression-out / --regression all + replay",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega eval --regression-out; regression.ts createRegressionSuiteFromEvalResult",
+   "identifiers": [
+    "omega eval",
+    "createRegressionSuiteFromEvalResult"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/catch-regressions"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F04",
+   "name": "Eval suite validation (unknown judge kind, empty cases, no-judge case)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "evals.ts assertEvalSuite/validateJudges:569-601",
+   "identifiers": [
+    "assertEvalSuite",
+    "validateJudges"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/evals"
+     ],
+     "anchor": "failure"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F05",
+   "name": "Eval with tracing enabled (OMEGA_TRACE_FILE / OTEL_EXPORTER_OTLP_ENDPOINT)",
+   "status": "broken",
+   "placement": "K",
+   "entry": "teeWithDefaultTraceEgress + EvalRunner/WorkflowEvalRunner/AgentOptimizer",
+   "identifiers": [
+    "teeWithDefaultTraceEgress",
+    "EvalRunner",
+    "WorkflowEvalRunner",
+    "AgentOptimizer"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/observability"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F06",
+   "name": "Eval against a real-shaped provider (chat-completions to a local fake server)",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "omega eval --provider chat-completions --base-url --model",
+   "identifiers": [
+    "omega eval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/evals"
+     ],
+     "anchor": "real-provider"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F07",
+   "name": "Undocumented eval flags --trace-out, --provider, --max-turns",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "cli-main.ts:5314-5357",
+   "identifiers": [
+    "--trace-out",
+    "--max-turns"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/cli/eval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F08",
+   "name": "omega contract (--policy, --json, --version-out, --diff-from)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "cli-main.ts:857 contractSpec",
+   "identifiers": [
+    "contractSpec"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ],
+     "anchor": "contracts"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F09",
+   "name": "release create under development/release/enterprise policies",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega release create (release-command.ts)",
+   "identifiers": [
+    "omega release create"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/gate-a-release-in-ci"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F10",
+   "name": "release list/get/promote/promotion refusal/rollback",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "release-command.ts releasePromote:1393",
+   "identifiers": [
+    "releasePromote"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/gate-a-release-in-ci"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F11",
+   "name": "release report/compare/history/alerts --dispatch (dry run)/alert-dispatches",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega release report|compare|history|alerts|alert-dispatches",
+   "identifiers": [
+    "omega release report",
+    "omega release compare",
+    "omega release history",
+    "omega release alerts",
+    "omega release alert-dispatches"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/gate-a-release-in-ci"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F12",
+   "name": "release online-evals",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega release online-evals <id> --run-store",
+   "identifiers": [
+    "omega release online-evals"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/gate-a-release-in-ci"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F13",
+   "name": "release online-eval-worker + online-eval-worker-runs",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega release online-eval-worker --gate-promotion",
+   "identifiers": [
+    "omega release online-eval-worker"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/gate-a-release-in-ci"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F14",
+   "name": "workflow eval --record-run --save-suite (json and sqlite stores)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega workflow eval (cli-main.ts:1439)",
+   "identifiers": [
+    "omega workflow eval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/ab-test-a-workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F15",
+   "name": "workflow eval-compare --fail-on-regression",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "compareWorkflowEvalRuns (eval-registry.ts:1002)",
+   "identifiers": [
+    "compareWorkflowEvalRuns"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/ab-test-a-workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F16",
+   "name": "simulate / optimize / workflow optimize (examples/*.json)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega simulate|optimize|workflow optimize",
+   "identifiers": [
+    "omega simulate",
+    "omega optimize",
+    "omega workflow"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/evals"
+     ],
+     "anchor": "simulation-and-optimization"
+    },
+    {
+     "pages": [
+      "how-to/production/simulate-conversations"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/optimize"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F17",
+   "name": "learning feedback-from-eval",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "learning-command.ts:220",
+   "identifiers": [
+    "omega learning feedback-from-eval",
+    "feedback-from-eval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/turn-a-trace-into-feedback"
+     ]
+    },
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F18",
+   "name": "learning feedback-from-trace",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "omega learning feedback-from-trace <traceId> --trace-file",
+   "identifiers": [
+    "omega learning feedback-from-trace",
+    "traceId"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/turn-a-trace-into-feedback"
+     ]
+    },
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F19",
+   "name": "learn gate (adaptation promotion gate)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega learn gate",
+   "identifiers": [
+    "omega learn gate"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F20",
+   "name": "experiment run (deterministic score evaluator)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "experiment-command.ts",
+   "identifiers": [
+    "omega experiment run",
+    "omega experiment"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/run-an-experiment"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F21",
+   "name": "trace communication-review / communication-summary",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "trace-command.ts",
+   "identifiers": [
+    "omega trace communication-review",
+    "omega trace communication-summary",
+    "communication-review"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/observability"
+     ],
+     "anchor": "communication-review"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F22",
+   "name": "attribute --trace <run-output.json>",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "attribute-command.ts",
+   "identifiers": [
+    "omega attribute"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/observability"
+     ],
+     "anchor": "attribution"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F23",
+   "name": "Proof receipts: create, validate, save, list, get, summary (json and sqlite), schema",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createOmegaEvidenceProofReceipt; omega proof *; omega schema proof-receipt",
+   "identifiers": [
+    "omega proof",
+    "omega schema proof-receipt",
+    "createOmegaEvidenceProofReceipt"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ],
+     "anchor": "proof-receipts"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F24",
+   "name": "Promotion kernel: 14 built-in rules, decidePromotion, add-only customRules",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "harness-os-promotion-kernel (rules.ts, engine.ts:288)",
+   "identifiers": [
+    "decidePromotion",
+    "customRules"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ],
+     "anchor": "proof-receipts"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F25",
+   "name": "Promotion ledger: file-backed hash chain, verifyChain, verifyPromotionChain",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "harness-os-runtime createPromotionLedger/verifyPromotionChain",
+   "identifiers": [
+    "createPromotionLedger",
+    "verifyPromotionChain"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ],
+     "anchor": "proof-receipts"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F26",
+   "name": "Audit log store: unkeyed sha256 and HMAC-keyed chains, tamper and downgrade detection",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "FileOmegaAuditLogStore(file, key); audit-chain-verify.ts",
+   "identifiers": [
+    "FileOmegaAuditLogStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/governance-and-audit"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F27",
+   "name": "omega audit logs list/get",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "audit-command.ts",
+   "identifiers": [
+    "omega audit logs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/governance-and-audit"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F28",
+   "name": "omega os promotions list|verify|inspect|rollback",
+   "status": "works_partial",
+   "placement": "EE",
+   "entry": "os-command.ts:171-212",
+   "identifiers": [
+    "omega os promotions"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/cli/os"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F29",
+   "name": "OTLP/HTTP egress from CLI surfaces (run, eval, durable run)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "OTEL_EXPORTER_OTLP_ENDPOINT -> resolveOtelEgressFromEnv/OtelEgressSink",
+   "identifiers": [
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "resolveOtelEgressFromEnv",
+    "OtelEgressSink"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/observability"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/observability/otlp"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/observability/futureagi"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F30",
+   "name": "OtelEgressSink queue bound / sampling / drop counters; FutureAgiTraceExporter",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OtelEgressSink.stats(); FutureAgiTraceExporter.export",
+   "identifiers": [
+    "OtelEgressSink",
+    "FutureAgiTraceExporter"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/observability"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/observability/otlp"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/observability/futureagi"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F31",
+   "name": "OTLP header parsing from OTEL_EXPORTER_OTLP_HEADERS",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "parseOtlpHeaders (otel-egress.ts:569)",
+   "identifiers": [
+    "parseOtlpHeaders"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/observability/otlp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F32",
+   "name": "SDK EvalRunner with a tool-using scripted provider (all tool judges)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "EvalRunner, ToolRegistry, summarizeEvalSuiteResult",
+   "identifiers": [
+    "EvalRunner",
+    "ToolRegistry",
+    "summarizeEvalSuiteResult"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/evals"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F33",
+   "name": "EvalRegistry recordRun/getRun; createRegressionSuiteFromTraceEvents",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "InMemoryEvalRegistry; regression.ts",
+   "identifiers": [
+    "InMemoryEvalRegistry"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/evals"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F34",
+   "name": "Model-graded evaluator (deterministic default + injected judge port); proof-gate",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runModelGradedEval, deterministicStringSimilarityScorer, allProofs, returnWithProof",
+   "identifiers": [
+    "runModelGradedEval",
+    "deterministicStringSimilarityScorer",
+    "allProofs",
+    "returnWithProof"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/evals"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F35",
+   "name": "Runtime token accounting (RunOutput.usage)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runtime.ts:1561-1581, 4372",
+   "identifiers": [
+    "RunOutput"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/agents/read-token-usage"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/cap-spend"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F36",
+   "name": "Spend budget ledger (block/warn, priceTable, token cap)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createSpendBudgetLedger/createSpendBudgetedModelProvider; OmegaRuntime spendBudget",
+   "identifiers": [
+    "createSpendBudgetLedger",
+    "createSpendBudgetedModelProvider",
+    "OmegaRuntime",
+    "spendBudget"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/agents/read-token-usage"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/cap-spend"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F37",
+   "name": "CLI cost tables (/cost, per-turn USD, --cost-budget-usd)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "cli/src/chat/model-cost.ts, turn-cost.ts; core/src/model-list-prices.ts OMEGA_MODEL_LIST_PRICES",
+   "identifiers": [
+    "OMEGA_MODEL_LIST_PRICES"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/agents/read-token-usage"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/cap-spend"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F38",
+   "name": "bench.py list / plan all / default listing",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "python3 -B bench/bench.py",
+   "identifiers": [
+    "bench/bench.py"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    },
+    {
+     "pages": [
+      "reference/packages/bench"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F39",
+   "name": "pnpm test:bench (offline python unittests)",
+   "status": "works_e2e",
+   "placement": "X",
+   "entry": "python3 -B -m unittest discover -s bench/tests and bench/sources/tests",
+   "identifiers": [],
+   "destinations": []
+  },
+  {
+   "feature": "evals-observability/F40",
+   "name": "omega bench smoke / inspect / plan / run --provider echo / validate",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "cli-main.ts benchSmoke:6775",
+   "identifiers": [
+    "benchSmoke"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    },
+    {
+     "pages": [
+      "reference/packages/bench"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F41",
+   "name": "omega bench policy-presets / docker-plan / official-plan / official-gate",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "bench-official-command.ts",
+   "identifiers": [
+    "omega bench policy-presets"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    },
+    {
+     "pages": [
+      "reference/packages/bench"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F42",
+   "name": "@omega/bench package (378 exports) and bins",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "packages/bench/dist/index.js; omega-memory-eval, omega-tui-corpus, omega-terminal-bench-official-campaign",
+   "identifiers": [
+    "packages/bench/dist/index.js"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    },
+    {
+     "pages": [
+      "reference/packages/bench"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F43",
+   "name": "first-run status",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "omega first-run status",
+   "identifiers": [
+    "omega first-run status"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "get-started/installation"
+     ],
+     "anchor": "check-your-setup"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F44",
+   "name": "OTLP from the Ink TUI",
+   "status": "not_run",
+   "placement": "K",
+   "entry": "packages/cli/src/chat/tui/live-controller.ts:5138 (per the parity audit)",
+   "identifiers": [
+    "packages/cli/src/chat/tui/live-controller.ts"
+   ],
+   "destinations": [
+    {
+     "glob": "chat/*"
+    }
+   ]
+  },
+  {
+   "feature": "evals-observability/F45",
+   "name": "held-out-eval, quality-gated-evaluator, evidence-ledger, portable-trace-replay, regression-packs stores",
+   "status": "not_run",
+   "placement": "X",
+   "entry": "core exports",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "reference/core"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F1",
+   "name": "omega serve (public CLI refusal)",
+   "status": "works_partial",
+   "placement": "K",
+   "entry": "omega serve (cli-main.ts:1182-1185 -> localServerCommandUnavailable)",
+   "identifiers": [
+    "omega serve"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/self-hosting"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F2",
+   "name": "omega web local web chat GUI",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega web / createWebChatServer (packages/cli/src/web-command.ts:251,1283)",
+   "identifiers": [
+    "omega web",
+    "createWebChatServer"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/web-gui"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/see-your-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F3",
+   "name": "omega gateway (Telegram DM bot, local)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega gateway --platform telegram --allow <id> (packages/cli/src/gateway/gateway-command.ts)",
+   "identifiers": [
+    "omega gateway"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/telegram"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/deploy/run-a-telegram-bot"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F4",
+   "name": "omega gateway connect/approve/status/disconnect",
+   "status": "works_partial",
+   "placement": "EE",
+   "entry": "packages/cli/src/gateway/gateway-manage.ts",
+   "identifiers": [
+    "omega gateway connect"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/gateway"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F5",
+   "name": "Release gate (contract/eval/release create/list/promote/report/compare/history/alerts)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega contract|eval|release … (packages/cli/src/release-command.ts; core releases.ts)",
+   "identifiers": [
+    "omega contract",
+    "omega eval",
+    "omega release"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F6",
+   "name": "omega deployment check",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega deployment check --endpoint|--target (packages/cli/src/deployment-command.ts:105)",
+   "identifiers": [
+    "omega deployment check"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/checklist"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/production/check-a-deployment"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F7",
+   "name": "release create --deployment-endpoint",
+   "status": "broken",
+   "placement": "K",
+   "entry": "packages/cli/src/release-command.ts:1667-1676",
+   "identifiers": [
+    "--deployment-endpoint"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/release-gates"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F8",
+   "name": "Framework bundles (bundle/check/status/commands)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "omega framework …",
+   "identifiers": [
+    "omega framework"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/framework-bundles"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F9",
+   "name": "Durable queued runs + omega worker (JSON and SQLite stores)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega run --durable --queued --run-store; omega worker --run-store (core runs.ts, sqlite.ts SqliteDurableRunStore)",
+   "identifiers": [
+    "omega run",
+    "omega worker"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F10",
+   "name": "Cron-safe scheduling (durable-task schedule-plan / due-run)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega durable-task schedule-plan|due-run (core DurableRunDueTaskScheduler)",
+   "identifiers": [
+    "omega durable-task schedule-plan",
+    "omega durable-task due-run",
+    "DurableRunDueTaskScheduler"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F11",
+   "name": "omega worker --server (remote run-queue client)",
+   "status": "works_partial",
+   "placement": "EE",
+   "entry": "packages/cli/src/omega-server-client.ts:121,132,146",
+   "identifiers": [
+    "omega worker"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "requires hosted pill"
+   ]
+  },
+  {
+   "feature": "selfhost-install/F12",
+   "name": "omega os status (remote daemon client)",
+   "status": "works_partial",
+   "placement": "EE",
+   "entry": "omega os status --url",
+   "identifiers": [
+    "omega os status"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "requires hosted pill"
+   ]
+  },
+  {
+   "feature": "selfhost-install/F13",
+   "name": "OTLP trace egress",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OTEL_EXPORTER_OTLP_ENDPOINT/_HEADERS/OTEL_SERVICE_NAME; core resolveOtelEgressFromEnv (otel-egress.ts:601), teeWithDefaultTraceEgress (default-trace-sink.ts:151)",
+   "identifiers": [
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_SERVICE_NAME",
+    "resolveOtelEgressFromEnv",
+    "teeWithDefaultTraceEgress"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/observability/otlp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F14",
+   "name": "Container sandbox hardened defaults",
+   "status": "static_only",
+   "placement": "N",
+   "entry": "ContainerSandboxProvider / defineHarness({sandbox:'container'}) (core harness-os/sandbox-docker/provider.ts:249-265, types.ts:49,58)",
+   "identifiers": [
+    "ContainerSandboxProvider",
+    "defineHarness"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ],
+     "anchor": "harness-sandbox-providers"
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F15",
+   "name": "Local sandbox + permission claims (sandbox-and-permissions.md)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createSandbox/LocalSandbox/NoopSandbox/DockerSandbox/describeConfinement (core sandbox.ts)",
+   "identifiers": [
+    "createSandbox",
+    "LocalSandbox",
+    "NoopSandbox",
+    "DockerSandbox",
+    "describeConfinement"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F16",
+   "name": "Managed-service client contract (internal)",
+   "status": "works_e2e",
+   "placement": "X",
+   "entry": "OmegaClient, OMEGA_CLIENT_SURFACE, resolveOmegaClientRoute, isOmegaApiError, OMEGA_MANAGED_* constants (packages/managed-client/src/client.ts; internal)",
+   "identifiers": [
+    "OmegaClient",
+    "OMEGA_CLIENT_SURFACE",
+    "resolveOmegaClientRoute",
+    "isOmegaApiError",
+    "OMEGA_MANAGED_"
+   ],
+   "destinations": []
+  },
+  {
+   "feature": "selfhost-install/F17",
+   "name": "Multinode tenant-lease reference node",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "examples/multinode/node.mjs over createTenantLeaseSqliteStore/createTenantLeaseManager",
+   "identifiers": [
+    "createTenantLeaseSqliteStore",
+    "createTenantLeaseManager"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/multinode"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F18",
+   "name": "README deterministic quickstart",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/quickstart.ts (pnpm start:quickstart minus the core build)",
+   "identifiers": [
+    "examples/quickstart.ts"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition"
+   ]
+  },
+  {
+   "feature": "selfhost-install/F19",
+   "name": "omega doctor",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega doctor [--fix] [--json] (packages/cli/src/doctor/doctor-command.ts)",
+   "identifiers": [
+    "omega doctor"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "help/troubleshooting/diagnostics"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F20",
+   "name": "install.sh one-command installer",
+   "status": "static_only",
+   "placement": "N",
+   "entry": "install.sh",
+   "identifiers": [
+    "install.sh"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "get-started/installation"
+     ],
+     "anchor": "one-command-install"
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F21",
+   "name": "Root Dockerfile / .dockerignore / docker-compose.yml",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "Dockerfile, .dockerignore, docker-compose.yml, docker/sandbox.Dockerfile",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/docker"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F22",
+   "name": "examples/multinode/deploy (Dockerfile, compose, k8s, helm)",
+   "status": "static_only",
+   "placement": "N",
+   "entry": "examples/multinode/deploy/*",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/kubernetes"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F23",
+   "name": "Agent on a self-hosted OpenAI-compatible endpoint",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "ChatCompletionsCompatibleProvider (core models.ts:671) + runAgent (framework.ts:1370)",
+   "identifiers": [
+    "ChatCompletionsCompatibleProvider",
+    "runAgent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/openai-compatible"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F25",
+   "name": "Claude-subscription OAuth + other-CLI credential reuse",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "omega login [--reuse|--oauth|claude]; core AnthropicMessagesProvider oauth branch (models.ts:1203-1209); connect/foreign-readers.ts",
+   "identifiers": [
+    "omega login",
+    "AnthropicMessagesProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/anthropic"
+     ],
+     "anchor": "omega-login"
+    },
+    {
+     "pages": [
+      "get-started/cli"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "selfhost-install/F26",
+   "name": "/privacy posture claim",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "packages/cli/src/chat/privacy-surface.ts:91-115,147-172",
+   "identifiers": [
+    "/privacy"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/security"
+     ],
+     "anchor": "network-and-privacy"
+    }
+   ]
+  },
+  {
+   "feature": "docs-audit/D01",
+   "name": "Root README.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D02",
+   "name": "docs/README.md (docs index)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D03",
+   "name": "CONTRIBUTING / ARCHITECTURE / SECURITY / OPEN-CORE-BOUNDARY",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "CONTRIBUTING.md, ARCHITECTURE.md, SECURITY.md, docs/OPEN-CORE-BOUNDARY.md",
+   "identifiers": [],
+   "destinations": [
+    {
+     "glob": "contributing/*"
+    }
+   ]
+  },
+  {
+   "feature": "docs-audit/D04",
+   "name": "public-docs/index.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/index.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D05",
+   "name": "public-docs/installation.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/installation.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D06",
+   "name": "public-docs/quickstart.md",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "docs/public-docs/quickstart.md -> packages/sdk/examples/quickstart.mjs",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D07",
+   "name": "public-docs/concepts.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/concepts.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D08",
+   "name": "public-docs/examples.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/examples.md",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "examples/cookbook"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "docs-audit/D09",
+   "name": "public-docs/agent-spec.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/agent-spec.md + schemas/agent-spec.schema.json",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D10",
+   "name": "public-docs/models-and-providers.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/models-and-providers.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D11",
+   "name": "public-docs/tools-and-mcp.md",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "docs/public-docs/tools-and-mcp.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D12",
+   "name": "public-docs/sandbox-and-permissions.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/sandbox-and-permissions.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D13",
+   "name": "public-docs/memory.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/memory.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D14",
+   "name": "public-docs/society.md",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "docs/public-docs/society.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D15",
+   "name": "public-docs/self-improvement.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/self-improvement.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D16",
+   "name": "public-docs/evidence-and-receipts.md",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "docs/public-docs/evidence-and-receipts.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D17",
+   "name": "public-docs/governance-and-capabilities.md",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "docs/public-docs/governance-and-capabilities.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D18",
+   "name": "public-docs/portability.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/portability.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D19",
+   "name": "public-docs/benchmarking.md",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "docs/public-docs/benchmarking.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D20",
+   "name": "public-docs/deployment.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/deployment.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D21",
+   "name": "public-docs/deploy/managed-offering.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/deploy/managed-offering.md (points to the Future AGI SDK; the client it documented is internal)",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D22",
+   "name": "public-docs/cli.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/cli.md vs `omega help --all`",
+   "identifiers": [
+    "omega help"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D23",
+   "name": "public-docs/api-surface.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/api-surface.md vs packages/sdk/dist",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D24",
+   "name": "public-docs/troubleshooting.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/troubleshooting.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D25",
+   "name": "public-docs/faq.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/faq.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D26",
+   "name": "Docs site builder",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "node docs/public-docs/site/build.mjs --out <dir>",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D27",
+   "name": "public-docs/site/README.md",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/public-docs/site/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D28",
+   "name": "Developer guide (README + 6 chapters)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "docs/developer-guide/*.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D29",
+   "name": "Developer-guide gate run-all.mjs",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "docs/developer-guide/examples/run-all.mjs",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D30",
+   "name": "docs/callbacks/README.md",
+   "status": "static_only",
+   "placement": "N",
+   "entry": "docs/callbacks/README.md",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "components/events-and-hooks"
+     ]
+    },
+    {
+     "pages": [
+      "reference/events"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "docs-audit/D31",
+   "name": "docs/memory index + gates",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "docs/memory/README.md, check-citations.mjs",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "SPEC 2.10 retire/move map"
+   ]
+  },
+  {
+   "feature": "docs-audit/D32",
+   "name": "packages/cli/README.md",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "packages/cli/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D33",
+   "name": "packages/core/README.md",
+   "status": "static_only",
+   "placement": "N",
+   "entry": "packages/core/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D34",
+   "name": "packages/sdk/README.md",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "packages/sdk/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D35",
+   "name": "packages/memory/README.md",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "packages/memory/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D36",
+   "name": "packages/agent-harness/README.md",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "node packages/agent-harness/dist/cli.js",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D37",
+   "name": "packages/browser-tools-provider/README.md",
+   "status": "not_run",
+   "placement": "N",
+   "entry": "packages/browser-tools-provider/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D38",
+   "name": "Missing package READMEs (15 packages)",
+   "status": "broken",
+   "placement": "N",
+   "entry": "packages/{bench,code-worker-adapter,gateway,model-chat-provider,model-provider-adapter,model-response-provider,realtime-*,robotics-*,workflow-*}",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "package READMEs"
+   ]
+  },
+  {
+   "feature": "docs-audit/D40",
+   "name": "examples/README.md + TS smokes",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "examples/README.md",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "docs-audit/D41",
+   "name": "CLI built-in docs pointers and completions",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "omega --help, omega completions bash",
+   "identifiers": [
+    "omega completions bash"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "7.1 owner request: CLI help pointers"
+   ]
+  },
+  {
+   "feature": "docs-audit/D42",
+   "name": "Workflow / HITL CLI surface (undocumented in guides)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega workflow validate|run|--stream|approvals|approve|evidence|eval",
+   "identifiers": [
+    "omega workflow validate",
+    "omega workflow run"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "omega-workflow"
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-01",
+   "name": "defineWorkflow + step helpers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core: defineWorkflow, inputStep, agentStep, toolStep, decisionStep, waitStep, approvalStep, outputStep, workflowEdge (framework.ts:1970, :2335-2407)",
+   "identifiers": [
+    "defineWorkflow",
+    "inputStep",
+    "agentStep",
+    "toolStep",
+    "decisionStep",
+    "waitStep",
+    "approvalStep",
+    "outputStep",
+    "workflowEdge"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    },
+    {
+     "pages": [
+      "concepts/workflow-execution"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-02",
+   "name": "defineTeam sequential pipeline",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core: defineTeam (framework.ts:1919)",
+   "identifiers": [
+    "defineTeam"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    },
+    {
+     "pages": [
+      "concepts/workflow-execution"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-03",
+   "name": "OmegaApp.runWorkflow + onEvent streaming",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core + @omega/sdk: createOmega().runWorkflow (framework.ts:995); echoModel (framework.ts:2409)",
+   "identifiers": [
+    "createOmega",
+    "runWorkflow",
+    "echoModel"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    },
+    {
+     "pages": [
+      "concepts/workflow-execution"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-04",
+   "name": "AgentWorkflowRunner.run (branch/fallback, fan-out/join, retry, maxSupersteps, tool failOnError)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core/workflow: AgentWorkflowRunner (workflow.ts:212), agentWorkflowStreamEventToJson (:970)",
+   "identifiers": [
+    "AgentWorkflowRunner",
+    "agentWorkflowStreamEventToJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    },
+    {
+     "pages": [
+      "concepts/workflow-execution"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-05",
+   "name": "AgentWorkflowRunner.resume (approval, wait, fork from checkpoint)",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "AgentWorkflowRunner.resume (workflow.ts:249-279)",
+   "identifiers": [
+    "AgentWorkflowRunner"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/workflows/fork-a-run-from-a-checkpoint"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-06",
+   "name": "Workflow validation",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "validateAgentWorkflow (workflow-validation.ts, re-exported workflow.ts:34), parseAgentWorkflow (workflow.ts:996), assertAgentWorkflow (workflow.ts:1132)",
+   "identifiers": [
+    "validateAgentWorkflow",
+    "parseAgentWorkflow",
+    "assertAgentWorkflow"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    },
+    {
+     "pages": [
+      "concepts/workflow-execution"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-07",
+   "name": "User-level checkpoint saver on the awaited onEvent hook",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "AgentWorkflowRunnerOptions.onEvent (workflow.ts:177-182, emit :959-967) + resume",
+   "identifiers": [
+    "AgentWorkflowRunnerOptions",
+    "onEvent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/workflows/save-checkpoints-to-your-own-store"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-08",
+   "name": "Node timeout / cancellation",
+   "status": "works_partial",
+   "placement": "K",
+   "entry": "node config.timeoutMs (workflow.ts:1725 -> subagent budget hint only); no AbortSignal in workflow.ts",
+   "identifiers": [
+    "timeoutMs",
+    "AbortSignal"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-09",
+   "name": "Workflow run stores + approval queue + evidence",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/core/workflow-runs: InMemoryWorkflowRunStore, FileWorkflowRunStore, workflowApprovalQueue, workflowApprovalRequest, workflowRunApprovalRequests, workflowRunCheckpoint, workflowRunCheckpointsThrough, workflowRunEvidence, workflowRunRecord, summarizeWorkflowRunRecord, isWorkflowRunRecord, normalizeWorkflowRunRecord; SqliteWorkflowRunStore (sqlite.ts:1569)",
+   "identifiers": [
+    "InMemoryWorkflowRunStore",
+    "FileWorkflowRunStore",
+    "workflowApprovalQueue",
+    "workflowApprovalRequest",
+    "workflowRunApprovalRequests",
+    "workflowRunCheckpoint",
+    "workflowRunCheckpointsThrough",
+    "workflowRunEvidence",
+    "workflowRunRecord",
+    "summarizeWorkflowRunRecord",
+    "isWorkflowRunRecord",
+    "normalizeWorkflowRunRecord",
+    "SqliteWorkflowRunStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "run-stores"
+    },
+    {
+     "pages": [
+      "how-to/workflows/resume-after-a-crash"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/WF-10",
+   "name": "Workflow run lineage (continue in place)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "@omega/core/workflow-run-lineage: continueWorkflowRunRecord, summarizeWorkflowRunLineage, workflowRunContinuations, workflowRunLineageRunIds, WORKFLOW_RUN_LINEAGE_METADATA_KEY",
+   "identifiers": [
+    "continueWorkflowRunRecord",
+    "summarizeWorkflowRunLineage",
+    "workflowRunContinuations",
+    "workflowRunLineageRunIds",
+    "WORKFLOW_RUN_LINEAGE_METADATA_KEY"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/workflows/inspect-a-workflow-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-01",
+   "name": "omega workflow validate",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega workflow validate <file> [--json] (cli-main.ts:1470)",
+   "identifiers": [
+    "omega workflow validate"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "omega-workflow"
+    },
+    {
+     "pages": [
+      "reference/cli/workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-02",
+   "name": "omega workflow run",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega workflow run <file> [--input|--input-json] [--stream] [--spec ...] [--provider echo|chat-completions|anthropic] [--run-store|--no-run-store] [--trace-out] [--json] (cli-main.ts:1482-1564)",
+   "identifiers": [
+    "omega workflow run"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "omega-workflow"
+    },
+    {
+     "pages": [
+      "reference/cli/workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-03",
+   "name": "omega workflow list/get/evidence/approvals",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "workflow-run-store-command.ts:22-70",
+   "identifiers": [
+    "omega workflow list"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "omega-workflow"
+    },
+    {
+     "pages": [
+      "reference/cli/workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-04",
+   "name": "omega workflow approve (incl. --reject, parallel approvals)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega workflow approve <runId> --approval <id> [--reject] [--reason] (cli-main.ts:4426-4546)",
+   "identifiers": [
+    "omega workflow approve",
+    "runId"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "omega-workflow"
+    },
+    {
+     "pages": [
+      "reference/cli/workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-05",
+   "name": "omega workflow resume",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega workflow resume <runId> [--checkpoint latest|id] (cli-main.ts:4548-4640)",
+   "identifiers": [
+    "omega workflow resume",
+    "runId"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "omega-workflow"
+    },
+    {
+     "pages": [
+      "reference/cli/workflow"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-06",
+   "name": "wait nodes from the CLI",
+   "status": "broken",
+   "placement": "K",
+   "entry": "kind:'wait' nodes + omega workflow resume/approve",
+   "identifiers": [
+    "omega workflow resume"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/workflows"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-07",
+   "name": "omega workflow eval / eval-compare / optimize / adapt-communication / communication-policy / dispatch-policy-receipt",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "cli-main.ts:1437-1460 dispatch",
+   "identifiers": [
+    "omega workflow eval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/production/ab-test-a-workflow"
+     ]
+    },
+    {
+     "pages": [
+      "orchestration/workflows"
+     ],
+     "anchor": "communication-policy"
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/CLI-WF-08",
+   "name": "omega workflow run --server / omega worker --server",
+   "status": "static_only",
+   "placement": "EE",
+   "entry": "remoteWorkflowRun (cli-main.ts:1566), remoteWorker (cli-main.ts:5199)",
+   "identifiers": [
+    "remoteWorkflowRun",
+    "remoteWorker"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "requires hosted pill"
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-01",
+   "name": "omega run --durable (inline) / --queued / --paused",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runSpec --durable (cli-main.ts:1260-1290)",
+   "identifiers": [
+    "runSpec"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/run-background-jobs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-02",
+   "name": "omega worker (local)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega worker [--run-store] [--max-runs] [--watch] [--idle-timeout-ms] [--poll-ms] [--worker-id] [--fail-on-idle] [--provider ...] [--json] (cli-main.ts:5141-5197)",
+   "identifiers": [
+    "omega worker"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/run-background-jobs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-03",
+   "name": "Stale-running recovery after a real SIGKILL",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "omega worker --recover-stale-after-ms <ms>; DurableRunController.claimNext recoverStaleRun (runs.ts:628-686)",
+   "identifiers": [
+    "omega worker",
+    "DurableRunController",
+    "claimNext",
+    "recoverStaleRun"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/workflows/scale-out-workers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-04",
+   "name": "DurableRunController API",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/core/runs: DurableRunController (runs.ts:427) submit/start/dispatch/claim/dispatchNext/claimNext/complete/fail/pause/waitForInput/resume/cancel; DurableRunClaimError",
+   "identifiers": [
+    "DurableRunController",
+    "dispatchNext",
+    "claimNext",
+    "waitForInput",
+    "DurableRunClaimError"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/run-background-jobs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-05",
+   "name": "DurableRunWorker",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "DurableRunWorker (runs.ts:761)",
+   "identifiers": [
+    "DurableRunWorker"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/run-background-jobs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-06",
+   "name": "Durable run stores",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "InMemoryDurableRunStore, FileDurableRunStore (runs.ts:290,332), SqliteDurableRunStore (sqlite.ts:1323), createDurableRunRecord, patchDurableRunRecord, checkpointDurableRunRecord, isDurableRunRecord, summarizeDurableRun",
+   "identifiers": [
+    "InMemoryDurableRunStore",
+    "FileDurableRunStore",
+    "SqliteDurableRunStore",
+    "createDurableRunRecord",
+    "patchDurableRunRecord",
+    "checkpointDurableRunRecord",
+    "isDurableRunRecord",
+    "summarizeDurableRun"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/run-background-jobs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-07",
+   "name": "Host-fenced lease store",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "InMemoryDurableRunLeaseStore + DurableRunControllerOptions.leaseStore/leaseTtlMs (runs.ts:139,179-198)",
+   "identifiers": [
+    "InMemoryDurableRunLeaseStore",
+    "DurableRunControllerOptions",
+    "leaseStore",
+    "leaseTtlMs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/workflows/scale-out-workers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-08",
+   "name": "Resume-from-boundary hint",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "OMEGA_DURABLE_RUN_RECOVERED_BOUNDARY_KEY (runs.ts:168), OMEGA_DURABLE_TASK_RECOVERY_RUN_BINDING_PROTOCOL, OMEGA_DURABLE_TASK_SCHEDULE_RUN_BINDING_PROTOCOL",
+   "identifiers": [
+    "OMEGA_DURABLE_RUN_RECOVERED_BOUNDARY_KEY",
+    "OMEGA_DURABLE_TASK_RECOVERY_RUN_BINDING_PROTOCOL",
+    "OMEGA_DURABLE_TASK_SCHEDULE_RUN_BINDING_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/core"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DR-09",
+   "name": "Worker draining runs queued with real model backends",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega run --backend X --durable --queued + omega worker",
+   "identifiers": [
+    "omega run",
+    "omega worker"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/run-background-jobs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-01",
+   "name": "Durable-task epochs with journal replay (real SIGKILL)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runOmegaDurableTaskEpoch (durable-task.ts:561), FileOmegaDurableTaskJournalStore (durable-task-journal-store.ts:99), InMemoryOmegaDurableTaskJournalStore, omegaDurableTaskStepIdempotencyKey, OMEGA_DURABLE_TASK_EPOCH_PROTOCOL, OMEGA_DURABLE_TASK_STEP_PROTOCOL",
+   "identifiers": [
+    "runOmegaDurableTaskEpoch",
+    "FileOmegaDurableTaskJournalStore",
+    "InMemoryOmegaDurableTaskJournalStore",
+    "omegaDurableTaskStepIdempotencyKey",
+    "OMEGA_DURABLE_TASK_EPOCH_PROTOCOL",
+    "OMEGA_DURABLE_TASK_STEP_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ],
+     "anchor": "epochs-and-sagas"
+    },
+    {
+     "pages": [
+      "how-to/workflows/make-side-effects-idempotent"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-02",
+   "name": "Replay without handlers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "replayOmegaDurableTaskEpoch (durable-task.ts:710), omegaDurableTaskEpochReceiptToJson",
+   "identifiers": [
+    "replayOmegaDurableTaskEpoch",
+    "omegaDurableTaskEpochReceiptToJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ],
+     "anchor": "epochs-and-sagas"
+    },
+    {
+     "pages": [
+      "how-to/workflows/make-side-effects-idempotent"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-03",
+   "name": "Recovery planning and application",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "planOmegaDurableTaskRecovery (:945), createOmegaDurableTaskRecoveryPlan (:963), applyOmegaDurableTaskRecoveryPlan (:1119), InMemoryOmegaDurableTaskRecoveryActionStore (:416), DurableRunRecoveryActionScheduler (runs.ts:839), omegaDurableTaskRecoveryActionKey, OMEGA_DURABLE_TASK_RECOVERY_DEFAULT_STALE_AFTER_MS, OMEGA_DURABLE_TASK_RECOVERY_PLAN_PROTOCOL, OMEGA_DURABLE_TASK_RECOVERY_EXECUTION_PROTOCOL",
+   "identifiers": [
+    "planOmegaDurableTaskRecovery",
+    "createOmegaDurableTaskRecoveryPlan",
+    "applyOmegaDurableTaskRecoveryPlan",
+    "InMemoryOmegaDurableTaskRecoveryActionStore",
+    "DurableRunRecoveryActionScheduler",
+    "omegaDurableTaskRecoveryActionKey",
+    "OMEGA_DURABLE_TASK_RECOVERY_DEFAULT_STALE_AFTER_MS",
+    "OMEGA_DURABLE_TASK_RECOVERY_PLAN_PROTOCOL",
+    "OMEGA_DURABLE_TASK_RECOVERY_EXECUTION_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ],
+     "anchor": "epochs-and-sagas"
+    },
+    {
+     "pages": [
+      "how-to/workflows/make-side-effects-idempotent"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-04",
+   "name": "Saga compensation",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "compensateOmegaDurableTaskEpoch (:1633), omegaDurableTaskCompensationReceiptToJson, OMEGA_DURABLE_TASK_COMPENSATION_PROTOCOL",
+   "identifiers": [
+    "compensateOmegaDurableTaskEpoch",
+    "omegaDurableTaskCompensationReceiptToJson",
+    "OMEGA_DURABLE_TASK_COMPENSATION_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ],
+     "anchor": "epochs-and-sagas"
+    },
+    {
+     "pages": [
+      "how-to/workflows/make-side-effects-idempotent"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-05",
+   "name": "memory_write steps and memory rollback",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "createOmegaDurableTaskMemoryWriteStep (:1164), applyOmegaDurableTaskMemoryWriteStep (:1189), createOmegaDurableTaskMemoryWriteCompensator (:1582), InMemoryOmegaDurableTaskMemoryRollbackBundleStore, omegaDurableTaskMemoryWriteReceiptToJson, OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL, OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL",
+   "identifiers": [
+    "createOmegaDurableTaskMemoryWriteStep",
+    "applyOmegaDurableTaskMemoryWriteStep",
+    "createOmegaDurableTaskMemoryWriteCompensator",
+    "InMemoryOmegaDurableTaskMemoryRollbackBundleStore",
+    "omegaDurableTaskMemoryWriteReceiptToJson",
+    "OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL",
+    "OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/durable-runs"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-06",
+   "name": "Schedule planning and due-run queueing (library)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "planOmegaDurableTaskSchedule (:750), omegaDurableTaskScheduleDueState (:783), runDueOmegaDurableTaskSchedules (:849), omegaDurableTaskScheduleRunKey (:937), DurableRunDueTaskScheduler (runs.ts:904), omegaDurableTaskSchedulePlanToJson, omegaDurableTaskDueRunReceiptToJson, OMEGA_DURABLE_TASK_SCHEDULE_PROTOCOL, OMEGA_DURABLE_TASK_SCHEDULE_RUN_PROTOCOL",
+   "identifiers": [
+    "planOmegaDurableTaskSchedule",
+    "omegaDurableTaskScheduleDueState",
+    "runDueOmegaDurableTaskSchedules",
+    "omegaDurableTaskScheduleRunKey",
+    "DurableRunDueTaskScheduler",
+    "omegaDurableTaskSchedulePlanToJson",
+    "omegaDurableTaskDueRunReceiptToJson",
+    "OMEGA_DURABLE_TASK_SCHEDULE_PROTOCOL",
+    "OMEGA_DURABLE_TASK_SCHEDULE_RUN_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/schedule-a-nightly-agent"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-07",
+   "name": "omega durable-task schedule-plan / due-run",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "durable-task-command.ts:26-198",
+   "identifiers": [
+    "omega durable-task schedule-plan"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/schedule-a-nightly-agent"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/DT-08",
+   "name": "Durable-task parse/guard helpers and journal record helpers",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "parseOmegaDurableTaskDueRunReceipt, parseOmegaDurableTaskRecoveryExecution, parseOmegaDurableTaskSchedulePlan, isOmegaDurableTaskDueRunReceipt, isOmegaDurableTaskRecoveryExecution, isOmegaDurableTaskSchedulePlan, omegaDurableTaskRecoveryExecutionToJson, omegaDurableTaskRecoveryPlanToJson; createOmegaDurableTaskJournalRecord, filterOmegaDurableTaskJournalRecords, isOmegaDurableTaskJournalRecord, mergeOmegaDurableTaskJournalRecord, normalizeOmegaDurableTaskJournalRecord, omegaDurableTaskJournalRecordToJson, OMEGA_DURABLE_TASK_JOURNAL_RECORD_PROTOCOL",
+   "identifiers": [
+    "parseOmegaDurableTaskDueRunReceipt",
+    "parseOmegaDurableTaskRecoveryExecution",
+    "parseOmegaDurableTaskSchedulePlan",
+    "isOmegaDurableTaskDueRunReceipt",
+    "isOmegaDurableTaskRecoveryExecution",
+    "isOmegaDurableTaskSchedulePlan",
+    "omegaDurableTaskRecoveryExecutionToJson",
+    "omegaDurableTaskRecoveryPlanToJson",
+    "createOmegaDurableTaskJournalRecord",
+    "filterOmegaDurableTaskJournalRecords",
+    "isOmegaDurableTaskJournalRecord",
+    "mergeOmegaDurableTaskJournalRecord",
+    "normalizeOmegaDurableTaskJournalRecord",
+    "omegaDurableTaskJournalRecordToJson",
+    "OMEGA_DURABLE_TASK_JOURNAL_RECORD_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/core"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PQ-01",
+   "name": "Durable work queue (JSONL)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core/harness-os-process-queue: createWorkQueue (queue.ts:68), WorkQueueError, WorkQueueStaleLeaseError, WorkQueueUnknownLeaseError, WorkQueueLeaseExpiredError, DEFAULT_LEASE_VISIBILITY_MS, DEFAULT_MAX_ATTEMPTS, DEFAULT_THROTTLE_RETRY_MS, OMEGA_WORK_QUEUE_EVENT_PROTOCOL, isWorkQueueEvent",
+   "identifiers": [
+    "createWorkQueue",
+    "WorkQueueError",
+    "WorkQueueStaleLeaseError",
+    "WorkQueueUnknownLeaseError",
+    "WorkQueueLeaseExpiredError",
+    "DEFAULT_LEASE_VISIBILITY_MS",
+    "DEFAULT_MAX_ATTEMPTS",
+    "DEFAULT_THROTTLE_RETRY_MS",
+    "OMEGA_WORK_QUEUE_EVENT_PROTOCOL",
+    "isWorkQueueEvent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ],
+     "anchor": "work-queue"
+    },
+    {
+     "pages": [
+      "how-to/workflows/share-a-queue-fairly"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PQ-02",
+   "name": "Work queue SQLite event store",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createWorkQueueSqliteEventStore (sqlite-store.ts:22)",
+   "identifiers": [
+    "createWorkQueueSqliteEventStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ],
+     "anchor": "work-queue"
+    },
+    {
+     "pages": [
+      "how-to/workflows/share-a-queue-fairly"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PQ-03",
+   "name": "Work queue Postgres event store",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "createWorkQueuePostgresEventStore (postgres-store.ts)",
+   "identifiers": [
+    "createWorkQueuePostgresEventStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/scheduling-and-queues"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PQ-04",
+   "name": "Pure scheduler helpers",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "pickNextWorkItem, selectPreemption, effectivePriorityRank, tenantKeyOf, WORK_PRIORITY_RANK, DEFAULT_AGE_UP_MS, DEFAULT_TENANT_KEY",
+   "identifiers": [
+    "pickNextWorkItem",
+    "selectPreemption",
+    "effectivePriorityRank",
+    "tenantKeyOf",
+    "WORK_PRIORITY_RANK",
+    "DEFAULT_AGE_UP_MS",
+    "DEFAULT_TENANT_KEY"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/core"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/HA-01",
+   "name": "harness.defineAgentProcess budgets",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/sdk defineHarness(...).start().defineAgentProcess({budget,main}) (define-agent-process.ts:47-210)",
+   "identifiers": [
+    "defineHarness",
+    "defineAgentProcess"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/governed-processes"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/recover-a-crashed-process"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/HA-02",
+   "name": "@omega/sdk top-level defineAgentProcess export",
+   "status": "broken",
+   "placement": "K",
+   "entry": "@omega/sdk defineAgentProcess (sdk/src/index.ts:22 -> harness-os/sdk/index.ts:17)",
+   "identifiers": [
+    "defineAgentProcess"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/sdk/defineAgentProcess"
+     ]
+    }
+   ],
+   "unplaced": [
+    "spec decision 8 must say harness.defineAgentProcess"
+   ]
+  },
+  {
+   "feature": "workflows-durable/HA-03",
+   "name": "Harness OS crash-recovery example",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "examples/harness-os-quickstart/index.mjs <ROOT>",
+   "identifiers": [
+    "examples/harness-os-quickstart/index.mjs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/governed-processes"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/workflows/recover-a-crashed-process"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PR-01",
+   "name": "@omega/workflow-local-provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "startOmegaLocalWorkflowRuntimeProvider, createOmegaLocalWorkflowRuntimeAdapterConfig, createOmegaLocalWorkflowRuntimeManifest, runOmegaLocalWorkflowRuntimeSmoke, runOmegaLocalWorkflowRuntimeProviderKit",
+   "identifiers": [
+    "startOmegaLocalWorkflowRuntimeProvider",
+    "createOmegaLocalWorkflowRuntimeAdapterConfig",
+    "createOmegaLocalWorkflowRuntimeManifest",
+    "runOmegaLocalWorkflowRuntimeSmoke",
+    "runOmegaLocalWorkflowRuntimeProviderKit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/protocols/workflow-runtime-providers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PR-02",
+   "name": "@omega/workflow-graph-provider smokes",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "startOmegaGraphWorkflowRuntimeProvider (index.ts:126), createOmegaGraphWorkflowRuntimeHandler (:177), createOmegaGraphWorkflowRuntimeAdapterConfig, createOmegaGraphWorkflowRuntimeManifest, runOmegaGraphWorkflowRuntimeSmoke, runOmegaGraphWorkflowRuntimeResumeSmoke, runOmegaGraphWorkflowRuntimeSessionCommunicationSmoke",
+   "identifiers": [
+    "startOmegaGraphWorkflowRuntimeProvider",
+    "createOmegaGraphWorkflowRuntimeHandler",
+    "createOmegaGraphWorkflowRuntimeAdapterConfig",
+    "createOmegaGraphWorkflowRuntimeManifest",
+    "runOmegaGraphWorkflowRuntimeSmoke",
+    "runOmegaGraphWorkflowRuntimeResumeSmoke",
+    "runOmegaGraphWorkflowRuntimeSessionCommunicationSmoke"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/protocols/workflow-runtime-providers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PR-03",
+   "name": "Graph provider durable approval across provider restart",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "startOmegaGraphWorkflowRuntimeProvider({workflowStore: new FileWorkflowRunStore(path)})",
+   "identifiers": [
+    "startOmegaGraphWorkflowRuntimeProvider",
+    "workflowStore",
+    "FileWorkflowRunStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/protocols/workflow-runtime-providers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PR-04",
+   "name": "Graph provider conformance kit",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "runOmegaGraphWorkflowRuntimeProviderKit (index.ts:475)",
+   "identifiers": [
+    "runOmegaGraphWorkflowRuntimeProviderKit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/protocols/workflow-runtime-providers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PR-05",
+   "name": "@omega/workflow-runtime-adapter conformance + kit CLI bin",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createOmegaWorkflowRuntimeProviderAdapter, createOmegaWorkflowRuntimeAdapterManifest, createOmegaWorkflowRuntimeAdapterReadiness, runOmegaWorkflowRuntimeAdapterConformance, runOmegaWorkflowRuntimeProviderConformanceKit, omegaWorkflowRuntimeAdapterConformanceReportToReleaseEvidence, omegaWorkflowRuntimeAdapterConformanceReportToProofReceipt, OMEGA_WORKFLOW_RUNTIME_PROVIDER_CONFORMANCE_KIT_PROTOCOL; ./cli: workflowRuntimeProviderKitCli, runWorkflowRuntimeProviderKitExport (bin omega-workflow-runtime-provider-kit)",
+   "identifiers": [
+    "createOmegaWorkflowRuntimeProviderAdapter",
+    "createOmegaWorkflowRuntimeAdapterManifest",
+    "createOmegaWorkflowRuntimeAdapterReadiness",
+    "runOmegaWorkflowRuntimeAdapterConformance",
+    "runOmegaWorkflowRuntimeProviderConformanceKit",
+    "omegaWorkflowRuntimeAdapterConformanceReportToReleaseEvidence",
+    "omegaWorkflowRuntimeAdapterConformanceReportToProofReceipt",
+    "OMEGA_WORKFLOW_RUNTIME_PROVIDER_CONFORMANCE_KIT_PROTOCOL",
+    "workflowRuntimeProviderKitCli",
+    "runWorkflowRuntimeProviderKitExport"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/protocols/workflow-runtime-providers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/PR-06",
+   "name": "Runtime-adapter credential helpers",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "resolveOmegaWorkflowRuntimeAdapterCredentials, createOmegaWorkflowRuntimeCredentialBindings, omegaWorkflowRuntimeCredentialRef, omegaWorkflowRuntimeSecretRef, omegaWorkflowRuntimeCredentialKind",
+   "identifiers": [
+    "resolveOmegaWorkflowRuntimeAdapterCredentials",
+    "createOmegaWorkflowRuntimeCredentialBindings",
+    "omegaWorkflowRuntimeCredentialRef",
+    "omegaWorkflowRuntimeSecretRef",
+    "omegaWorkflowRuntimeCredentialKind"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/core"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "workflows-durable/SC-01",
+   "name": "SDK omega.schedules resource",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "packages/managed-client/src/schedules.ts (OmegaSchedulesResource; the internal managed client, not in @omega/sdk)",
+   "identifiers": [
+    "OmegaSchedulesResource"
+   ],
+   "destinations": []
+  },
+  {
+   "feature": "workflows-durable/SC-02",
+   "name": "OSS schedule daemon",
+   "status": "static_only",
+   "placement": "EE",
+   "entry": "omega personal start|supervise|service; drainDurableTaskDueRunOnce (durable-task-command.ts:98)",
+   "identifiers": [
+    "omega personal start",
+    "omega personal supervise",
+    "omega personal service",
+    "drainDurableTaskDueRunOnce"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "requires hosted pill"
+   ]
+  },
+  {
+   "feature": "tools-governance/F01",
+   "name": "tool() with shorthand input schema",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/sdk tool / @omega/core tool (framework.ts:1614)",
+   "identifiers": [
+    "tool("
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/tools"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/define-a-validated-tool"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/handle-a-failing-tool"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F02",
+   "name": "Tool input validation (on by default in createOmega/runAgent; off in a raw ToolRegistry)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OmegaAppOptions.validateToolInput; new ToolRegistry({validateInput})",
+   "identifiers": [
+    "OmegaAppOptions",
+    "validateToolInput",
+    "ToolRegistry",
+    "validateInput"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/tools"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/define-a-validated-tool"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/handle-a-failing-tool"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F03",
+   "name": "Tool approval gate (risk, destructive, approval modes, approvalRiskThreshold, deny when no handler)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OmegaRuntimeOptions.approveTool / approvalRiskThreshold (runtime.ts:798-799, 4569-4627, 4989-5012)",
+   "identifiers": [
+    "OmegaRuntimeOptions",
+    "approveTool",
+    "approvalRiskThreshold"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/approvals-and-hitl"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/require-approval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F04",
+   "name": "approveTool passed through the SDK runAgent facade",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/sdk runAgent(spec,input,{providers,approveTool})",
+   "identifiers": [
+    "runAgent",
+    "approveTool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/approvals-and-hitl"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/require-approval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F05",
+   "name": "Approval decision shape (approve/deny only)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "ToolApprovalDecision (types.ts:877-882)",
+   "identifiers": [
+    "ToolApprovalDecision"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/approvals-and-hitl"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/require-approval"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F06",
+   "name": "Pre-action authorizer (default-deny lease)",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "preActionAuthorizer, createDefaultDenyPreActionAuthorizer, composePreActionAuthorizers (pre-action-authorization.ts)",
+   "identifiers": [
+    "preActionAuthorizer",
+    "createDefaultDenyPreActionAuthorizer",
+    "composePreActionAuthorizers"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/tools/deny-tools-by-default"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F07",
+   "name": "maxToolCalls run option",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "OmegaRuntimeRunOptions.maxToolCalls (runtime.ts ~740)",
+   "identifiers": [
+    "OmegaRuntimeRunOptions",
+    "maxToolCalls"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/runtime-and-context"
+     ],
+     "anchor": "limits"
+    },
+    {
+     "pages": [
+      "how-to/agents/limit-turns-and-tool-calls"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F08",
+   "name": "toolConcurrency (read-only fan-out; gated tools stay serial)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OmegaRuntimeOptions.toolConcurrency (runtime.ts:821,1135)",
+   "identifiers": [
+    "OmegaRuntimeOptions",
+    "toolConcurrency"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/tools/run-read-only-tools-in-parallel"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F09",
+   "name": "projectResultForModel",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "ToolDefinition.projectResultForModel",
+   "identifiers": [
+    "ToolDefinition",
+    "projectResultForModel"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/tools"
+     ],
+     "anchor": "shape-tool-results"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F10",
+   "name": "repeatPolicy reuse-until-mutation",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "ToolAnnotations.repeatPolicy (runtime.ts:1741-1746, 2969-3000)",
+   "identifiers": [
+    "ToolAnnotations",
+    "repeatPolicy"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/tools"
+     ],
+     "anchor": "annotations"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F11",
+   "name": "Unknown tool, or a tool not on the agent's allowlist",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runtime tool allowlist",
+   "identifiers": [
+    "allowlist"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/tools"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/define-a-validated-tool"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/handle-a-failing-tool"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F12",
+   "name": "Failing tool becomes a receipt, not a crash",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "ToolRegistry.execute",
+   "identifiers": [
+    "ToolRegistry"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/tools"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/define-a-validated-tool"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/handle-a-failing-tool"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F13",
+   "name": "Spend budget, runtime option (block/warn)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "OmegaRuntimeOptions.spendBudget, OmegaSpendBudgetExceededError (spend-budget.ts)",
+   "identifiers": [
+    "OmegaRuntimeOptions",
+    "spendBudget",
+    "OmegaSpendBudgetExceededError"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "reference/model-prices"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F14",
+   "name": "Spend-budget ledger wrapper",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createSpendBudgetLedger + createSpendBudgetedModelProvider + ledger.snapshot()",
+   "identifiers": [
+    "createSpendBudgetLedger",
+    "createSpendBudgetedModelProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "reference/model-prices"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F15",
+   "name": "Built-in price table",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OMEGA_KNOWN_MODEL_PRICES / knownModelPrice",
+   "identifiers": [
+    "OMEGA_KNOWN_MODEL_PRICES",
+    "knownModelPrice"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "reference/model-prices"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F16",
+   "name": "Built-in paid provider under a hard token budget",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "chatCompletionsModel + spendBudget",
+   "identifiers": [
+    "chatCompletionsModel",
+    "spendBudget"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    },
+    {
+     "pages": [
+      "reference/model-prices"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F17",
+   "name": "Authorization audit ledger (hash chain, HMAC, height anchor)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "FileOmegaAuditLogStore / InMemoryOmegaAuditLogStore / authorizeOmegaOperation / verifyChain",
+   "identifiers": [
+    "FileOmegaAuditLogStore",
+    "InMemoryOmegaAuditLogStore",
+    "authorizeOmegaOperation",
+    "verifyChain"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/governance-and-audit"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/audit-every-tool-call"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F18",
+   "name": "omega audit logs list|get",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "packages/cli/src/audit-command.ts",
+   "identifiers": [
+    "omega audit logs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/governance-and-audit"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/audit-every-tool-call"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F19",
+   "name": "Syscall table on the runtime tool path",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createSyscallTable, capabilitySet, capabilitiesFromAllowedTools, fullTrustCapabilitySet, runtime syscallTable/syscallPrincipal",
+   "identifiers": [
+    "createSyscallTable",
+    "capabilitySet",
+    "capabilitiesFromAllowedTools",
+    "fullTrustCapabilitySet",
+    "syscallTable",
+    "syscallPrincipal"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/governance-and-audit"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/audit-every-tool-call"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F20",
+   "name": "Durable permission queue plus CLI approval",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "FilePermissionStore, PermissionController, createPermissionApprovalHandler, createPermissionGuardedTool; omega permissions list|grants|approve|reject",
+   "identifiers": [
+    "omega permissions list",
+    "omega permissions grants",
+    "omega permissions approve",
+    "omega permissions reject",
+    "FilePermissionStore",
+    "PermissionController",
+    "createPermissionApprovalHandler",
+    "createPermissionGuardedTool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/tools/keep-approvals-across-restarts"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F21",
+   "name": "omega permissions watch",
+   "status": "static_only",
+   "placement": "EE",
+   "entry": "cli permissions watch",
+   "identifiers": [
+    "omega permissions watch"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "requires hosted pill"
+   ]
+  },
+  {
+   "feature": "tools-governance/F22",
+   "name": "Sandbox modes",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createSandbox (sandbox.ts:4933)",
+   "identifiers": [
+    "createSandbox"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F23",
+   "name": "Local sandbox path confinement",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "LocalSandbox.readFile/writeFile",
+   "identifiers": [
+    "LocalSandbox",
+    "readFile",
+    "writeFile"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F24",
+   "name": "Command allowlist/denylist",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "SandboxPolicy.commandAllowlist/commandDenylist",
+   "identifiers": [
+    "SandboxPolicy",
+    "commandAllowlist",
+    "commandDenylist"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F25",
+   "name": "inheritEnv / secretEnv",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "SandboxPolicy.inheritEnv/secretEnv",
+   "identifiers": [
+    "SandboxPolicy",
+    "inheritEnv",
+    "secretEnv"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F26",
+   "name": "Anti-leak protected paths and tokens",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "LocalSandbox antiLeak {forbiddenPaths, forbiddenCommandTokens, readOnlyPaths}",
+   "identifiers": [
+    "LocalSandbox",
+    "antiLeak",
+    "forbiddenPaths",
+    "forbiddenCommandTokens",
+    "readOnlyPaths"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F27",
+   "name": "Shell confinement (macOS seatbelt) + describeConfinement",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "LocalSandbox confineShell off|auto|required; describeConfinement()",
+   "identifiers": [
+    "LocalSandbox",
+    "confineShell",
+    "describeConfinement"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F28",
+   "name": "Protected .git mutation check",
+   "status": "broken",
+   "placement": "K",
+   "entry": "antiLeak forbiddenPaths ['.git'] (chat shape)",
+   "identifiers": [
+    "antiLeak",
+    "forbiddenPaths"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "help/known-issues"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F29",
+   "name": "Risk-graded command approval",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "LocalSandbox commandApproval, classifyOmegaCommandRisk, createOmegaWorkerCommandApproval",
+   "identifiers": [
+    "LocalSandbox",
+    "commandApproval",
+    "classifyOmegaCommandRisk",
+    "createOmegaWorkerCommandApproval"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F30",
+   "name": "Docker sandbox and container provider",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "DockerSandbox; harness-os/sandbox-docker/provider.ts",
+   "identifiers": [
+    "DockerSandbox"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/tools/sandboxes"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F31",
+   "name": "Harness-OS sandbox provider contract",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "@omega/core/harness-os-sandbox (packages/core/src/harness-os/sandbox/*)",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "components/sandbox"
+     ],
+     "anchor": "harness-sandbox-providers"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F32",
+   "name": "Full-access agent toolkit",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "createFullAccessAgentToolkit (agent-toolkit.ts:296)",
+   "identifiers": [
+    "createFullAccessAgentToolkit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/built-in-toolkit"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F33",
+   "name": "forge_tool (in-process forged tools)",
+   "status": "broken",
+   "placement": "K",
+   "entry": "createFullAccessAgentToolkit forge_tool (agent-toolkit.ts:59-140; forge-compile.ts:34-58)",
+   "identifiers": [
+    "createFullAccessAgentToolkit",
+    "forge_tool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "help/known-issues"
+     ]
+    },
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F34",
+   "name": "compose_tool composites",
+   "status": "broken",
+   "placement": "K",
+   "entry": "agent-toolkit.ts:141-230",
+   "identifiers": [
+    "compose_tool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "help/known-issues"
+     ]
+    },
+    {
+     "pages": [
+      "production/self-improvement"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F35",
+   "name": "narrowTools fail-closed",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/agent-harness narrowTools",
+   "identifiers": [
+    "narrowTools"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F36",
+   "name": "tool_search",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "toolkit tool_search",
+   "identifiers": [
+    "tool_search"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/built-in-toolkit"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F37",
+   "name": "MCP stdio client (tools, resources, prompts)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "McpStdioClient (mcp.ts:441)",
+   "identifiers": [
+    "McpStdioClient"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/mcp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F38",
+   "name": "MCP stdio env scrub",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "buildMcpStdioEnvironment (mcp.ts:414-439)",
+   "identifiers": [
+    "buildMcpStdioEnvironment"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/security"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F39",
+   "name": "importMcpTools trust semantics + approvals",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "importMcpTools (mcp.ts:1292, 1951-1996)",
+   "identifiers": [
+    "importMcpTools"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/mcp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F40",
+   "name": "MCP bridge plan",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "planMcpToolBridge / createMcpToolBridgePlan",
+   "identifiers": [
+    "planMcpToolBridge",
+    "createMcpToolBridgePlan"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/mcp"
+     ],
+     "anchor": "bridge-plans"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F41",
+   "name": "connectAndRegisterMcpServer + catalog",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "mcp-registry.ts:412, MCP_SERVER_CATALOG",
+   "identifiers": [
+    "MCP_SERVER_CATALOG"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/mcp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F42",
+   "name": "MCP HTTP client + OAuth login/logout",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "McpHttpClient; omega mcp login|logout",
+   "identifiers": [
+    "omega mcp login",
+    "omega mcp logout",
+    "McpHttpClient"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/mcp"
+     ],
+     "anchor": "http-and-oauth"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F43",
+   "name": "omega mcp CLI",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "packages/cli/src/mcp-command.ts",
+   "identifiers": [
+    "omega mcp"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/mcp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F44",
+   "name": "OpenAPI import",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "apiTools / importOpenApiTools (openapi.ts:153)",
+   "identifiers": [
+    "apiTools",
+    "importOpenApiTools"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/openapi"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/call-a-rest-api"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F45",
+   "name": "Governed tool admission (defineTool draft vs probes/admit)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "harness.defineTool / defineSkill (@omega/sdk defineHarness)",
+   "identifiers": [
+    "defineTool",
+    "defineSkill"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/skills"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/trial-a-tool-before-trusting-it"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F46",
+   "name": "examples/harness-os-tool-skill-memory",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "examples/harness-os-tool-skill-memory/index.mjs",
+   "identifiers": [
+    "examples/harness-os-tool-skill-memory/index.mjs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/skills"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/tools/trial-a-tool-before-trusting-it"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F47",
+   "name": "Memory write guards",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "scanSecretsAndPii, redactFindings, createMemoryWriteGate (@omega/memory/guards via harness-os-memory-guards)",
+   "identifiers": [
+    "scanSecretsAndPii",
+    "redactFindings",
+    "createMemoryWriteGate"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "memory/write-guards"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F48",
+   "name": "Tool-output secret screening on the runtime path",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "OmegaRuntime tool loop",
+   "identifiers": [
+    "OmegaRuntime"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/security"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F49",
+   "name": "GuardrailPolicy",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "DefineAgentOptions.guardrails / AgentSpec.guardrails (types.ts:523-527)",
+   "identifiers": [
+    "DefineAgentOptions",
+    "AgentSpec"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/security"
+     ],
+     "anchor": "guardrails"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F50",
+   "name": "agent-harness governance profile",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createHarnessAgent profile.governance {approval, syscallAudit, spendBudget}, modelPriceTable",
+   "identifiers": [
+    "createHarnessAgent",
+    "syscallAudit",
+    "spendBudget",
+    "modelPriceTable"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/benchmarking"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F51",
+   "name": "Governed browser agent (Playwright)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/browser-tools-provider createGovernedBrowserAgent",
+   "identifiers": [
+    "createGovernedBrowserAgent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/browser"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F52",
+   "name": "omega init --sandbox modes",
+   "status": "works_partial",
+   "placement": "I",
+   "entry": "packages/cli/src/init-command.ts sandboxForInit",
+   "identifiers": [
+    "sandboxForInit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "get-started/project-structure"
+     ],
+     "anchor": "sandbox-modes"
+    }
+   ]
+  },
+  {
+   "feature": "tools-governance/F53",
+   "name": "Runtime forge organ, specialist/organ/enum/capability admission, tool-repetition, anti-thrash guard, capability-packs",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "forge-tool.ts, runtime-tool-forge.ts, organ-admission.ts, specialist-admission.ts, enum-admission.ts, capability-admission.ts, tool-repetition.ts, anti-thrash-guard.ts",
+   "identifiers": [],
+   "destinations": []
+  },
+  {
+   "feature": "tools-governance/F54",
+   "name": "omega os connectors, omega gateway approve",
+   "status": "static_only",
+   "placement": "EE",
+   "entry": "cli os connectors (the approval callback is internal: packages/managed-client/src/approval-callback.ts, row sdk-agents-models/F46)",
+   "identifiers": [
+    "omega os connectors",
+    "omega gateway approve"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "requires hosted pill"
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F01",
+   "name": "runAgent single-agent loop",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/sdk runAgent (core framework.ts:1370)",
+   "identifiers": [
+    "runAgent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F02",
+   "name": "agent() spec builder",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/sdk agent",
+   "identifiers": [
+    "agent("
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F03",
+   "name": "tool() definition",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/sdk tool",
+   "identifiers": [
+    "tool("
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F04",
+   "name": "createOmega multi-agent app",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/sdk createOmega / OmegaApp.run(agentId,input)",
+   "identifiers": [
+    "createOmega",
+    "OmegaApp",
+    "agentId"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F05",
+   "name": "Tool input validation (default on in SDK path)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "RunAgentOptions.validateToolInput",
+   "identifiers": [
+    "RunAgentOptions",
+    "validateToolInput"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F06",
+   "name": "Tool approval gate",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "tool annotations.approval + approveTool option",
+   "identifiers": [
+    "approveTool"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F07",
+   "name": "maxTurns bound + final-response turn",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "RunAgentOptions.maxTurns (runtime.ts:1124 default 8)",
+   "identifiers": [
+    "RunAgentOptions",
+    "maxTurns"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/agents"
+     ]
+    },
+    {
+     "pages": [
+      "get-started/ways-to-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F08",
+   "name": "Abort via run.signal",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "runAgent(..., {run:{signal}})",
+   "identifiers": [
+    "runAgent"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/agents/cancel-a-run"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F09",
+   "name": "Usage aggregation",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "RunOutput.usage",
+   "identifiers": [
+    "RunOutput"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "how-to/agents/read-token-usage"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F10",
+   "name": "OpenAPI import as tools",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core apiTools",
+   "identifiers": [
+    "apiTools"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/openapi"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F11",
+   "name": "Structured output (prompt-only JSON contract)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/core jsonObjectOutput/jsonArrayOutput/structuredOutput + OmegaApp.runJson",
+   "identifiers": [
+    "jsonObjectOutput",
+    "jsonArrayOutput",
+    "structuredOutput",
+    "OmegaApp",
+    "runJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/structured-output"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F12",
+   "name": "Sessions",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "OmegaApp.session({id}) / OmegaSession.run/runJson",
+   "identifiers": [
+    "OmegaApp",
+    "OmegaSession",
+    "runJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/short-term-memory"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/agents/continue-a-conversation"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F13",
+   "name": "Agent handoffs (omega_handoff + maxHandoffs routing)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "DefineAgentOptions.handoffs + OmegaAppRunOptions.maxHandoffs (framework.ts:941-980)",
+   "identifiers": [
+    "DefineAgentOptions",
+    "OmegaAppRunOptions",
+    "maxHandoffs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/handoffs-and-teams"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F14",
+   "name": "Streaming callback",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "run.onModelStreamEvent / RuntimeStreamingMode",
+   "identifiers": [
+    "onModelStreamEvent",
+    "RuntimeStreamingMode"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/streaming"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F15",
+   "name": "Stream helpers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "streamModelResponse, collectModelStream, isStreamingModelProvider, modelStreamEventToJson",
+   "identifiers": [
+    "streamModelResponse",
+    "collectModelStream",
+    "isStreamingModelProvider",
+    "modelStreamEventToJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/streaming"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F16",
+   "name": "Model router / fallback",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "@omega/core modelRouter (framework.ts:2439)",
+   "identifiers": [
+    "modelRouter"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/models-and-providers"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/fall-back-between-models"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/retry-failed-model-calls"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F17",
+   "name": "Retry wrapper",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createRetryingModelProvider, isTransientModelError, modelRetryDelayMs, resolveModelTransportRetryPolicy",
+   "identifiers": [
+    "createRetryingModelProvider",
+    "isTransientModelError",
+    "modelRetryDelayMs",
+    "resolveModelTransportRetryPolicy"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/models-and-providers"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/fall-back-between-models"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/retry-failed-model-calls"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F18",
+   "name": "vendor:model zero-config provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/core createProviderFromModel (models.ts:2203)",
+   "identifiers": [
+    "createProviderFromModel"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F19",
+   "name": "Chat Completions provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "ChatCompletionsCompatibleProvider",
+   "identifiers": [
+    "ChatCompletionsCompatibleProvider"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F20",
+   "name": "OpenAI Responses provider",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "StructuredResponsesProvider",
+   "identifiers": [
+    "StructuredResponsesProvider"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F21",
+   "name": "Anthropic Messages provider",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "AnthropicMessagesProvider",
+   "identifiers": [
+    "AnthropicMessagesProvider"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F22",
+   "name": "Echo provider",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "EchoModelProvider / echoModel(id)",
+   "identifiers": [
+    "EchoModelProvider",
+    "echoModel"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F23",
+   "name": "Framework model helpers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "chatCompletionsModel, gatewayModel, structuredResponsesModel",
+   "identifiers": [
+    "chatCompletionsModel",
+    "gatewayModel",
+    "structuredResponsesModel"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F24",
+   "name": "Vertex Gemini compat provider (house model)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createVertexGeminiProvider (vertex-auth.ts:120)",
+   "identifiers": [
+    "createVertexGeminiProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/vertex-ai"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F25",
+   "name": "Vertex native streaming provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createVertexGeminiStreamingProvider",
+   "identifiers": [
+    "createVertexGeminiStreamingProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/vertex-ai"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F26",
+   "name": "Vertex auth/credentials helpers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createServiceAccountTokenSource, vertexGeminiProviderId, resolveVertexCredentialsPath, requireVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS",
+   "identifiers": [
+    "createServiceAccountTokenSource",
+    "vertexGeminiProviderId",
+    "resolveVertexCredentialsPath",
+    "requireVertexCredentialsPath",
+    "VERTEX_CREDENTIAL_ENV_KEYS"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/vertex-ai"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F27",
+   "name": "Spend budgets on providers",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createSpendBudgetLedger, createSpendBudgetedModelProvider, runAgent({spendBudget}), knownModelPrice",
+   "identifiers": [
+    "createSpendBudgetLedger",
+    "createSpendBudgetedModelProvider",
+    "runAgent",
+    "spendBudget",
+    "knownModelPrice"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F28",
+   "name": "Prompt registry",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "InMemoryPromptRegistry, FilePromptRegistry, renderPromptVersion, diffPromptVersions, createPromptVersionFromAgentSpec, applyPromptVersionToAgentSpec, summarizePromptVersion, promptVersionToJson",
+   "identifiers": [
+    "InMemoryPromptRegistry",
+    "FilePromptRegistry",
+    "renderPromptVersion",
+    "diffPromptVersions",
+    "createPromptVersionFromAgentSpec",
+    "applyPromptVersionToAgentSpec",
+    "summarizePromptVersion",
+    "promptVersionToJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/prompts"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/version-prompts"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F29",
+   "name": "Runtime route policy (self-improving routing)",
+   "status": "broken",
+   "placement": "K",
+   "entry": "OmegaRuntimeOptions.routePolicyStore + FileModelRoutePolicyStore (runtime.ts:1172-1196)",
+   "identifiers": [
+    "OmegaRuntimeOptions",
+    "routePolicyStore",
+    "FileModelRoutePolicyStore"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "help/known-issues"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F30",
+   "name": "@omega/model-chat-provider",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createOmegaChatModelProvider, createOmegaChatModelProviderFromEnv, runOmegaChatModelProviderConformanceKit, omegaChatModelProviderKit, isOmegaChatModelProvider",
+   "identifiers": [
+    "createOmegaChatModelProvider",
+    "createOmegaChatModelProviderFromEnv",
+    "runOmegaChatModelProviderConformanceKit",
+    "omegaChatModelProviderKit",
+    "isOmegaChatModelProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F31",
+   "name": "@omega/model-response-provider",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createOmegaResponseModelProvider(+FromEnv, kit), isOmegaResponseModelProvider",
+   "identifiers": [
+    "createOmegaResponseModelProvider",
+    "FromEnv",
+    "isOmegaResponseModelProvider"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F32",
+   "name": "@omega/model-provider-adapter",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createOmegaModelProviderAdapter, createOmegaModelProviderConformanceKitOptions, runOmegaModelProviderConformanceKit, isOmegaModelProviderAdapter, ./cli modelProviderKitCli/runModelProviderKitExport",
+   "identifiers": [
+    "createOmegaModelProviderAdapter",
+    "createOmegaModelProviderConformanceKitOptions",
+    "runOmegaModelProviderConformanceKit",
+    "isOmegaModelProviderAdapter",
+    "modelProviderKitCli",
+    "runModelProviderKitExport"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F33",
+   "name": "omega model smoke",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega model smoke [echo|chat-completions-compatible|responses-compatible]",
+   "identifiers": [
+    "omega model smoke"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F34",
+   "name": "omega model smoke-suite",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega model smoke-suite [--require-live]",
+   "identifiers": [
+    "omega model smoke-suite"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F35",
+   "name": "omega model conformance",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega model conformance ... --require-live --out/--report-out/--proof-out",
+   "identifiers": [
+    "omega model conformance"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F36",
+   "name": "omega model kit",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "omega model kit <kit-module>",
+   "identifiers": [
+    "omega model kit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/models/bring-your-own-provider"
+     ]
+    },
+    {
+     "pages": [
+      "contributing/build-an-integration"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F37",
+   "name": "omega model route-optimize / route-policy",
+   "status": "works_partial",
+   "placement": "K",
+   "entry": "omega model route-optimize; route-policy apply|list|get|promote",
+   "identifiers": [
+    "omega model route-optimize"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/cost-and-budgets"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F38",
+   "name": "omega models / model list",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega models [--json], omega model list|catalog",
+   "identifiers": [
+    "omega models",
+    "omega model list",
+    "omega model catalog"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/cli/model"
+     ]
+    },
+    {
+     "pages": [
+      "help/troubleshooting/diagnostics"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F39",
+   "name": "omega prompt CLI",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega prompt from-spec|version|list|get|render|diff",
+   "identifiers": [
+    "omega prompt from-spec",
+    "omega prompt version",
+    "omega prompt list",
+    "omega prompt get",
+    "omega prompt render",
+    "omega prompt diff"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/prompts"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/models/version-prompts"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F40",
+   "name": "omega provider CLI",
+   "status": "works_partial",
+   "placement": "N",
+   "entry": "omega provider list|catalog|add|capabilities|check|default|remove",
+   "identifiers": [
+    "omega provider list",
+    "omega provider catalog",
+    "omega provider add",
+    "omega provider capabilities",
+    "omega provider check",
+    "omega provider default",
+    "omega provider remove"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "components/models-and-providers"
+     ],
+     "anchor": "register-from-the-cli"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F41",
+   "name": "omega doctor vendor list",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "omega doctor --json",
+   "identifiers": [
+    "omega doctor"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/cli/model"
+     ]
+    },
+    {
+     "pages": [
+      "help/troubleshooting/diagnostics"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F42",
+   "name": "SDK LLM examples",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "packages/sdk/examples/llm-agent.mjs, examples/minimal-agent-runagent.mjs",
+   "identifiers": [
+    "packages/sdk/examples/llm-agent.mjs",
+    "examples/minimal-agent-runagent.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition"
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F43",
+   "name": "Governed process quickstart",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "defineHarness().start(), harness.defineAgentProcess, ctx.verify",
+   "identifiers": [
+    "defineHarness",
+    "defineAgentProcess"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/governed-processes"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F44",
+   "name": "Governed SDK exports via harness handle",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "harness.runGovernedCommand, harness.defineSociety, harness.defineMemoryView, toManagedAgentSpec",
+   "identifiers": [
+    "runGovernedCommand",
+    "defineSociety",
+    "defineMemoryView",
+    "toManagedAgentSpec"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/governed-processes"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F45",
+   "name": "Internal managed-service client",
+   "status": "works_partial",
+   "placement": "X",
+   "entry": "packages/managed-client/src/client.ts (internal): OmegaClient, OmegaApiError, isOmegaApiError",
+   "identifiers": [
+    "OmegaClient",
+    "OmegaApiError",
+    "isOmegaApiError"
+   ],
+   "destinations": []
+  },
+  {
+   "feature": "sdk-agents-models/F46",
+   "name": "Internal approval callback",
+   "status": "static_only",
+   "placement": "X",
+   "entry": "packages/managed-client/src/approval-callback.ts (internal): sendWorkspaceApprovalDecisionCallback etc.",
+   "identifiers": [
+    "sendWorkspaceApprovalDecisionCallback"
+   ],
+   "destinations": []
+  },
+  {
+   "feature": "sdk-agents-models/F47",
+   "name": "Guardrails",
+   "status": "works_e2e",
+   "placement": "K",
+   "entry": "DefineAgentOptions.guardrails / AgentSpec.guardrails",
+   "identifiers": [
+    "DefineAgentOptions",
+    "AgentSpec"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "production/security"
+     ],
+     "anchor": "guardrails"
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F48",
+   "name": "SDK surface manifest",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "PUBLIC_SDK_VALUE_EXPORTS",
+   "identifiers": [
+    "PUBLIC_SDK_VALUE_EXPORTS"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "reference/sdk/index"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "sdk-agents-models/F49",
+   "name": "Live vendor wire behaviour",
+   "status": "untested_needs_live_model",
+   "placement": "K",
+   "entry": "Anthropic/OpenAI/Groq/etc. live endpoints",
+   "identifiers": [
+    "OpenAI"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/models/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-webhook-registry",
+   "name": "Signed-webhook ingress registry (echo/HMAC platform)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/gateway createGatewayWebhookRegistry, signHmacHeader, verifyHmacSignature, hmacSha256Hex, decodeEchoBody, ECHO_PLATFORM, GATEWAY_SIGNATURE_HEADER",
+   "identifiers": [
+    "createGatewayWebhookRegistry",
+    "signHmacHeader",
+    "verifyHmacSignature",
+    "hmacSha256Hex",
+    "decodeEchoBody",
+    "ECHO_PLATFORM",
+    "GATEWAY_SIGNATURE_HEADER"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/signed-webhooks"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/deploy/verify-signed-webhooks"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-runner",
+   "name": "GatewayRunner (authorize→session→dedupe→brain)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createGatewayRunner, ERROR_REPLY, buildSessionKey",
+   "identifiers": [
+    "createGatewayRunner",
+    "ERROR_REPLY",
+    "buildSessionKey"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/gateway"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-telegram-webhook",
+   "name": "Telegram webhook transport + streaming edit delivery",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createTelegramAdapter, decodeTelegramUpdate, verifyTelegramSecretToken, TELEGRAM_PLATFORM, TELEGRAM_SECRET_TOKEN_HEADER, deliverStreaming, chunkMessage",
+   "identifiers": [
+    "createTelegramAdapter",
+    "decodeTelegramUpdate",
+    "verifyTelegramSecretToken",
+    "TELEGRAM_PLATFORM",
+    "TELEGRAM_SECRET_TOKEN_HEADER",
+    "deliverStreaming",
+    "chunkMessage"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-telegram-poller",
+   "name": "Telegram long-poll ingress",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "createTelegramPoller, pollTelegramOnce, parseTelegramUpdate, buildSendMessageRequest",
+   "identifiers": [
+    "createTelegramPoller",
+    "pollTelegramOnce",
+    "parseTelegramUpdate",
+    "buildSendMessageRequest"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-slack",
+   "name": "Slack Events API adapter",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createSlackAdapter, decodeSlackEvent, verifySlackSignature, slackUrlVerificationIntercept, SLACK_PLATFORM, SLACK_SIGNATURE_HEADER, SLACK_TIMESTAMP_HEADER, SLACK_REPLAY_WINDOW_SEC",
+   "identifiers": [
+    "createSlackAdapter",
+    "decodeSlackEvent",
+    "verifySlackSignature",
+    "slackUrlVerificationIntercept",
+    "SLACK_PLATFORM",
+    "SLACK_SIGNATURE_HEADER",
+    "SLACK_TIMESTAMP_HEADER",
+    "SLACK_REPLAY_WINDOW_SEC"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/slack"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/channels/whatsapp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-whatsapp",
+   "name": "WhatsApp Cloud API adapter",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createWhatsAppAdapter, decodeWhatsAppMessage, verifyWhatsAppSignature, whatsAppChallenge, WHATSAPP_PLATFORM, WHATSAPP_SIGNATURE_HEADER",
+   "identifiers": [
+    "createWhatsAppAdapter",
+    "decodeWhatsAppMessage",
+    "verifyWhatsAppSignature",
+    "whatsAppChallenge",
+    "WHATSAPP_PLATFORM",
+    "WHATSAPP_SIGNATURE_HEADER"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/slack"
+     ]
+    },
+    {
+     "pages": [
+      "integrations/channels/whatsapp"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-pairing",
+   "name": "Pairing gate + identity store",
+   "status": "works_e2e",
+   "placement": "I",
+   "entry": "createPairingGate, createPairingStore, createGatewayIdentityStore, generatePairingCode, defaultChallengeMessage",
+   "identifiers": [
+    "createPairingGate",
+    "createPairingStore",
+    "createGatewayIdentityStore",
+    "generatePairingCode",
+    "defaultChallengeMessage"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/gateway"
+     ],
+     "anchor": "pairing"
+    },
+    {
+     "pages": [
+      "how-to/deploy/pair-users-with-a-bot"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-fs-stores",
+   "name": "Gateway fs config/pairing/identity stores",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "createFsPairingStore, createFsPairingPersistence, createFsIdentityStore, createFsIdentityPersistence, gatewayHomeDir, gatewayPairingSalt, loadGatewayConfig, saveGatewayPlatform, removeGatewayPlatform",
+   "identifiers": [
+    "createFsPairingStore",
+    "createFsPairingPersistence",
+    "createFsIdentityStore",
+    "createFsIdentityPersistence",
+    "gatewayHomeDir",
+    "gatewayPairingSalt",
+    "loadGatewayConfig",
+    "saveGatewayPlatform",
+    "removeGatewayPlatform"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/gateway"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/gw-signature",
+   "name": "Signature helpers",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "hmacSha256Hex, signHmacHeader, verifyHmacSignature, verifySecretToken",
+   "identifiers": [
+    "hmacSha256Hex",
+    "signHmacHeader",
+    "verifyHmacSignature",
+    "verifySecretToken"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/signed-webhooks"
+     ]
+    },
+    {
+     "pages": [
+      "how-to/deploy/verify-signed-webhooks"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/cli-gateway-run",
+   "name": "omega gateway --platform telegram (local self-hosted DM bot)",
+   "status": "works_partial",
+   "placement": "E",
+   "entry": "node packages/cli/dist/index.js gateway --platform telegram --allow <id> [--backend …] (packages/cli/src/gateway/gateway-command.ts:30)",
+   "identifiers": [
+    "omega gateway"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/cli-gateway-manage",
+   "name": "omega gateway connect|status|disconnect|approve|list",
+   "status": "works_partial",
+   "placement": "EE",
+   "entry": "packages/cli/src/gateway/gateway-manage.ts:47",
+   "identifiers": [
+    "omega gateway connect",
+    "omega gateway status",
+    "omega gateway disconnect",
+    "omega gateway approve",
+    "omega gateway list"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/channels/gateway"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rt-adapter",
+   "name": "Realtime adapter core (descriptor, provider adapter, binding, credentials, conformance, evidence/proof)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/realtime-adapter createOmegaRealtimeAdapterDescriptor, createOmegaRealtimeProviderAdapter, createOmegaRealtimeAdapterBinding, resolveOmegaRealtimeAdapterCredentials, runOmegaRealtimeAdapterConformance, omegaRealtimeAdapterConformanceReportToReleaseEvidence, omegaRealtimeAdapterConformanceReportToProofReceipt",
+   "identifiers": [
+    "createOmegaRealtimeAdapterDescriptor",
+    "createOmegaRealtimeProviderAdapter",
+    "createOmegaRealtimeAdapterBinding",
+    "resolveOmegaRealtimeAdapterCredentials",
+    "runOmegaRealtimeAdapterConformance",
+    "omegaRealtimeAdapterConformanceReportToReleaseEvidence",
+    "omegaRealtimeAdapterConformanceReportToProofReceipt"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/realtime/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rt-kit",
+   "name": "Realtime provider conformance kit + bin omega-realtime-provider-kit",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "runOmegaRealtimeProviderConformanceKit (realtime-adapter/src/index.ts:675), realtime-adapter/dist/cli.js (realtimeProviderKitCli, runRealtimeProviderKitExport)",
+   "identifiers": [
+    "runOmegaRealtimeProviderConformanceKit",
+    "realtimeProviderKitCli",
+    "runRealtimeProviderKitExport"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/realtime/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rt-replay-driver",
+   "name": "Realtime session portable replay driver",
+   "status": "static_only",
+   "placement": "K",
+   "entry": "createOmegaRealtimeSessionPortableReplayDriver, OMEGA_REALTIME_SESSION_PORTABLE_REPLAY_DRIVER_PROTOCOL",
+   "identifiers": [
+    "createOmegaRealtimeSessionPortableReplayDriver",
+    "OMEGA_REALTIME_SESSION_PORTABLE_REPLAY_DRIVER_PROTOCOL"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/realtime/realtime-rooms"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rt-room",
+   "name": "Room realtime provider (LiveKit-shaped room, data channel, credentials)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/realtime-room-provider createOmegaRoomRealtimeProvider (src/index.ts:120), createOmegaRoomRealtimeBinding, createOmegaRoomRealtimeAdapterConfig, resolveOmegaRoomRealtimeCredentials, assertOmegaRoomRealtimeCredentialReadiness, runOmegaRoomRealtimeProviderConformance; core createRealtimeRoomDataChannelAdapter (core/src/realtime.ts:2599)",
+   "identifiers": [
+    "createOmegaRoomRealtimeProvider",
+    "createOmegaRoomRealtimeBinding",
+    "createOmegaRoomRealtimeAdapterConfig",
+    "resolveOmegaRoomRealtimeCredentials",
+    "assertOmegaRoomRealtimeCredentialReadiness",
+    "runOmegaRoomRealtimeProviderConformance",
+    "createRealtimeRoomDataChannelAdapter"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/realtime/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rt-telephony",
+   "name": "Telephony realtime provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/realtime-telephony-provider createOmegaTelephonyRealtimeProvider (src/index.ts:128), createOmegaTelephonyCallBinding, createOmegaTelephonyRoomConfig, createOmegaTelephonyStatsPoller, resolveOmegaTelephonyRealtimeCredentials, runOmegaTelephonyRealtimeProviderConformance",
+   "identifiers": [
+    "createOmegaTelephonyRealtimeProvider",
+    "createOmegaTelephonyCallBinding",
+    "createOmegaTelephonyRoomConfig",
+    "createOmegaTelephonyStatsPoller",
+    "resolveOmegaTelephonyRealtimeCredentials",
+    "runOmegaTelephonyRealtimeProviderConformance"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/realtime/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rt-web",
+   "name": "Web/WebRTC realtime provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/realtime-web-provider createOmegaWebRealtimeProvider (src/index.ts:176), createOmegaWebRealtimeBinding, createOmegaWebRealtimeTrackBinding, createOmegaWebRealtimeFrameSource, createOmegaWebRealtimeStatsPoller, createOmegaWebRealtimeInterruptController (:344), createOmegaWebRealtimeRoomConfig, resolveOmegaWebRealtimeCredentials, runOmegaWebRealtimeProviderConformance",
+   "identifiers": [
+    "createOmegaWebRealtimeProvider",
+    "createOmegaWebRealtimeBinding",
+    "createOmegaWebRealtimeTrackBinding",
+    "createOmegaWebRealtimeFrameSource",
+    "createOmegaWebRealtimeStatsPoller",
+    "createOmegaWebRealtimeInterruptController",
+    "createOmegaWebRealtimeRoomConfig",
+    "resolveOmegaWebRealtimeCredentials",
+    "runOmegaWebRealtimeProviderConformance"
+   ],
+   "destinations": [
+    {
+     "glob": "integrations/realtime/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rb-adapter",
+   "name": "Robotics adapter (descriptor, binding, conformance, evidence) + bin omega-robotics-provider-kit",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/robotics-adapter createOmegaRoboticsAdapterDescriptor, createOmegaRoboticsProviderAdapter, createOmegaRoboticsAdapterBinding, runOmegaRoboticsAdapterConformance (src/index.ts:333), runOmegaRoboticsProviderConformanceKit, report→release evidence/proof; dist/cli.js",
+   "identifiers": [
+    "createOmegaRoboticsAdapterDescriptor",
+    "createOmegaRoboticsProviderAdapter",
+    "createOmegaRoboticsAdapterBinding",
+    "runOmegaRoboticsAdapterConformance",
+    "runOmegaRoboticsProviderConformanceKit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/robotics/ros2"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/rb-ros2",
+   "name": "ROS2 robotics provider",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/robotics-ros2-provider createOmegaRos2RoboticsProvider (src/index.ts:137), createOmegaRos2RoboticsBinding, createOmegaRos2RoboticsAdapterConfig, createOmegaRos2RoboticsProviderConformanceKitOptions, runOmegaRos2RoboticsProviderConformanceKit (:277), OMEGA_ROBOTICS_ROS2_* constants",
+   "identifiers": [
+    "createOmegaRos2RoboticsProvider",
+    "createOmegaRos2RoboticsBinding",
+    "createOmegaRos2RoboticsAdapterConfig",
+    "createOmegaRos2RoboticsProviderConformanceKitOptions",
+    "runOmegaRos2RoboticsProviderConformanceKit",
+    "OMEGA_ROBOTICS_ROS2_"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/robotics/ros2"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/cw-lib",
+   "name": "Code-worker adapter library (manifest, lane policy, subagent profile, kit result, terminal worker profile)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "@omega/code-worker-adapter createOmegaCodeWorkerAdapterManifest (src/index.ts:261), createOmegaTerminalWorkerProfile (:288), createOmegaCodeWorkerLanePolicy, createOmegaCodeWorkerAdapterSubagentProfile, createOmegaCodeWorkerAdapterKitResult (:524), parse/is/toJson/summarize helpers, protocol + required-evidence constants",
+   "identifiers": [
+    "createOmegaCodeWorkerAdapterManifest",
+    "createOmegaTerminalWorkerProfile",
+    "createOmegaCodeWorkerLanePolicy",
+    "createOmegaCodeWorkerAdapterSubagentProfile",
+    "createOmegaCodeWorkerAdapterKitResult",
+    "toJson"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/code-workers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/cw-kit-cli",
+   "name": "omega-code-worker-adapter-kit bin + omega delegated-work code-worker-admit",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "code-worker-adapter/dist/cli.js manifest|terminal-profile|run; omega delegated-work code-worker-admit",
+   "identifiers": [
+    "omega delegated-work code-worker-admit"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "integrations/tools/code-workers"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/pkg-tests",
+   "name": "Area package vitest suites",
+   "status": "works_e2e",
+   "placement": "X",
+   "entry": "vitest run for gateway, cli/src/gateway, realtime-adapter, room, telephony, web, robotics-adapter, ros2, code-worker-adapter",
+   "identifiers": [],
+   "destinations": []
+  },
+  {
+   "feature": "integrations-examples/ex-harness-os",
+   "name": "Harness OS examples (quickstart seed/recover, one-file agent, tool+skill+memory)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "examples/harness-os-{quickstart,one-file-agent,tool-skill-memory}/index.mjs",
+   "identifiers": [],
+   "destinations": [
+    {
+     "pages": [
+      "orchestration/governed-processes"
+     ]
+    }
+   ],
+   "unplaced": [
+    "examples disposition"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-sdk-quickstart",
+   "name": "SDK governed agent quickstart (examples.md #1)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "packages/sdk/examples/quickstart.mjs",
+   "identifiers": [
+    "packages/sdk/examples/quickstart.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-quickstart-ts",
+   "name": "Framework bundle quickstart",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/quickstart.ts (tsx)",
+   "identifiers": [
+    "examples/quickstart.ts"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-runtime-workflow-providers",
+   "name": "Runtime adapter + workflow provider smokes",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/runtime-adapter/{operator-smoke,neutral-adapter}.ts, examples/workflow-{local,graph}-provider/smoke.ts",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-json-fixtures",
+   "name": "Portable JSON fixtures through the OSS CLI (echo)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/omega.{workflow,workflow.eval,eval,optimize,workflow.optimize,simulation,approval.workflow}.json",
+   "identifiers": [],
+   "destinations": [
+    {
+     "glob": "reference/file-formats/*"
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-knowledge",
+   "name": "Knowledge memory build + recall",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/knowledge/build-knowledge-memory.mjs, knowledge-recall.mjs",
+   "identifiers": [
+    "examples/knowledge/build-knowledge-memory.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-voice-evolve",
+   "name": "Voice evolution loop (deterministic mode)",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/voice-evolve.mjs (tsx)",
+   "identifiers": [
+    "examples/voice-evolve.mjs"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-multinode",
+   "name": "Multinode tenant-lease reference node + router (SQLite)",
+   "status": "works_e2e",
+   "placement": "E",
+   "entry": "examples/multinode/node.mjs, router.mjs",
+   "identifiers": [
+    "examples/multinode/node.mjs"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "deploy/multinode"
+     ]
+    }
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-sib",
+   "name": "Self-improvement benchmark fixture → import → gate → release",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/self-improvement-benchmark/* via omega bench self-improvement-import/-gate + omega release create",
+   "identifiers": [
+    "omega bench self-improvement-import",
+    "omega release create"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-terminal-bench-keyless",
+   "name": "Terminal-Bench keyless pieces",
+   "status": "works_e2e",
+   "placement": "N",
+   "entry": "examples/terminal-bench/omega_tb_agent_selftest.py, tb-diagnose.mjs, bridge syntax",
+   "identifiers": [
+    "examples/terminal-bench/omega_tb_agent_selftest.py"
+   ],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-key-guarded",
+   "name": "Key-needing examples (guards)",
+   "status": "untested_needs_live_model",
+   "placement": "N",
+   "entry": "chat-evolve, real-*.mjs, society/run-society-live, rsi demos, governed-browser-agent-demo, head-to-head *.mjs/*.py, fleet-evolve",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/ex-internal-tooling",
+   "name": "RSI/TB internal tooling",
+   "status": "static_only",
+   "placement": "N",
+   "entry": "examples/rsi/{bootstrap,self-develop,framework-rsi,society-improve,society-improve-batch}.mjs, rsi/tb2-*.sh, terminal-bench/run-*.sh, omega_tb_agent.py",
+   "identifiers": [],
+   "destinations": [],
+   "unplaced": [
+    "examples disposition table"
+   ]
+  },
+  {
+   "feature": "integrations-examples/docs-build-cmd",
+   "name": "Documented build command for examples (core + sdk only)",
+   "status": "static_only",
+   "placement": "E",
+   "entry": "docs/public-docs/examples.md:11",
+   "identifiers": [
+    "pnpm build"
+   ],
+   "destinations": [
+    {
+     "pages": [
+      "get-started/installation"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/get-started/migrate/from-google-adk.md": {
+      "packages/core/src/agent-as-tool.ts:121-146": [{ "text": "/**", "sha": "f0b2f5b6955f" }],
+      "packages/core/src/agent-as-tool.ts:178": [{ "text": "export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue>(", "sha": "e3863a233dad" }],
+      "packages/core/src/framework.ts:1017-1018": [{ "text": "*/", "sha": "e41b9a127539" }],
+      "packages/core/src/framework.ts:3740-3798": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "6f9bbca694c6" }],
+      "packages/core/src/framework.ts:3802-3815": [{ "text": "...frameworkWorkflowMetadata(options.metadata, protocol)", "sha": "02bd4bd54835" }],
+      "packages/core/src/framework.ts:4196-4210": [{ "text": "}", "sha": "d45fa8548292" }],
+      "packages/core/src/remote-a2a-agent.ts:13-25": [{ "text": "/** {@link remoteA2aAgent} options. Give `client`, or `clientOptions` to build an `A2AHttpClient` (card/url). */", "sha": "efa47a6e6797" }],
+      "packages/core/src/remote-a2a-agent.ts:64-70": [{ "text": "", "sha": "0747989b3a84" }],
+      "packages/core/src/remote-a2a-agent.ts:64-75": [{ "text": "", "sha": "7ef80e3db9e7" }],
+      "packages/core/src/runtime-middleware.ts:105-224": [{ "text": "/**", "sha": "434d161a3b45" }],
+      "packages/core/src/swarm.ts:72": [{ "text": "export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm {", "sha": "ca82d15b0c7c" }],
+      "packages/core/src/workflow-loop-graph.ts:12-20": [{ "text": "export interface AgentWorkflowLoop {", "sha": "2ca19c9f4d39" }],
+      "packages/core/src/workflow-loop-graph.ts:12-23": [{ "text": "export interface AgentWorkflowLoop {", "sha": "ef9d03de2ce8" }],
+      "packages/core/src/workflow-loop-graph.ts:72-80": [{ "text": "export function workflowLoopEdge(source: string, target: string, options: WorkflowLoopEdgeOptions): AgentWorkflowEdge {", "sha": "0ef8a9780ed4" }],
+      "packages/core/src/workflow-step-hooks.ts:134-150": [{ "text": "export interface WorkflowStepHooks {", "sha": "2d55c545f952" }],
+      "packages/core/src/workflow.ts:128-135": [{ "text": "/**", "sha": "c79b608e59d0" }],
+      "packages/core/src/workflow.ts:236-241": [{ "text": "/**", "sha": "374c582e4f05" }],
+      "packages/core/src/workflow.ts:242-249": [{ "text": "/**", "sha": "4702b95c61d9" }],
+      "packages/core/src/workflow.ts:250-258": [{ "text": "/**", "sha": "d5535d9e4607" }],
+      "packages/core/src/workflow.ts:309-320": [{ "text": "/**", "sha": "adcf59111eff" }],
+      "packages/core/src/workflow.ts:3675-3684": [{ "text": "const reduce = ownField(node, \"reduce\");", "sha": "5e312d92bc7d" }]
+    }
+  }
+}

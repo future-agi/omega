@@ -1,0 +1,22 @@
+# A LiteLLM proxy config that fronts a local Ollama: one chat model and one embedding model, behind
+# an OpenAI-compatible /v1 with a key. Used by integrations/models/openai-compatible and by
+# packages/core/src/openai-compatible-litellm.live.test.ts. Start it with (from the repository root):
+#
+#   docker run -d --name omega-litellm -p 54000:4000 -m 1g \
+#     -e LITELLM_MASTER_KEY=sk-local-test \
+#     -v "$PWD/examples/docs/integrations/models/local/litellm.yaml:/app/config.yaml:ro" \
+#     ghcr.io/berriai/litellm:v1.103.3 --config /app/config.yaml --port 4000
+#
+# host.docker.internal is the machine Docker runs on, where `ollama serve` listens on 11434.
+model_list:
+  - model_name: local-chat
+    litellm_params:
+      model: ollama_chat/qwen2.5:0.5b
+      api_base: http://host.docker.internal:11434
+  - model_name: local-embed
+    litellm_params:
+      model: ollama/nomic-embed-text
+      api_base: http://host.docker.internal:11434
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

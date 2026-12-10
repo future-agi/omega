@@ -1,0 +1,68 @@
+name: Feature request
+description: Propose a capability for the public runtime, CLI/TUI, SDK, or providers.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is the **open-core framework**. The hosted control plane,
+        Console, billing, identity, and desktop client live in a separate private
+        repository, so requests for those belong to the product, not here. See
+        [the open-core boundary](../../docs/OPEN-CORE-BOUNDARY.md).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: >
+        What are you unable to do today? Describe the situation, not the solution —
+        it is common for the best fix to differ from the one first imagined.
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do instead today
+      description: >
+        The current workaround, if any, and why it is not good enough. "There is
+        none" is a legitimate and useful answer.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed shape
+      description: >
+        Optional. If you have an API, flag, or contract in mind, sketch it —
+        ideally as the code you wish you could write.
+      render: typescript
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI / TUI
+        - Core runtime
+        - SDK / public contracts
+        - Memory
+        - Society / multi-agent
+        - Self-improvement (RSI)
+        - Tools / MCP
+        - Model providers
+        - Benchmarks / harnesses
+        - Documentation
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: This belongs to the public framework, not the hosted product.
+          required: true
+        - label: I searched existing issues and discussions.
+          required: true

@@ -1,0 +1,11 @@
+.skip-link{position:absolute;left:12px;top:-100px;z-index:100;padding:8px 14px;border-radius:8px;
+  background:var(--fg);color:var(--bg);font-size:14px;font-weight:600}
+.skip-link:focus{top:12px;text-decoration:none}
+.banner{position:relative;display:flex;align-items:center;justify-content:center;min-height:36px;padding:6px 48px;
+  background:var(--accent-soft);border-bottom:1px solid var(--border);font-size:13.5px;line-height:1.4;text-align:center}
+.banner p{margin:0}
+.banner a{font-weight:600;white-space:nowrap}
+.banner-close{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;
+  width:28px;height:28px;padding:0;border:0;border-radius:6px;background:none;color:var(--fg-soft);cursor:pointer}
+.banner-close:hover{background:var(--bg);color:var(--fg)}
+.banner-off .banner{display:none}

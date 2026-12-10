@@ -1,0 +1,9 @@
+// The Prefer header of a request that asks the server for an early head: the tokens a caller sent stay and
+// `respond-early` joins them once.
+
+/** The Prefer value with `respond-early` added: the given tokens in order, comma-joined, without a repeated `respond-early`. */
+export function withRespondEarly(given: string | null | undefined): string {
+  const tokens = (given ?? "").split(",").map((token) => token.trim()).filter((token) => token !== "");
+  if (!tokens.some((token) => token.toLowerCase() === "respond-early")) tokens.push("respond-early");
+  return tokens.join(", ");
+}

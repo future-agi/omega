@@ -1,0 +1,1 @@
+Could we get keyboard shortcuts for moving a task between columns?

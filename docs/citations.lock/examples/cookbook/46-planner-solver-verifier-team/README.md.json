@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/46-planner-solver-verifier-team/README.md": {
+      "packages/core/src/agent-tool-allowlist.ts:31-33": [{ "text": "export function multiAgentRunSpec(spec: AgentSpec, multiAgent: boolean): AgentSpec {", "sha": "b0ea743bfe68" }],
+      "packages/core/src/framework.ts:2385-2387": [{ "text": "workflow: OmegaWorkflowLike,", "sha": "4e6d73c0e445" }],
+      "packages/core/src/framework.ts:3740-3815": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "2f1128a7daf4" }],
+      "packages/core/src/framework.ts:3750-3753": [{ "text": "export function defineTeam(options: DefineTeamOptions): AgentWorkflow {", "sha": "20c3601bce15" }],
+      "packages/core/src/framework.ts:3792": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/framework.ts:3794-3800": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "855f3175992e" }],
+      "packages/core/src/framework.ts:5502-5507": [{ "text": "registerScaffoldIfMissing(registry, toolDefinition);", "sha": "c845eda114b1" }],
+      "packages/core/src/framework.ts:5567-5575": [{ "text": "}", "sha": "7f0ee6db7d0f" }],
+      "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
+      "packages/core/src/workflow.ts:2644-2656": [{ "text": "if (node.kind === \"agent\") {", "sha": "9f7286297b99" }],
+      "packages/core/src/workflow.ts:2646": [{ "text": "const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);", "sha": "d0485c7c7c26" }],
+      "packages/core/src/workflow.ts:2723-2730": [{ "text": "return {", "sha": "08d88dc07f78" }],
+      "packages/core/src/workflow.ts:3156-3163": [{ "text": "const inline = ownField(configOf(node), \"agent\");", "sha": "13be9036acfd" }],
+      "packages/core/src/workflow.ts:3668-3674": [{ "text": "const root = workflowTemplateRoot(state, remainingSteps);", "sha": "baff942f6649" }],
+      "packages/core/src/workflow.ts:3797-3807": [{ "text": "function toRunInput(value: JsonValue | ContentPart[], input: AgentWorkflowRunInput, compiledFlow: boolean): RunInput {", "sha": "cc6a5340a527" }],
+      "packages/core/src/workflow.ts:4864-4912": [{ "text": "function workflowTemplateRoot(state: WorkflowExecutionState, remainingSteps: number | undefined): JsonObject {", "sha": "97d0ed2b4db3" }]
+    }
+  }
+}

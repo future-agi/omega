@@ -1,0 +1,21 @@
+{
+  "subcommands": {
+    "schedule-plan": "Work out whether a schedule is due and when it runs next.",
+    "due-run": "Queue a durable run for each schedule that is due."
+  },
+  "flags": {
+    "--schedule-id": "The schedule's id.",
+    "--task-id": "The id of the task the schedule runs.",
+    "--cadence": {
+      "summary": "How often the schedule comes due. A `manual` or `release` schedule never comes due on its own.",
+      "default": "manual"
+    },
+    "--interval-ms": "The interval for `--cadence interval`, in milliseconds.",
+    "--last-run-at": "When the schedule last ran, as an ISO 8601 time. It wins over the run store.",
+    "--now": "The current time, as an ISO 8601 time.",
+    "--force": "Treat the schedule as due even when it is not.",
+    "--out": "Write the result to this file.",
+    "--spec": "The agent spec the queued runs use.",
+    "--agent": "The agent spec the queued runs use. Same as `--spec`."
+  }
+}

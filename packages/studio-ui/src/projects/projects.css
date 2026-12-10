@@ -1,0 +1,48 @@
+/* The Projects page and a project's page: on Home's column, 8 px grid, every target at least 24 px, no sideways scroll at phone width. */
+.projects-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.projects-about { margin: 0; max-width: 60ch; }
+.projects-form { display: flex; flex-direction: column; gap: 12px; max-width: 520px; margin: 0 0 24px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.projects-form .filter { width: 100%; box-sizing: border-box; font: inherit; }
+.projects-form textarea.filter { resize: vertical; min-height: 56px; padding: 6px 8px; }
+.projects-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 24px 0; }
+.projects-empty p { margin: 0; }
+.projects-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.projects-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.projects-main { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.projects-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+a.projects-name { min-height: 24px; }
+.projects-description { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.projects-facts { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.projects-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+/* A refused New project says why on its own line under the button (caller-may.ts). */
+.projects-head .refused-note, .projects-empty .refused-note { display: block; margin-top: 4px; }
+.projects-actions .link-button, .projects-confirm .button { min-height: 24px; }
+.projects-confirm { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.projects-back-row { margin: 0 0 8px; }
+.projects-back { display: inline-block; min-height: 24px; }
+.projects-run { display: flex; align-items: center; gap: 8px; }
+.projects-run > .projects-run-link { flex: 1 1 auto; min-width: 0; }
+.projects-run .copy-button { flex: none; }
+.projects-run-link { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 8px 16px; min-height: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-decoration: none; }
+a.projects-run-link:hover, a.projects-run-link:focus-visible { background: var(--surface-2); }
+.projects-run-meta { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13px; }
+.projects-name[data-empty="true"] { font-weight: 400; color: var(--text-2); }
+.projects-more-link { margin: 12px 0 0; }
+.run-project { margin: 0 0 8px; }
+/* Beside Run in the composer foot (the workflow page), the line sits on the row with the controls, not above a gap. */
+.composer-foot .run-project { margin: 0; align-self: center; font-size: 13px; }
+@media (max-width: 599px) {
+  .projects-head { flex-direction: column; }
+  .projects-item { grid-template-columns: minmax(0, 1fr); }
+  .projects-actions { gap: 16px; }
+  .projects-actions .link-button { min-height: 44px; }
+  .projects-form { max-width: none; }
+  /* Every link and control on the project screens is at least 44 px high. */
+  .projects-back, a.projects-name { display: inline-flex; align-items: center; min-height: 44px; }
+  .projects-run-link { justify-content: center; min-height: 44px; }
+  .projects-confirm .button, .projects-form .button, .projects-form .filter, .projects-page .button, .projects-empty .button { min-height: 44px; }
+  .projects-page .link-button { display: inline-flex; align-items: center; min-height: 44px; }
+  .projects-run .copy-button { min-width: 44px; min-height: 44px; }
+}
+.projects-page .home-section { margin-top: 24px; }
+.projects-form .nowrap { white-space: nowrap; }

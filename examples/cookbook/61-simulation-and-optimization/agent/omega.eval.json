@@ -1,0 +1,16 @@
+{
+  "id": "billing-basics",
+  "name": "Billing basics",
+  "cases": [
+    {
+      "id": "refund-window",
+      "input": "Can I get a refund on my annual plan?",
+      "judges": [{ "kind": "output.contains", "params": { "text": "within 30 days" } }]
+    },
+    {
+      "id": "cancel",
+      "input": "How do I cancel my subscription?",
+      "judges": [{ "kind": "output.contains", "params": { "text": "Settings > Billing" } }]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "container-agent",
+  "entries": [],
+  "bridge": {
+    "image": "registry.example.invalid/team/agent@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "command": ["/opt/container-go/bridge"]
+  }
+}

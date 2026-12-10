@@ -1,0 +1,164 @@
+# The version promise (E17, UP-03): API reports of every published entry point, the changeset each
+# API change needs, the stability tiers and support matrix kept true, and the release dry-run.
+# docs/public-docs/help/versioning.md describes what each step holds. Receipts of each run are kept
+# as the `version-policy` artifact.
+
+name: Version policy
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    # A release branch takes direct merge commits (an accepted lane merged into release/omega-launch),
+    # which no pull_request event sees; the gate then compares with the commit before the push.
+    branches: [main, "release/**"]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Compare API reports against this ref (default: the commit before HEAD)"
+        required: false
+        default: ""
+
+# A pull request's newer push replaces its older run. A push to main or a release branch never cancels
+# or replaces another: each push's run is what gates that push's commits (github.event.before..sha),
+# so each gets its own group.
+concurrency:
+  group: omega-version-policy-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+jobs:
+  api-reports:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the gate reads api-reports/ and .changeset/ at the merge base
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          # No dependency cache: this workflow runs on pushes to release/**, and a release ref must never
+          # restore a cache another ref wrote (zizmor cache-poisoning; zizmor does not read a step's `if`).
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install API Extractor from its own lockfile
+        run: npm ci --ignore-scripts --prefix tools/api-extractor
+
+      - name: Test the version-policy tools
+        run: pnpm test:version-policy
+
+      - name: Check the stability tiers and the support matrix
+        run: pnpm check:version-policy
+
+      - name: Build the published libraries
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/version-policy/build-filters.mjs --build
+
+      - name: API reports match the built declarations
+        run: |
+          mkdir -p "$RUNNER_TEMP/version-policy"
+          node scripts/version-policy/api-reports.mjs --check --json "$RUNNER_TEMP/version-policy/api-reports.json"
+
+      - name: API changes have changesets (UP-03)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.base_ref }}
+          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          DISPATCH_BASE: ${{ github.event.inputs.base }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="origin/$PR_BASE" ;;
+            merge_group) base="$MERGE_BASE_SHA" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="${DISPATCH_BASE:-HEAD^}" ;;
+          esac
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base="HEAD^"; fi
+          echo "comparing api-reports with $base ($EVENT)"
+          node scripts/version-policy/check-api-changes.mjs --base "$base" --json "$RUNNER_TEMP/version-policy/api-changes.json"
+
+      - name: Release dry-run
+        env:
+          BRANCH: ${{ github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # A maintenance branch release/<N>.x ships security releases of the older line N: its plan is
+          # --line N, from the release record on the default branch, where releases are recorded
+          # (docs/maintainers/VERSION-POLICY.md). scripts/version-policy/maintenance-branch.test.mjs
+          # runs this step on a simulated release/1.x.
+          branch="${BRANCH#refs/heads/}"
+          set --
+          case "$branch" in
+            release/[0-9]*.x) line="${branch#release/}"; set -- --line "${line%.x}" --record-from "origin/$DEFAULT_BRANCH" ;;
+          esac
+          node scripts/version-policy/release-plan.mjs "$@" --json "$RUNNER_TEMP/version-policy/release-plan.json" --notes "$RUNNER_TEMP/version-policy/release-notes.md"
+
+      - name: Keep the receipts of this run
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: version-policy
+          path: ${{ runner.temp }}/version-policy/
+          retention-days: 90
+          if-no-files-found: warn
+
+  # Node 24 and 26 are not in the support matrix as tested. This job runs on them without gating
+  # merges, so release/support-matrix.json can move a line to tested once it passes and gates.
+  node-lines:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24", "26"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false # no dependency cache, as in api-reports
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install API Extractor from its own lockfile
+        run: npm ci --ignore-scripts --prefix tools/api-extractor
+
+      - name: Build the published libraries
+        env:
+          # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/version-policy/build-filters.mjs --build
+
+      - name: Test the version-policy tools
+        run: pnpm test:version-policy
+
+      - name: Run the SDK examples
+        run: pnpm test:sdk-examples

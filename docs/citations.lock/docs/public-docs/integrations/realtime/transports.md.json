@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/realtime/transports.md": {
+      "packages/core/src/realtime-duplex-transport.ts:118-148": [{ "text": "export function createRealtimeLoopbackChannelPair(): readonly [RealtimeDuplexChannel, RealtimeDuplexChannel] {", "sha": "d38f7c5fca15" }, { "text": "export function createRealtimeLoopbackChannelPair(): readonly [RealtimeDuplexChannel, RealtimeDuplexChannel] {", "sha": "d38f7c5fca15" }],
+      "packages/core/src/realtime-duplex-transport.ts:168-226": [{ "text": "export function createWebSocketDuplexChannel(ws: WebSocketLike): RealtimeDuplexChannel {", "sha": "5d7ac6333409" }],
+      "packages/core/src/realtime-duplex-transport.ts:175-215": [{ "text": "// Messages waiting behind a Blob that is still being read, oldest first.", "sha": "43a8af7e222d" }],
+      "packages/core/src/realtime-duplex-transport.ts:228-273": [{ "text": "/** The part of a `Blob` the channel reads (structural, so a Blob from any realm or polyfill qualifies). */", "sha": "2231ba766f90" }],
+      "packages/core/src/realtime-duplex-transport.ts:28-33": [{ "text": "/** A minimal duplex byte channel — the wire a transport runs over. Send bytes; receive bytes. */", "sha": "11ff533ae2e8" }],
+      "packages/core/src/realtime-duplex-transport.ts:51-110": [{ "text": "export class DuplexRealtimeRoom implements RealtimeRoomLike {", "sha": "1e7dded837a5" }, { "text": "export class DuplexRealtimeRoom implements RealtimeRoomLike {", "sha": "1e7dded837a5" }],
+      "packages/core/src/realtime-duplex-transport.ts:65-70": [{ "text": "publishData: (data: Uint8Array, _options?: RealtimeRoomDataChannelPublishOptions) => {", "sha": "7599630f1235" }],
+      "packages/core/src/realtime-transport.ts:153-199": [{ "text": "export interface OmegaRealtimeTransport {", "sha": "af5fc482854e" }],
+      "packages/core/src/realtime-transport.ts:213-367": [{ "text": "export function describeRealtimeTransport(kind: OmegaRealtimeTransportKind): RealtimeTransportDescriptor {", "sha": "1e61c4c24521" }],
+      "packages/core/src/realtime-transport.ts:262-288": [{ "text": "case \"webrtc\":", "sha": "b82d2add6696" }],
+      "packages/core/src/realtime-transport.ts:262-342": [{ "text": "case \"webrtc\":", "sha": "b9a9fd150070" }],
+      "packages/core/src/realtime-transport.ts:390-438": [{ "text": "class TransportStatsAccumulator {", "sha": "e6b75f410356" }],
+      "packages/core/src/realtime-transport.ts:428-438": [{ "text": "snapshot(kind: OmegaRealtimeTransportKind): OmegaRealtimeTransportStats {", "sha": "0f7b6a53ef9c" }],
+      "packages/core/src/realtime-transport.ts:469-485": [{ "text": "negotiate(localOffer: Record<string, unknown>): Promise<OmegaRealtimeTransportSession> {", "sha": "c16bc6ba5ab5" }],
+      "packages/core/src/realtime-transport.ts:525-565": [{ "text": "// Layout (all little-endian):", "sha": "46e117573ba9" }],
+      "packages/core/src/realtime-transport.ts:525-616": [{ "text": "// Layout (all little-endian):", "sha": "0a31f84a16b7" }],
+      "packages/core/src/realtime-transport.ts:633-639": [{ "text": "export class LoopbackRealtimeTransport extends ChannelBackedTransport {", "sha": "02f175f0a39d" }],
+      "packages/core/src/realtime-transport.ts:633-649": [{ "text": "export class LoopbackRealtimeTransport extends ChannelBackedTransport {", "sha": "29d8a1aa0a19" }],
+      "packages/core/src/realtime-transport.ts:667-673": [{ "text": "export class WebSocketRealtimeTransport extends ChannelBackedTransport {", "sha": "407117137277" }],
+      "packages/core/src/realtime-transport.ts:716-718": [{ "text": "export function createCustomRealtimeTransport(driver: OmegaRealtimeTransport): OmegaRealtimeTransport {", "sha": "0e0bdc909d49" }],
+      "packages/core/src/realtime-transport.ts:755-775": [{ "text": "export async function bindRealtimeTransport(", "sha": "98bb693c28f1" }],
+      "packages/core/src/realtime-transport.ts:765": [{ "text": "const descriptor = describeRealtimeTransport(transport.kind);", "sha": "16aaa1b36cd0" }],
+      "packages/core/src/realtime-webrtc-transport.ts:169-184": [{ "text": "export interface WebRtcRealtimeTransportOptions {", "sha": "7dcc9f84df73" }],
+      "packages/core/src/realtime-webrtc-transport.ts:197-206": [{ "text": "function dataChannelAsWebSocket(channel: RtcDataChannelLike): WebSocketLike {", "sha": "53a887301706" }],
+      "packages/core/src/realtime-webrtc-transport.ts:255-263": [{ "text": "this.peer.addEventListener(\"connectionstatechange\", () => {", "sha": "8b2223015a57" }],
+      "packages/core/src/realtime-webrtc-transport.ts:285-356": [{ "text": "async negotiate(localOffer: Record<string, unknown>): Promise<OmegaRealtimeTransportSession> {", "sha": "9e6f971cddf1" }],
+      "packages/core/src/realtime-webrtc-transport.ts:40-47": [{ "text": "* HONEST RESIDUAL", "sha": "50e8d90831c6" }],
+      "packages/core/src/realtime-webrtc-transport.ts:525-538": [{ "text": "interrupt(): void {", "sha": "405af2afcb69" }],
+      "packages/core/src/realtime.ts:1940-2081": [{ "text": "export function createRealtimeMediaFrameFanout(options: RealtimeMediaFrameFanoutOptions): RealtimeMediaFrameFanout {", "sha": "501bdd6641cd" }],
+      "packages/core/src/realtime.ts:2192-2197": [{ "text": "const fanout = createRealtimeMediaFrameFanout({", "sha": "b093e8eeb3b5" }],
+      "packages/core/src/realtime.ts:2597-2693": [{ "text": "async handle(command: RealtimeDataChannelCommand): Promise<RealtimeDataChannelOutgoingMessage[]> {", "sha": "a347fb70a1f6" }],
+      "packages/core/src/realtime.ts:5131-5158": [{ "text": "function realtimeTurnResultToJson(result: RealtimeTurnResult, toolResults: RealtimeTurnResultToolResults = \"summary\"): JsonObject {", "sha": "443de313888e" }],
+      "packages/core/src/streaming.ts:393-444": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "d2b5ca59dd69" }]
+    }
+  }
+}

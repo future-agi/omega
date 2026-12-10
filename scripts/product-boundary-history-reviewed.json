@@ -1,0 +1,722 @@
+[
+ {
+  "sha": "6b51e5a3c421f20ff026818b2e3f92b3e0a2a264",
+  "path": "docs/PUBLICATION-AUDIT.md",
+  "rules": ["gcp-service-account-principal", "aws-access-key-id", "github-token"],
+  "reason": "the audit's own table of synthetic fixtures (reviewed 2026-09-02); re-reviewed 2026-10-20 for each rule it fires: the same table holds AWS's documented example key id and an alphabet-run GitHub-shaped token"
+ },
+ {
+  "sha": "6e8e8aab47f21ad1d9696c6cf0fa4411d3c29cba",
+  "path": "packages/cli/src/chat/feedback-surface.test.ts",
+  "rules": ["anthropic-key"],
+  "reason": "sk-ant fixture, self-marked PASTEDKEY/9999 (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "f78b0e0d8dcce4808ba2cd2c77249ca02dba4b26",
+  "path": "packages/cli/src/chat/local-diagnostics.test.ts",
+  "rules": ["github-token", "slack-token", "anthropic-key"],
+  "reason": "ghp_ABCDEF… alphabet fixture (reviewed 2026-09-02); re-reviewed 2026-10-20 for each rule it fires: a Slack-shaped fixture with a digit run and an alphabet-run Anthropic-shaped fixture"
+ },
+ {
+  "sha": "5eb4f87f90458c2a489c51e9fa57c0674613ef5b",
+  "path": "packages/cli/src/chat/local-feedback-pack.test.ts",
+  "rules": ["anthropic-key"],
+  "reason": "sk-ant fixture, self-marked (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "3f13494ff20511d40a5acd78aa480e567d9f539a",
+  "path": "packages/cli/src/chat/skills-registry.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "AKIA fixture, self-marked (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "fa8d16fc8bb919bb1dbed99d0a0366c015ae719c",
+  "path": "packages/cli/src/model-resolver.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "placeholder principal x@y, private_key \"PEM\" (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "7f829d6b8d0fb58a99af22f6541b294d15da2a0b",
+  "path": "packages/core/src/harness-os-memory-guards.test.ts",
+  "rules": ["private-key-block", "aws-access-key-id", "github-token", "slack-token"],
+  "reason": "PEM header, no key body (reviewed 2026-09-02); re-reviewed 2026-10-20 for each rule it fires, correcting \"no key body\": the PEM body is a 32-character base64 fragment that decodes to a phrase saying fake, not a key; AWS's documented example key id; alphabet-run GitHub-shaped and digit-run Slack-shaped fixtures, each named FAKE_"
+ },
+ {
+  "sha": "cc94df661620f41a3311b8bcc5103b7755dc5322",
+  "path": "packages/core/src/harness-os-runtime.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "AKIA fixture, self-marked (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "15a2b3d4758cd907f6baa78a76ff9eb9bdb3f742",
+  "path": "packages/core/src/harness-os/managed/action-lesson.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "AKIA fixture, self-marked (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "5ae6709bb1bd73475e0eef62b46c9555ed141064",
+  "path": "packages/core/src/harness-os/managed/agent-loop/tool-output.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "AKIA fixture, self-marked (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "d5bc1170846b8e23657d4d4a789d8b072255d9b1",
+  "path": "packages/core/src/skill-artifact.test.ts",
+  "rules": ["private-key-block", "aws-access-key-id"],
+  "reason": "PEM header, no key body (reviewed 2026-09-02); re-reviewed 2026-10-20 for each rule it fires: the PEM body is 4 characters, not a key; AWS's documented example key id"
+ },
+ {
+  "sha": "f95cc50914363dd4c8f9d0f30fe10529feca2024",
+  "path": "packages/core/src/vertex-auth.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "…@proj.iam…, private_key is a local const (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "16d02e8217aa41e5f77229b037280f13405156da",
+  "path": "packages/core/src/vertex-gemini-stream.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "…@proj.iam… fixture (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "1031dacdaa4db63fe2d20afb1a04d15d5d195560",
+  "path": "packages/core/src/vertex-tts.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "placeholder principal x@y, private_key \"k\" (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "4a479799347315de0081c16565a058ccb0ae5b53",
+  "path": "packages/core/src/vertex-veo.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "placeholder principal x@y, private_key \"k\" (reviewed 2026-09-02)"
+ },
+ {
+  "sha": "38e100cf017da01bc5eb1073572e430f29fcedff",
+  "path": "docs/memory/13-api-reference.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "70b58a57116bc339de4a653eae22bfe5611bc9df",
+  "path": "docs/public-docs/how-to/memory/keep-secrets-out-of-memory.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "947a11d85640523776f71d11eb991dfa608c3ba9",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "c49ebbc7669580cce1d5348deb34435de3089221",
+  "path": "docs/public-docs/memory/write-guards.md",
+  "rules": ["aws-access-key-id", "github-token", "slack-token"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; self-marked GitHub-shaped tokens; self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "a5fb04e2ebd54ca990bdbe4d4f3364d0065a48bd",
+  "path": "examples/cookbook/22-secret-safe-memory-writer/README.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "60c0e3a90768db5222d412c843903591e12920a0",
+  "path": "examples/cookbook/22-secret-safe-memory-writer/index.mjs",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "e0e96abefcb0281670b414a87d5989aaa44645ea",
+  "path": "examples/cookbook/22-secret-safe-memory-writer/index.test.mjs",
+  "rules": ["github-token"],
+  "reason": "reviewed 2026-10-20: self-marked GitHub-shaped tokens"
+ },
+ {
+  "sha": "69abdc52d4e47d97b27d1c48ffb32a4128b1619d",
+  "path": "examples/docs/components/models-and-providers/vertex-key.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "df6785576e634854b3ceaeb1ae8b7adb31a62054",
+  "path": "examples/docs/gaps/gap-work/media/vertex-fake.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: docs-project)"
+ },
+ {
+  "sha": "3d2ef03aee9c980c17cdc8bd9a7c84a0e9c1b37d",
+  "path": "examples/docs/help/troubleshooting/hl1/models-and-keys/cli.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "b00f9d87c6129c82e613fdaee0b5cb3c5c00c960",
+  "path": "examples/docs/how-to/models/hm2/vertex-stand-in.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "3365402ed6d40d01b296c37f14e2b74b9eb4e623",
+  "path": "examples/docs/integrations/memory/m08/options/vertex-vector-search-fetch-transport-options/credentials.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "e7176335f752369a6d9f553a5e2dd852b456e842",
+  "path": "examples/docs/integrations/memory/m08/stand-ins-saas.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "b5d027ae2aefc5ce029685e28a515e49c0db33d6",
+  "path": "examples/docs/integrations/models/im1/vertex-plumbing.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "5feb66abd9178cbc280ca6f3443c66f95237038c",
+  "path": "examples/docs/integrations/models/im3/claude-on-vertex-output.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project)"
+ },
+ {
+  "sha": "feeefc368e0fadafff3bd6292bb0793fcb90c356",
+  "path": "examples/docs/integrations/models/live/claude-on-vertex.live.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: stand-in)"
+ },
+ {
+  "sha": "b6973e838a0ced3c89da768eb18182d4e124d6ff",
+  "path": "examples/docs/memory/embeddings/vertex-stub.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example-project)"
+ },
+ {
+  "sha": "008fae862b75e686a5178925875c757fd3f5ad74",
+  "path": "examples/docs/memory/mr2/options/aws-sigv4-options/sign.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "1a30b45edbbe8248944b9abdd4afd37f84698fcb",
+  "path": "examples/docs/memory/write-guards/governed-log.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "4b986151faf652646157a8c82aad53e549d2f52c",
+  "path": "examples/docs/memory/write-guards/options/memory-write-gate-block-policy/block-policy.ts",
+  "rules": ["github-token"],
+  "reason": "reviewed 2026-10-20: self-marked GitHub-shaped tokens"
+ },
+ {
+  "sha": "fdede431618cc9fd457ee11111ee7900ff897fd3",
+  "path": "examples/docs/memory/write-guards/options/memory-write-gate-options/redaction.test.ts",
+  "rules": ["slack-token"],
+  "reason": "reviewed 2026-10-20: self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "edfd7dc8c78e611fba30f1f003f07c9423e4a1aa",
+  "path": "examples/docs/memory/write-guards/options/memory-write-gate-options/redaction.ts",
+  "rules": ["slack-token"],
+  "reason": "reviewed 2026-10-20: self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "5a71d8442d515d4e4d7ab2d03a1fadc1332aeeb6",
+  "path": "examples/docs/memory/write-guards/scanners.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "f78f2294f62a91ed16e12cc9a8c590df89ae5bb2",
+  "path": "examples/docs/memory/write-guards/scanners.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "bb308570db1f7b5e831ddecee9eb9d8087a707b9",
+  "path": "examples/docs/memory/write-guards/screen-a-write.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "9b9e978ef14f474637fbc7279cb21955eaf625c7",
+  "path": "examples/docs/memory/write-guards/screen-a-write.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "1ac8a404fc57eabb69e4d3171e5a88d2d03e3dae",
+  "path": "examples/docs/memory/write-guards/screen-before-put.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "b737aa68ab196b817a18a642ff54870761c966d7",
+  "path": "examples/docs/memory/write-guards/screen-before-put.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "692ab282af4e8fedd1178b1fcb71dca1e1958dcd",
+  "path": "examples/docs/tutorials/chatbot-with-memory/03-keep-secrets-out.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "7fe4ad1822187e0409fda5191a65a60a1d4b7956",
+  "path": "examples/docs/tutorials/computer-use/checkpoints.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: key-project)"
+ },
+ {
+  "sha": "57bb81b6d9134899cbd742038b7f07356d909e50",
+  "path": "examples/docs/tutorials/ship-to-production/fakes.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: docs-project)"
+ },
+ {
+  "sha": "e8616a0d0589399d5d4401917e3e351f6fd4e7eb",
+  "path": "examples/docs/tutorials/support-desk/checkpoint.ts",
+  "rules": ["slack-token"],
+  "reason": "reviewed 2026-10-20: self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "de2996c100a9fb4d33a667c38b3e49f59455ffe9",
+  "path": "examples/docs/tutorials/support-desk/checkpoints.test.ts",
+  "rules": ["slack-token"],
+  "reason": "reviewed 2026-10-20: self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "d6acc5bc70bb00fcc9ef96d48d6634b50f591721",
+  "path": "examples/docs/tutorials/voice-agent/fakes.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: docs-project)"
+ },
+ {
+  "sha": "cc6643e57674696b496e4fd0341ac1a8b1781cfd",
+  "path": "packages/agent-server/src/deploy/build-config.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "91277298dd2f13f5fd31c6b03947d97e4f5cdd38",
+  "path": "packages/bench/src/memory-eval-provider.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example)"
+ },
+ {
+  "sha": "0e73b410901170632e4ce66c8839dd321a08f333",
+  "path": "packages/cli/src/chat/backend-resolution.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: inline-project, my-gcp-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "f398f99113edf395d96c835bb3c793abfd1b6d16",
+  "path": "packages/cli/src/chat/credential-value.test.ts",
+  "rules": ["aws-access-key-id", "github-token", "slack-token"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; self-marked GitHub-shaped tokens; self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "9fa3d0d07087cd2af0d119e13693bafd86e60a82",
+  "path": "packages/cli/src/chat/help-model-choice.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-gcp-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "2a3ce56dca75bfe4961b76c18fed8b51a217fe8c",
+  "path": "packages/cli/src/chat/interactive-verification.test.ts",
+  "rules": ["anthropic-key"],
+  "reason": "reviewed 2026-10-20: self-marked Anthropic-shaped fixtures"
+ },
+ {
+  "sha": "2bb763a31d766dcee98d6c6f3d9ac13ef59e516e",
+  "path": "packages/cli/src/chat/local-diagnostics.test.ts",
+  "rules": ["github-token", "slack-token", "anthropic-key"],
+  "reason": "reviewed 2026-10-20: self-marked GitHub-shaped tokens; self-marked or placeholder Slack-shaped tokens; self-marked Anthropic-shaped fixtures"
+ },
+ {
+  "sha": "32e02c971ddc572c1cf7a27ef181235b175f52ee",
+  "path": "packages/cli/src/chat/onboarding-wizard.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: proj); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "2d0b1419c9fa2e4c18fcd68fc0d8b88a5b6330cb",
+  "path": "packages/cli/src/chat/tui/error-safety.test.ts",
+  "rules": ["github-token"],
+  "reason": "reviewed 2026-10-20: self-marked GitHub-shaped tokens"
+ },
+ {
+  "sha": "ce98efb1459b3af40db4352eb298cffc7fab2942",
+  "path": "packages/cli/src/chat/tui/workspace-diff.test.ts",
+  "rules": ["github-token"],
+  "reason": "reviewed 2026-10-20: self-marked GitHub-shaped tokens"
+ },
+ {
+  "sha": "90ed5134cb5a0b6d7fba756441b84e5f2097808d",
+  "path": "packages/cli/src/chat/vertex-backend.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-gcp-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "b8ee7b0237087f668f05042445eb8abe284f52c2",
+  "path": "packages/cli/src/connect/vertex-service-account.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-gcp-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "bf2c6d75d7b19fd0604e8a618f0b00eece034f0d",
+  "path": "packages/cli/src/create-provider.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example)"
+ },
+ {
+  "sha": "f53e6936a90cfb352e6847ccf8c1e757eeb8c5dc",
+  "path": "packages/cli/src/model-resolver.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: y)"
+ },
+ {
+  "sha": "3316fc708479b14d50adab389a95a2376a8102bb",
+  "path": "packages/cli/src/web-command-agent.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: test-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "caa134c38aa15242a20d3586af55c4a3cc1acffd",
+  "path": "packages/cli/src/web-command-spec-vertex.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: omega-test-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "fdfd5e5ab41af371fad41e62875ba1efc9c078cd",
+  "path": "packages/core/src/chat-completions-pdf-parts.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: p)"
+ },
+ {
+  "sha": "c0bf9e0b526ab5226ddd07f4056087bdd0304e72",
+  "path": "packages/core/src/code-worker-git-lifecycle.test.ts",
+  "rules": ["anthropic-key"],
+  "reason": "reviewed 2026-10-20: self-marked Anthropic-shaped fixtures"
+ },
+ {
+  "sha": "efea7c098e3175e73eedbaf75fb347e3759b6c34",
+  "path": "packages/core/src/futureagi-spans.test.ts",
+  "rules": ["private-key-block"],
+  "reason": "reviewed 2026-10-20: private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "fe23f4732b1eb6403819fc0f02412968714ad041",
+  "path": "packages/core/src/harness-os-memory-guards.test.ts",
+  "rules": ["private-key-block", "aws-access-key-id", "github-token", "slack-token"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; private-key headers with no key body or a truncated fragment; self-marked GitHub-shaped tokens; self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "f6ba1fc0c27512b906bd2ab99e30e7b1587afeda",
+  "path": "packages/core/src/harness-os-runtime.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "a01bf5dd0f39d13434684c5a5fa57fd3113468f5",
+  "path": "packages/core/src/harness-os/model-planner/vertex-model.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example)"
+ },
+ {
+  "sha": "59b129f02ac2c2f546381de5851265716bccc047",
+  "path": "packages/core/src/model-registry/models-dev-hand-routes.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example)"
+ },
+ {
+  "sha": "f270140390b123fe465639f8c0aa491bf6b56016",
+  "path": "packages/core/src/model-spec-routes.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example, probe-project)"
+ },
+ {
+  "sha": "a3336265402aecf08bfff4b1beca49d21683a08a",
+  "path": "packages/core/src/runtime-tool-result-screen.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "bd76772ba7989cc1419eb0aace0ebcc094ffefb7",
+  "path": "packages/core/src/secret-redaction.test.ts",
+  "rules": ["private-key-block", "aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "f4af3671bb626e6ce7bfdb5e6353ef4a2f6827a5",
+  "path": "packages/core/src/structured-output-native-create-provider.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: example)"
+ },
+ {
+  "sha": "67149998cd37e965d219ace9d1ea824de30b467f",
+  "path": "packages/core/src/testing/live-model.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: b, example)"
+ },
+ {
+  "sha": "f77f5e4d0a8ba7fcd48a382d4df589bfeb1ffe49",
+  "path": "packages/core/src/tracing-redaction.deep.test.ts",
+  "rules": ["private-key-block"],
+  "reason": "reviewed 2026-10-20: private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "0b1a4a8be22940d8783dc8dc65d1710266112f85",
+  "path": "packages/core/src/vertex-anthropic-chat.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-proj)"
+ },
+ {
+  "sha": "43270b5970e4858be5aecf8ca3726a87b22e4c7c",
+  "path": "packages/core/src/vertex-auth.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: p, proj)"
+ },
+ {
+  "sha": "bbbd7e7b133fa1698df19acd88ee898f78d514f4",
+  "path": "packages/core/src/vertex-gemini-stream-audio.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: proj)"
+ },
+ {
+  "sha": "129de4c8c349eb155a699ef4c407812400bbf210",
+  "path": "packages/core/src/vertex-gemini-stream.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: p, proj)"
+ },
+ {
+  "sha": "499005f777d6e0edcd3e191c907d3594c1be1091",
+  "path": "packages/core/src/vertex-thinking-disable.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: proj)"
+ },
+ {
+  "sha": "15b902f33028fc536be5074b8ee59ddb39dc632d",
+  "path": "packages/core/src/vertex-tts.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: y)"
+ },
+ {
+  "sha": "242f0cacdc9602635b8b5c9f3e5c5d95016c4143",
+  "path": "packages/memory/src/backends/aws-sigv4.test.ts",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "658f6927c0fe45cf8b2ba926793d196007039833",
+  "path": "packages/memory/src/guards/guards-hardening.test.ts",
+  "rules": ["private-key-block"],
+  "reason": "reviewed 2026-10-20: private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "8ef3a745dd7cf1b3949a28fe301f5e604197972a",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "e4a8ac9b04746a6b9a66c0a78e9ed399fc616dc9",
+  "path": "docs/memory/13-api-reference.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "2f4a8257cff9ec0eaa8029ba1bcd73d5bebe0731",
+  "path": "docs/public-docs/memory/write-guards.md",
+  "rules": ["aws-access-key-id", "github-token", "slack-token"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; self-marked GitHub-shaped tokens; self-marked or placeholder Slack-shaped tokens"
+ },
+ {
+  "sha": "542a8458959dd7527a63b7f1b1aa0dafa615b17d",
+  "path": "packages/cli/src/chat/backend-resolution.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: inline-project, my-gcp-project); private-key headers with no key body or a truncated fragment"
+ },
+ {
+  "sha": "3cc510ecd1be575d3f4cb87f75fa897241f07c86",
+  "path": "packages/core/src/vertex-gemini-stream.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: p, proj)"
+ },
+ {
+  "sha": "e3d12b7fe6c047777040ab9dde1d00a07ba8b4e4",
+  "path": "scripts/check-product-boundary-history.mjs",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: this gate's own source before the 2026-10-20 fix; a code comment names the placeholder principal x@y"
+ },
+ {
+  "sha": "1453b8662bb860687b291fddc78e17487c30f6a2",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids"
+ },
+ {
+  "sha": "69f05cc54e1f3ce7153be2711cb6374b1f36814f",
+  "path": "docs/public-docs/how-to/memory/keep-secrets-out-of-memory.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; the same matched values, by fingerprint and count, as its reviewed earlier version 70b58a57116b"
+ },
+ {
+  "sha": "dd18609c9df97eda99e2fbd60dfa1b65e6200d2f",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project); the same matched values, by fingerprint and count, as its reviewed earlier version 947a11d85640"
+ },
+ {
+  "sha": "598ee0dc0132796527f12ff4bab1957d1fd7ad4e",
+  "path": "docs/public-docs/memory/write-guards.md",
+  "rules": ["aws-access-key-id", "github-token", "slack-token"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; self-marked GitHub-shaped tokens; self-marked or placeholder Slack-shaped tokens; the same matched values, by fingerprint and count, as its reviewed earlier version c49ebbc76695"
+ },
+ {
+  "sha": "762940b9c3ed6289daa931f22ef3dbf08f63460a",
+  "path": "examples/cookbook/22-secret-safe-memory-writer/README.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; the same matched values, by fingerprint and count, as its reviewed earlier version a5fb04e2ebd5"
+ },
+ {
+  "sha": "437e5e778e61c101092c03fb9f0fc998620357a3",
+  "path": "examples/docs/integrations/models/im1/vertex-plumbing.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: my-project); the same matched values, by fingerprint and count, as its reviewed earlier version b5d027ae2aef"
+ },
+ {
+  "sha": "326cf4b17a75ef596196a05e9e7c77fa9dda63d9",
+  "path": "packages/cli/src/chat/interactive-verification.test.ts",
+  "rules": ["anthropic-key"],
+  "reason": "reviewed 2026-10-20: self-marked Anthropic-shaped fixtures; the same matched values, by fingerprint and count, as its reviewed earlier version 2a3ce56dca75"
+ },
+ {
+  "sha": "f4571f42a3d437f2cce6650991db3c3eeee271e6",
+  "path": "packages/core/src/vertex-gemini-stream.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-20: placeholder service-account principals (projects: p, proj); the same matched values, by fingerprint and count, as its reviewed earlier version 129de4c8c349"
+ },
+ {
+  "sha": "9935a87acfe462ed032b92e529bf267e0917dc70",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-20: AWS documentation or sequential fake key ids; the same matched values, by fingerprint and count, as its reviewed earlier version 8ef3a745dd7c"
+ },
+ {
+  "sha": "c25eb158c6f7e2736aec163d0f7e6fb038fa1331",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: AWS documentation or sequential fake key ids; the same matched values, by fingerprint and count, as its reviewed earlier version 9935a87acfe4 (the IDS-OSS merge moved four citation line numbers and nothing else)"
+ },
+ {
+  "sha": "6bb9314f3d08c8c54b50b7d76b368ff6bed1960b",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: placeholder service-account principals (projects: my-project); the same matched values, by fingerprint and count, as its reviewed earlier version dd18609c9df9 (the IDS-OSS merge moved citation line numbers and nothing else)"
+ },
+ {
+  "sha": "a131e0b746810a9a6031b1de8ddcea0ceebcb8c7",
+  "path": "packages/core/src/provider-tool-call-ids.test.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: placeholder service-account principal (projects: proj) in a test's credential object whose private key is the literal unused-with-tokenSource"
+ },
+ {
+  "sha": "a2c1f0953cfb78de0f833886845d8d7ee6ae5bd2",
+  "path": "scripts/ci/security/selftest/fixtures/secrets/aws-access-key-id.txt",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: the security self-test's inert seed, a random string in the shape of an AWS access key id that AWS never issued, with no secret key; the file says so and the self-test must see it reported"
+ },
+ {
+  "sha": "0c4976c51415f91501969d4d19c69ee5d9771c5e",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version 6bb9314f3d08 (a docs citation heal changed citation line numbers or baseline keys in it; the matched values are unchanged)"
+ },
+ {
+  "sha": "6026c05a363c08fd5118bc84e41ad10197ab8fce",
+  "path": "docs/public-docs/memory/write-guards.md",
+  "rules": ["aws-access-key-id", "github-token", "slack-token"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version 598ee0dc0132 (a docs citation heal changed citation line numbers or baseline keys in it; the matched values are unchanged)"
+ },
+ {
+  "sha": "7f22dcc131e0a7ecbc3a68c2c86a50bcb6996043",
+  "path": "examples/cookbook/22-secret-safe-memory-writer/README.md",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version 762940b9c3ed (a docs citation heal changed citation line numbers or baseline keys in it; the matched values are unchanged)"
+ },
+ {
+  "sha": "bc5051a36f3452afab6677464374ffc8151c51c8",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version c25eb158c6f7 (a docs citation heal changed citation line numbers or baseline keys in it; the matched values are unchanged)"
+ },
+ {
+  "sha": "440a53345cb7ab62a716526e4a305f195120c11f",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version 0c4976c51415 (a docs citation heal changed citation line numbers in it; the matched values are unchanged)"
+ },
+ {
+  "sha": "6c6e0d22d947001480c2fcde65572bb09e40b8b9",
+  "path": "examples/docs/integrations/models/im3/vertex-maas-output.ts",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: placeholder service-account principal (projects: my-project) in the vertex-maas docs example's expected output; no key material in the file"
+ },
+ {
+  "sha": "ca7dd03c0741a9852efb5ff8300cb40bed7acacf",
+  "path": "packages/cli/src/chat/onboarding-wizard.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version 32e02c971ddc (the connector catalog change edited the test; the matched values are unchanged)"
+ },
+ {
+  "sha": "4c480f3d7b95963323c314f7efccfbbdf31ffe54",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version bc5051a36f34 (its visible-citation baseline keys changed; the matched values are unchanged)"
+ },
+ {
+  "sha": "08a37ccf1b276e7ab2bed3f3a7df0b48e9609bb2",
+  "path": "packages/cli/src/chat/onboarding-wizard.test.ts",
+  "rules": ["gcp-service-account-principal", "private-key-block"],
+  "reason": "reviewed 2026-10-22: the same matched values, by fingerprint and count, as its reviewed earlier version ca7dd03c0741 (a comment reworded to drop an internal id; the matched values are unchanged)"
+ },
+ {
+  "sha": "06089a8c98b2ee096cf9044436a882e9e177de14",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: an intermediate version from a merged lane's history; the same matched values, by fingerprint and count, as its reviewed version 440a53345cb7"
+ },
+ {
+  "sha": "f6c8ec02d0c8a3a436888e0120376d964fb83ab0",
+  "path": "docs/public-docs/how-to/models/use-vertex-ai.md",
+  "rules": ["gcp-service-account-principal"],
+  "reason": "reviewed 2026-10-22: an intermediate version from a merged lane's history; the same matched values, by fingerprint and count, as its reviewed version 440a53345cb7"
+ },
+ {
+  "sha": "4b1968cb8a93c7d9be3157364123fb8077bd619d",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: an intermediate version from a merged lane's history; the same matched values, by fingerprint and count, as its reviewed version 4c480f3d7b95"
+ },
+ {
+  "sha": "68c316653cc2f2b23d440963797ca58a67ae7a1e",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: an intermediate version from a merged lane's history; the same matched values, by fingerprint and count, as its reviewed version 4c480f3d7b95"
+ },
+ {
+  "sha": "e15af990c76ec1181192c1a074408e4cece831a7",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: an intermediate version from a merged lane's history; the same matched values, by fingerprint and count, as its reviewed version 4c480f3d7b95"
+ },
+ {
+  "sha": "faa08fc198bc7edf6500c87831a1cff07594fc72",
+  "path": "scripts/docs/gates/baseline.json",
+  "rules": ["aws-access-key-id"],
+  "reason": "reviewed 2026-10-22: an intermediate version from a merged lane's history; the same matched values, by fingerprint and count, as its reviewed version 4c480f3d7b95"
+ }
+]

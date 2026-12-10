@@ -1,0 +1,128 @@
+# =================================================================================================
+# One Postgres control plane, THREE replicas of the reference node.
+#
+#   OMEGA_MN_RUN=<runid> docker compose -f examples/multinode/deploy/docker-compose.yml \
+#     -p omega-multinode-<runid> up -d --build
+#
+# The point of this file is the SHAPE of the deployment, and there are exactly four decisions in it
+# that matter. Each is commented where it lives:
+#
+#   1. Three named services, not `deploy: { replicas: 3 }`. A replica needs a UNIQUE identity and
+#      its OWN durable state root, and `replicas:` gives every copy the same environment.
+#   2. One shared Postgres, three separate state volumes. Ownership is shared; durable state is not.
+#   3. `restart: "no"`. A restart policy would resurrect a killed replica behind the test's back and
+#      quietly delete the failover being demonstrated.
+#   4. Ephemeral published ports on 127.0.0.1. The host this was developed on runs ~29 unrelated
+#      containers; claiming fixed ports would be antisocial and collision-prone. Ask docker where a
+#      replica landed: `docker compose -p <project> port omega-node-a 8080`.
+#
+# Everything created here carries `omega.multinode.demo=1` and `omega.multinode.run=$OMEGA_MN_RUN`
+# on the containers, the volumes and the network, so a cleanup can filter on this run alone and
+# never touch anything else on the host.
+#
+# NOT the hosted product's os-daemon. See examples/multinode/deploy/README.md.
+# =================================================================================================
+
+x-run-labels: &run-labels
+  omega.multinode.demo: "1"
+  omega.multinode.run: "${OMEGA_MN_RUN:-manual}"
+
+# Everything the three replicas share EXCEPT their identity and their state volume.
+x-node-env: &node-env
+  # The multi-HOST backend. `psql` is installed in the image, so this connects from the node
+  # container's own network namespace - no docker-exec shim.
+  OMEGA_LEASE_PG: "postgres://omega:omega@postgres:5432/omega"
+  # Short on purpose: this is a demonstration of failover, and a 30 s TTL would make the crash leg
+  # a 30 s stare at a terminal. The TTL is a liveness guess; the fencing token is the safety.
+  OMEGA_LEASE_TTL_MS: "6000"
+  OMEGA_LEASE_RENEW_MS: "2000"
+  OMEGA_PORT: "8080"
+  OMEGA_BIND_HOST: "0.0.0.0"
+  OMEGA_STATE_DIR: "/var/lib/omega-node"
+  # Required: the nodes bind 0.0.0.0, so they refuse to start without a bearer token. The proof
+  # generates a throwaway one per run; for a manual `docker compose up`, export your own first.
+  OMEGA_NODE_TOKEN: "${OMEGA_NODE_TOKEN:?set OMEGA_NODE_TOKEN to a shared secret}"
+
+x-node-common: &node-common
+  build:
+    context: ../../..
+    dockerfile: examples/multinode/deploy/Dockerfile
+  # One image, three containers. The second and third builds are cache hits.
+  image: "omega-multinode-node:${OMEGA_MN_RUN:-manual}"
+  labels: *run-labels
+  # (3) NOT `unless-stopped`. `docker compose kill -s KILL omega-node-a` has to leave the replica
+  # dead until the test explicitly starts it, or there is no failover to observe.
+  restart: "no"
+  depends_on:
+    postgres:
+      condition: service_healthy
+  ports:
+    # (4) host port 0 = ephemeral, bound to loopback only.
+    - "127.0.0.1::8080"
+  # SIGTERM releases every lease and exits in ~100 ms. This ceiling only matters if something wedges.
+  stop_grace_period: 15s
+
+services:
+  # (2) ONE control plane. Ownership is the only thing the three replicas share.
+  postgres:
+    image: postgres:16
+    labels: *run-labels
+    restart: "no"
+    environment:
+      POSTGRES_USER: omega
+      POSTGRES_PASSWORD: omega
+      POSTGRES_DB: omega
+    # Deliberately NOT published. Nothing outside this compose network needs it, and binding 5432
+    # on a developer host is how you collide with someone else's database.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omega -d omega"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
+  # (1) Three named services. OMEGA_NODE_ID must be unique per LIVE process - two live nodes sharing
+  # an id is the one thing this plane cannot defend against, because the store would consider them
+  # the same owner and hand both the same authority.
+  omega-node-a:
+    <<: *node-common
+    environment:
+      <<: *node-env
+      OMEGA_NODE_ID: "node-a"
+    volumes:
+      - state-a:/var/lib/omega-node
+
+  omega-node-b:
+    <<: *node-common
+    environment:
+      <<: *node-env
+      OMEGA_NODE_ID: "node-b"
+    volumes:
+      - state-b:/var/lib/omega-node
+
+  omega-node-c:
+    <<: *node-common
+    environment:
+      <<: *node-env
+      OMEGA_NODE_ID: "node-c"
+    volumes:
+      - state-c:/var/lib/omega-node
+
+volumes:
+  pgdata:
+    labels: *run-labels
+  # (2) One state root PER REPLICA. A node's claims ledger is its own bookkeeping about what it
+  # believes it owns; two nodes sharing a state root would be two nodes sharing one identity's worth
+  # of it. Only the LEASE STORE is shared.
+  state-a:
+    labels: *run-labels
+  state-b:
+    labels: *run-labels
+  state-c:
+    labels: *run-labels
+
+networks:
+  default:
+    labels: *run-labels

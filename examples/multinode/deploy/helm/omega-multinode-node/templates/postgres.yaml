@@ -1,0 +1,76 @@
+{{- if .Values.lease.postgres.enabled }}
+{{- include "omega-multinode-node.validate" . -}}
+# ONE control plane for every replica. Bundled for demos and CI only: single replica, no backups,
+# no failover. The token counter's DURABILITY is a correctness property - if it restarted at 1, a
+# stale writer's token would compare equal to a fresh owner's - so this uses a PVC, not an emptyDir.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "omega-multinode-node.postgresName" . }}
+  labels:
+    {{- include "omega-multinode-node.labels" . | nindent 4 }}
+    app.kubernetes.io/component: lease-store
+spec:
+  clusterIP: None
+  selector:
+    {{- include "omega-multinode-node.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: lease-store
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "omega-multinode-node.postgresName" . }}
+  labels:
+    {{- include "omega-multinode-node.labels" . | nindent 4 }}
+    app.kubernetes.io/component: lease-store
+spec:
+  serviceName: {{ include "omega-multinode-node.postgresName" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "omega-multinode-node.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: lease-store
+  template:
+    metadata:
+      labels:
+        {{- include "omega-multinode-node.labels" . | nindent 8 }}
+        app.kubernetes.io/component: lease-store
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: postgres
+          image: {{ .Values.lease.postgres.image | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ include "omega-multinode-node.leaseSecretName" . }}
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", {{ .Values.lease.postgres.user | quote }}, "-d", {{ .Values.lease.postgres.database | quote }}]
+            initialDelaySeconds: 3
+            periodSeconds: 2
+            failureThreshold: 30
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.lease.postgres.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.lease.postgres.storage | quote }}
+{{- end }}

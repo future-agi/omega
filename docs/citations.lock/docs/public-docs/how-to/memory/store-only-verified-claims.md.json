@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/memory/store-only-verified-claims.md": {
+      "examples/cookbook/31-verified-claims/index.test.mjs:148-164": [{ "text": "test(\"promoteMemoryVerified does verify + decide + promote in one call, and refuses a failing check\", async () => {", "sha": "ebf022489c57" }],
+      "packages/core/src/harness-os/runtime/types.ts:425-443": [{ "text": "export interface HarnessOsPromotionApi {", "sha": "c071c6f5e4c1" }],
+      "packages/core/src/harness-os/runtime/types.ts:529-536": [{ "text": "/**", "sha": "f443d0c43a73" }],
+      "packages/core/src/harness-os/sdk/define-memory-view.ts:79": [{ "text": "includeUnverified: config.includeUnverified ?? false", "sha": "a59dc458fe5e" }],
+      "packages/memory/src/contracts.ts:736-741": [{ "text": "if (!contract.allowedOracleKinds.includes(verifier.kind)) {", "sha": "c3014e6949ab" }],
+      "packages/memory/src/event-log/event-log.ts:368-374": [{ "text": "effectiveTier(eventId: string): MemoryTruthTier | undefined {", "sha": "2a2a50ac200b" }],
+      "packages/memory/src/event-log/event-log.ts:530-544": [{ "text": "private promotionIdFor(eventId: string): string | undefined {", "sha": "7280401a3531" }],
+      "packages/memory/src/event-log/event-log.ts:582-605": [{ "text": "if (kind === \"promote\") {", "sha": "c3ea88759330" }],
+      "packages/memory/src/event-log/translator.ts:141-148": [{ "text": "const tier = log.effectiveTier(event.id) ?? \"unverified\";", "sha": "5dfa094796d3" }],
+      "packages/sdk/src/index.ts:27-28": [{ "text": "export {", "sha": "99e32adfc5e7" }]
+    }
+  }
+}

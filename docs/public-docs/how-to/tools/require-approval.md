@@ -1,0 +1,226 @@
+# Require approval
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/tools/ht2/require-approval.ts applies-to=sdk -->
+
+Make a person approve each call to a risky tool before it runs, when a wrong call would move money or change something you cannot undo.
+
+## When to use
+
+- **A wrong call moves money** or cannot be undone ([steps](#steps)).
+- **A person is at the terminal or UI** while the agent runs ([Ask a person](#ask-a-person)).
+- **Approvals from a web page** ([Approve tool calls from a web UI](../deploy/approve-tool-calls-from-a-web-ui.md)).
+
+<details><summary>Source</summary>
+
+The live test runs `askAPerson()` on a real model with a reviewer that answers `y` for A-17 and `n` for B-22: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/tools/ht2/require-approval.live.test.ts`. CI does not run it. On Gemini 3.5 Flash through Vertex AI only the $40 refund ran; the model reported that the $900 refund was refused. The terminal command below runs in the same file, typing `y` then `n`, when `OPENAI_API_KEY` is set; that run has not been recorded.
+
+</details>
+
+## When not to use
+
+- **Nobody is there when the agent runs.** Queue the request and approve later ([Keep approvals across restarts](keep-approvals-across-restarts.md)).
+- **The rule is fixed,** such as "do not delete". Refuse it by policy ([Deny tools by default](deny-tools-by-default.md)).
+
+## Before you start
+
+- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Read [Tools](../../components/tools.md) and [Approvals and human in the loop](../../components/approvals-and-hitl.md).
+
+## Steps
+
+<!-- steps -->
+### Annotate the risky tool
+
+The runtime asks for a decision only when a tool's annotations call for one. `approval: { mode: "always" }` asks about every call, whatever the risk:
+
+<!-- include: examples/docs/how-to/tools/ht2/require-approval.ts#L3-L19 -->
+```ts
+import { createInterface } from "node:readline/promises";
+import { runAgent, tool, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
+
+// Step 1: annotate the risky tool.
+export const refundOrder = tool({
+  name: "refund_order",
+  description: "Refund part or all of an order to the customer's card.",
+  inputSchema: { orderId: "string", amountUsd: "number" },
+  annotations: {
+    risk: "high",
+    approval: { mode: "always", reason: "Refunds move money." } // (1)
+  },
+  execute: ({ orderId, amountUsd }: { orderId: string; amountUsd: number }) => ({
+    orderId,
+    refundedUsd: amountUsd
+  })
+});
+```
+
+<!-- annotations -->
+1. The `reason` is passed to your handler with each call.
+
+### Ask a person
+
+The handler receives one `ToolApprovalRequest` per gated call and returns a `ToolApprovalDecision`. This one prints the call and waits for the reviewer to type `y`:
+
+<!-- include: examples/docs/how-to/tools/ht2/require-approval.ts#L22-L43 -->
+```ts
+export type Ask = (question: string) => Promise<string>;
+
+// One line reader for the whole run, so answers typed or piped ahead are kept in order, also when the
+// model asks for two approvals at once.
+let terminal: ReturnType<typeof createInterface> | undefined;
+let lines: AsyncIterator<string> | undefined;
+export async function askOnTerminal(question: string): Promise<string> {
+  terminal ??= createInterface({ input: process.stdin });
+  lines ??= terminal[Symbol.asyncIterator]();
+  process.stdout.write(question);
+  const next = await lines.next();
+  return next.done === true ? "" : next.value;
+}
+
+export function askAPerson(ask: Ask) {
+  return async (request: ToolApprovalRequest): Promise<ToolApprovalDecision> => {
+    const call = `${request.toolName} ${JSON.stringify(request.arguments)}`;
+    const answer = await ask(`Approve ${call}? ${request.reason} [y/N] `); // (1)
+    if (answer.trim().toLowerCase() === "y") return { approved: true, reviewerId: "on-call" };
+    return { approved: false, reason: "Refused by the reviewer.", reviewerId: "on-call" }; // (2)
+  };
+}
+```
+
+<!-- annotations -->
+1. The request carries the tool name, the model's arguments and the tool's reason.
+2. Any answer other than `y` refuses. The refusal's `reason` is what the model reads.
+
+### Pass the handler to the run
+
+`approveTool` is an option of `runAgent` and of `createOmega`. The run waits while the reviewer decides:
+
+<!-- include: examples/docs/how-to/tools/ht2/require-approval.ts#L46-L63 -->
+```ts
+export async function main(ask: Ask = askOnTerminal) {
+  const result = await runAgent(
+    {
+      name: "Refund desk",
+      instructions: "Refund what you are asked to, then say what happened in one sentence.",
+      model: "openai:gpt-4o-mini",
+      tools: [refundOrder]
+    },
+    "Refund order A-17 ($40) and order B-22 ($900).",
+    { approveTool: askAPerson(ask) } // (1)
+  );
+  for (const call of result.toolResults) {
+    console.log(`${call.name} ${call.ok ? "ran" : "refused"}: ${JSON.stringify(call.content)}`);
+  }
+  console.log(`answer: ${result.content}`);
+  terminal?.close();
+  return result;
+}
+```
+
+<!-- annotations -->
+1. Each gated call waits for its own answer, in the order the model asked for them.
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:9982-10163`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:10860-10893`). The call waits for approval before execution (`packages/core/src/runtime.ts:7540-7544`); approval-gated calls are serial (`packages/core/src/runtime.ts:8319-8336`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
+
+</details>
+
+## Check that it works
+
+The check runs the example against two recorded model replies, with a reviewer who types `y` and then `n`:
+
+<!-- verified-by: examples/docs/how-to/tools/ht2/require-approval.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/tools/ht2/require-approval-output.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/tools/ht2/require-approval-output.ts -->
+```text
+Approve refund_order {"orderId":"A-17","amountUsd":40}? Refunds move money. [y/N] y
+Approve refund_order {"orderId":"B-22","amountUsd":900}? Refunds move money. [y/N] n
+refund_order ran: {"orderId":"A-17","refundedUsd":40}
+refund_order refused: {"approval":"rejected","reason":"Refused by the reviewer."}
+answer: Refunded $40 on A-17; the $900 refund on B-22 was refused by the reviewer.
+```
+
+The approved refund ran. The refused one did not reach `execute`: the model received the rejection in its place and reported it.
+
+> [!CAUTION]
+> The next command calls OpenAI with your key and bills your account.
+
+To answer the questions yourself, run the example on a real model and type at each prompt:
+
+<!-- verified-by: examples/docs/how-to/tools/ht2/require-approval.live.test.ts -->
+```text title="Needs OPENAI_API_KEY: run by the key-gated live test, not by CI"
+OPENAI_API_KEY=... node --import tsx --experimental-loader ./examples/docs/_shared/workspace-resolve.mjs examples/docs/how-to/tools/ht2/require-approval.ts
+```
+
+## Answer in the tool's place
+
+A handler can also answer a gated call itself, without the tool running. Return `approved: false` with reviewer text in `response`, or with a structured `result`. The model reads it as the call's tool message. Each is at most 16 KiB, a `result` must match the tool's `outputSchema` when it has one, and a decision carries one of them and no edited `arguments`. This check answers with text, with data, and with a response over the limit:
+
+<!-- verified-by: examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/tools/ht2/answer-in-the-tools-place-output.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/tools/ht2/answer-in-the-tools-place-output.ts -->
+```text
+reviewer -> {"approved":false,"response":"Refunds over $100 go to a manager. Tell the customer to expect a call."}
+reviewer -> {"approved":false,"result":{"orderId":"B-2","refundedUsd":0,"status":"queued for manager"}}
+reviewer -> {"approved":false,"response":"<16385 characters>"}
+tool messages the model read:
+  {"approval":"responded","respondedBy":"reviewer","response":"Refunds over $100 go to a manager. Tell the customer to expect a call."}
+  {"approval":"responded","respondedBy":"reviewer","result":{"orderId":"B-2","refundedUsd":0,"status":"queued for manager"}}
+  {"approval":"rejected","reason":"A reviewer response exceeds the 16 KiB UTF-8 limit."}
+```
+
+The first two calls did not reach `execute`. The third was refused for its size.
+
+<details><summary>Source</summary>
+
+A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7556-7567`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
+
+</details>
+
+## Variations
+
+- **Gate lower-risk tools too.** A tool with a `risk` and no `approval` mode is asked about when its risk is at or above `approvalRiskThreshold`, `"high"` by default. Pass `approvalRiskThreshold: "medium"` to include medium-risk tools ([which calls need approval](../../components/approvals-and-hitl.md#which-calls-need-approval)).
+- **A policy instead of a person.** Return the decision from your own rules, such as a change freeze ([smallest example](../../components/approvals-and-hitl.md#smallest-working-example)).
+- **A handler that approves every call.** The connector send, delete and SQL write tools are on by default: `gmail_send_draft`, `outlook_send_draft`, `salesforce_delete_record` and `sql_execute_statement`. A handler or policy that approves everything lets an agent send mail, delete records and run any SQL statement. Pass `allowSend: false`, `allowDelete: false` or `allowWrites: false` to the connector to keep a tool out.
+- **A reviewer somewhere else.** Return a promise and settle it from a chat message or a button ([ask a person](../../components/approvals-and-hitl.md#ask-a-person)).
+- **Approve later, from the terminal.** Queue the request instead of waiting ([Keep approvals across restarts](keep-approvals-across-restarts.md)).
+
+<details><summary>Source</summary>
+
+The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2393`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:10886-10890`).
+
+</details>
+
+> [!WARNING]
+> **Limits.**
+> - A tool with no annotations is not asked about, so a reviewer who refuses everything does not stop it. Annotate every tool that changes something, or [deny tools by default](deny-tools-by-default.md).
+> - A decision approves, approves with edited arguments, refuses, or answers in the tool's place with `response` or `result` (each at most 16 KiB; see [Answer in the tool's place](#answer-in-the-tools-place)). See [Edit a call before it runs](../../components/approvals-and-hitl.md#edit-a-call-before-it-runs) and [Known issues](../../help/known-issues.md#an-approval-cannot-answer-in-the-tools-place).
+> - A handler that throws rejects the whole run, after the calls before it in the same turn have run.
+
+## If something goes wrong
+
+- Every gated call fails with `Tool approval is required, but no approval handler is configured.`: the run has no `approveTool`, so the gate refuses. See [Tools and MCP](../../help/troubleshooting/tools-and-mcp.md).
+- The reviewer is not asked: the tool has no annotations, or its risk is below the threshold. Check [which calls need approval](../../components/approvals-and-hitl.md#which-calls-need-approval).
+- The run rejects with your handler's error: catch errors inside the handler and return `{ approved: false, reason }` instead.
+
+<details><summary>Source</summary>
+
+With no handler, the runtime decides `approved: false` with that reason (`packages/core/src/runtime.ts:10101-10117`). The handler is awaited with no catch, so its error rejects the run (`packages/core/src/runtime.ts:10101-10106`).
+
+</details>
+
+## Related
+
+<!-- cards -->
+- [Cookbook 12 · Approval-gated ops agent](../../../../examples/cookbook/12-approval-gated-ops-agent/README.md): annotations, a change policy and the approval trace.
+- [Approvals and human in the loop](../../components/approvals-and-hitl.md): every option of `approveTool` and the decision.
+- [`ToolApprovalDecision`](../../components/approvals-and-hitl-options.md#toolapprovaldecision): the fields a handler can return.
+- [Deny tools by default](deny-tools-by-default.md): stop calls the approval gate does not see.
+<!-- /cards -->

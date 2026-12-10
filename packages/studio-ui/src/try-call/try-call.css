@@ -1,0 +1,62 @@
+/* Try this call (STUDIO-10X §6.13) in the left column: a reading page like the step view, 14 px body, 12 px labels, an
+   8 px grid. Answers sit beside the original (two columns from 560 px, one below), and wrap; nothing is cut (rule 15). */
+.try-call { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
+.try-call-note { margin: -4px 0 0; font-size: 13px; color: var(--text-2); }
+.try-call-fields { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; }
+.try-call-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.try-call-field input, .try-call-field textarea, .try-call-pick {
+  font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 8px;
+  min-height: 32px; width: 100%; box-sizing: border-box;
+}
+.try-call-pick { width: auto; margin-left: auto; font-size: 13px; }
+.try-call-field textarea { resize: vertical; line-height: 1.5; white-space: pre-wrap; }
+.try-call-field input:focus-visible, .try-call-field textarea:focus-visible, .try-call-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.try-call-others { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--border); border-radius: 6px; }
+.try-call-others p { margin: 0; }
+.try-call-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.try-call-tools [role="option"] {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px; border: 1px solid var(--border-strong); border-radius: 999px;
+  font-size: 13px; cursor: pointer; user-select: none;
+}
+.try-call-tools [role="option"][aria-selected="true"] { border-color: var(--primary); color: var(--text); font-weight: 600; }
+.try-call-tools [role="option"][aria-selected="false"] { color: var(--text-2); text-decoration: line-through; }
+.try-call-tools [role="option"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.try-call-run { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.try-call-run kbd { font-size: 12px; opacity: 0.8; }
+.try-call-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.try-call-column { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.try-call-column[data-testid="try-call-original"] { background: var(--surface-2); }
+.try-call-column-title { margin: 0; font-size: 13px; font-weight: 600; }
+.try-call-line { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.try-call-column .value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.try-call-planned { margin: 0; padding-left: 18px; font-size: 13px; color: var(--warning); overflow-wrap: anywhere; }
+.try-call-apply { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.try-call-apply p { margin: 0; font-size: 13px; }
+.try-call-not-applied { font-weight: 600; }
+.try-call-choices { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.try-call-plan { margin: 0; padding-left: 18px; font-size: 13px; }
+.try-call-step-name { font-weight: 600; }
+/* The view takes the whole workspace (§6.13 "Full workspace; Esc returns"): the composer under it and the map pane beside
+   it are out of sight while it is open, both kept as they were (the composer's text, the map's pan and zoom). */
+.story:has([data-testid="try-call"]) .composer { display: none; }
+.workspace-main:has(> .story-pane:not([hidden]) [data-testid="try-call"]) > .map-pane { display: none; }
+.workspace-main:has(> .story-pane:not([hidden]) [data-testid="try-call"]) > .story-pane { border-right: 0; }
+.try-call-mode-tabs{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:8px}
+.try-call-mode-tab{padding:4px 10px;border:1px solid var(--border-strong);border-radius:6px;font-size:13px;color:var(--text-2)}
+.try-call-mode-tab[aria-selected="true"]{background:var(--primary-soft);border-color:var(--primary-line);color:var(--primary-ink);font-weight:600}
+.pg-col{display:flex;flex-direction:column;gap:8px}
+.pg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pg-ov{display:grid;grid-template-columns:minmax(0,1fr) 120px 130px;gap:8px}
+.pg-ab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pg-box{background:var(--surface-2)}
+.pg-vars{width:100%;border-collapse:collapse;font-size:13px}
+.pg-vars th,.pg-vars td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--border)}
+.pg-vars input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);border-radius:6px;padding:4px 8px;width:100%;box-sizing:border-box}
+.pg-diff{font:12px/1.45 ui-monospace,monospace;border:1px solid var(--border);border-radius:6px;overflow:auto;background:var(--surface)}
+.pg-dl{display:grid;grid-template-columns:30px 30px 14px minmax(0,1fr);gap:6px;padding:2px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pg-dl[data-kind="added"]{background:var(--success-soft);color:var(--success)}
+.pg-dl[data-kind="removed"]{background:var(--error-soft);color:var(--error)}
+.pg-dn{color:var(--muted);text-align:right}
+.pg-cmp{padding:8px 10px;border:1px solid var(--primary-line);border-radius:8px;background:var(--primary-soft);font-size:13px}
+@media (max-width:720px){.pg-ab{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.try-call-fields,.pg-ov{grid-template-columns:minmax(0,1fr)}}

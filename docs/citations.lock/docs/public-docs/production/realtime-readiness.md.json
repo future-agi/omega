@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/realtime-readiness.md": {
+      "packages/core/src/transport-conformance.ts:1185-1195": [{ "text": "/**", "sha": "bf2c9c9f3bd1" }],
+      "packages/core/src/transport-conformance.ts:288-426": [{ "text": "export function createFaultInjectingWire(): FaultInjectingWire {", "sha": "b2b829efa94f" }],
+      "packages/core/src/transport-conformance.ts:37-44": [{ "text": "* HONEST RESIDUAL", "sha": "bef41d152f44" }],
+      "packages/core/src/transport-conformance.ts:467-522": [{ "text": "export async function runTransportConformance(", "sha": "97c84748ab00" }],
+      "packages/core/src/transport-conformance.ts:581-827": [{ "text": "async function scenarioHappyRoundTrip(options: ConformanceOptions): Promise<ConformanceScenarioResult> {", "sha": "0f6a017fd108" }],
+      "packages/core/src/transport-conformance.ts:65-112": [{ "text": "/**", "sha": "bbbbd44c975c" }],
+      "packages/core/src/transport-readiness-gate.ts:146-152": [{ "text": "const DEFAULT_REQUIRED: Readonly<Record<OmegaTransportReadinessDimension, boolean>> = {", "sha": "185aed295c95" }],
+      "packages/core/src/transport-readiness-gate.ts:162-208": [{ "text": "export function evaluateTransportReadiness(", "sha": "bdad633cc67c" }],
+      "packages/core/src/transport-readiness-gate.ts:220-233": [{ "text": "if (!required) {", "sha": "d2d4fbb443e7" }],
+      "packages/core/src/transport-readiness-gate.ts:308-323": [{ "text": "function missingReason(dimension: OmegaTransportReadinessDimension): string {", "sha": "e1924212d646" }],
+      "packages/core/src/transport-readiness-gate.ts:418-433": [{ "text": "function stableFingerprint(value: JsonValue): string {", "sha": "a81de86bc1e2" }],
+      "packages/core/src/transport-readiness-gate.ts:8-40": [{ "text": "* `omega-transport-binding`). It turns four kinds of independently-produced evidence —", "sha": "e3fc76810775" }],
+      "packages/core/src/transport-slo.ts:338-365": [{ "text": "export function percentiles(samples: readonly number[]): PercentileBundle {", "sha": "ad3346c1bb14" }],
+      "packages/core/src/transport-slo.ts:491-497": [{ "text": "const HARD_SLOS: ReadonlySet<TransportSloName> = new Set<TransportSloName>([", "sha": "ea7ec6803dd2" }],
+      "packages/core/src/transport-slo.ts:540-546": [{ "text": "pushCeilingBreach(", "sha": "1a7895567932" }],
+      "packages/core/src/transport-slo.ts:642-645": [{ "text": "* It is a convenience for snapshot-only callers; the fine-grained event log is", "sha": "0280608d9223" }],
+      "packages/core/src/transport-slo.ts:650-671": [{ "text": "export function projectStatsToEvents(", "sha": "33d0e048ee83" }],
+      "packages/core/src/transport-slo.ts:81-145": [{ "text": "export type TransportSessionEvent =", "sha": "34320ae42742" }],
+      "packages/realtime-adapter/src/index.ts:1421-1496": [{ "text": "if (isClaimed(flag)) claimed.push(flag);", "sha": "6013aa85edf5" }],
+      "packages/realtime-adapter/src/index.ts:1826-1839": [{ "text": "/**", "sha": "27c20f835178" }],
+      "packages/realtime-adapter/src/index.ts:420-425": [{ "text": "handoff: true,", "sha": "883a2b1e5a6d" }],
+      "packages/realtime-adapter/src/index.ts:644-813": [{ "text": "}", "sha": "79bd64b6b0a9" }]
+    }
+  }
+}

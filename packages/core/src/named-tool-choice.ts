@@ -1,0 +1,18 @@
+import type { ModelRequest } from "./types.js";
+
+/** Validate against original names, never a sanitized alias from the provider wire. */
+export function namedToolChoiceName(request: ModelRequest, providerId: string): string | undefined {
+  const choice = request.toolChoice;
+  if (typeof choice !== "object" || choice === null) return undefined;
+  if (!(request.tools ?? []).some((tool) => tool.name === choice.name)) {
+    throw new Error(`Model provider ${providerId} toolChoice names tool ${JSON.stringify(choice.name)} which is not declared in request.tools.`);
+  }
+  return choice.name;
+}
+
+/** Transports without a named-selection implementation must not fall back to auto. */
+export function rejectNamedToolChoice(request: ModelRequest, providerId: string): void {
+  if (typeof request.toolChoice === "object" && request.toolChoice !== null) {
+    throw new Error(`Model provider ${providerId} does not support named toolChoice ${JSON.stringify(request.toolChoice)}.`);
+  }
+}

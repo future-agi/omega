@@ -1,0 +1,1370 @@
+{
+  "x-omega-fragment": "annotation-queues",
+  "paths": {
+    "/studio/v1/annotation-queues": {
+      "post": {
+        "operationId": "createAnnotationQueue",
+        "summary": "Makes a named queue of runs for people to review (LangSmith's annotation queues). On omega serve the allow's metadata is stored as the queue's stamp, and an allow whose filter that stamp does not satisfy is refused with 403 before anything is created. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Annotation queues"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioAnnotationQueueRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The queue under {protocol, queue}: fields not sent are null. A replay of the same Idempotency-Key returns this same answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON, or a field is outside its bounds or unknown (details.path names it).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "queue_exists: a queue has this name; or idempotency_in_flight: the first request with this Idempotency-Key is still running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listAnnotationQueues",
+        "summary": "Lists the queues newest first, one page at a time. A caller scoped by a filter lists only the queues stamped into it.",
+        "tags": [
+          "Annotation queues"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items (1 to 200, default 50).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The previous page's nextCursor: opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of queues with their counts; nextCursor is null on the last page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: limit is not a whole number from 1 to 200, or cursor is not one this server gave.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/annotation-queues/{queueId}": {
+      "get": {
+        "operationId": "getAnnotationQueue",
+        "summary": "Reads one queue with its counts of pending and done items. A caller scoped to some runs sees only runs inside its scope, and nothing says that another run exists. Its counts are then null.",
+        "tags": [
+          "Annotation queues"
+        ],
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found: there is no such queue, or it is stamped for another scope (a scoped caller gets this answer for both).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAnnotationQueue",
+        "summary": "Deletes a queue and its items; the runs and their feedback stay. A queue with pending items is refused unless force is true. A caller scoped to some runs deletes a queue only when every item in it, pending or done, is inside its scope; otherwise the same fixed queue_not_empty answer (409) comes back and nothing is removed. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Annotation queues"
+        ],
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "description": "true deletes the queue even with pending items.",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted queue's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: force is not true or false.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found: there is no such queue, or it is stamped for another scope (a scoped caller gets this answer for both).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "queue_not_empty: pending items remain and force is not true; or idempotency_in_flight.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/annotation-queues/{queueId}/items": {
+      "post": {
+        "operationId": "addAnnotationQueueItems",
+        "summary": "Adds stored runs to a queue as pending items. A run that is unknown, out of the caller's scope or already queued is skipped with its reason; the rest are added. A caller scoped to some runs sees only runs inside its scope, and nothing says that another run exists. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Annotation queues"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioAnnotationQueueAddRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How many runs were added and each run that was skipped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: runIds is not 1 to 100 run ids, or the body is not valid JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found: there is no such queue, or it is stamped for another scope (a scoped caller gets this answer for both).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_in_flight: the first request with this Idempotency-Key is still running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listAnnotationQueueItems",
+        "summary": "Lists a queue's items newest first, one page at a time. A caller scoped to some runs sees only runs inside its scope, and nothing says that another run exists.",
+        "tags": [
+          "Annotation queues"
+        ],
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only pending or only done items.",
+            "schema": {
+              "enum": [
+                "pending",
+                "done"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items (1 to 200, default 50).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The previous page's nextCursor: opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of items; nextCursor is null on the last page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueItemList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: status, limit or cursor is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found: there is no such queue, or it is stamped for another scope (a scoped caller gets this answer for both).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/annotation-queues/{queueId}/next": {
+      "post": {
+        "operationId": "claimAnnotationQueueItem",
+        "summary": "Claims the oldest pending item no one else holds for the caller for 30 minutes (claiming again while holding one renews it) and returns it with the run. A caller scoped to some runs sees only runs inside its scope, and nothing says that another run exists. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Annotation queues"
+        ],
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          },
+          {
+            "name": "skip",
+            "in": "query",
+            "required": false,
+            "description": "An item id to pass over, repeated for up to 100: the caller's hold on it is released and the next pending item is offered instead.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "required": false,
+            "description": "Claims this one pending item instead of the oldest: not found or done is 404 item_not_found, held by another reviewer 409 item_claimed. Not combined with skip.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The claimed item and the run summary the run list returns.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueClaim"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Nothing is pending for this caller: no content."
+          },
+          "400": {
+            "description": "invalid_request: skip or item is not valid, or both were given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found: there is no such queue, or it is stamped for another scope; item_not_found: the item named by item is not waiting for review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "item_claimed: another reviewer holds the item named by item; idempotency_in_flight: the first request with this Idempotency-Key is still running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/annotation-queues/{queueId}/items/{itemId}/review": {
+      "post": {
+        "operationId": "reviewAnnotationQueueItem",
+        "summary": "Writes each feedback item to the run as addRunFeedback does (same bounds, source rule and per-run limit) and marks the item done, all or nothing. A caller scoped to some runs sees only runs inside its scope, and nothing says that another run exists. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Annotation queues"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioAnnotationQueueReviewRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "description": "The queue item's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          },
+          {
+            "name": "X-Omega-Feedback-Source",
+            "in": "header",
+            "required": false,
+            "description": "As on addRunFeedback: the Studio page sends studio so the feedback says source studio; any other value is an API write.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "studio"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item, now done with its reviewer and time, and the feedback items written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueReviewed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON, or feedback or note is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found or item_not_found: there is no such queue or item (also an item of a run outside the caller's scope).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "item_claimed: another caller holds a live claim; item_reviewed: the item is already done; feedback_limit: the run already holds 1000 feedback items; or idempotency_in_flight.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_request: a feedback item is invalid (details.path names it) and nothing was written; or idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/annotation-queues/{queueId}/items/{itemId}": {
+      "delete": {
+        "operationId": "removeAnnotationQueueItem",
+        "summary": "Takes one item out of a queue; the run and any feedback stay. A caller scoped to some runs sees only runs inside its scope, and nothing says that another run exists. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Annotation queues"
+        ],
+        "parameters": [
+          {
+            "name": "queueId",
+            "in": "path",
+            "required": true,
+            "description": "The annotation queue's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "description": "The queue item's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The removed item's id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioAnnotationQueueDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "queue_not_found or item_not_found: there is no such queue or item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_in_flight: the first request with this Idempotency-Key is still running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioAnnotationQueueRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.:-]{0,127}$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "feedbackKeys": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+          }
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueue": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "feedbackKeys": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "counts": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "pending": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "done": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "pending",
+                "done"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null for a caller scoped to some runs: it is never told how many items it cannot see."
+        }
+      },
+      "required": [
+        "protocol",
+        "id",
+        "name",
+        "description",
+        "instructions",
+        "feedbackKeys",
+        "createdAt",
+        "actor",
+        "counts"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueAnswer": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "queue": {
+          "$ref": "#/components/schemas/StudioAnnotationQueue"
+        }
+      },
+      "required": [
+        "protocol",
+        "queue"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioAnnotationQueue"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "items",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueDeleted": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "deleted": {
+          "const": true
+        }
+      },
+      "required": [
+        "protocol",
+        "id",
+        "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "done"
+          ]
+        },
+        "addedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewer": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "runId",
+        "status",
+        "addedAt",
+        "reviewedAt",
+        "reviewer"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueAddRequest": {
+      "type": "object",
+      "properties": {
+        "runIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        }
+      },
+      "required": [
+        "runIds"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueAdded": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "added": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "enum": [
+                  "not_found",
+                  "already_queued"
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "added",
+        "skipped"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueItemList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioAnnotationQueueItem"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "items",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueClaim": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "item": {
+          "$ref": "#/components/schemas/StudioAnnotationQueueItem"
+        },
+        "run": {
+          "$ref": "#/components/schemas/StudioRunListItem"
+        }
+      },
+      "required": [
+        "protocol",
+        "item",
+        "run"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueReviewRequest": {
+      "type": "object",
+      "properties": {
+        "feedback": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/components/schemas/StudioRunFeedbackRequest"
+          }
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        }
+      },
+      "required": [
+        "feedback"
+      ],
+      "additionalProperties": false
+    },
+    "StudioAnnotationQueueReviewed": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-annotation-queue/1"
+        },
+        "item": {
+          "$ref": "#/components/schemas/StudioAnnotationQueueItem"
+        },
+        "feedback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioRunFeedback"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "item",
+        "feedback"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "tags": [
+    {
+      "name": "Annotation queues",
+      "description": "Named queues of runs for people to review; each review leaves feedback on the run."
+    }
+  ]
+}

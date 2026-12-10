@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "terminal-bench-2",
+  "title": "Terminal-Bench 2",
+  "summary": "External-grader terminal-agent experiment with integrity and verifier controls.",
+  "kind": "external-benchmark",
+  "status": "active",
+  "owners": ["agent-runtime", "benchmarking"],
+  "entrypoints": [
+    "experiments/terminal-bench-2/README.md",
+    "experiments/terminal-bench-2/scripts/tb21_tasks_bridge2.sh",
+    "experiments/terminal-bench-2/scripts/analyze_b2.py",
+    "experiments/terminal-bench-2/scripts/watch_run.sh",
+    "examples/omega-tb-bridge2-sv.mjs",
+    "examples/omega-tb-bridge.mjs",
+    "packages/bench/src/official-campaign-harbor.ts",
+    "packages/bench/src/official-campaign-receipt.ts",
+    "packages/cli/src/bench-official-campaign-command.ts",
+    "examples/terminal-bench/omega_tb_agent.py"
+  ],
+  "evidence": [
+    "experiments/terminal-bench-2/evidence/2026-07-19-private-alpha-stage1.json"
+  ],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/terminal-bench-2"
+  }
+}

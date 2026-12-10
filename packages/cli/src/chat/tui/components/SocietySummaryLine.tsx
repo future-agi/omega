@@ -1,0 +1,55 @@
+/**
+ * CALM-B — the DEFAULT society view: ONE quiet line. The multi-line activity tree used to sit under the
+ * conversation the whole time a society ran; the calm-defaults pass collapses it to a single line —
+ * `◷ N members working · M:SS` plus a dim `(⌃A to watch)` hint — and moves every per-member detail behind
+ * the ⌃A Society Watch drill-in. When nothing is running (idle / no society) it renders NOTHING.
+ *
+ * Derives its counts + elapsed from the SAME folded `SocietyTree` the old panel used (reusing
+ * `societyCounts` / `fmtDuration`), so the number is never invented. The live M:SS clock ticks through
+ * motion.ts (never a raw timer), so `/access off` freezes it like every other animation.
+ */
+import { useEffect, useState } from "react";
+import { Box, Text } from "ink";
+import type { WithTheme } from "../types.js";
+import type { SocietyTree } from "../../../society/contract.js";
+import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
+import { fmtDuration, societyCounts } from "./SocietyActivityPanel.js";
+
+export interface SocietySummaryLineProps extends WithTheme {
+  readonly tree: SocietyTree;
+  /** W2-12 — motion level; `off` freezes the live elapsed clock. Default: full. */
+  readonly motion?: MotionLevel;
+}
+
+/** Society-total elapsed (root plan → now while working); undefined when the run wasn't stamped. */
+export function summaryElapsedMs(tree: SocietyTree, now: number): number | undefined {
+  if (tree.startedAt === undefined) return undefined;
+  return Math.max(0, now - tree.startedAt);
+}
+
+/**
+ * The calm one-liner. Renders only WHILE members are working — once the society settles (or before it
+ * forms) it returns null so the surface goes quiet and the durable recap takes over.
+ */
+export function SocietySummaryLine({ theme, tree, motion = DEFAULT_MOTION_LEVEL }: SocietySummaryLineProps) {
+  const [now, setNow] = useState(() => Date.now());
+  const counts = societyCounts(tree);
+  const working = counts.running;
+  const active = tree.rootId !== undefined && working > 0;
+  // The live clock arms only while members work AND motion isn't `off` (accessibility leaves it still).
+  useEffect(
+    () => subscribeMotion({ level: motion, baseMs: 1000, active, onTick: () => setNow(Date.now()) }),
+    [motion, active],
+  );
+
+  if (!active) return null;
+  const elapsed = summaryElapsedMs(tree, now);
+  return (
+    <Box marginTop={1}>
+      <Text color={theme.highlight}>{"◷ "}</Text>
+      <Text color={theme.accent}>{`${working} member${working === 1 ? "" : "s"} working`}</Text>
+      {elapsed !== undefined ? <Text color={theme.dim}>{`  ·  ${fmtDuration(elapsed)}`}</Text> : null}
+      <Text color={theme.dim}>{"   (⌃A to watch)"}</Text>
+    </Box>
+  );
+}

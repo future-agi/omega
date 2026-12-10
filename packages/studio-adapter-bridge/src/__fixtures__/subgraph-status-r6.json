@@ -1,0 +1,2533 @@
+{
+ "schema": "omega-subgraph-status-fixture/1",
+ "evidence": "recorded: real Python LangGraph SDK, installed bridge child, host mapping; no model, no network",
+ "graph": {
+  "schema": "langgraph-root/1",
+  "nodes": [
+   {
+    "id": "__start__",
+    "label": "__start__"
+   },
+   {
+    "id": "fan",
+    "label": "fan"
+   },
+   {
+    "id": "review",
+    "label": "review"
+   },
+   {
+    "id": "__end__",
+    "label": "__end__"
+   }
+  ],
+  "edges": [
+   {
+    "source": "__start__",
+    "target": "fan",
+    "conditional": false,
+    "label": null
+   },
+   {
+    "source": "fan",
+    "target": "review",
+    "conditional": true,
+    "label": "review"
+   },
+   {
+    "source": "review",
+    "target": "__end__",
+    "conditional": false,
+    "label": null
+   }
+  ],
+  "groups": [
+   {
+    "id": "review",
+    "nodes": [
+     {
+      "id": "review:__start__",
+      "label": "__start__"
+     },
+     {
+      "id": "review:slow",
+      "label": "slow"
+     },
+     {
+      "id": "review:deep",
+      "label": "deep"
+     },
+     {
+      "id": "review:gate",
+      "label": "gate"
+     },
+     {
+      "id": "review:__end__",
+      "label": "__end__"
+     }
+    ],
+    "edges": [
+     {
+      "source": "review:__start__",
+      "target": "review:slow",
+      "conditional": false,
+      "label": null
+     },
+     {
+      "source": "review:deep",
+      "target": "review:gate",
+      "conditional": false,
+      "label": null
+     },
+     {
+      "source": "review:slow",
+      "target": "review:deep",
+      "conditional": false,
+      "label": null
+     },
+     {
+      "source": "review:gate",
+      "target": "review:__end__",
+      "conditional": false,
+      "label": null
+     }
+    ],
+    "groups": [
+     {
+      "id": "review:deep",
+      "nodes": [
+       {
+        "id": "review:deep:__start__",
+        "label": "__start__"
+       },
+       {
+        "id": "review:deep:check",
+        "label": "check"
+       },
+       {
+        "id": "review:deep:__end__",
+        "label": "__end__"
+       }
+      ],
+      "edges": [
+       {
+        "source": "review:deep:__start__",
+        "target": "review:deep:check",
+        "conditional": false,
+        "label": null
+       },
+       {
+        "source": "review:deep:check",
+        "target": "review:deep:__end__",
+        "conditional": false,
+        "label": null
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "source": "import asyncio\nimport operator\nfrom typing import Annotated, TypedDict\nfrom langgraph.graph import StateGraph, START, END\nfrom langgraph.types import Send, interrupt\n\nclass Item(TypedDict):\n    n: int\n    log: Annotated[list[str], operator.add]\n\nclass State(TypedDict):\n    n: Annotated[int, lambda left, right: max(left, right)]\n    log: Annotated[list[str], operator.add]\n\ndef check(state):\n    return {\"log\": [\"check\"]}\n\ninner = StateGraph(Item)\ninner.add_node(\"check\", check)\ninner.add_edge(START, \"check\")\ninner.add_edge(\"check\", END)\n\nasync def slow(state):\n    await asyncio.sleep(0.9 - 0.3 * state[\"n\"])\n    return {\"log\": [\"slow\"]}\n\ndef gate(state):\n    if state[\"n\"] == 1:\n        interrupt({\"question\": \"Ship instance 1?\"})\n    return {\"log\": [\"gate\"]}\n\nreview = StateGraph(Item)\nreview.add_node(\"slow\", slow)\nreview.add_node(\"deep\", inner.compile())\nreview.add_node(\"gate\", gate)\nreview.add_edge(START, \"slow\")\nreview.add_edge(\"slow\", \"deep\")\nreview.add_edge(\"deep\", \"gate\")\nreview.add_edge(\"gate\", END)\n\ndef fan(state):\n    return {\"log\": [\"fan\"]}\n\nroot = StateGraph(State)\nroot.add_node(\"fan\", fan)\nroot.add_node(\"review\", review.compile())\nroot.add_edge(START, \"fan\")\nroot.add_conditional_edges(\"fan\", lambda state: [Send(\"review\", {\"n\": n, \"log\": []}) for n in range(3)], [\"review\"])\nroot.add_edge(\"review\", END)\nagent = root.compile()\n",
+ "turns": [
+  {
+   "label": "run: three Send instances finishing in reverse, instance 1 pauses",
+   "frames": [
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "e77d234b-982d-4158-afa8-87e80c354d53",
+     "name": "fan",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "e77d234b-982d-4158-afa8-87e80c354d53",
+     "name": "fan",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+     "name": "review",
+     "step": 1,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+     "name": "review",
+     "step": 1,
+     "index": 1
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+     "name": "review",
+     "step": 1,
+     "index": 2
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+     ],
+     "id": "62284f7a-b9ee-9afe-f7fc-1f314724f94b",
+     "name": "slow",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "5a9c1102-1978-4e6b-8a9b-421731d5a4aa",
+     "name": "slow",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+     ],
+     "id": "23508530-cd4b-c770-b41f-1bd96c46cd48",
+     "name": "slow",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+     ],
+     "id": "23508530-cd4b-c770-b41f-1bd96c46cd48",
+     "name": "slow",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+     ],
+     "id": "9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+     "name": "deep",
+     "step": 1,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+      "deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184"
+     ],
+     "id": "aa51fda9-bcf0-a483-3124-c2078890a914",
+     "name": "check",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+      "deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184"
+     ],
+     "id": "aa51fda9-bcf0-a483-3124-c2078890a914",
+     "name": "check",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+     ],
+     "id": "9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+     "name": "deep",
+     "step": 1,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+     ],
+     "id": "bde81f59-7b47-7780-9db7-a6db4bb44a3d",
+     "name": "gate",
+     "step": 2,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+     ],
+     "id": "bde81f59-7b47-7780-9db7-a6db4bb44a3d",
+     "name": "gate",
+     "step": 2,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+     "name": "review",
+     "step": 1,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "5a9c1102-1978-4e6b-8a9b-421731d5a4aa",
+     "name": "slow",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "af4212a5-5422-8349-6afb-82ce744057f6",
+     "name": "deep",
+     "step": 1,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+      "deep:af4212a5-5422-8349-6afb-82ce744057f6"
+     ],
+     "id": "5897263e-cdb8-7fb4-07f4-fcfbcf5c2e81",
+     "name": "check",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+      "deep:af4212a5-5422-8349-6afb-82ce744057f6"
+     ],
+     "id": "5897263e-cdb8-7fb4-07f4-fcfbcf5c2e81",
+     "name": "check",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "af4212a5-5422-8349-6afb-82ce744057f6",
+     "name": "deep",
+     "step": 1,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "f27ee638-48a6-d246-0b69-90a4cebb760c",
+     "name": "gate",
+     "step": 2,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "f27ee638-48a6-d246-0b69-90a4cebb760c",
+     "name": "gate",
+     "step": 2,
+     "status": "waiting",
+     "wrote": false
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+     "name": "review",
+     "step": 1,
+     "status": "waiting",
+     "wrote": false
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+     ],
+     "id": "62284f7a-b9ee-9afe-f7fc-1f314724f94b",
+     "name": "slow",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+     ],
+     "id": "8ac27a3f-1bae-de12-3a5f-009734a2f972",
+     "name": "deep",
+     "step": 1,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+      "deep:8ac27a3f-1bae-de12-3a5f-009734a2f972"
+     ],
+     "id": "957ed769-cbbe-56e9-1ce1-fdd95c5ed43c",
+     "name": "check",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+      "deep:8ac27a3f-1bae-de12-3a5f-009734a2f972"
+     ],
+     "id": "957ed769-cbbe-56e9-1ce1-fdd95c5ed43c",
+     "name": "check",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+     ],
+     "id": "8ac27a3f-1bae-de12-3a5f-009734a2f972",
+     "name": "deep",
+     "step": 1,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+     ],
+     "id": "c0a0db18-96c5-bbc9-fd6e-1344bf881787",
+     "name": "gate",
+     "step": 2,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+     ],
+     "id": "c0a0db18-96c5-bbc9-fd6e-1344bf881787",
+     "name": "gate",
+     "step": 2,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+     "name": "review",
+     "step": 1,
+     "status": "succeeded",
+     "wrote": true
+    }
+   ],
+   "events": [
+    {
+     "kind": "workflow.started",
+     "timestamp": "2026-11-20T05:22:32.176Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "bridgeEntry": "chosen",
+      "bridgeState": "native"
+     }
+    },
+    {
+     "kind": "workflow.step.started",
+     "timestamp": "2026-11-20T05:22:32.176Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "agent",
+     "nodeKind": "agent",
+     "superstep": 0
+    },
+    {
+     "kind": "workflow.step.started",
+     "timestamp": "2026-11-20T05:22:32.257Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "fan",
+     "nodeKind": "agent",
+     "superstep": 0,
+     "metadata": {
+      "langgraphTask": {
+       "id": "e77d234b-982d-4158-afa8-87e80c354d53",
+       "step": 0
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.257Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "fan",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "fan",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.257Z",
+      "endedAt": "2026-11-20T05:22:32.257Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "workflow.step.started",
+     "timestamp": "2026-11-20T05:22:32.259Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "superstep": 0,
+     "metadata": {
+      "langgraphTask": {
+       "id": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "step": 1
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.260Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "parentWorkflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+       "parentNodeId": "review",
+       "itemIndex": 0,
+       "timestamp": "2026-11-20T05:22:32.260Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.260Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "parentWorkflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+       "parentNodeId": "review",
+       "itemIndex": 1,
+       "timestamp": "2026-11-20T05:22:32.260Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.260Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "parentWorkflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+       "parentNodeId": "review",
+       "itemIndex": 2,
+       "timestamp": "2026-11-20T05:22:32.260Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.272Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "nodeId": "slow",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.272Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "62284f7a-b9ee-9afe-f7fc-1f314724f94b"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.274Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "nodeId": "slow",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.274Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "5a9c1102-1978-4e6b-8a9b-421731d5a4aa"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.275Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "nodeId": "slow",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.275Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "23508530-cd4b-c770-b41f-1bd96c46cd48"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.577Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.slow.0fc2fee37a5d",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.slow.0fc2fee37a5d",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.577Z",
+      "endedAt": "2026-11-20T05:22:32.577Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.577Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "nodeId": "slow",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.577Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "23508530-cd4b-c770-b41f-1bd96c46cd48"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.582Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "nodeId": "deep",
+       "nodeKind": "node",
+       "superstep": 1,
+       "timestamp": "2026-11-20T05:22:32.582Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "9e7f035e-a1de-8f23-3aa9-ef1af9795184"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.582Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:031b7449589a040a",
+       "parentWorkflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "parentNodeId": "deep",
+       "itemIndex": 0,
+       "timestamp": "2026-11-20T05:22:32.582Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9|deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+       "taskId": "9e7f035e-a1de-8f23-3aa9-ef1af9795184"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.587Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:031b7449589a040a",
+       "nodeId": "check",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.586Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9|deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+       "taskId": "aa51fda9-bcf0-a483-3124-c2078890a914"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.587Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.deep.check.157504b8f0eb",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.deep.check.157504b8f0eb",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.587Z",
+      "endedAt": "2026-11-20T05:22:32.587Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.587Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:031b7449589a040a",
+       "nodeId": "check",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.587Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9|deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+       "taskId": "aa51fda9-bcf0-a483-3124-c2078890a914"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.590Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.deep.154b5751b178",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.deep.154b5751b178",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.590Z",
+      "endedAt": "2026-11-20T05:22:32.590Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.590Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "nodeId": "deep",
+       "superstep": 1,
+       "timestamp": "2026-11-20T05:22:32.590Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "9e7f035e-a1de-8f23-3aa9-ef1af9795184"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.593Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "nodeId": "gate",
+       "nodeKind": "node",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:32.593Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "bde81f59-7b47-7780-9db7-a6db4bb44a3d"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.594Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.gate.e92a48e885b2",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.gate.e92a48e885b2",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.594Z",
+      "endedAt": "2026-11-20T05:22:32.594Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.594Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+       "nodeId": "gate",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:32.594Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "bde81f59-7b47-7780-9db7-a6db4bb44a3d"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.597Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.597Z",
+      "endedAt": "2026-11-20T05:22:32.597Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.876Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.slow.041727e8016d",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.slow.041727e8016d",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.876Z",
+      "endedAt": "2026-11-20T05:22:32.876Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.876Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "nodeId": "slow",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.876Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "5a9c1102-1978-4e6b-8a9b-421731d5a4aa"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.880Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "nodeId": "deep",
+       "nodeKind": "node",
+       "superstep": 1,
+       "timestamp": "2026-11-20T05:22:32.880Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "af4212a5-5422-8349-6afb-82ce744057f6"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.880Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:2c47ba6672f11ff6",
+       "parentWorkflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "parentNodeId": "deep",
+       "itemIndex": 0,
+       "timestamp": "2026-11-20T05:22:32.880Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f|deep:af4212a5-5422-8349-6afb-82ce744057f6",
+       "taskId": "af4212a5-5422-8349-6afb-82ce744057f6"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.885Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:2c47ba6672f11ff6",
+       "nodeId": "check",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.885Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f|deep:af4212a5-5422-8349-6afb-82ce744057f6",
+       "taskId": "5897263e-cdb8-7fb4-07f4-fcfbcf5c2e81"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.886Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.deep.check.a1915bcf996f",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.deep.check.a1915bcf996f",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.886Z",
+      "endedAt": "2026-11-20T05:22:32.886Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.886Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:2c47ba6672f11ff6",
+       "nodeId": "check",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:32.886Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f|deep:af4212a5-5422-8349-6afb-82ce744057f6",
+       "taskId": "5897263e-cdb8-7fb4-07f4-fcfbcf5c2e81"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:32.890Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.deep.008dca825f67",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.deep.008dca825f67",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.890Z",
+      "endedAt": "2026-11-20T05:22:32.890Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.890Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "nodeId": "deep",
+       "superstep": 1,
+       "timestamp": "2026-11-20T05:22:32.890Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "af4212a5-5422-8349-6afb-82ce744057f6"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.893Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "nodeId": "gate",
+       "nodeKind": "node",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:32.893Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "f27ee638-48a6-d246-0b69-90a4cebb760c"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.894Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.waiting",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "nodeId": "gate",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:32.894Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "f27ee638-48a6-d246-0b69-90a4cebb760c"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.waiting",
+     "timestamp": "2026-11-20T05:22:32.895Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "superstep": 0
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:32.896Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.checkpointed",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+       "checkpointId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365@pause",
+       "completedNodeIds": [
+        "slow",
+        "deep"
+       ],
+       "timestamp": "2026-11-20T05:22:32.895Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.174Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.slow.42e737795099",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.slow.42e737795099",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:33.174Z",
+      "endedAt": "2026-11-20T05:22:33.174Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.174Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "nodeId": "slow",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:33.174Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "62284f7a-b9ee-9afe-f7fc-1f314724f94b"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.178Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "nodeId": "deep",
+       "nodeKind": "node",
+       "superstep": 1,
+       "timestamp": "2026-11-20T05:22:33.178Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "8ac27a3f-1bae-de12-3a5f-009734a2f972"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.178Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:855c884e571241f4",
+       "parentWorkflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "parentNodeId": "deep",
+       "itemIndex": 0,
+       "timestamp": "2026-11-20T05:22:33.178Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0|deep:8ac27a3f-1bae-de12-3a5f-009734a2f972",
+       "taskId": "8ac27a3f-1bae-de12-3a5f-009734a2f972"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.183Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:855c884e571241f4",
+       "nodeId": "check",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:33.183Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0|deep:8ac27a3f-1bae-de12-3a5f-009734a2f972",
+       "taskId": "957ed769-cbbe-56e9-1ce1-fdd95c5ed43c"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.184Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.deep.check.f1de4e9f313e",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.deep.check.f1de4e9f313e",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:33.184Z",
+      "endedAt": "2026-11-20T05:22:33.184Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.184Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]",
+       "deep[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:855c884e571241f4",
+       "nodeId": "check",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:33.184Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0|deep:8ac27a3f-1bae-de12-3a5f-009734a2f972",
+       "taskId": "957ed769-cbbe-56e9-1ce1-fdd95c5ed43c"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.187Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.deep.a2a3e0243987",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.deep.a2a3e0243987",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:33.187Z",
+      "endedAt": "2026-11-20T05:22:33.187Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.187Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "nodeId": "deep",
+       "superstep": 1,
+       "timestamp": "2026-11-20T05:22:33.187Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "8ac27a3f-1bae-de12-3a5f-009734a2f972"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.189Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "nodeId": "gate",
+       "nodeKind": "node",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:33.189Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "c0a0db18-96c5-bbc9-fd6e-1344bf881787"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.190Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review.gate.1586f7008c68",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.gate.1586f7008c68",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:33.190Z",
+      "endedAt": "2026-11-20T05:22:33.190Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.190Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+       "nodeId": "gate",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:33.190Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "c0a0db18-96c5-bbc9-fd6e-1344bf881787"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.193Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:33.193Z",
+      "endedAt": "2026-11-20T05:22:33.193Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "workflow.step.waiting",
+     "timestamp": "2026-11-20T05:22:33.202Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "nodeId": "agent",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "agent",
+      "kind": "agent",
+      "status": "waiting",
+      "superstep": 0,
+      "startedAt": "2026-11-20T05:22:32.174Z",
+      "endedAt": "2026-11-20T05:22:33.202Z",
+      "input": null,
+      "output": {
+       "waiting": {
+        "kind": "interrupt",
+        "value": {
+         "question": "Ship instance 1?"
+        }
+       }
+      },
+      "waiting": {
+       "kind": "interrupt",
+       "value": {
+        "question": "Ship instance 1?"
+       }
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "workflow.waiting",
+     "timestamp": "2026-11-20T05:22:33.202Z",
+     "workflowId": "chosen",
+     "workflowRunId": "0f739c67-bc3a-472b-82b8-4853063c6592",
+     "traceId": "869ceef8-0c41-4f1e-ace1-06c5c2c907fd",
+     "output": {
+      "waiting": {
+       "kind": "interrupt",
+       "value": {
+        "question": "Ship instance 1?"
+       }
+      }
+     }
+    }
+   ],
+   "saved": {
+    "schema": "langgraph-subgraph-status/1",
+    "truncated": false,
+    "runs": [
+     {
+      "ns": [
+       "review[0]"
+      ],
+      "group": "review",
+      "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+      "runId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:c92712b70e07a412",
+      "parentNodeId": "review",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "slow",
+        "status": "succeeded",
+        "superstep": 0
+       },
+       {
+        "nodeId": "deep",
+        "status": "succeeded",
+        "superstep": 1
+       },
+       {
+        "nodeId": "gate",
+        "status": "succeeded",
+        "superstep": 2
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[1]"
+      ],
+      "group": "review",
+      "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+      "runId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365",
+      "parentNodeId": "review",
+      "index": 1,
+      "status": "waiting",
+      "steps": [
+       {
+        "nodeId": "slow",
+        "status": "succeeded",
+        "superstep": 0
+       },
+       {
+        "nodeId": "deep",
+        "status": "succeeded",
+        "superstep": 1
+       },
+       {
+        "nodeId": "gate",
+        "status": "waiting",
+        "superstep": 2
+       }
+      ],
+      "pauseCheckpointId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:335cc609febd0365@pause"
+     },
+     {
+      "ns": [
+       "review[2]"
+      ],
+      "group": "review",
+      "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+      "runId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:a0655519227cceda",
+      "parentNodeId": "review",
+      "index": 2,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "slow",
+        "status": "succeeded",
+        "superstep": 0
+       },
+       {
+        "nodeId": "deep",
+        "status": "succeeded",
+        "superstep": 1
+       },
+       {
+        "nodeId": "gate",
+        "status": "succeeded",
+        "superstep": 2
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[2]",
+       "deep[0]"
+      ],
+      "group": "review:deep",
+      "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9|deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+      "runId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:031b7449589a040a",
+      "parentNodeId": "deep",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "check",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[1]",
+       "deep[0]"
+      ],
+      "group": "review:deep",
+      "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f|deep:af4212a5-5422-8349-6afb-82ce744057f6",
+      "runId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:2c47ba6672f11ff6",
+      "parentNodeId": "deep",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "check",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[0]",
+       "deep[0]"
+      ],
+      "group": "review:deep",
+      "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0|deep:8ac27a3f-1bae-de12-3a5f-009734a2f972",
+      "runId": "0f739c67-bc3a-472b-82b8-4853063c6592:lg:855c884e571241f4",
+      "parentNodeId": "deep",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "check",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "label": "resume: instance 1 answered",
+   "frames": [
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+     "name": "review",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+     "name": "review",
+     "step": 0,
+     "index": 1
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [],
+     "id": "343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+     "name": "review",
+     "step": 0,
+     "index": 2
+    },
+    {
+     "kind": "task",
+     "phase": "start",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "f27ee638-48a6-d246-0b69-90a4cebb760c",
+     "name": "gate",
+     "step": 0,
+     "index": 0
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [
+      "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+     ],
+     "id": "f27ee638-48a6-d246-0b69-90a4cebb760c",
+     "name": "gate",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+     "name": "review",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+     "name": "review",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true,
+     "cached": true
+    },
+    {
+     "kind": "task",
+     "phase": "result",
+     "ns": [],
+     "id": "343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+     "name": "review",
+     "step": 0,
+     "status": "succeeded",
+     "wrote": true,
+     "cached": true
+    }
+   ],
+   "events": [
+    {
+     "kind": "workflow.started",
+     "timestamp": "2026-11-20T05:22:33.216Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "bridgeEntry": "chosen",
+      "bridgeState": "native"
+     }
+    },
+    {
+     "kind": "workflow.step.started",
+     "timestamp": "2026-11-20T05:22:33.216Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "agent",
+     "nodeKind": "agent",
+     "superstep": 1
+    },
+    {
+     "kind": "workflow.step.started",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "superstep": 1,
+     "metadata": {
+      "langgraphTask": {
+       "id": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "step": 0
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:c92712b70e07a412",
+       "parentWorkflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+       "parentNodeId": "review",
+       "itemIndex": 0,
+       "resumedFromCheckpointId": "b4334762-32ae-40cd-a930-2069e9668bc2",
+       "timestamp": "2026-11-20T05:22:33.217Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:c92712b70e07a412",
+       "nodeId": "gate",
+       "nodeKind": "node",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:33.217Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:335cc609febd0365",
+       "parentWorkflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+       "parentNodeId": "review",
+       "itemIndex": 1,
+       "resumedFromCheckpointId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:335cc609febd0365@pause",
+       "timestamp": "2026-11-20T05:22:33.217Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "5ee93609-8cc6-c6b9-408f-a6a1dd10645f"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.started",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:a0655519227cceda",
+       "parentWorkflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+       "parentNodeId": "review",
+       "itemIndex": 2,
+       "resumedFromCheckpointId": "b4334762-32ae-40cd-a930-2069e9668bc2",
+       "timestamp": "2026-11-20T05:22:33.217Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:a0655519227cceda",
+       "nodeId": "gate",
+       "nodeKind": "node",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:33.217Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 1,
+      "startedAt": "2026-11-20T05:22:33.217Z",
+      "endedAt": "2026-11-20T05:22:33.217Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.217Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 1,
+      "startedAt": "2026-11-20T05:22:33.217Z",
+      "endedAt": "2026-11-20T05:22:33.217Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.218Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.started",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:335cc609febd0365",
+       "nodeId": "gate",
+       "nodeKind": "node",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:33.218Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "f27ee638-48a6-d246-0b69-90a4cebb760c"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.219Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "review.gate.7b3ba279dce0",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review.gate.7b3ba279dce0",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 1,
+      "startedAt": "2026-11-20T05:22:33.219Z",
+      "endedAt": "2026-11-20T05:22:33.219Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.219Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[1]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:335cc609febd0365",
+       "nodeId": "gate",
+       "superstep": 0,
+       "timestamp": "2026-11-20T05:22:33.219Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+       "taskId": "f27ee638-48a6-d246-0b69-90a4cebb760c"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.224Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "review",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "review",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 1,
+      "startedAt": "2026-11-20T05:22:33.224Z",
+      "endedAt": "2026-11-20T05:22:33.224Z",
+      "input": null,
+      "output": {
+       "event": "graph_update"
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.224Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[0]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:c92712b70e07a412",
+       "nodeId": "gate",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:33.224Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+       "taskId": "5803a51b-3dfc-4f06-58c1-3306fa4e2ea0"
+      }
+     }
+    },
+    {
+     "kind": "studio.subgraph",
+     "timestamp": "2026-11-20T05:22:33.224Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "metadata": {
+      "ns": [
+       "review[2]"
+      ],
+      "event": {
+       "kind": "workflow.step.finished",
+       "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:a0655519227cceda",
+       "nodeId": "gate",
+       "superstep": 2,
+       "timestamp": "2026-11-20T05:22:33.224Z"
+      },
+      "source": "langgraph-task-status",
+      "langgraph": {
+       "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+       "taskId": "343c9197-2eec-a15e-8e08-03b50a6fcdd9"
+      }
+     }
+    },
+    {
+     "kind": "workflow.step.finished",
+     "timestamp": "2026-11-20T05:22:33.231Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "nodeId": "agent",
+     "nodeKind": "agent",
+     "step": {
+      "nodeId": "agent",
+      "kind": "agent",
+      "status": "succeeded",
+      "superstep": 1,
+      "startedAt": "2026-11-20T05:22:33.203Z",
+      "endedAt": "2026-11-20T05:22:33.231Z",
+      "input": null,
+      "output": {
+       "n": 2,
+       "log": [
+        "fan",
+        "slow",
+        "slow",
+        "check",
+        "gate",
+        "slow",
+        "slow",
+        "check",
+        "gate",
+        "slow",
+        "slow",
+        "check",
+        "gate"
+       ]
+      }
+     },
+     "metadata": {
+      "langgraphNative": true
+     }
+    },
+    {
+     "kind": "workflow.finished",
+     "timestamp": "2026-11-20T05:22:33.231Z",
+     "workflowId": "chosen",
+     "workflowRunId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d",
+     "traceId": "b0aca0af-d689-42cf-93e4-d59eeec1225c",
+     "output": {
+      "n": 2,
+      "log": [
+       "fan",
+       "slow",
+       "slow",
+       "check",
+       "gate",
+       "slow",
+       "slow",
+       "check",
+       "gate",
+       "slow",
+       "slow",
+       "check",
+       "gate"
+      ]
+     }
+    }
+   ],
+   "saved": {
+    "schema": "langgraph-subgraph-status/1",
+    "truncated": false,
+    "runs": [
+     {
+      "ns": [
+       "review[0]"
+      ],
+      "group": "review",
+      "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0",
+      "runId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:c92712b70e07a412",
+      "parentNodeId": "review",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "slow",
+        "status": "succeeded",
+        "superstep": 0
+       },
+       {
+        "nodeId": "deep",
+        "status": "succeeded",
+        "superstep": 1
+       },
+       {
+        "nodeId": "gate",
+        "status": "succeeded",
+        "superstep": 2
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[1]"
+      ],
+      "group": "review",
+      "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f",
+      "runId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:335cc609febd0365",
+      "parentNodeId": "review",
+      "index": 1,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "slow",
+        "status": "succeeded",
+        "superstep": 0
+       },
+       {
+        "nodeId": "deep",
+        "status": "succeeded",
+        "superstep": 1
+       },
+       {
+        "nodeId": "gate",
+        "status": "waiting",
+        "superstep": 2
+       },
+       {
+        "nodeId": "gate",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[2]"
+      ],
+      "group": "review",
+      "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9",
+      "runId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:a0655519227cceda",
+      "parentNodeId": "review",
+      "index": 2,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "slow",
+        "status": "succeeded",
+        "superstep": 0
+       },
+       {
+        "nodeId": "deep",
+        "status": "succeeded",
+        "superstep": 1
+       },
+       {
+        "nodeId": "gate",
+        "status": "succeeded",
+        "superstep": 2
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[2]",
+       "deep[0]"
+      ],
+      "group": "review:deep",
+      "checkpointNs": "review:343c9197-2eec-a15e-8e08-03b50a6fcdd9|deep:9e7f035e-a1de-8f23-3aa9-ef1af9795184",
+      "runId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:031b7449589a040a",
+      "parentNodeId": "deep",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "check",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[1]",
+       "deep[0]"
+      ],
+      "group": "review:deep",
+      "checkpointNs": "review:5ee93609-8cc6-c6b9-408f-a6a1dd10645f|deep:af4212a5-5422-8349-6afb-82ce744057f6",
+      "runId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:2c47ba6672f11ff6",
+      "parentNodeId": "deep",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "check",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     },
+     {
+      "ns": [
+       "review[0]",
+       "deep[0]"
+      ],
+      "group": "review:deep",
+      "checkpointNs": "review:5803a51b-3dfc-4f06-58c1-3306fa4e2ea0|deep:8ac27a3f-1bae-de12-3a5f-009734a2f972",
+      "runId": "5628f2bd-03f6-45d5-ab3c-4e52d245aa0d:lg:855c884e571241f4",
+      "parentNodeId": "deep",
+      "index": 0,
+      "status": "succeeded",
+      "steps": [
+       {
+        "nodeId": "check",
+        "status": "succeeded",
+        "superstep": 0
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

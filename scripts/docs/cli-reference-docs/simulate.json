@@ -1,0 +1,12 @@
+{
+  "include": [
+    "_model-provider"
+  ],
+  "flags": {
+    "--spec": {
+      "summary": "The agent spec to run.",
+      "default": "omega.agent.json"
+    },
+    "--scenario": "The simulation scenario to run it against."
+  }
+}

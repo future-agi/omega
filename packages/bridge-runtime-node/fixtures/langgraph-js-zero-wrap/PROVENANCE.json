@@ -1,0 +1,58 @@
+{
+  "artifact": "langgraph-js-zero-wrap-fixture",
+  "status": "AUTHORED_NOT_EXECUTED",
+  "upstream": {
+    "guideUrl": "https://docs.langchain.com/oss/javascript/langgraph/quickstart",
+    "repository": "https://github.com/langchain-ai/docs",
+    "commit": "ed49c697d8c55604b6de035a9022aaf7218f4db4",
+    "path": "src/snippets/code-samples/langgraph-quickstart-graph-js.mdx",
+    "rawUrl": "https://raw.githubusercontent.com/langchain-ai/docs/ed49c697d8c55604b6de035a9022aaf7218f4db4/src/snippets/code-samples/langgraph-quickstart-graph-js.mdx",
+    "snippetSha256": "ea7c0f3c74b3b19128a063080ef5a7c03d8e732520b3003d4d41f8f46f309e1d",
+    "projection": "Pinned snippet lines 2-131, the entire 130-line calculator definition; standalone invoke/console example omitted. Append only export { agent }; followed by newline.",
+    "definition": "source/upstream-definition.txt",
+    "definitionSha256": "de435c4042018908ea639fdb3908d6c25e5147daaa3b3edb29bb720587d7d6f4",
+    "agent": "source/agent.ts",
+    "agentSha256": "bcd301ec79fe66a0b4b0745797409056aad6073da2226659161add67148b65af",
+    "sourceEdits": ["Sole appended public export; no tool, model, schema, graph or type-import rewrites"],
+    "license": "DOCS-LICENSE",
+    "licenseSha256": "98af1351ea856e008c835bc89a312905960a318072f950732bf346c741027c7d"
+  },
+  "sdkReferences": {
+    "langgraph": {
+      "package": "@langchain/langgraph",
+      "version": "1.7.4",
+      "registryUrl": "https://registry.npmjs.org/@langchain/langgraph/1.7.4",
+      "metadataSha256": "8c6bf08722d560927df9b656b70108c556f980e78b7e1d844d259e88441b2939",
+      "indexJsSha256": "b51d04763236cd04fcc63d92d026be12dabac1d73fd3f46d784fbf0c0d39aa5f",
+      "indexTypesSha256": "9ebd24c98d6b4375f3a2d347da27a919a56ee32fd21f1e58e429222e9084a4e4",
+      "stateJsSha256": "642b027c0831294b57b207b73fa6b97708a7520562a11060870b77f5f62c835e",
+      "pregelJsSha256": "6ebe9305e8dc8ff0ea1a53ce14f8246c5e323bdada10ece989fe36c1d8457d56",
+      "identity": "Resolve the actual project package.json export, then exports['.'].import.default; require.resolve(package) selects a different CJS constructor.",
+      "license": "LANGGRAPH-LICENSE",
+      "licenseSha256": "dbeab89f4ab409184f943dd1b882c3ece706b365eabc3569844e095cea247cde"
+    },
+    "anthropic": {
+      "package": "@langchain/anthropic",
+      "version": "1.6.5",
+      "chatModelsJsSha256": "43de392c033af3a2a8cda63845b93450d78cb004cdd649ea29629850f0b4c305",
+      "boundary": "Unchanged ChatAnthropic constructor reads ANTHROPIC_BASE_URL; real JSON/SSE client calls loopback Messages API. Only this provider I/O boundary is a stand-in."
+    },
+    "core": {
+      "package": "@langchain/core",
+      "version": "1.4.1",
+      "chatModelsJsSha256": "76771a6775e74f0428a320784778a21be04c7748114b12823bd935ce7e3c2d19",
+      "callbacks": "Native graph messages stream installs streaming callbacks; modelWithTools.invoke can then use the native HTTP streaming path without rewriting the quickstart."
+    }
+  },
+  "build": {
+    "label": "TypeScript project compiled with esbuild@0.28.2; no vanilla-Node claim for uncompiled TS",
+    "tool": "esbuild@0.28.2",
+    "mode": "transform only, TypeScript to ESM, no bundling, SDK imports external",
+    "sourceOutsideChildCwd": true,
+    "output": "project/agent.mjs",
+    "outputSha256": null,
+    "outputBinding": "Cloud prepare creates BUILD-RECORD.json with source before/after, compiled artifact, exact installed SDK versions, transitive inventory and generated package-lock.json hash. Runtime proof rechecks source and artifact before/after.",
+    "lockStatus": "NOT_GENERATED; no prelocked or installed claim"
+  },
+  "privateInputRecords": "Absolute authoring input bindings remain in the external preparation records; this fixture contains only public URLs, repository-relative paths and artifact labels."
+}

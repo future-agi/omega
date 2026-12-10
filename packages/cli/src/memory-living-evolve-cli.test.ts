@@ -1,0 +1,405 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  FileMemoryStore,
+  InMemoryMemoryStore,
+  listActionEpisodes,
+  recordActionEpisode,
+  type AgentSpec
+} from "@omega/core";
+import {
+  LIVING_BRIEF_MARKER,
+  hydrateAgentWithLivingBrief,
+  isLivingLearningEnabled,
+  recordClosedLoopActionEpisode
+} from "./living-memory-hook.js";
+
+const execFileAsync = promisify(execFile);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CLI_DIST = path.resolve(HERE, "../dist/index.js");
+
+const PNG_1X1_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=",
+  "base64"
+);
+
+const tempDirs: string[] = [];
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+async function runCli(args: readonly string[], cwd: string): Promise<{ stdout: string; stderr: string }> {
+  const { stdout, stderr } = await execFileAsync(process.execPath, [CLI_DIST, ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      OMEGA_NO_UPDATE_CHECK: "1",
+      NO_COLOR: "1"
+    },
+    timeout: 30_000
+  });
+  return { stdout, stderr };
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+describe("Wave-12 Living Memory & RSI CLI subprocess wiring", () => {
+  it("runs omega memory ingest, brief, doctor, mcp, proxy, and evolve end-to-end as real subprocesses", async () => {
+    const dir = await makeTempDir("omega-w12-cli-");
+    const storePath = path.join(dir, ".omega", "memory.json");
+    const vaultDir = path.join(dir, ".omega", "media-vault");
+    const statePath = path.join(dir, ".omega", "evolution-state.json");
+    const briefOut = path.join(dir, "OMEGA-MEMORY.md");
+    const pngPath = path.join(dir, "architecture-diagram.png");
+    const specPath = path.join(dir, "omega.agent.json");
+
+    await writeFile(pngPath, PNG_1X1_BYTES);
+    const spec: AgentSpec = {
+      id: "agent-rsi-test",
+      name: "RSI Test Agent",
+      model: "echo",
+      instructions: "Complete engineering tasks cleanly.",
+      tools: ["search", "read_file"]
+    };
+    await writeFile(specPath, JSON.stringify(spec, null, 2));
+
+    // Seed a real action episode with a recurring failure so `omega evolve` proposes & gates a real spec improvement.
+    const store = new FileMemoryStore(storePath);
+    await recordActionEpisode(
+      store,
+      { scope: "workspace", orgId: "org_w12", workspaceId: "ws_w12", agentId: "agent-rsi-test" },
+      {
+        goal: "Diagnose flaky search call and recover",
+        outcome: "success",
+        actions: [
+          { tool: "search", status: "error", errorMessage: "timeout_error" },
+          { tool: "read_file", status: "ok" }
+        ],
+        errors: [{ code: "timeout_error", message: "Upstream search timed out", tool: "search" }],
+        resolution: "Recovered by falling back to direct file read."
+      }
+    );
+
+    // 1. omega memory ingest <png>
+    const ingestRes = await runCli(
+      [
+        "memory",
+        "ingest",
+        pngPath,
+        "--scope",
+        "workspace",
+        "--org",
+        "org_w12",
+        "--workspace",
+        "ws_w12",
+        "--store",
+        storePath,
+        "--vault",
+        vaultDir,
+        "--json"
+      ],
+      dir
+    );
+    const ingestJson = JSON.parse(ingestRes.stdout);
+    expect(ingestJson.modality).toBe("image");
+    expect(ingestJson.sourceFormat).toBe("png");
+    expect(ingestJson.recordIds.length).toBeGreaterThan(0);
+    expect(String(ingestJson.artifactRef)).toMatch(/^mmv1:/);
+
+    // 2. omega memory brief
+    const briefRes = await runCli(
+      [
+        "memory",
+        "brief",
+        "--store",
+        storePath,
+        "--scope",
+        "workspace",
+        "--org",
+        "org_w12",
+        "--workspace",
+        "ws_w12",
+        "--out",
+        briefOut,
+        "--json"
+      ],
+      dir
+    );
+    const briefJson = JSON.parse(briefRes.stdout);
+    expect(briefJson.brief.protocol).toBe("omega-living-brief/v1");
+    expect(briefJson.brief.markdown).toContain("# OMEGA-MEMORY");
+    const briefDisk = await readFile(briefOut, "utf8");
+    expect(briefDisk).toContain("# OMEGA-MEMORY");
+    const briefStat = await stat(briefOut);
+    expect(briefStat.mode & 0o777).toBe(0o600);
+
+    // 3. omega memory doctor --fix
+    const doctorRes = await runCli(
+      [
+        "memory",
+        "doctor",
+        "--fix",
+        "--store",
+        storePath,
+        "--scope",
+        "workspace",
+        "--org",
+        "org_w12",
+        "--workspace",
+        "ws_w12",
+        "--json"
+      ],
+      dir
+    );
+    const doctorJson = JSON.parse(doctorRes.stdout);
+    expect(doctorJson.autoFix).toBe(true);
+    expect(typeof doctorJson.report.healthy).toBe("boolean");
+    expect(doctorJson.report.totalRecords).toBeGreaterThan(0);
+
+    // 4. omega memory mcp (--list-tools and single JSON-RPC 2.0 request)
+    const mcpListRes = await runCli(["memory", "mcp", "--list-tools", "--json"], dir);
+    const mcpListJson = JSON.parse(mcpListRes.stdout);
+    expect(mcpListJson.tools).toHaveLength(9);
+
+    const mcpReqRes = await runCli(
+      [
+        "memory",
+        "mcp",
+        "--store",
+        storePath,
+        "--request",
+        JSON.stringify({ jsonrpc: "2.0", id: 42, method: "tools/list" })
+      ],
+      dir
+    );
+    const mcpReqJson = JSON.parse(mcpReqRes.stdout);
+    expect(mcpReqJson.id).toBe(42);
+    expect(mcpReqJson.result.tools).toHaveLength(9);
+
+    // 5. omega memory proxy --port 0 --check
+    const proxyRes = await runCli(
+      ["memory", "proxy", "--port", "0", "--check", "--store", storePath, "--json"],
+      dir
+    );
+    const proxyJson = JSON.parse(proxyRes.stdout);
+    expect(proxyJson.protocol).toBe("omega-memory-router-proxy/v1");
+    expect(proxyJson.port).toBeGreaterThan(0);
+    expect(proxyJson.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+
+    // 6. omega evolve --apply (and alias omega memory evolve --dry-run)
+    const evolveRes = await runCli(
+      [
+        "evolve",
+        "--spec",
+        specPath,
+        "--store",
+        storePath,
+        "--state",
+        statePath,
+        "--scope",
+        "workspace",
+        "--org",
+        "org_w12",
+        "--workspace",
+        "ws_w12",
+        "--agent",
+        "agent-rsi-test",
+        "--apply",
+        "--json"
+      ],
+      dir
+    );
+    const evolveJson = JSON.parse(evolveRes.stdout);
+    expect(evolveJson.protocol).toBe("omega-evolve/v1");
+    expect(evolveJson.episodesAnalyzed).toBeGreaterThanOrEqual(1);
+    expect(evolveJson.proposal.changes.length).toBeGreaterThan(0);
+    expect(evolveJson.gate.decision).toBe("promote");
+    expect(evolveJson.cycle.applied).toBe(true);
+
+    const stateStat = await stat(statePath);
+    expect(stateStat.mode & 0o777).toBe(0o600);
+    const updatedSpec = JSON.parse(await readFile(specPath, "utf8")) as AgentSpec;
+    expect(updatedSpec.tools).toContain("search_fallback");
+
+    // Verify `omega memory evolve --dry-run` alias works identically
+    const memEvolveRes = await runCli(
+      [
+        "memory",
+        "evolve",
+        "--spec",
+        specPath,
+        "--store",
+        storePath,
+        "--state",
+        statePath,
+        "--scope",
+        "workspace",
+        "--org",
+        "org_w12",
+        "--workspace",
+        "ws_w12",
+        "--dry-run",
+        "--json"
+      ],
+      dir
+    );
+    const memEvolveJson = JSON.parse(memEvolveRes.stdout);
+    expect(memEvolveJson.protocol).toBe("omega-evolve/v1");
+    expect(memEvolveJson.cycle.dryRun).toBe(true);
+  }, 60_000);
+
+  it("wires default-on closed-loop Action Episode + Wake-Up Brief in omega run and respects --no-learning", async () => {
+    const dir = await makeTempDir("omega-w12-run-hook-");
+    const specPath = path.join(dir, "omega.agent.json");
+    const storeOn = path.join(dir, "mem-on.json");
+    const storeOff = path.join(dir, "mem-off.json");
+
+    await writeFile(
+      specPath,
+      JSON.stringify({
+        id: "agent-hook-test",
+        name: "Hook Test Agent",
+        model: "echo",
+        instructions: "Echo cleanly."
+      })
+    );
+
+    // Default-on run with --memory-store records an ActionEpisode automatically.
+    await runCli(
+      [
+        "run",
+        "--spec",
+        specPath,
+        "--input",
+        "verify living episode capture",
+        "--memory-store",
+        storeOn,
+        "--no-learned-skills",
+        "--no-route-policy",
+        "--no-context-repair-policy"
+      ],
+      dir
+    );
+    const workspaceId = path.basename(dir);
+    const episodesOn = await listActionEpisodes(new FileMemoryStore(storeOn), {
+      scope: "workspace",
+      workspaceId,
+      agentId: "agent-hook-test",
+      strict: false
+    });
+    expect(episodesOn.length).toBeGreaterThanOrEqual(1);
+    expect(episodesOn[0]!.goal).toContain("verify living episode capture");
+
+    // Opt-out control with --no-learning records ZERO episodes.
+    await runCli(
+      [
+        "run",
+        "--spec",
+        specPath,
+        "--input",
+        "verify no learning opt out",
+        "--memory-store",
+        storeOff,
+        "--no-learning",
+        "--no-learned-skills",
+        "--no-route-policy",
+        "--no-context-repair-policy"
+      ],
+      dir
+    );
+    const episodesOff = await listActionEpisodes(new FileMemoryStore(storeOff), {
+      scope: "workspace",
+      workspaceId,
+      agentId: "agent-hook-test",
+      strict: false
+    });
+    expect(episodesOff).toHaveLength(0);
+  }, 30_000);
+});
+
+describe("living-memory-hook unit controls", () => {
+  it("hydrates Living Wake-Up Brief only when enabled and living memories exist, and respects --no-learning", async () => {
+    expect(isLivingLearningEnabled(["run"], {})).toBe(true);
+    expect(isLivingLearningEnabled(["run", "--no-learning"], {})).toBe(false);
+    expect(isLivingLearningEnabled(["run", "--learning", "off"], {})).toBe(false);
+    expect(isLivingLearningEnabled(["run"], { OMEGA_NO_LIVING_LEARNING: "1" })).toBe(false);
+
+    const store = new InMemoryMemoryStore();
+    const tenant = { scope: "workspace" as const, orgId: "org1", workspaceId: "ws1", agentId: "ag1" };
+    const spec: AgentSpec = {
+      id: "ag1",
+      name: "Agent 1",
+      model: "echo",
+      instructions: "Base prompt."
+    };
+
+    // Empty store => no injection
+    const emptyHydrated = await hydrateAgentWithLivingBrief({
+      agent: spec,
+      memory: store,
+      tenant,
+      enabled: true
+    });
+    expect(emptyHydrated.injected).toBe(false);
+    expect(emptyHydrated.agent.instructions).toBe("Base prompt.");
+
+    // Record a closed-loop episode with recovery => distills playbook and populates brief
+    const rec = await recordClosedLoopActionEpisode({
+      memory: store,
+      tenant,
+      enabled: true,
+      task: "Fix broken migration",
+      agentId: "ag1",
+      outcome: "success",
+      summary: "Applied schema lock retry and passed migration.",
+      traceEvents: [
+        { kind: "tool.failed", toolName: "db_migrate", error: "lock_timeout" } as never,
+        { kind: "tool.completed", toolName: "db_migrate", ok: true } as never
+      ]
+    });
+    expect(rec.recorded).toBe(true);
+
+    // Now hydration injects OMEGA-MEMORY.md brief when enabled
+    const hydrated = await hydrateAgentWithLivingBrief({
+      agent: spec,
+      memory: store,
+      tenant,
+      enabled: true
+    });
+    expect(hydrated.injected).toBe(true);
+    expect(hydrated.agent.instructions).toContain(LIVING_BRIEF_MARKER);
+    expect(hydrated.agent.instructions).toContain("# OMEGA-MEMORY");
+
+    // Disabled => no injection & no recording
+    const disabledHydrated = await hydrateAgentWithLivingBrief({
+      agent: spec,
+      memory: store,
+      tenant,
+      enabled: false
+    });
+    expect(disabledHydrated.injected).toBe(false);
+
+    const disabledRec = await recordClosedLoopActionEpisode({
+      memory: store,
+      tenant,
+      enabled: false,
+      task: "Ignored task",
+      agentId: "ag1",
+      outcome: "success"
+    });
+    expect(disabledRec.recorded).toBe(false);
+  });
+});

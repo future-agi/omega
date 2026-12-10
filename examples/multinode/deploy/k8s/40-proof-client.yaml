@@ -1,0 +1,39 @@
+# =================================================================================================
+# THE PROOF CLIENT. Not part of the deployment - part of the evidence.
+#
+# Every assertion in `prove-kind-failover.mjs` is made from THIS pod, which:
+#   - runs the same image (so it has `node` and therefore `fetch`), but with the entrypoint
+#     replaced by `sleep infinity`, so it never opens the lease store and never owns anything;
+#   - has NO OMEGA_LEASE_PG, so it cannot even reach the control plane. It is a network client and
+#     nothing else. Its opinion about ownership is always somebody else's answer, quoted.
+#
+# It addresses replicas by POD IP, one replica at a time. That is the point: ownership refusals are
+# only visible if you can aim at a specific replica, and a load-balanced Service cannot do that.
+#
+# Why a pod instead of `kubectl port-forward` from the host: a forward's lifetime is tied to the pod
+# it targets, so every kill and every scale invalidates a set of them. An in-cluster client survives
+# all of that, and `kubectl exec` output is still verbatim kubectl evidence.
+# =================================================================================================
+apiVersion: v1
+kind: Pod
+metadata:
+  name: omega-proof-client
+  namespace: omega-multinode
+  labels:
+    app.kubernetes.io/name: omega-proof-client
+    omega.multinode.demo: "1"
+    app.kubernetes.io/part-of: omega-multinode
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: client
+      image: omega-multinode-node:k8s
+      imagePullPolicy: Never
+      command: ["sleep", "infinity"]
+      env:
+        # The client authenticates to the replicas like any other caller. Same synthetic Secret.
+        - name: OMEGA_NODE_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: omega-node-auth
+              key: OMEGA_NODE_TOKEN

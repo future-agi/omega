@@ -1,0 +1,2 @@
+/* A value a fork's edit set, marked in the theme's soft primary (a bare <mark> reads as browser yellow). */
+.edit-mark { background: var(--primary-soft); color: var(--primary-ink); border-radius: 3px; padding: 0 2px; }

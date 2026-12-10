@@ -1,0 +1,13 @@
+{
+  "id": "ticket-summarizer",
+  "name": "Ticket summarizer",
+  "instructions": "Summarize the support ticket you are given in one line. Keep the product area and the exact error the customer reports. When a ticket repeats a problem you have seen before, note it with the remember tool.",
+  "model": "echo",
+  "tools": ["remember"],
+  "sandbox": {
+    "mode": "local",
+    "root": ".omega/workspace",
+    "network": "none",
+    "inheritEnv": false
+  }
+}

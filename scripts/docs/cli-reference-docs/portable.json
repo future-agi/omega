@@ -1,0 +1,16 @@
+{
+  "subcommands": {
+    "replay": "Replay the cases of a portable replay spec and check they give the same result over each transport."
+  },
+  "flags": {
+    "--spec": "The portable replay spec.",
+    "--server": "Replay hosted cases against this Omega server.",
+    "--out": "Write the replay receipt to this file.",
+    "--runtime-invocation-store": "The runtime adapter store that holds the recorded invocations.",
+    "--require-cross-family": "Require cases from two or more transport families.",
+    "--allow-single-family": "Allow cases from a single transport family.",
+    "--require-proof-receipt-equality": "Fail cases that carry no proof receipt.",
+    "--skip-proof-receipt-equality": "Let cases without a proof receipt through. This is the default.",
+    "--check": "Exit 1 unless the replay passes."
+  }
+}

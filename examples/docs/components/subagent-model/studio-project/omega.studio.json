@@ -1,0 +1,7 @@
+{
+  "name": "Subagent model walkthrough",
+  "entries": [
+    { "id": "lead", "kind": "agent", "module": "./agents.mjs", "export": "lead" },
+    { "id": "lead-missing", "kind": "agent", "module": "./agents.mjs", "export": "leadMissing" }
+  ]
+}

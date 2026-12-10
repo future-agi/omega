@@ -1,0 +1,177 @@
+# Deploy a Python agent
+<!-- page: type=how-to status=ready backed-by=sdks/python/omega_bridge/fixtures/callable/omega.studio.json applies-to=cli -->
+
+Deploy a Python project to local Docker with the Omega CLI, then check its status.
+
+## Before you start
+
+- The Omega CLI and matching Core runtime assets, including the installed Python launcher and bootstrap.
+- A working Docker target for `--local-docker`.
+
+The Python launcher prefers the project's `.venv/bin/python` on POSIX or `.venv/Scripts/python.exe` on Windows when present; otherwise it uses `python3` from `PATH`.
+
+## Steps
+
+### Describe the project
+
+In this example, `agent.py` exports `answer(request)`, which returns the first user input from the request history together with the current input and makes no model call. The target is `agent:answer`; the entry ID is `agent`, not `agent.answer`. Use this `omega.studio.json`:
+
+<!-- include: sdks/python/omega_bridge/fixtures/callable/omega.studio.json -->
+```json
+{
+  "name": "python-callable-sample",
+  "entries": [],
+  "bridge": {
+    "command": ["node", "/srv/omega/node_modules/@omega/studio-adapter-bridge/dist/runtimes.js", "agent:answer"],
+    "env": []
+  },
+  "build": {
+    "systemPackages": ["python3"]
+  }
+}
+```
+
+The launcher path is inside the Core runtime image, not on your host. The example adds Python through `build.systemPackages`.
+
+To deploy a framework agent instead, leave out `omega.studio.json` and export the object described under [Use a framework adapter](#use-a-framework-adapter). Omega discovers Python candidates without importing your modules; explicit or native project configuration takes precedence.
+
+### Add dependencies
+
+Place `requirements.txt` or `pyproject.toml` in the project root to enable the dependency stage. A `requirements.lock` beside either takes priority, then `requirements.txt`, then the static `[project].dependencies` list of `pyproject.toml`, for example `dependencies = ["httpx>=0.27"]`. A lock file on its own does not enable the stage.
+
+### Set environment variables
+
+Supply settings with `--env NAME=value`, or request a value from the calling environment with `--secret NAME`. Other shell variables are not selected. An automatically discovered agent receives only the names it requests in `requiredEnv` and `optionalEnv`; see [Python discovery](python-discovery.md#configuration-authority).
+
+### Deploy
+
+Set the shell variable `PROJECT` to the project root, then run `omega deploy --project "$PROJECT" --local-docker`. `--project` supplies the project path; a bare path is not a substitute in this command form.
+
+## Check that it works
+
+Run `omega deploy status --project "$PROJECT" --local-docker`. It reads deployment state and health, using the same project and the manifest-derived deployment name.
+
+## Use a framework adapter
+
+Each entry ID combines the module path and the export name. [Framework entries](python-discovery.md#framework-entries) lists the pinned package versions, and each [framework page](frameworks/index.md) gives the verified scope.
+
+### Google ADK
+
+Export a root `Agent` as `root_agent` in `my_agent/agent.py`, and add `my_agent/__init__.py` with `from . import agent as agent`; the entry ID is `my_agent.agent.root_agent`.
+
+### OpenAI Agents
+
+Export an `agents.Agent` as `agent` from `quickstart.py`; the entry ID is `quickstart.agent`.
+
+<!-- include: sdks/python/omega_bridge/fixtures/openai-agents/project/quickstart.py#L2-L7 -->
+```python
+from agents import Agent, Runner
+
+agent = Agent(
+    name="History Tutor",
+    instructions="You answer history questions clearly and concisely.",
+)
+```
+
+### Pydantic AI
+
+Export a `pydantic_ai.Agent` as `agent` from `production_testing.py`, for example `agent = Agent('<provider>:<model>', instructions='Answer support questions.', defer_model_check=True)`; the entry ID is `production_testing.agent`.
+
+### AutoGen
+
+Export a native `AssistantAgent` as `agent` in `quickstart.py`; select `quickstart.agent`, not the display name. The weather tool returns fixed example data.
+
+<!-- include: sdks/python/omega_bridge/fixtures/autogen/project/quickstart.py#L1-L29 -->
+```python
+from autogen_agentchat.agents import AssistantAgent
+from autogen_agentchat.ui import Console
+from autogen_ext.models.openai import OpenAIChatCompletionClient
+
+# Define a model client. You can use other model client that implements
+# the `ChatCompletionClient` interface.
+model_client = OpenAIChatCompletionClient(
+    model="gpt-4o",
+    # api_key="YOUR_API_KEY",
+)
+
+
+# Define a simple function tool that the agent can use.
+# For this example, we use a fake weather tool for demonstration purposes.
+async def get_weather(city: str) -> str:
+    """Get the weather for a given city."""
+    return f"The weather in {city} is 73 degrees and Sunny."
+
+
+# Define an AssistantAgent with the model, tool, system message, and reflection enabled.
+# The system message instructs the agent via natural language.
+agent = AssistantAgent(
+    name="weather_agent",
+    model_client=model_client,
+    tools=[get_weather],
+    system_message="You are a helpful assistant.",
+    reflect_on_tool_use=True,
+    model_client_stream=True,  # Enable streaming tokens from the model client.
+)
+```
+
+### Strands
+
+Export `agent` from `quickstart/agent.py`; the entry ID is `quickstart.agent.agent`. Keep demonstration calls under `if __name__ == "__main__":`.
+
+<!-- include: sdks/python/omega_bridge/fixtures/strands/project/quickstart/agent.py#L1-L4 -->
+```python
+from strands import Agent
+
+# Bedrock is the default, so no model object is needed.
+agent = Agent()
+```
+
+### Claude Agent SDK
+
+Export a `ClaudeSDKClient` as `client` in `agent.py`, for example `client = ClaudeSDKClient(options=ClaudeAgentOptions(model="claude-opus-5-5", tools=[], setting_sources=[]))`; the entry ID is `agent.client`.
+
+### LangGraph Python
+
+Export the compiled graph as `agent` from `quickstart.py`; the entry ID is `quickstart.agent`, and the compiled graph must have `checkpointer is None`. This block assumes `StateGraph`, `START`, `END`, `MessagesState`, `llm_call`, `tool_node` and `should_continue` are already defined.
+
+<!-- include: sdks/python/omega_bridge/fixtures/langgraph-python/project/quickstart.py#L122-L139 -->
+```python
+# Build workflow
+agent_builder = StateGraph(MessagesState)
+
+# Add nodes
+agent_builder.add_node("llm_call", llm_call)
+agent_builder.add_node("tool_node", tool_node)
+
+# Add edges to connect nodes
+agent_builder.add_edge(START, "llm_call")
+agent_builder.add_conditional_edges(
+    "llm_call",
+    should_continue,
+    ["tool_node", END]
+)
+agent_builder.add_edge("tool_node", "llm_call")
+
+# Compile the agent
+agent = agent_builder.compile()
+```
+
+## Limits
+
+- Deployment through automatic discovery is verified with one Google ADK sample using a model stand-in; live providers, redeployment, restart persistence and production deployment are not covered.
+- The callable configuration is not a deployment recipe for framework agent objects.
+- An empty `requiredEnv` list does not mean a provider needs no credentials.
+- A step-by-step Console deployment walkthrough is **In progress**.
+
+## If something goes wrong
+
+- If dependencies are not installed, check that `requirements.txt` or `pyproject.toml` is in the project root.
+- If a requirements file is rejected, remove local projects, editable installs, included requirements or constraints, and local artifact paths; the file must be self-contained.
+- If an automatically discovered agent stops for a missing value, supply each `requiredEnv` name with `--env` or `--secret`.
+
+## Related
+
+- [Python discovery](python-discovery.md)
+- [Connect from Python](connect-from-python.md)
+- [Python synchronous callable](any-language.md#python-synchronous-callable)
+- [Framework adapters](frameworks/index.md)

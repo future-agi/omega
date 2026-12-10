@@ -1,0 +1,10 @@
+{
+  "backend": "echo",
+  "learning": true,
+  "tokenBudget": 200000,
+  "costBudgetUsd": 2,
+  "terminalPreferences": { "theme": "plain" },
+  "mcpServers": [
+    { "name": "deploy", "command": "node", "args": ["scripts/deploy-mcp.js"] }
+  ]
+}

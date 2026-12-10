@@ -1,0 +1,27 @@
+{
+  "subcommands": {
+    "create": "Create a named tenant profile with its own private home directory; the name must be new and cannot be `default`.",
+    "use": "Save a profile as the active one for the next launch; `OMEGA_PROFILE` still wins while it is set, and running sessions keep their namespace.",
+    "connection set": "Replace a named profile's connection settings with the ones given, which must include at least one; omit the name for the active profile.",
+    "connection show": "Show a profile's connection settings; omit the name for the active profile, and reading another profile needs the operator role.",
+    "connection clear": "Remove every connection setting from a named profile; omit the name for the active profile."
+  },
+  "subcommandFlags": {
+    "create": {
+      "--label": "A display label for the profile, trimmed and cut to 120 characters; the name stays the profile's id."
+    },
+    "connection set": {
+      "--studio-server": "The Studio server URL to store, using HTTPS, or HTTP only on a loopback host, without credentials, query or fragment.",
+      "--control-plane": "The control plane URL to store, using HTTPS, or HTTP only on a loopback host, without credentials, query or fragment.",
+      "--token-file": "The absolute path of the Studio bearer token file to store; only the path is saved and the file is not read."
+    }
+  },
+  "subcommandArguments": {
+    "create": {
+      "name": "The new profile's name, lower-cased, of up to 64 lower-case letters, digits, `-` and `_`, starting with a letter or digit."
+    },
+    "use": {
+      "name": "The profile to make active: `default` or a profile created with `omega profiles create`."
+    }
+  }
+}

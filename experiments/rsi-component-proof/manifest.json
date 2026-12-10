@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "rsi-component-proof",
+  "title": "RSI component proof",
+  "summary": "Executable coverage and activation checks for RSI organs, runtime wiring, and benchmark adapters.",
+  "kind": "adapter-lab",
+  "status": "active",
+  "owners": ["rsi", "benchmarking"],
+  "entrypoints": [
+    "experiments/rsi-component-proof/README.md",
+    "scripts/check-rsi-component-proof-matrix.mjs",
+    "scripts/check-rsi-organ-proof-coverage.mjs",
+    "scripts/check-rsi-organ-activation-proof.mjs",
+    "scripts/check-rsi-benchmark-quality-proof.mjs",
+    "scripts/check-rsi-hard-probe-gap-plan.mjs",
+    "scripts/run-rsi-hard-probe.mjs",
+    "scripts/check-repository-hygiene.mjs",
+    "rsi/runtime/proof-layout.mjs",
+    "rsi/runtime/gaia-adapter.mjs",
+    "rsi/runtime/swe-adapter.mjs",
+    "rsi/runtime/tb2-adapter.mjs"
+  ],
+  "evidence": [],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/rsi-component-proof"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "flags": {
+    "--classic": "Same as `--no-tui`: use the plain line-mode chat instead of the full-screen UI.",
+    "--learning": {
+      "summary": "Turn lifelong learning on or off. `--learning off` is the same as `--no-learning`.",
+      "default": "on"
+    }
+  },
+  "description": "`omega chat` is an agent chat in the terminal. In an interactive terminal it opens the full-screen chat UI; `--no-tui` (or `--classic`) gives a plain line-mode chat, and `--json` prints one structured record per turn. Replies stream as they arrive, and the agent's file, shell and search tools run in a local sandbox rooted at `--workspace` (default: the current directory). End a session with `/exit`, `/quit` or end of input.\n\n**The model.** `--backend` (or a `--model <provider>/<model>` reference) chooses it; without either, chat uses the backend `omega setup` saved in `.omega/chat.config.json`. With nothing configured, a readable Vertex service-account key named by `GOOGLE_APPLICATION_CREDENTIALS`, `OMEGA_VERTEX_SA` or `OMEGA_VERTEX_CREDS` selects Vertex; failing that, `OMEGA_CHAT_LIVE` selects the gateway backend; otherwise chat answers with the offline echo model. In full-screen chat, `/getstarted` opens setup. Its sign-in menu offers an API key or the Anthropic Console; it does not import a saved Codex login.\n\n**Sessions.** The transcript is saved after every turn. `--continue` resumes the newest saved session in this project, `--continue <title>` the one whose title matches, and `--session <id>` a session by its id; a new id starts empty.\n\n**Memory.** What chat remembers is scoped to the project (`--project`, default: the workspace directory name). It carries across turns and sessions in that project, and another project recalls none of it. `/memory` shows it, `/learned` lists the conventions chat learned, and `/rollback <id>` retracts one. `--no-learning` turns learning off.\n\n**Interrupting.** Ctrl-C while a reply streams stops that turn and keeps the session; a second Ctrl-C at an idle prompt exits. `/stop` ends the session.\n\n`omega chat --help` lists every flag, and `/help` inside chat lists every command."
+}

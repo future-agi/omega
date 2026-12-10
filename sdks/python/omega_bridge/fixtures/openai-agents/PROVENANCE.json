@@ -1,0 +1,55 @@
+{
+  "schema": "p51-openai-agents-fixture-provenance/1",
+  "status": "SOURCE_ONLY_NOT_EXECUTED",
+  "project": {
+    "path": "project/quickstart.py",
+    "sha256": "570574ec7229d69428aff15f74ba0ce42fab98bab3421295c5e36e8c53f78eb6",
+    "modified": false,
+    "upstream": "https://github.com/openai/openai-agents-python/blob/v0.24.0/docs/quickstart.md",
+    "section": "Run your first agent",
+    "source_lines": [77, 92],
+    "source_document_sha256": "57e1b1c771cd7db003ddd5014d7e06362f7965ef18ef46f585db195aa07ce6a9",
+    "upstream_release": "v0.24.0",
+    "license": "MIT",
+    "license_path": "LICENSE.upstream.txt",
+    "license_sha256": "13df7812ca53ecaae1cb4a868844bb598373047ae1d580e4debfbef1dd5b6915"
+  },
+  "bridge_contract": {
+    "version": "Python adapter interface r1, omega-bridge/1",
+    "record_sha256": "47b2930b506755507e9a80f5e067cfab22d548d7937a87059b7add0df997c93d",
+    "required": "The real trusted P3 registry/bootstrap; never a fixture replacement.",
+    "final_base": "Bound by the separate proof READY, not inferred from this contract hash."
+  },
+  "requirements": {
+    "path": "requirements.txt",
+    "sha256": "7b5fbea4e19e16b1ff448f2bc3a09abedff9b7bf3e2aa183555107336e737288",
+    "distributions": [
+      {"name": "openai-agents", "version": "0.24.0", "wheel_sha256": "18d4ac34e84ed937333ec8ce46395ed3521ffcbb0a521780a4c2eaa451467f49", "metadata": "https://pypi.org/pypi/openai-agents/0.24.0/json"},
+      {"name": "openai", "version": "3.0.0", "wheel_sha256": "8d32ac3a6647a66910d6cb8a64f0fa5a6c823604b6e82db83d9d055c6709bd51", "metadata": "https://pypi.org/pypi/openai/3.0.0/json"}
+    ],
+    "wheel_hash_origin": "Official release metadata; parent downloaded both wheels and independently matched these hashes without installing or importing them locally.",
+    "provisioning": "Cloud proof verifies these wheels and records the resolved transitive environment, reused for RED and FIX. Direct requirements are pinned; this file does not claim a complete pre-resolved transitive lock. No runtime or project-source package installer."
+  },
+  "seam": {
+    "replacement": "Only agents.models.openai_provider.OpenAIProvider.get_model returns a fresh HistoryModel subclass of the actual SDK Model.",
+    "tracing": "Disabled by public agents.set_tracing_disabled(True).",
+    "model_behavior": "Pure reply derived from SHA256 of the first actual incoming user text and number of actual incoming user items. No global conversation cache. A reserved synthetic input raises a provider-detail sentinel for the neutral-error test.",
+    "real_components": ["Agent", "Runner.run_streamed", "RunResultStreaming.stream_events", "SQLiteSession", "OpenAI response event models", "P3 registry", "P3 bootstrap", "P3 HTTP/SSE server"],
+    "not_replaced": ["Agent", "Runner", "SQLiteSession", "registry", "server", "transport", "agent loop"],
+    "observability": "Unit-only sys.setprofile observes SDK calls without replacing them; no private session/transcript files are read.",
+    "network": "The model seam makes no HTTP call. Only bridge loopback HTTP is needed. A process-local audit hook rejects non-loopback connects and DNS after seam import; this is not an OS network-sandbox certificate.",
+    "authorization": "Each child gets fresh ephemeral local bridge authorization, never printed or written to results. No provider key or inherited provider/proxy environment is supplied.",
+    "launch": "Actual Python -I -B runtime_child.py outside the unchanged project; sys.argv is only the trusted bootstrap path, invoked with runpy.run_path(..., run_name='__main__')."
+  },
+  "case_reporting": {
+    "ids": "Stable P51-* case IDs; stdout uses the existing kit's pass/fail glyph convention, and JSON distinguishes product RED from dependency/setup failure.",
+    "child_start_failure": "A child exit before health or a health timeout is setup failure, never product RED.",
+    "payload_policy": "No raw request/response body, stack trace, provider exception, token, environment or nonce is emitted."
+  },
+  "sdk_source_basis": {
+    "agents_wheel_members": ["agents/models/interface.py", "agents/items.py", "agents/usage.py", "agents/result.py", "agents/stream_events.py", "agents/models/openai_provider.py", "agents/memory/sqlite_session.py"],
+    "openai_wheel_members": ["openai/types/responses/response.py", "openai/types/responses/response_completed_event.py", "openai/types/responses/response_created_event.py", "openai/types/responses/response_text_delta_event.py", "openai/types/responses/response_output_message.py", "openai/types/responses/response_output_text.py", "openai/types/responses/response_usage.py"],
+    "use": "Read as pinned source data to implement an independent model-only fixture; not installed or executed on the authoring host."
+  },
+  "scope": "C1-C3 real Python child floor only. Native C2 uses previous=null/history=[] and SDK files after restart. No deployed Studio, ordinary CLI/no-manifest acceptance, values mapping, C4-C8, cancellation, forget, redeploy, live-provider quality, or production claim."
+}

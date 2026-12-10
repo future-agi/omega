@@ -1,0 +1,476 @@
+{
+  "x-omega-fragment": "run-totals",
+  "paths": {
+    "/studio/v1/runs/{runId}/totals": {
+      "get": {
+        "operationId": "getRunTotals",
+        "summary": "The run line's numbers, derived from what Studio recorded: wall time split into agent time, time a person took and idle time (they add up exactly); model and tool calls; tokens reported; cost over the priced calls, with the models left unpriced and why; and the step rows they add up from.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run's totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunTotals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/threads/{threadId}/totals": {
+      "get": {
+        "operationId": "getThreadTotals",
+        "summary": "A conversation's numbers: the sum of its runs' totals (turns, wall, agent and person time, model and tool calls, tokens reported, and cost over the priced calls with the models left unpriced and why). Only the newest 500 runs are read (`truncated` is true when older ones were left out); a run still running or waiting is left out of every sum and counted in `running`.",
+        "tags": [
+          "Threads"
+        ],
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "description": "The thread id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The thread's totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioThreadTotals"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No thread has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioTokenTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "output",
+        "reasoning",
+        "total",
+        "reportedCalls"
+      ],
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reportedCalls": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "StudioCostTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "usd",
+        "pricedCalls",
+        "unpriced"
+      ],
+      "properties": {
+        "usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "pricedCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unpriced": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "calls",
+              "reason",
+              "pricedNow"
+            ],
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "calls": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reason": {
+                "enum": [
+                  "no-price",
+                  "no-usage"
+                ]
+              },
+              "pricedNow": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "StudioStepTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeId",
+        "occurrence",
+        "status",
+        "startedAt",
+        "endedAt",
+        "agentMs",
+        "humanWaitMs",
+        "modelCalls",
+        "toolCalls",
+        "tokens",
+        "cost"
+      ],
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "waiting",
+            "interrupted"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agentMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "humanWaitMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        }
+      }
+    },
+    "StudioModelTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "calls",
+        "tokens",
+        "cost"
+      ],
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        }
+      }
+    },
+    "StudioRunTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runId",
+        "status",
+        "live",
+        "startedAt",
+        "endedAt",
+        "wallMs",
+        "agentMs",
+        "humanWaitMs",
+        "idleMs",
+        "waits",
+        "modelCalls",
+        "toolCalls",
+        "models",
+        "tokens",
+        "cost",
+        "steps"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wallMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "agentMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "humanWaitMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "idleMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "waits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "byModel": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioModelTotals"
+          }
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioStepTotals"
+          }
+        }
+      }
+    },
+    "StudioThreadTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "threadId",
+        "turns",
+        "truncated",
+        "running",
+        "wallMs",
+        "agentMs",
+        "humanWaitMs",
+        "modelCalls",
+        "toolCalls",
+        "tokens",
+        "cost"
+      ],
+      "properties": {
+        "threadId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "wallMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "agentMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "humanWaitMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        }
+      }
+    }
+  }
+}

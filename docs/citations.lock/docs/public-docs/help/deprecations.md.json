@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/help/deprecations.md": {
+      "packages/bench/src/terminal-bench-release-task-binding.ts:129-137": [{ "text": "/**", "sha": "c66afc306d43" }],
+      "packages/bench/src/terminal-bench-release-task-binding.ts:14-25": [{ "text": "/**", "sha": "c26dc50f6f2c" }],
+      "packages/bench/src/terminal-bench-release-task-binding.ts:95-100": [{ "text": "/**", "sha": "65eb4cdd06c2" }],
+      "packages/core/src/computed-result-fidelity.ts:19-22": [{ "text": "/** @deprecated Observation-only compatibility alias; this never arms fidelity. */", "sha": "c165d1367dc2" }],
+      "packages/core/src/evidence-ledger.ts:1139-1140": [{ "text": "/** @deprecated Alias for `certifiedRecomputeEvidence`. */", "sha": "2903b0cf069e" }],
+      "packages/core/src/evidence-ledger.ts:130-134": [{ "text": "/**", "sha": "59d7d3396c6b" }],
+      "packages/core/src/evidence-ledger.ts:164-167": [{ "text": "/** Record observation from the saved-artifact tracker; observation grants no diversity waiver. */", "sha": "134affa7ce68" }],
+      "packages/core/src/harness-os/runtime/index.ts:77-83": [{ "text": "export {", "sha": "6c32314d8cca" }],
+      "packages/core/src/harness-os/runtime/verified-memory-promotion.ts:176": [{ "text": "quorum: input.quorum ?? DEFAULT_VERIFIED_QUORUM", "sha": "7f018e025acc" }],
+      "packages/core/src/harness-os/runtime/verified-promotion.ts:135": [{ "text": "const quorum = input.quorum ?? (hasRefuter ? ADVERSARIAL_VERIFIED_QUORUM : SINGLE_ORACLE_VERIFIED_QUORUM);", "sha": "a67fedcef546" }],
+      "packages/core/src/harness-os/runtime/verified-promotion.ts:64-65": [{ "text": "/** @deprecated The single-oracle floor, `{ minDecisiveOracles: 1, minIndependentOracles: 1 }`: pass that object as `quorum` where you mean it. */", "sha": "4a05e91be408" }],
+      "packages/core/src/models.ts:3264-3269": [{ "text": "if (option === false) return undefined;", "sha": "e464a9eab9d1" }],
+      "packages/core/src/models.ts:4621-4624": [{ "text": "* no gateway evidence that forbids sending a request again. The continuation is a new request, not a resend of a failed one.", "sha": "1108d6dec788" }],
+      "packages/core/src/tool-repetition.ts:55-57": [{ "text": "/** @deprecated Stable compatibility literal; use `finalizationBasis` for current semantics. */", "sha": "79e379b9f863" }],
+      "packages/core/src/tool-repetition.ts:84-85": [{ "text": "/** @deprecated Alias for `computeObserved`. */", "sha": "67539a34a24d" }]
+    }
+  }
+}

@@ -1,0 +1,1223 @@
+{
+  "x-omega-fragment": "prompts",
+  "paths": {
+    "/studio/v1/prompts": {
+      "get": {
+        "operationId": "listPrompts",
+        "summary": "Lists the caller's prompts with their latest version and tag pointers, one page at a time. On omega serve a prompt is stamped by the write that creates it and stored under (scope, promptId): two scopes can each hold the same id, and a prompt outside the caller's scope answers as a missing one.",
+        "tags": [
+          "Prompts"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items (1 to 200, default 50).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The previous page's nextCursor: opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "description": "Only prompts that hold this tag pointer.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of prompts; nextCursor is null on the last page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: limit, cursor or tag is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/prompts/{promptId}/versions": {
+      "get": {
+        "operationId": "listPromptVersions",
+        "summary": "Lists a prompt's versions, newest first, one page at a time. History is append-only: there is no route that deletes a version or a prompt.",
+        "tags": [
+          "Prompts"
+        ],
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items (1 to 200, default 50).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The previous page's nextCursor: opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of versions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptVersionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "prompt_not_found: the prompt does not exist for this caller (on omega serve another scope's prompt and an unstamped one answer the same way). version_not_found: the version or the tag is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: promptId or a query field is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPromptVersion",
+        "summary": "Appends the next version of a prompt (the first version creates it) as the calling actor. The server builds the version with core's createPromptVersion, so id, version, fingerprint, authorId and createdAt are its. An unchanged fingerprint writes nothing. The two checks of the latest version and the write are one transaction. On omega serve, a request that names no caller the server can identify is refused with actor_required (403). On omega serve a prompt is stamped by the write that creates it and stored under (scope, promptId): two scopes can each hold the same id, and a prompt outside the caller's scope answers as a missing one.",
+        "tags": [
+          "Prompts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPromptVersionRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The content matched the latest version: that version, with created false. Nothing was written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptVersionAnswer"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new version, with created true. The write carries a Studio receipt naming the actor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptVersionAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: the body is not valid JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "version_conflict: previousVersionId is not the latest version (details.latestVersionId names it) and nothing was written; or idempotency_in_flight.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "body_too_large: the request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: a field is outside its bounds (template 65536 bytes, 100 variables, name 200 characters); secret_in_prompt: a template, name, label, model, variable name, description or default, tag or metadata string, or a tag name, holds a token of a refused shape (an OpenAI sk-, Anthropic sk-ant-, GitHub ghp_, gho_, ghu_, ghs_, ghr_ or github_pat_, Slack xoxa-, xoxb-, xoxp- (also xoxo-, xoxs-, xoxr-) or Google AIza key, among the other provider keys, a JSON Web Token, an AWS access key id or a private key block, each by a prefix plus a body of a minimum length), a skill-body secret pattern, or one of the server's known secret values (the message names the field and the shape class, never the value; prose that only mentions a prefix passes); idempotency_conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/prompts/{promptId}/versions/{versionId}": {
+      "get": {
+        "operationId": "getPromptVersion",
+        "summary": "Reads one version by id, or the newest with latest.",
+        "tags": [
+          "Prompts"
+        ],
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "description": "A version id, or latest for the newest version.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptVersionAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "prompt_not_found: the prompt does not exist for this caller (on omega serve another scope's prompt and an unstamped one answer the same way). version_not_found: the version or the tag is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: promptId is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/prompts/{promptId}/tags": {
+      "get": {
+        "operationId": "listPromptTags",
+        "summary": "Lists the tag pointers of one prompt, sorted by tag; a prompt with no tags answers an empty list.",
+        "tags": [
+          "Prompts"
+        ],
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prompt's tag pointers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptTagList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "prompt_not_found: the prompt does not exist for this caller (on omega serve another scope's prompt and an unstamped one answer the same way). version_not_found: the version or the tag is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: promptId is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/prompts/{promptId}/tags/{tag}": {
+      "get": {
+        "operationId": "getPromptTag",
+        "summary": "Reads the version a tag points to.",
+        "tags": [
+          "Prompts"
+        ],
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "description": "A tag name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptVersionAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "prompt_not_found: the prompt does not exist for this caller (on omega serve another scope's prompt and an unstamped one answer the same way). version_not_found: the version or the tag is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: promptId or tag is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setPromptTag",
+        "summary": "Moves a tag to a version of the prompt. A tag pointer is separate from a version's own immutable tags. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Prompts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioPromptTagRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "description": "A tag name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tag now points at the version. The write carries a Studio receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptTagSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "prompt_not_found: the prompt does not exist for this caller (on omega serve another scope's prompt and an unstamped one answer the same way). version_not_found: the version or the tag is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_in_flight: the first request with this Idempotency-Key is still running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "body_too_large: the request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: promptId, tag or versionId is outside its bounds; idempotency_conflict.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deletePromptTag",
+        "summary": "Removes a tag pointer; the version it pointed to stays. On omega serve, a request that names no caller the server can identify is refused with actor_required (403).",
+        "tags": [
+          "Prompts"
+        ],
+        "parameters": [
+          {
+            "name": "promptId",
+            "in": "path",
+            "required": true,
+            "description": "The prompt's id (1 to 200 characters).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "description": "A tag name.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The removed tag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPromptTagDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "prompt_not_found: the prompt does not exist for this caller (on omega serve another scope's prompt and an unstamped one answer the same way). version_not_found: the version or the tag is not set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_prompt: promptId or tag is outside its bounds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioPromptVariable": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "string",
+            "number",
+            "boolean",
+            "json"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "defaultValue": {
+          "description": "Any JSON value."
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "required"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptVersion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "promptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "role": {
+          "enum": [
+            "system",
+            "developer",
+            "user",
+            "assistant",
+            "template"
+          ]
+        },
+        "template": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPromptVariable"
+          }
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "previousVersionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metadata": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "promptId",
+        "version",
+        "fingerprint",
+        "name",
+        "role",
+        "template",
+        "variables",
+        "tags",
+        "createdAt"
+      ],
+      "additionalProperties": false,
+      "description": "Core's PromptVersion exactly as promptVersionToJson writes it. The fingerprint covers promptId, name, role, template, model, variables, tags and metadata, not authorId or createdAt."
+    },
+    "StudioPromptVersionRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "role": {
+          "enum": [
+            "system",
+            "developer",
+            "user",
+            "assistant",
+            "template"
+          ]
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "At most 65536 bytes of UTF-8."
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "json"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "defaultValue": {
+                "description": "Any JSON value."
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 100
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "maxItems": 20
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "previousVersionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "role",
+        "template",
+        "variables"
+      ],
+      "additionalProperties": false,
+      "description": "The content of the next version and the version it follows. For a prompt with no versions previousVersionId is null or absent; when versions exist it must name the latest one, else 409 version_conflict."
+    },
+    "StudioPromptVersionAnswer": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-prompt/1"
+        },
+        "version": {
+          "$ref": "#/components/schemas/StudioPromptVersion"
+        },
+        "created": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "protocol",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptVersionList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-prompt/1"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPromptVersion"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "items",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptSummary": {
+      "type": "object",
+      "properties": {
+        "promptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "latestVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "latestVersionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "promptId",
+        "name",
+        "latestVersion",
+        "latestVersionId",
+        "tags",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-prompt/1"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPromptSummary"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "items",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptTagPointer": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "versionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "tag",
+        "versionId",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptTagList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-prompt/1"
+        },
+        "promptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioPromptTagPointer"
+          }
+        }
+      },
+      "required": [
+        "protocol",
+        "promptId",
+        "tags"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptTagRequest": {
+      "type": "object",
+      "properties": {
+        "versionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "versionId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptTagSet": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-prompt/1"
+        },
+        "promptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "versionId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "protocol",
+        "promptId",
+        "tag",
+        "versionId"
+      ],
+      "additionalProperties": false
+    },
+    "StudioPromptTagDeleted": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-prompt/1"
+        },
+        "promptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "deleted": {
+          "const": true
+        }
+      },
+      "required": [
+        "protocol",
+        "promptId",
+        "tag",
+        "deleted"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "tags": [
+    {
+      "name": "Prompts",
+      "description": "A prompt hub: append-only versions per prompt id and tag pointers, for omega prompt push and pull."
+    }
+  ]
+}

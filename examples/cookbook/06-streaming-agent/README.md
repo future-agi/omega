@@ -1,0 +1,265 @@
+# 06 · Streaming agent: print the answer as it is written
+<!-- page: type=recipe status=ready evidence=ci-replay backed-by=examples/cookbook/06-streaming-agent/index.test.mjs -->
+
+Demonstrates: [Streaming](../../../docs/public-docs/components/streaming.md) · [Stream tokens](../../../docs/public-docs/how-to/models/stream-tokens.md) · [Vertex AI](../../../docs/public-docs/integrations/models/vertex-ai.md#stream-text-as-it-is-written) · [Events and hooks](../../../docs/public-docs/components/events-and-hooks.md)
+
+You build a packing assistant that prints its answer while the model is still writing it. You pass one callback, `run: { onModelStreamEvent }`, to `runAgent`, and it receives every model stream event as it arrives: text deltas, tool calls, thinking summaries, and a started and a completed event for each model turn.
+
+Part 1 streams from a scripted model, so you can see the events and their order. Part 2 streams from Vertex AI's native Gemini endpoint through a fake `fetch`, with thinking summaries and a signed tool call. Part 3 uses the stream helpers without an agent. Everything runs keyless.
+
+## When to use
+
+- **People should see the answer while the model writes it.** See [1. One callback on the run](#1-one-callback-on-the-run).
+- **You show tool calls and thinking summaries as they arrive.** See [4. Part 2: Vertex AI's native Gemini stream](#4-part-2-vertex-ais-native-gemini-stream).
+- **You stream from a model without an agent loop.** See [5. Part 3: the helpers without an agent](#5-part-3-the-helpers-without-an-agent).
+
+## When not to use
+
+- **Nobody reads the answer until it is complete, as in a batch job.** One `runAgent` call is simpler: [01 · Your first agent](../01-first-agent/README.md).
+- **The events must reach a browser.** Send them as server-sent events: [Stream events to a browser](../../../docs/public-docs/how-to/deploy/stream-events-to-a-browser.md).
+
+## Run it
+
+Run it from your checkout, after `pnpm install && pnpm build` at the repository root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run every command from the repository root.
+
+<!-- tabs sync=run -->
+<!-- tab: No API key -->
+<!-- verified-by: examples/cookbook/06-streaming-agent/index.test.mjs -->
+```bash
+node examples/cookbook/06-streaming-agent/index.mjs
+```
+
+<!-- output-of: node examples/cookbook/06-streaming-agent/index.mjs -->
+```text
+part 1: a scripted streaming model
+[turn 0] get_forecast {"city":"Lisbon"}
+Lisbon is sunny with a high of 24°C: pack sunglasses and a light jacket.
+events: started×2 tool_call×1 completed×2 delta×14
+
+part 2: Vertex AI's native Gemini stream (fake fetch)
+[thinking] Packing advice depends on the weather, so check Oslo's forecast first.
+[turn 0] get_forecast {"city":"Oslo"}
+Oslo has light rain and a high of 9°C: pack a waterproof jacket.
+events: started×2 reasoning×1 tool_call×1 completed×2 delta×3 (+ raw×5)
+usage: {"inputTokens":219,"outputTokens":29,"reasoningTokens":40,"totalTokens":288}
+wire: POST https://aiplatform.googleapis.com/v1/projects/demo-project/locations/global/publishers/google/models/gemini-3.5-flash:streamGenerateContent?alt=sse
+
+part 3: the helpers without an agent
+echo (no stream()): model.stream.started, model.stream.completed -> Echo: hello
+```
+
+The answer lines are written one delta at a time, so a terminal shows them growing.
+<!-- tab: Your provider -->
+> [!CAUTION]
+> This calls the model you name and bills that vendor's account.
+
+Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
+
+Not run by CI:
+
+```text
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/06-streaming-agent/index.mjs
+OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/06-streaming-agent/index.mjs
+```
+
+Only part 1 goes live, with `maxTurns: 1`: usually two calls, and the recipe refuses a fourth. Parts 2 and 3 stay keyless. The live part 1 does not stream: the recipe's call-cap wrapper hides the provider's `stream()` so it can count each call once, so the runtime calls `generate()` and the recipe prints the whole answer. To stream a real model, give the runtime its provider without that wrapper; part 2 shows Vertex AI's native stream.
+<!-- /tabs -->
+
+## How it works
+
+### 1. One callback on the run
+
+<!-- include: examples/cookbook/06-streaming-agent/index.mjs#L20-L46 -->
+```js
+import { collectModelStream, createVertexGeminiStreamingProvider, EchoModelProvider, runAgent, streamModelResponse, tool } from "@omega/core";
+import { isMain } from "../_shared/fixtures.mjs";
+import { isLive, lastToolOutputs, liveModelName, liveOrScripted, scriptedModel } from "@omega/core/testing";
+import { fakeGeminiStreamFetch } from "./fake-gemini-stream.mjs";
+
+// 1. A tool, and an agent whose run hands every stream event to `onEvent`.
+const FORECASTS = { lisbon: { forecast: "sunny", highC: 24 }, oslo: { forecast: "light rain", highC: 9 } };
+
+export const getForecast = tool({
+  name: "get_forecast",
+  description: "Today's forecast for a city.",
+  inputSchema: { city: "string" },
+  execute: ({ city }) => ({ city, ...(FORECASTS[city.toLowerCase()] ?? { forecast: "unknown", highC: null }) })
+});
+
+export async function runPackingAgent({ model, onEvent, question = "What should I pack for Lisbon today?", ...runOptions }) {
+  return runAgent(
+    {
+      name: "Packing helper",
+      instructions: "Call get_forecast for the city, then give packing advice in one sentence.",
+      model: model.id,
+      tools: [getForecast]
+    },
+    question,
+    { providers: [model], ...runOptions, ...(onEvent ? { run: { onModelStreamEvent: onEvent } } : {}) }
+  );
+}
+```
+
+`runAgent` passes its `run` options to `app.run`, and `onModelStreamEvent` is one of them. The runtime streams when the provider has a `stream()` method and `streaming` is not `"off"`. It then calls your function once per event with `(event, context)`, where `context` carries `turn` (the model call's index in the run, from 0), `model`, `runId`, `traceId` and `sessionId`. The runtime awaits your function before it reads the next event, so a slow handler slows the stream.
+
+The event kinds you meet here:
+
+| Kind | Carries |
+| --- | --- |
+| `model.stream.started`, `model.stream.completed` | One pair per model turn; `completed` holds the whole `response` |
+| `model.stream.delta` | A piece of visible text in `content` |
+| `model.stream.tool_call` | A parsed `toolCall`: name, arguments and id |
+| `model.stream.reasoning` | A thinking summary in `content`, kept out of the answer |
+| `model.stream.raw` | The provider's raw chunk, from providers that talk HTTP |
+| `model.stream.failed` | The provider's stream threw |
+
+[Streaming](../../../docs/public-docs/components/streaming.md#events) lists the rest.
+
+<details><summary>Source</summary>
+
+The `run` option: `packages/core/src/framework.ts:2853-2860`. The handler's context: `packages/core/src/runtime.ts:1097-1106`, with the run's ids from `RuntimeContext` (`packages/core/src/types.ts:1674-1700`). The runtime streams, traces each event and awaits the handler: `packages/core/src/runtime.ts:9806-9813`, and the next event is read only after that (`packages/core/src/streaming.ts:263-265`). The event kinds: `packages/core/src/types.ts:721-745`.
+
+</details>
+
+### 2. Printing the stream
+
+<!-- include: examples/cookbook/06-streaming-agent/index.mjs#L48-L68 -->
+```js
+// 2. What to do with each event. Deltas are printed as they arrive; a tool call and a thinking summary
+//    get a line of their own. `context.turn` counts model calls in the run, from 0.
+export function streamPrinter(write = (text) => process.stdout.write(text)) {
+  const kinds = [];
+  let midLine = false;
+  const onEvent = (event, context) => {
+    kinds.push(event.kind);
+    if (event.kind === "model.stream.delta" && typeof event.content === "string") {
+      write(event.content);
+      midLine = true;
+    } else if (event.kind === "model.stream.reasoning") {
+      write(`[thinking] ${event.content}\n`);
+    } else if (event.kind === "model.stream.tool_call") {
+      write(`[turn ${context.turn}] ${event.toolCall.name} ${JSON.stringify(event.toolCall.arguments)}\n`);
+    } else if (event.kind === "model.stream.completed" && midLine) {
+      write("\n");
+      midLine = false;
+    }
+  };
+  return { onEvent, kinds };
+}
+```
+
+The printer writes each delta without a newline and ends the line when the turn completes. Turn 0 of part 1 streams no text at all, because the model only asks for the tool. The answer streams in turn 1, after the runtime has run the tool.
+
+### 3. Part 1: a scripted streaming model
+
+<!-- include: examples/cookbook/06-streaming-agent/index.mjs#L70-L87 -->
+```js
+// 3. Part 1's model: a scripted provider with a stream() method, which yields the reply word by word
+//    (scriptedModel's stream option, from @omega/core/testing). Live, the live model; it has no stream().
+export function createScriptedModel() {
+  return liveOrScripted({
+    scripted: {
+      id: "scripted-packing",
+      stream: true,
+      turns: [
+        { content: "", toolCalls: [{ id: "call_1", name: "get_forecast", arguments: { city: "Lisbon" } }] },
+        (request) => {
+          const [weather] = lastToolOutputs(request);
+          return { content: `${weather.output.city} is ${weather.output.forecast} with a high of ${weather.output.highC}°C: pack sunglasses and a light jacket.` };
+        }
+      ]
+    },
+    maxCalls: 3
+  });
+}
+```
+
+[`scriptedModel({ stream: true })`](../../../docs/public-docs/reference/core/testing.md#scriptedmodel) from `@omega/core/testing` adds a `stream()` method that yields the reply word by word, then the tool calls, then a completed event: the shape a streaming provider produces. Without `stream: true` the same script produces no events at all.
+
+### 4. Part 2: Vertex AI's native Gemini stream
+
+<!-- include: examples/cookbook/06-streaming-agent/index.mjs#L107-L116 -->
+```js
+export function createNativeGeminiModel({ fetch, reasoningEffort } = {}) {
+  return createVertexGeminiStreamingProvider({
+    project: "demo-project",
+    location: "global",
+    model: "gemini-3.5-flash",
+    tokenSource: async () => "fake-access-token",
+    fetch,
+    ...(reasoningEffort !== undefined ? { reasoningEffort } : {})
+  });
+}
+```
+
+`createVertexGeminiStreamingProvider` calls Gemini's native `:streamGenerateContent?alt=sse` endpoint, which sends text as the model produces it. Vertex AI's OpenAI-compatible endpoint, used by `createVertexGeminiProvider` in [05 · Run on Vertex AI](../05-vertex-house-model/README.md), streams text too; the native endpoint also takes audio and files of any type.
+
+The native provider turns Gemini's `thought: true` parts into `model.stream.reasoning` events, so thinking never leaks into the answer, and it reports thinking tokens as `usage.reasoningTokens`. A function call's `thoughtSignature` is kept and sent back on the next turn. [`fake-gemini-stream.mjs`](fake-gemini-stream.mjs) plays the endpoint from the script in `GEMINI_TURNS`: one server-sent event per part, with the usage on the last one.
+
+The provider takes a `serviceAccount` or a `tokenSource`; here a `tokenSource` returns a fake token. Thinking defaults to `HIGH`. `reasoningEffort: ""` at construction turns thinking off for every request with a zero budget (`thinkingBudget: 0`), as it does on `createVertexGeminiProvider`.
+
+<details><summary>Source</summary>
+
+The endpoint: `packages/core/src/vertex-gemini-stream.ts:295`. Each chunk is a raw event, and thinking parts become reasoning events: `packages/core/src/vertex-gemini-stream.ts:319-323`. Thinking tokens are carried as `reasoningTokens`: `packages/core/src/vertex-gemini-stream.ts:814-823`. The signature is replayed on the next turn: `packages/core/src/vertex-gemini-stream.ts:720-726`. The `reasoningEffort` default and what `""` does: `packages/core/src/vertex-gemini-stream.ts:109-118`, `packages/core/src/vertex-gemini-stream.ts:249`, `packages/core/src/vertex-gemini-stream.ts:408-411`. Both endpoints stream, as measured: `packages/core/src/vertex-gemini-stream.ts:1-8`.
+
+</details>
+
+### 5. Part 3: the helpers without an agent
+
+<!-- include: examples/cookbook/06-streaming-agent/index.mjs#L118-L123 -->
+```js
+// 5. Part 3: stream one model call without an agent. streamModelResponse yields the provider's events
+//    (or, for a provider without stream(), a started and a completed event around one generate() call);
+//    collectModelStream folds them into one response and passes each event to onEvent on the way.
+export async function streamOnce(provider, prompt, onEvent) {
+  return collectModelStream(streamModelResponse(provider, { messages: [{ role: "user", content: prompt }] }), { onEvent });
+}
+```
+
+`streamModelResponse` yields `started`, then the provider's own events. For a provider without `stream()`, it makes one `generate()` call and yields a single `completed` event marked `metadata.fallback: true`. `collectModelStream` folds any event sequence into one response, joining the deltas, and hands each event to `onEvent` on the way. The runtime uses the same two functions.
+
+<details><summary>Source</summary>
+
+`streamModelResponse`: `packages/core/src/streaming.ts:45-58`. `collectModelStream`: `packages/core/src/streaming.ts:242-251`.
+
+</details>
+
+## What the test checks
+
+[`index.test.mjs`](index.test.mjs) runs keyless and asserts that:
+
+- part 1's events arrive in order, turn by turn, and the 14 deltas join to exactly the final answer;
+- part 2 produces a reasoning event, the tool call, three deltas and `reasoningTokens: 40`, and the thinking text is not in the answer;
+- on the wire, part 2 posts to the native endpoint with `thinkingLevel: "HIGH"`, declares the tool, and replays `thoughtSignature: "native-sig-1"` next to the tool's result;
+- `reasoningEffort: ""` on the streaming provider sends `thinkingBudget: 0`, and the provider refuses to start with neither a key nor a token source;
+- a provider without `stream()` gives the callback a `started`, one `delta` with the whole reply and a `completed` per call, `streaming: "off"` silences a streaming provider, and `streaming: "required"` refuses a non-streaming one before calling it;
+- when `app.run` routes a handoff, the callback also gets the target agent's deltas;
+- `node examples/cookbook/06-streaming-agent/index.mjs` exits 0 and prints all three parts.
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - Every stream event is also a trace event, so with a file or OTLP trace sink a long answer writes one trace record per delta.
+> - A routed handoff streams to the same callback. Use `context.agent` or `context.model` to tell the agents apart.
+
+<details><summary>Source</summary>
+
+`streaming: "required"` refuses a provider without `stream()`: `packages/core/src/runtime.ts:9639-9641`. The request-level zero budget: `packages/core/src/vertex-gemini-stream.ts:408-411`. `onModelStreamEvent` follows routed handoffs: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1901-1906`.
+
+</details>
+
+## Try this
+
+- Change the scripted model to `stream: false` in `createScriptedModel`. Part 1 then prints `(no stream events: …)` and the whole answer, as the live run does.
+- Keep `stream: false` and add `streaming: "required"` to the part 1 call of `runPackingAgent`. The run now fails before any model call with `Model provider scripted-packing does not support streaming.`
+- Make `streamPrinter` print `event.kind` for every event. Part 2 then also shows the `model.stream.raw` events, one per server-sent event the fake sends.
+
+## Next
+
+<!-- cards -->
+- [05 · Run on Vertex AI](../05-vertex-house-model/README.md): the service account to use in place of part 2's fake token source.
+- [Streaming](../../../docs/public-docs/components/streaming.md): every event kind, which providers stream, and streaming to a browser.
+- [Stream tokens](../../../docs/public-docs/how-to/models/stream-tokens.md): the handler, tool progress and the run, step by step.
+- [04 · Any OpenAI-compatible endpoint](../04-openai-compatible-endpoint/README.md): a provider that streams by default, with a raw event per chunk.
+<!-- /cards -->

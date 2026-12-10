@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/help/background/memory-comparison.md": {
+      "packages/memory/src/graph/index.ts:10-18": [{ "text": "* ## Invariants", "sha": "069d08fc9a6d" }],
+      "packages/memory/src/stores/memory.ts:11595-11639": [{ "text": "// see its flag either: no explanation stamp, byte-identical to the flag off.", "sha": "4ae616e1c1c0" }],
+      "packages/memory/src/temporal/types.ts:134-135": [{ "text": "* Id of an UNRESOLVED {@link TemporalContradictionDecision} this fact is party to. While set, the", "sha": "938b392713c0" }],
+      "packages/memory/src/temporal/usage-decay.ts:29": [{ "text": "* 4. **`/(1 + crowding * (linkedCount - 1)^2)`** — mem0's anti-popularity penalty", "sha": "2c11ac152435" }],
+      "packages/memory/src/temporal/usage-decay.ts:75": [{ "text": "/** Coefficient of the quadratic anti-popularity penalty (mem0's 0.001). */", "sha": "f463d8fb0afb" }],
+      "packages/memory/src/temporal/visibility.ts:1-15": [{ "text": "/**", "sha": "626c77b7c1ae" }],
+      "packages/memory/src/temporal/visibility.ts:53-58": [{ "text": "* - `validFrom <= vt` and `vt < knownValidTo` are HALF-OPEN. For an OPEN held interval, succession", "sha": "8f438ef6003f" }],
+      "packages/memory/src/types.ts:1155-1160": [{ "text": "* on every result of a normal recall; absent only when the query sets `retrieval.strategy: \"off\"`.", "sha": "61b6810117ba" }],
+      "packages/memory/src/types.ts:1250-1258": [{ "text": "export interface TemporalVisibility {", "sha": "ab7068d8736f" }]
+    }
+  }
+}

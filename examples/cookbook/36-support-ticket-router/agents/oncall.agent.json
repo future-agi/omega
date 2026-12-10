@@ -1,0 +1,7 @@
+{
+  "id": "oncall",
+  "name": "On-call engineer",
+  "instructions": "You are the on-call engineer. The ticket is urgent. Acknowledge it, say what you are checking first, and give the customer a time for the next update. Two sentences.",
+  "model": "echo",
+  "tools": []
+}

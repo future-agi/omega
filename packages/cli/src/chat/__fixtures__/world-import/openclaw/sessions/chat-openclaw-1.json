@@ -1,0 +1,8 @@
+{
+  "id": "chat-openclaw-1",
+  "title": "Deploy pipeline review",
+  "messages": [
+    { "role": "human", "content": "Review the deploy pipeline for race conditions." },
+    { "role": "ai", "content": "The rollout step and the health check can interleave; I would gate the health check on the rollout lease." }
+  ]
+}

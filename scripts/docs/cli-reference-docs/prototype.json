@@ -1,0 +1,23 @@
+{
+  "include": [
+    "_readiness"
+  ],
+  "subcommands": {
+    "readiness": "Combine existing proof files into one readiness report. It runs no models or benchmarks.",
+    "artifact-plan": "List the commands that would produce the artifacts a readiness report still lacks."
+  },
+  "subcommandFlags": {
+    "readiness": {
+      "--out": "Write the readiness report to this file."
+    },
+    "artifact-plan": {
+      "--out": "Write a summary of the plan to this file."
+    }
+  },
+  "flags": {
+    "--check": "Exit 1 unless the result is ready.",
+    "--readiness": "The readiness report to plan from.",
+    "--commands-out": "Write the open commands to this file as a shell script.",
+    "--next-command-out": "Write the next command to run to this file."
+  }
+}

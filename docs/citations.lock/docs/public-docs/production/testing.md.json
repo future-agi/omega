@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/testing.md": {
+      "examples/cookbook/run-all.mjs:113-123": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "bb5fb810c568" }],
+      "examples/cookbook/run-all.mjs:55-63": [{ "text": "if (live && !liveModel && !process.env.OMEGA_VERTEX_CREDS) {", "sha": "15af22951c6b" }],
+      "packages/core/src/eval-judge-validation.ts:12-30": [{ "text": "export function validateEvalJudges(value: unknown, path: string): void {", "sha": "3df63fd8e6e9" }],
+      "packages/core/src/framework.ts:2480-2486": [{ "text": "", "sha": "72b4847b99f7" }],
+      "packages/core/src/framework.ts:2950-2954": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
+      "packages/core/src/framework.ts:3550-3578": [{ "text": "id,", "sha": "878df04ec450" }],
+      "packages/core/src/framework.ts:4277-4289": [{ "text": "...(options.condition !== undefined ? { condition: options.condition } : {}),", "sha": "31ae9b7045b3" }],
+      "packages/core/src/model-http-fetch.ts:259-293": [{ "text": "return statusCode >= 200 && statusCode !== 204 && statusCode !== 205 && statusCode !== 304 && !hasExplicitBodyFraming(rawHeaders);", "sha": "d5f293efadfc" }],
+      "packages/core/src/models.ts:1102": [{ "text": "if (ownField(options, \"mcpServers\") !== undefined) {", "sha": "ba097dd82895" }],
+      "packages/core/src/models.ts:2339": [{ "text": "* `options.fetch` is captured here, so a test that replaces `fetch` must do so before the provider is", "sha": "fafb6f3769ef" }],
+      "packages/core/src/models.ts:4488": [{ "text": "private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;", "sha": "aaaf3f9111c5" }],
+      "packages/core/src/models.ts:583-620": [{ "text": "export class EchoModelProvider implements ModelProvider {", "sha": "2d40d6dbecd9" }],
+      "packages/core/src/runtime.ts:1755-1762": [{ "text": "* Bounded run-level retry of transient model provider/transport failures (`HTTP 500/502/503/504`,", "sha": "bd71045b4d57" }],
+      "packages/core/src/runtime.ts:7008": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:9652": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/simulation.ts:104-222": [{ "text": "export class SimulationRunner {", "sha": "f3280a31dca9" }],
+      "packages/core/src/simulation.ts:111-125": [{ "text": "assertSimulationScenario(scenario);", "sha": "4cf4171434e4" }],
+      "packages/core/src/simulation.ts:130-143": [{ "text": "})", "sha": "6faa381c520f" }],
+      "packages/core/src/simulation.ts:415-438": [{ "text": "export function assertSimulationScenario(value: unknown): asserts value is SimulationScenario {", "sha": "dd232956717d" }],
+      "packages/core/src/test-fetch-mark.ts:25-28": [{ "text": "export function markTestFetch<F extends typeof fetch>(fetchImpl: F): F {", "sha": "dd77bbb07e64" }],
+      "packages/core/src/testing/call-budget.ts:50-141": [{ "text": "", "sha": "762ffdc19796" }],
+      "packages/core/src/testing/live-model.ts:180-190": [{ "text": "/**", "sha": "5f3c1f571c07" }],
+      "packages/core/src/testing/live-model.ts:42-52": [{ "text": "/**", "sha": "76d33153be64" }],
+      "packages/core/src/testing/replay-fetch.ts:1-22": [{ "text": "/**", "sha": "b143b60b6b7d" }],
+      "packages/core/src/testing/scripted-model.ts:151-166": [{ "text": "if (stream) {", "sha": "8717580c4fb4" }],
+      "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
+      "packages/core/src/testing/wire-replies.ts:1-13": [{ "text": "/**", "sha": "9e8e01f88039" }, { "text": "/**", "sha": "9e8e01f88039" }],
+      "packages/core/src/tools.ts:631-654": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "04927f34ad55" }],
+      "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
+      "packages/core/src/types.ts:867-953": [{ "text": "export interface ModelProvider {", "sha": "6a478cdd150b" }],
+      "packages/core/src/workflow.ts:1720-1740": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "79def2fe3b54" }],
+      "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "1d38b744945f" }]
+    }
+  }
+}

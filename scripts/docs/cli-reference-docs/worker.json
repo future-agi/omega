@@ -1,0 +1,34 @@
+{
+  "include": [
+    "_model-provider",
+    "_server"
+  ],
+  "flags": {
+    "--run-store": {
+      "summary": "The local durable run store to drain, a `.json` or `.sqlite` file.",
+      "default": ".omega/runs.json"
+    },
+    "--server": "Claim and complete runs through this Omega server instead of a local run store.",
+    "--max-runs": {
+      "summary": "The most runs to drain before exiting. With `--watch` there is no limit unless you set one.",
+      "default": "1"
+    },
+    "--watch": "Keep polling for new runs until `--max-runs` is reached or the process is stopped.",
+    "--idle-timeout-ms": "Stop at the first empty poll this many milliseconds after the worker starts.",
+    "--poll-ms": {
+      "summary": "How often to poll for queued runs, in milliseconds.",
+      "default": "1000"
+    },
+    "--recover-stale-after-ms": "Take back runs another worker claimed but has not updated for this many milliseconds.",
+    "--worker-id": {
+      "summary": "The id this worker claims runs under.",
+      "default": "omega-worker-<pid>"
+    },
+    "--fail-on-idle": "Exit 1 when there was nothing to run.",
+    "--memory-store": "The memory store the drained runs recall from. Without it the runs of one worker process share a new in-memory store. Not with `--server`.",
+    "--context-store": "The context record store each drained run records its context in. With a context repair policy store in effect it defaults to `.omega/contexts.json`, and the policies' preferred records are read from it; without one, and without the flag, contexts stay in memory. Not with `--server`.",
+    "--context-repair-policy-record-store": "Apply the promoted context repair policies in this record store to the drained runs (a JSON file, or SQLite for a path ending in `.sqlite`, `.sqlite3` or `.db`); the file must exist. Without it, `.omega/context-repair-policy-records.json` is used when that file exists. Not with `--server`, whose runs apply no context repair policy.",
+    "--no-context-repair-policy": "Apply no context repair policy to the drained runs, even when a policy record store exists.",
+    "--no-mcp": "Start no user-scope MCP server for the drained runs. Without it, with `--run-store` (not `--server`), the recorded servers whose name prefixes a missing tool start when a claimed run's spec names a tool nothing else provides. With `--server` no MCP server starts. A run saved with `omega run --no-mcp` gets no MCP server either."
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@omega/agent-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configurable agent profiles and benchmark runners; the legacy createHarnessAgent fullProfile defaults to society off and fresh in-memory stores per task, while setting memory.persistDir selects file-backed stores.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./agent": {
+      "types": "./dist/agent/index.d.ts",
+      "import": "./dist/agent/index.js"
+    },
+    "./agents": {
+      "types": "./dist/agents/index.d.ts",
+      "import": "./dist/agents/index.js"
+    }
+  },
+  "files": ["dist", "bin"],
+  "bin": {
+    "agent-harness": "./bin/cli.mjs",
+    "omega-agents": "./bin/omega-agents.mjs"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/bench": "workspace:*",
+    "@omega/browser-tools-provider": "workspace:*",
+    "@omega/core": "workspace:*"
+  },
+  "devDependencies": {},
+  "license": "Apache-2.0"
+}

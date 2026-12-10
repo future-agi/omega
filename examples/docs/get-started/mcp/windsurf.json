@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "omega-docs": {
+      "command": "node",
+      "args": ["/path/to/omega/scripts/docs/mcp/server.mjs", "--auto-build"]
+    }
+  }
+}

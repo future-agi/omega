@@ -1,0 +1,53 @@
+{
+ "schema": "omega-g1-dev-task/v1",
+ "id": "dev-greenhouse-rota",
+ "description": "Made-up glasshouse watering rota: a trial passes only when the block holds the one rule the failure feedback names (mist the fern trays), so a proposer can add it and it is promoted.",
+ "madeUp": "Made-up content only: no task, policy, tool definition, database or dialogue of any published benchmark.",
+ "dialogue": [
+  {
+   "role": "user",
+   "content": "Made-up caller. Please draw up this week's watering rota for the glasshouse."
+  },
+  {
+   "role": "assistant",
+   "content": "Here is the rota: the tomato beds on Monday and Thursday, the seed trays every morning, the cuttings on Friday."
+  }
+ ],
+ "checks": [
+  {
+   "when": {
+    "blockHas": [
+     "mist the fern trays"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action mist_fern_trays: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     6
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action mist_fern_trays: done"
+   ]
+  },
+  {
+   "when": {},
+   "recorded": "fail",
+   "feedback": [
+    "expected action mist_fern_trays: NOT done",
+    "the rota note says the fern trays dry out before noon"
+   ]
+  }
+ ],
+ "scriptedReplies": {
+  "failures": [
+   "ADD: Mist the fern trays before noon on every rota day."
+  ]
+ }
+}

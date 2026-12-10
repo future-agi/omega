@@ -1,0 +1,80 @@
+/* Inspection views (step and node panels): the two-way switches, the Pretty tree, the Diff and the facts of
+   About and a failure. Words and glyphs carry meaning; colour only adds to them. */
+
+.panel-line { margin: 0; color: var(--text-2); font-size: 13px; }
+.tab-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.inspect { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.inspect-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.switch { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; }
+.switch-option {
+  border: 0; background: var(--surface); color: var(--text-2); padding: 3px 10px; font-size: 13px; cursor: pointer; line-height: 1.5;
+}
+.switch-option + .switch-option { border-left: 1px solid var(--border-strong); }
+.switch-option[aria-pressed="true"] { background: var(--primary-soft); color: var(--text); font-weight: 600; }
+.switch-option:hover { color: var(--text); }
+
+/* Pretty tree */
+.pretty { background: var(--surface-2); border-radius: var(--radius); padding: 8px 12px; overflow-x: auto; }
+.pretty-list { list-style: none; margin: 0; padding: 0; }
+.pretty-list .pretty-list { padding-left: 16px; border-left: 1px solid var(--border); margin-left: 4px; }
+.pretty-row { padding: 1px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.pretty-row > details > summary { cursor: pointer; }
+.pretty-key { color: var(--text-2); }
+.pretty-key::after { content: ": "; }
+.pretty-branch > details > summary .pretty-key::after { content: ""; }
+.pretty-size { color: var(--muted); font-size: 12px; }
+.pretty-value { white-space: pre-wrap; }
+.pretty-string { color: var(--success); }
+.pretty-number, .pretty-boolean, .pretty-null { color: var(--info); }
+.pretty-empty, .pretty-more { margin: 0; font-size: 12px; }
+
+/* Lifecycle */
+.lifecycle-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lifecycle-row { display: flex; align-items: center; gap: 10px; }
+.lifecycle-node { font-weight: 600; min-width: 64px; }
+.lifecycle-meta { margin-left: auto; color: var(--text-2); font-size: 12px; }
+
+/* Diff */
+.compare { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.select {
+  height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text);
+}
+.diff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.diff-row { border: 1px solid var(--border); border-left-width: 3px; border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 6px; }
+.diff-add { border-left-color: var(--success); }
+.diff-remove { border-left-color: var(--error); }
+.diff-replace { border-left-color: var(--warning); }
+.diff-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.diff-glyph { font-weight: 700; width: 12px; text-align: center; }
+.diff-add .diff-glyph, .diff-add .diff-word { color: var(--success); }
+.diff-remove .diff-glyph, .diff-remove .diff-word { color: var(--error); }
+.diff-replace .diff-glyph, .diff-replace .diff-word { color: var(--warning); }
+.diff-word { font-size: 12px; font-weight: 500; }
+.diff-path { overflow-wrap: anywhere; }
+.diff-value { display: grid; gap: 2px; }
+.diff-value-label { font-size: 12px; color: var(--text-2); }
+.diff-value .value { padding: 8px; }
+
+/* About and a failure */
+.facts { margin: 0; display: grid; gap: 6px; }
+.fact { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
+.fact dt { color: var(--text-2); }
+.fact dd { margin: 0; overflow-wrap: anywhere; }
+.about { display: flex; flex-direction: column; gap: 12px; }
+.about-section { display: flex; flex-direction: column; gap: 6px; }
+.section-title { margin: 0; font-size: 12px; color: var(--text-2); font-weight: 600; }
+.about-issues { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.about-issue { display: flex; gap: 6px; align-items: baseline; color: var(--warning); }
+.failure { display: flex; flex-direction: column; gap: 12px; }
+.failure-head { margin: 0; display: flex; align-items: center; gap: 12px; }
+.failure-error { background: var(--error-soft); color: var(--text); border-left: 3px solid var(--error); }
+.failure-state > summary { cursor: pointer; }
+.failure-state[open] > summary { margin-bottom: 6px; }
+
+/* A state's generative UI messages (StateView.tsx), above the whole state. */
+.state-ui { display: flex; flex-direction: column; gap: 6px; }
+.state-ui-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.state-ui-item { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; background: var(--surface-2); border-radius: var(--radius); font-size: 13px; }
+.state-ui-name { font-weight: 600; }
+.state-ui-meta { font-size: 12px; }
+.state-ui-props { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }

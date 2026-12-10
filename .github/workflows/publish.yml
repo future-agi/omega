@@ -1,0 +1,588 @@
+# Publish Omega release artifacts ONLY after owner dispatch on a v<version> tag
+# and explicit approval of each protected GitHub Environment.
+#
+# Supported targets (all strictly workflow_dispatch-gated; zero PR/push triggers):
+#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 24 @future-agi/omega-* via OIDC)
+#   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
+#   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
+#   - publish_github_release   -> GitHub Release v<version> (CLI bundle, VS Code package, Homebrew formula, SHA256SUMS)
+#   - publish_vscode           -> VS Code Marketplace (future-agi.omega-vscode .vsix)
+#   - publish_private_staging  -> Private GCP Artifact Registry staging channel (OIDC WIF; configured via env vars)
+name: Publish (owner-approved)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version x.y.z (or x.y.z-rc.N for private staging). Dispatch on tag v<version>.
+        required: true
+        type: string
+      registries:
+        description: Core registry channel validated by publish guard
+        required: true
+        type: choice
+        options:
+          - npm
+        default: npm
+      publish_npm:
+        description: Publish @future-agi/omega* (25 packages) to public npm via OIDC Trusted Publishing
+        required: false
+        type: boolean
+        default: true
+      publish_pypi_client:
+        description: Publish Python client omega-client (sdks/python/omega_client) to PyPI via OIDC Trusted Publishing
+        required: false
+        type: boolean
+        default: false
+      publish_ghcr:
+        description: Publish multi-arch Docker images (omega-cli, omega-server, omega-studio, omega-sandbox, omega-computer) to GHCR
+        required: false
+        type: boolean
+        default: false
+      publish_github_release:
+        description: Publish GitHub Release assets (CLI tarball, VS Code package, Homebrew formula, SHA256SUMS)
+        required: false
+        type: boolean
+        default: false
+      publish_vscode:
+        description: Publish VS Code extension (future-agi.omega-vscode) to VS Code Marketplace
+        required: false
+        type: boolean
+        default: false
+      publish_private_staging:
+        description: Publish pre-launch RC to private Artifact Registry (requires private-staging env vars)
+        required: false
+        type: boolean
+        default: false
+
+permissions: {} # the workflow-level token has no scope; each job names its own (.github/workflow-policy.json)
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: guard (a hand dispatch on a release tag, in the canonical public repository)
+    if: >-
+      inputs.publish_npm || inputs.publish_pypi_client || inputs.publish_ghcr ||
+      inputs.publish_github_release || inputs.publish_vscode
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      npm: ${{ steps.guard.outputs.npm }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Refuse anything but the owner's release dispatch
+        id: guard
+        env:
+          VERSION: ${{ inputs.version }}
+          REGISTRIES: ${{ inputs.registries }}
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
+
+  build:
+    name: build the release and its publish plan (no token, no write scope)
+    needs: guard
+    if: inputs.publish_npm || inputs.publish_github_release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      # No dependency cache in a release build: a cache another workflow wrote must not reach it.
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the release under the published names
+        env:
+          VERSION: ${{ inputs.version }}
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
+
+      - name: Write the publish plan (names, versions, digests)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/ci/publish/plan.mjs --release "$RUNNER_TEMP/release" --version "$VERSION" --out "$RUNNER_TEMP/release/publish-plan.json"
+
+      - name: Keep the release and its plan
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release
+          path: |
+            ${{ runner.temp }}/release/npm/
+            ${{ runner.temp }}/release/publish-plan.json
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-npm:
+    name: publish to npm (owner approval, trusted publishing, provenance)
+    needs: [guard, build]
+    if: inputs.publish_npm && needs.guard.outputs.npm == 'true'
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    permissions:
+      contents: read
+      actions: read # verify-approval.mjs reads this run's approvals and the environment's protection
+      id-token: write # npm trusted publishing and provenance (OIDC); no registry token exists
+    timeout-minutes: 30
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for npm-publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment npm-publish
+
+      - name: Fetch the release the build job planned
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - name: Install the pinned npm CLI (11.21.2; trusted publishing needs 11.5.1 or later)
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/ci/publish
+
+      - name: Publish in plan order with provenance
+        run: node scripts/ci/publish/publish-npm.mjs --plan "$RUNNER_TEMP/release/publish-plan.json" --release "$RUNNER_TEMP/release"
+
+  publish-pypi-client:
+    name: publish omega-client to PyPI (owner approval, OIDC trusted publishing)
+    needs: [guard]
+    if: inputs.publish_pypi_client
+    runs-on: ubuntu-24.04
+    environment: pypi-publish
+    permissions:
+      contents: read
+      actions: read
+      id-token: write # PyPI Trusted Publishing (OIDC); zero long-lived PyPI tokens
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for pypi-publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment pypi-publish
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Build and verify omega-client wheel and sdist
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python -m pip install --no-cache-dir build==1.2.2.post1 twine==6.1.0
+          python -m build sdks/python/omega_client --outdir "$RUNNER_TEMP/pypi-dist"
+          twine check "$RUNNER_TEMP/pypi-dist"/*
+          python - <<'PY'
+          import os, re, tomllib
+          from pathlib import Path
+          expected = os.environ["VERSION"]
+          expected_pep440 = re.sub(r"-rc\.(\d+)$", r"rc\1", expected)
+          meta = tomllib.loads(Path("sdks/python/omega_client/pyproject.toml").read_text())
+          actual = meta["project"]["version"]
+          if actual != expected_pep440:
+              raise SystemExit(f"pyproject.toml version {actual!r} != release version {expected_pep440!r}")
+          print(f"verified omega-client=={actual}")
+          PY
+
+      - name: Mint short-lived PyPI OIDC token and upload
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          OIDC_JWT=$(curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=pypi" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.value) process.exit(1); process.stdout.write(d.value);")
+          MINT_RESP=$(curl -fsSL -X POST https://pypi.org/_/oidc/mint-token \
+            -H "Content-Type: application/json" \
+            -d "{\"token\":\"${OIDC_JWT}\"}")
+          MINTED=$(printf '%s' "$MINT_RESP" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.token) process.exit(1); process.stdout.write(d.token);")
+          echo "::add-mask::${MINTED}"
+          twine upload --non-interactive --repository-url https://upload.pypi.org/legacy/ -u __token__ -p "${MINTED}" "$RUNNER_TEMP/pypi-dist"/*
+
+  publish-ghcr:
+    name: publish multi-arch Docker image to GHCR (owner approval)
+    needs: [guard]
+    if: inputs.publish_ghcr
+    runs-on: ubuntu-24.04
+    environment: ghcr-publish
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    timeout-minutes: 45
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for ghcr-publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
+
+      - name: Set up QEMU and buildx builder for multi-arch images
+        run: |
+          set -euo pipefail
+          docker run --privileged --rm "tonistiigi/binfmt:qemu-v9.2.2@sha256:1b804311fe87047a4c96d38b4b3ef6f62fca8cd125265917a9e3dc3c996c39e6" --install arm64
+          docker buildx create --name omega-release --driver docker-container --use || docker buildx use omega-release
+          docker buildx inspect --bootstrap
+
+      - name: Authenticate to GHCR and push multi-arch images
+        env:
+          VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          OWNER="${REPOSITORY%%/*}"
+          REGISTRY="ghcr.io/${OWNER,,}"
+          CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          push() {
+            local name="$1" dockerfile="$2" context="$3"
+            local tags=(-t "$REGISTRY/$name:$VERSION")
+            if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
+            docker buildx build \
+              --platform linux/amd64,linux/arm64 \
+              --push \
+              --provenance=true \
+              --sbom=true \
+              --build-arg "OMEGA_VERSION=$VERSION" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --label "org.opencontainers.image.revision=$SOURCE_SHA" \
+              --label "org.opencontainers.image.created=$CREATED" \
+              --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+              -f "$dockerfile" \
+              "${tags[@]}" \
+              "$context"
+          }
+          push omega-cli Dockerfile .
+          push omega-server docker/agent-server.Dockerfile .
+          push omega-studio docker/studio.Dockerfile .
+          push omega-sandbox docker/sandbox.Dockerfile .
+          push omega-computer docker/computer-use/Dockerfile docker/computer-use
+
+  publish-github-release:
+    name: publish GitHub Release assets (CLI tarball, VS Code package, Homebrew formula)
+    needs: [guard, build]
+    if: inputs.publish_github_release
+    runs-on: ubuntu-24.04
+    environment: github-release
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for github-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment github-release
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - name: Fetch built release artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - name: Package CLI tarball, VS Code bundle, Homebrew formula, and SHA256SUMS
+        env:
+          VERSION: ${{ inputs.version }}
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/gh-release-assets"
+          mkdir -p "$OUT"
+          CLI_TGZ=$(find "$RUNNER_TEMP/release/npm" -maxdepth 1 -name "future-agi-omega-${VERSION}.tgz" | head -n 1)
+          test -s "$CLI_TGZ"
+          cp "$CLI_TGZ" "$OUT/omega-cli-${VERSION}.tar.gz"
+          pnpm install --frozen-lockfile
+          pnpm --filter @omega/core... --sort build
+          pnpm --dir integrations/vscode run build
+          tar -czf "$OUT/omega-vscode-${VERSION}.tar.gz" -C integrations/vscode package.json dist
+          CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
+          cat > "$OUT/omega.rb" <<FORMULA
+          class Omega < Formula
+            desc "Terminal-first AI agent framework, harness, and Studio CLI"
+            homepage "https://futureagi.com"
+            url "https://github.com/future-agi/omega/releases/download/v${VERSION}/omega-cli-${VERSION}.tar.gz"
+            sha256 "${CLI_SHA}"
+            license "Apache-2.0"
+
+            depends_on "node@22"
+
+            def install
+              libexec.install Dir["*"]
+              node_bin = Formula["node@22"].opt_bin/"node"
+              entry = [
+                libexec/"package/omega-launch.cjs",
+                libexec/"omega-launch.cjs",
+                libexec/"package/omega.mjs",
+                libexec/"omega.mjs",
+              ].find(&:exist?)
+              odie "Omega CLI launcher not found in #{libexec}" unless entry
+
+              (bin/"omega").write <<~SH
+                #!/bin/bash
+                exec "#{node_bin}" "#{entry}" "\$@"
+              SH
+              chmod 0755, bin/"omega"
+            end
+
+            test do
+              assert_match "${VERSION}", shell_output("#{bin}/omega --version")
+            end
+          end
+          FORMULA
+          grep -Fq 'exec "#{node_bin}" "#{entry}" "$@"' "$OUT/omega.rb"
+          (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".tar.gz omega.rb > SHA256SUMS.txt)
+
+      - name: Create or update GitHub Release
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          OUT="$RUNNER_TEMP/gh-release-assets"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT"/* --clobber
+          else
+            gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
+          fi
+
+  publish-vscode:
+    name: publish VS Code extension to Marketplace (owner approval)
+    needs: [guard]
+    if: inputs.publish_vscode
+    runs-on: ubuntu-24.04
+    environment: vscode-publish
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for vscode-publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment vscode-publish
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - name: Build, package .vsix, and publish to VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          NODE_OPTIONS: "--max-old-space-size=6144"
+        run: |
+          set -euo pipefail
+          if [ -z "${VSCE_PAT:-}" ]; then
+            echo "::error::VSCE_PAT secret must be configured in the protected vscode-publish environment"
+            exit 1
+          fi
+          pnpm install --frozen-lockfile
+          pnpm --filter @omega/core... --sort build
+          pnpm --dir integrations/vscode run build
+          npx --yes @vscode/vsce@3.2.2 package --out "$RUNNER_TEMP/omega-vscode.vsix" --cwd integrations/vscode
+          npx --yes @vscode/vsce@3.2.2 publish --packagePath "$RUNNER_TEMP/omega-vscode.vsix" --pat "$VSCE_PAT"
+
+  publish-private-staging:
+    name: publish RC artifacts to private Artifact Registry staging (owner approval, OIDC WIF)
+    if: inputs.publish_private_staging
+    runs-on: ubuntu-24.04
+    environment: private-staging
+    permissions:
+      contents: read
+      actions: read
+      id-token: write # GCP Workload Identity Federation OIDC; zero static service account keys
+    timeout-minutes: 45
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for private-staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment private-staging
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 10.12.1
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Build and push private staging RC packages (npm, Python, Docker) via WIF OIDC
+        env:
+          VERSION: ${{ inputs.version }}
+          NODE_OPTIONS: "--max-old-space-size=6144"
+          WIF_PROVIDER: ${{ vars.STAGING_GCP_WIF_PROVIDER }}
+          WIF_SA_EMAIL: ${{ vars.STAGING_GCP_SA_EMAIL }}
+          STAGING_NPM_URL: ${{ vars.STAGING_NPM_REGISTRY_URL }}
+          STAGING_PY_URL: ${{ vars.STAGING_PYTHON_REGISTRY_URL }}
+          STAGING_DOCKER_REPO: ${{ vars.STAGING_DOCKER_REPO }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::VERSION '$VERSION' is not valid semver <major>.<minor>.<patch>[-<pre>]"
+            exit 1
+          fi
+          for var in WIF_PROVIDER WIF_SA_EMAIL STAGING_NPM_URL STAGING_PY_URL STAGING_DOCKER_REPO; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Environment variable ${var} must be configured in the private-staging environment"
+              exit 1
+            fi
+          done
+          # Refuse any public registry URL in the private-staging job
+          case "$STAGING_NPM_URL" in
+            *npmjs.org*|*yarnpkg.com*|*npm.pkg.github.com*)
+              echo "::error::private-staging refuses public npm registry URL"
+              exit 1
+              ;;
+          esac
+          case "$STAGING_PY_URL" in
+            *pypi.org*)
+              echo "::error::private-staging refuses public PyPI URL"
+              exit 1
+              ;;
+          esac
+          # Exchange GitHub OIDC token for short-lived GCP access token via STS + IAM Credentials API
+          GH_JWT=$(curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://iam.googleapis.com/${WIF_PROVIDER}" | \
+            node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.value) process.exit(1); process.stdout.write(d.value);")
+          FED_TOKEN=$(curl -fsSL -X POST https://sts.googleapis.com/v1/token \
+            -H "Content-Type: application/json" \
+            -d "{\"grantType\":\"urn:ietf:params:oauth:grant-type:token-exchange\",\"audience\":\"//iam.googleapis.com/${WIF_PROVIDER}\",\"scope\":\"https://www.googleapis.com/auth/cloud-platform\",\"requestedTokenType\":\"urn:ietf:params:oauth:token-type:access_token\",\"subjectToken\":\"${GH_JWT}\",\"subjectTokenType\":\"urn:ietf:params:oauth:token-type:jwt\"}" | \
+            node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.access_token) process.exit(1); process.stdout.write(d.access_token);")
+          GCP_TOKEN=$(curl -fsSL -X POST \
+            "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${WIF_SA_EMAIL}:generateAccessToken" \
+            -H "Authorization: Bearer ${FED_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"scope":["https://www.googleapis.com/auth/cloud-platform"]}' | \
+            node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.accessToken) process.exit(1); process.stdout.write(d.accessToken);")
+          echo "::add-mask::${GCP_TOKEN}"
+
+          # 1. Build & publish npm packages to private Artifact Registry npm repo
+          pnpm install --frozen-lockfile
+          node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/staging-release"
+          GCP_ACCESS_TOKEN="$GCP_TOKEN" \
+          STAGING_RELEASE_DIR="$RUNNER_TEMP/staging-release" \
+          node scripts/ci/publish/publish-private-staging.mjs
+
+          # 2. Build & publish Python client omega-client to private Artifact Registry Python repo
+          python -m pip install --no-cache-dir build==1.2.2.post1 twine==6.1.0
+          PY_SRC="$RUNNER_TEMP/omega-client-staging"
+          cp -r sdks/python/omega_client "$PY_SRC"
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          v = re.sub(r"-rc\.(\d+)$", r"rc\1", os.environ["VERSION"])
+          p = Path(os.environ["RUNNER_TEMP"]) / "omega-client-staging" / "pyproject.toml"
+          p.write_text(re.sub(r'(?m)^version = "[^"]+"', f'version = "{v}"', p.read_text()))
+          PY
+          python -m build "$PY_SRC" --outdir "$RUNNER_TEMP/staging-py-dist"
+          twine upload --non-interactive --repository-url "$STAGING_PY_URL" -u oauth2accesstoken -p "$GCP_TOKEN" "$RUNNER_TEMP/staging-py-dist"/*
+
+          # 3. Build & push Docker image to private Artifact Registry Docker repo
+          DOCKER_HOST=$(node -e "process.stdout.write(process.env.STAGING_DOCKER_REPO.split('/')[0]);")
+          printf '%s' "$GCP_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${DOCKER_HOST}"
+          docker build --platform linux/amd64 -t "${STAGING_DOCKER_REPO}/omega:${VERSION}" .
+          docker push "${STAGING_DOCKER_REPO}/omega:${VERSION}"

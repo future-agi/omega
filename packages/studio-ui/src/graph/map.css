@@ -1,0 +1,221 @@
+/* The map (STUDIO-10X §6.5): node cards 240 px wide (56 px before a run, 76 after), Temporal's edge grammar, pills on
+   conditions, earlier steps faded. Every status is icon + word + colour; nothing under 12 px; motion is the running
+   pulse, the waiting slow pulse and the running edge's dash, all still under prefers-reduced-motion. Tokens come from
+   the theme; the fallbacks keep the map right on a theme without the newer ones. Every button on the map is 30 px in
+   graph units, so it stays at least 24 × 24 on screen at the 0.85 scale floor (calm rule 10). */
+
+.map-canvas {
+  background-color: var(--bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 55%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.map-canvas .react-flow { --xy-background-color: transparent; --xy-edge-stroke: var(--edge); }
+.map-canvas .react-flow__pane { cursor: grab; }
+.map-canvas .react-flow__node { cursor: pointer; }
+.map-canvas .react-flow__node:focus-visible { outline: none; }
+.map-canvas .react-flow__node:focus-visible > .map-card { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.map-card {
+  position: relative; display: flex; flex-direction: column; width: 240px; min-height: 56px; padding: 8px 12px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); color: var(--text);
+  box-shadow: var(--ds-shadow-raised); font-size: 13px; line-height: 18px; transition: opacity 150ms, border-color 150ms;
+}
+.map-canvas .react-flow__node:hover > .map-card { border-color: var(--primary-line, var(--primary)); }
+/* The selected card: a 2 px primary ring outside its border, so it reads apart from an edited card's primary border. */
+.map-canvas .react-flow__node.selected > .map-card { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary), 0 0 0 5px var(--primary-soft); outline: none; }
+.map-canvas .react-flow__node.selected:focus-visible > .map-card { outline: 2px solid var(--focus); outline-offset: 2px; }
+.map-line1 { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.map-icon { display: inline-flex; align-items: center; justify-content: center; height: 18px; min-width: 12px; flex: none; }
+.map-card .node-name {
+  font-weight: 500; min-width: 0; overflow-wrap: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.map-card .node-kind { margin-left: auto; padding-left: 8px; flex: none; font-size: 12px; color: var(--muted); }
+.map-line2 { margin-top: 2px; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-assistant { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The agent's instructions under its assistant line (OME-40): the first two lines at rest, each cut short in words by
+   NodeAssistant.tsx (the whole text one hover away), every line once Show all opens them. No clamp: the text the
+   card leaves out sits behind Show all. The 12 px under the block keeps the card's bottom row clear. */
+.map-instructions-block { display: flex; flex-direction: column; align-items: stretch; margin-top: 2px; margin-bottom: 12px; min-width: 0; }
+.map-instructions {
+  display: block; font-size: 12px; line-height: 16px; color: var(--text-2); overflow-wrap: anywhere; white-space: pre-line;
+}
+.map-instructions.open { white-space: pre-wrap; }
+.map-instructions-label { color: var(--muted); }
+.map-instructions-more {
+  position: relative; z-index: 3; align-self: flex-end; height: 30px; margin: -7px -8px -7px 0; padding: 0 8px; border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12px; line-height: 16px; color: var(--primary-ink, var(--primary)); cursor: pointer;
+}
+.map-instructions-more:hover { text-decoration: underline; }
+.map-instructions-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.map-line3 { margin-top: 2px; display: flex; gap: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.map-line3 .status-word { font-weight: 500; }
+.map-line3 .node-time { color: var(--text-2); }
+.map-line3 .node-wait { color: var(--warning); }
+/* A failed step's error: two lines of its first line at most at rest (its whole text one hover away), the whole error
+   once opened, every line of it, never cut (lane S2-GRAPH-B; it was cut at twelve lines). Show all / Show less is 30 px
+   tall for its hit target and takes one 16 px line of the card. */
+.map-error-block { display: flex; flex-direction: column; align-items: stretch; margin-top: 4px; min-width: 0; }
+.map-error {
+  font-size: 12px; line-height: 16px; color: var(--error); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.map-error.open { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-wrap; }
+.map-error-more {
+  position: relative; z-index: 3; align-self: flex-end; height: 30px; margin: -7px -8px -7px 0; padding: 0 8px; border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12px; line-height: 16px; color: var(--primary-ink, var(--primary)); cursor: pointer;
+}
+.map-error-more:hover { text-decoration: underline; }
+.map-error-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.map-marks { position: absolute; top: -11px; left: 10px; display: flex; gap: 4px; }
+.map-mark {
+  font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 4px; white-space: nowrap; background: var(--surface);
+  border: 1px solid var(--border-strong); color: var(--text-2);
+}
+.map-mark.mark-edited { background: var(--primary-fill, var(--primary)); border-color: var(--primary-fill, var(--primary)); color: var(--on-primary); }
+.map-mark.mark-uses-edit { border-color: var(--primary-fill, var(--primary)); color: var(--text); }
+.map-mark.mark-pause { background: var(--warning-soft); border-color: var(--warning-line, var(--warning)); color: var(--warning); }
+/* A nested graph's open control sits at the card's right, clear of its words (they keep 44 px free for it). */
+.map-card.has-xray { padding-right: 44px; }
+.map-card .node-xray { position: absolute; right: 6px; top: 50%; margin: -15px 0 0; width: 30px; height: 30px; }
+.map-canvas .group-close { width: 30px; height: 30px; }
+
+.map-card.kind-input { background: var(--surface-2); }
+.map-card[data-ran="false"] .node-name { color: var(--text-2); }
+.map-card[data-status="done"] {
+  background: color-mix(in srgb, var(--success) 6%, var(--surface)); border-color: color-mix(in srgb, var(--success) 35%, var(--border-strong));
+}
+.map-card[data-status="running"] { border-color: var(--primary); }
+.map-card[data-status="waiting"] {
+  border-color: var(--warning-line, var(--warning)); background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+}
+.map-card[data-status="paused"] { border-color: var(--warning-line, var(--warning)); }
+.map-card[data-status="failed"] { border: 1.5px solid var(--error); background: color-mix(in srgb, var(--error) 5%, var(--surface)); }
+.map-card[data-status="interrupted"] { border: 1.5px dashed var(--warning); }
+.map-card[data-status="cancelled"] { border-color: var(--muted); }
+.map-card[data-inherited="true"][data-status="done"] { border-style: dashed; background: var(--surface); }
+/* A reused card says so by its dashed border and its "Reused" title, never by fading its text below 4.5:1. */
+.map-card[data-edited="true"] { border: 1.5px solid var(--primary); }
+/* A fork's edited value on line 2 (◆ Edited, Uses edit): the theme's soft primary, never a browser-default yellow. */
+.map-edit-value { background: var(--primary-soft); color: var(--primary-ink, var(--text)); border-radius: 3px; padding: 0 2px; }
+.map-card[data-dimmed="true"] { opacity: 0.45; }
+
+.map-canvas .edge-line { stroke: var(--edge); stroke-width: 1; }
+.map-canvas .edge-line.fallback { stroke-dasharray: 6 4; }
+/* Taken turns solid at once: no dash, no draw-in (the older canvas drew taken edges in). */
+.map-canvas .edge-line.taken { stroke: var(--primary); stroke-width: 2; stroke-dasharray: none; animation: none; }
+.map-canvas .edge-line.running { stroke-dasharray: 6 5; }
+.map-canvas .edge-line.dimmed { opacity: 0.35; }
+/* An edge whose line another edge between the same two steps draws (parallel-edges.ts): its path stays, with no stroke. */
+.map-canvas .edge-line.shared { stroke: none; }
+/* A map that cannot be drawn (map-problem.tsx): the sentence, Show the graph as a list, and the list, in the map's place. */
+.map-problem { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 24px; overflow: auto; }
+.map-problem .problem { margin: 0; max-width: 60ch; font-size: 14px; line-height: 20px; }
+.map-problem-list { min-height: 28px; }
+.map-list { display: flex; flex-direction: column; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.map-list-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.map-list-step > button { display: inline-flex; align-items: baseline; gap: 8px; min-height: 28px; text-align: left; }
+.map-list-name { font-size: 14px; }
+.map-list-kind, .map-list-status, .map-list-where, .map-list-next { font-size: 12px; color: var(--text-2); }
+.map-canvas .edge-pill {
+  position: absolute; display: flex; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; white-space: nowrap; pointer-events: all;
+  background: var(--surface); border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 400; overflow: hidden;
+}
+/* A pill is never wider than the room the layout kept for it (its inline max-width, pill-size.ts): should a face draw its
+   words wider, only the condition ends in "…" (the whole text is its title); a loop's ceiling is drawn apart, never cut. */
+.map-canvas .edge-pill .pill-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-canvas .edge-pill .pill-ceiling { flex: none; white-space: pre; }
+.map-canvas .edge-pill.taken { border-color: var(--primary-line, var(--primary)); color: var(--primary-ink, var(--primary)); background: var(--primary-soft); }
+.map-canvas .edge-pill.dimmed { opacity: 0.45; }
+
+/* Loops (lane S2-GRAPH): a back edge runs beside the cards in the same grammar as any edge; its pill sits beside its lane
+   (or, where a crowded row gap leaves no room there, on its own line), placed by pills.ts off every card, line and pill.
+   An edge seen in a run but never declared (an observed graph) is dotted. */
+.map-canvas .edge-line.observed { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.map-canvas .edge-line.observed.taken { stroke-dasharray: 1.5 4; }
+.map-canvas .edge-pill.loop-pill { font-variant-numeric: tabular-nums; }
+/* ×N on a step that ran more than once, the pass a running loop step is in, and an Expanded card's runs, in order. */
+.map-line3 .node-repeat { margin-left: auto; color: var(--text-2); font-weight: 500; }
+.map-line3 .node-pass { color: var(--primary-ink, var(--primary)); }
+.map-runs { list-style: none; margin: 6px 0 0; padding: 4px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+.map-run { display: flex; gap: 6px; min-width: 0; font-size: 12px; line-height: 20px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.map-run-label { flex: none; color: var(--muted); }
+.map-run-line { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-run-time { flex: none; color: var(--text-2); }
+.map-run.failed .map-run-line { color: var(--error); }
+.map-run.more { color: var(--muted); }
+/* With Aggregated | Expanded in the head, a narrow window puts the toggle on a row of its own under the turn's words
+   rather than cutting them: "Turn 1 · v1" never reads "Turn…" (the head grows; nothing overlays the canvas). */
+.map-head:has(.map-mode) { flex-wrap: wrap; height: auto; min-height: 40px; padding-top: 3px; padding-bottom: 3px; row-gap: 4px; }
+.map-head:has(.map-mode) .map-where { flex: none; max-width: 100%; }
+
+/* The zoom controls: a column at the pane's top right, from the first paint; 32 px targets, 44 px on a phone. */
+.map-canvas .map-controls { display: flex; flex-direction: column; gap: 4px; margin: 12px; }
+/* At rest the controls keep their place and tab stop but are not drawn (calm rule 14); the pointer over them, or keyboard focus on the map or in them, shows them, and a screen with no hover shows them always. */
+.map-canvas .map-controls { opacity: 0; transition: opacity 120ms ease; }
+.map-canvas .map-controls:hover, .map-canvas .map-controls:focus-within, .map-canvas:focus-visible .map-controls { opacity: 1; }
+@media (hover: none) { .map-canvas .map-controls { opacity: 1; } }
+.map-control {
+  min-width: 80px; height: 32px; padding: 0 10px; border-radius: 6px; cursor: pointer; font-size: 15px; line-height: 1;
+  background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); box-shadow: var(--shadow);
+}
+.map-control-fit, .map-control-minimap { font-size: 13px; }
+.map-control:hover { border-color: var(--primary-line, var(--primary)); }
+.map-control[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); }
+.map-control:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.map-canvas .map-minimap { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow); margin: 12px; }
+/* The overview draws each card as a solid block in the line colour, and dims what is outside the view. */
+.map-canvas .map-minimap .react-flow__minimap-node { fill: var(--border-strong); stroke: none; }
+.map-canvas .map-minimap .react-flow__minimap-mask { fill: color-mix(in srgb, var(--bg) 70%, transparent); stroke: var(--primary); stroke-width: 1; }
+@media (max-width: 599px) {
+  /* A row along the pane's bottom, so the four 44 px controls leave the cards in view. */
+  .map-canvas .react-flow__panel.map-controls { flex-direction: row; top: auto; bottom: 0; right: auto; left: 0; margin: 0 8px 8px; }
+  .map-control { min-width: 44px; height: 44px; }
+  .map-control-fit, .map-control-minimap { min-width: 56px; }
+  .map-canvas .map-minimap { width: 120px; height: 80px; margin: 12px 8px 64px; }
+  /* The 0.85 floor holds on a phone too (OME-44): a graph wider than the panel at the floor widens the pane to hold it
+     (`--map-floor-width`, Canvas.tsx) and the panel scrolls sideways in its own box; the page itself never does. The
+     zoom row, the overview and the other panels stay put while it scrolls (`--map-scroll-x`, `--map-scroll-room`). */
+  .map-canvas { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+  .map-canvas > .react-flow { min-width: var(--map-floor-width, 0px); }
+  .map-canvas .react-flow__panel.left, .map-canvas .react-flow__panel.map-controls, .map-canvas .map-more-left, .map-canvas .map-more-top,
+  .map-canvas .map-more-bottom, .map-canvas > .map-note { translate: var(--map-scroll-x, 0px) 0; }
+  .map-canvas .react-flow__panel.right:not(.map-controls), .map-canvas .map-more-right { translate: calc(var(--map-scroll-x, 0px) - var(--map-scroll-room, 0px)) 0; }
+  .map-canvas .map-more-top, .map-canvas .map-more-bottom { right: auto; width: calc(100% - var(--map-scroll-room, 0px)); }
+  /* A soft fade on each side of the panel that has more to scroll to. */
+  .map-canvas[data-more-left="true"]::before, .map-canvas[data-more-right="true"]::after {
+    content: ""; position: absolute; top: 0; bottom: 0; z-index: 4; width: 32px; pointer-events: none;
+  }
+  .map-canvas[data-more-left="true"]::before { left: var(--map-scroll-x, 0px); background: linear-gradient(to right, var(--bg), transparent); }
+  .map-canvas[data-more-right="true"]::after { left: calc(var(--map-scroll-x, 0px) + 100% - 32px); background: linear-gradient(to left, var(--bg), transparent); }
+}
+/* A soft fade at each pane edge the graph runs past: it continues there (the map pans). */
+.map-more { position: absolute; z-index: 4; pointer-events: none; }
+.map-more-left { left: 0; top: 0; bottom: 0; width: 32px; background: linear-gradient(to right, var(--bg), transparent); }
+.map-more-right { right: 0; top: 0; bottom: 0; width: 32px; background: linear-gradient(to left, var(--bg), transparent); }
+.map-more-top { top: 0; left: 0; right: 0; height: 32px; background: linear-gradient(to bottom, var(--bg), transparent); }
+.map-more-bottom { bottom: 0; left: 0; right: 0; height: 32px; background: linear-gradient(to top, var(--bg), transparent); }
+.map-note {
+  position: absolute; left: 12px; bottom: 12px; z-index: 5; margin: 0; max-width: calc(100% - 24px); font-size: 12px; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-card[data-status="running"] { animation: pulse 1.6s ease-in-out infinite; }
+  .map-card[data-status="waiting"] { animation: pulse-slow 2.6s ease-in-out infinite; }
+  .map-canvas .edge-line.running { animation: map-dash 0.8s linear infinite; }
+}
+/* Named as the theme's own two pulses, so every running or waiting thing on the page moves the same way. */
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 35%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 0%, transparent); }
+}
+@keyframes pulse-slow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warning) 30%, transparent); }
+  50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--warning) 0%, transparent); }
+}
+@keyframes map-dash { to { stroke-dashoffset: -11; } }
+
+/* Clicking the map gives it focus, so its keys (+ - 0 f) work there; the ring shows for the keyboard only. */
+.map-canvas:focus { outline: none; }
+.map-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

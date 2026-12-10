@@ -1,0 +1,172 @@
+[
+  [
+    "00-quickstart.md",
+    "PineconeMemoryStore",
+    [
+      "PINECONE_API_KEY",
+      "PINECONE_INDEX_HOST"
+    ],
+    {
+      "pinecone.apiKey": "PINECONE_API_KEY",
+      "pinecone.host": "PINECONE_INDEX_HOST"
+    }
+  ],
+  [
+    "16-backends.md",
+    "openSupabasePgVectorStore",
+    [
+      "SUPABASE_DATABASE_URL"
+    ],
+    {
+      "supabase.connectionString": "SUPABASE_DATABASE_URL"
+    }
+  ],
+  [
+    "16-backends.md",
+    "NeptuneMemoryStore",
+    [
+      "NEPTUNE_ENDPOINT",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_REGION"
+    ],
+    {
+      "neptune.endpoint": "NEPTUNE_ENDPOINT",
+      "neptune.region": "AWS_REGION",
+      "neptune.credentials.accessKeyId": "AWS_ACCESS_KEY_ID",
+      "neptune.credentials.secretAccessKey": "AWS_SECRET_ACCESS_KEY"
+    }
+  ],
+  [
+    "16-backends.md",
+    "NeptuneAnalyticsMemoryStore",
+    [
+      "NEPTUNE_ANALYTICS_GRAPH_ID",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_REGION"
+    ],
+    {
+      "neptuneAnalytics.graphIdentifier": "NEPTUNE_ANALYTICS_GRAPH_ID",
+      "neptuneAnalytics.region": "AWS_REGION",
+      "neptuneAnalytics.credentials.accessKeyId": "AWS_ACCESS_KEY_ID",
+      "neptuneAnalytics.credentials.secretAccessKey": "AWS_SECRET_ACCESS_KEY"
+    }
+  ],
+  [
+    "16-backends.md",
+    "PineconeMemoryStore",
+    [
+      "PINECONE_API_KEY",
+      "PINECONE_INDEX_HOST"
+    ],
+    {
+      "pinecone.apiKey": "PINECONE_API_KEY",
+      "pinecone.host": "PINECONE_INDEX_HOST"
+    }
+  ],
+  [
+    "16-backends.md",
+    "TurbopufferMemoryStore",
+    [
+      "TURBOPUFFER_BASE_URL",
+      "TURBOPUFFER_API_KEY"
+    ],
+    {
+      "turbopuffer.baseUrl": "TURBOPUFFER_BASE_URL",
+      "turbopuffer.apiKey": "TURBOPUFFER_API_KEY"
+    }
+  ],
+  [
+    "16-backends.md",
+    "UpstashVectorMemoryStore",
+    [
+      "UPSTASH_VECTOR_REST_URL",
+      "UPSTASH_VECTOR_REST_TOKEN"
+    ],
+    {
+      "upstash.url": "UPSTASH_VECTOR_REST_URL",
+      "upstash.token": "UPSTASH_VECTOR_REST_TOKEN"
+    }
+  ],
+  [
+    "16-backends.md",
+    "AzureAISearchMemoryStore",
+    [
+      "AZURE_SEARCH_ENDPOINT",
+      "AZURE_SEARCH_API_KEY"
+    ],
+    {
+      "azure.endpoint": "AZURE_SEARCH_ENDPOINT",
+      "azure.apiKey": "AZURE_SEARCH_API_KEY"
+    }
+  ],
+  [
+    "16-backends.md",
+    "DatabricksVectorSearchMemoryStore",
+    [
+      "DATABRICKS_WORKSPACE_URL",
+      "DATABRICKS_TOKEN",
+      "DATABRICKS_RECORDS_INDEX",
+      "DATABRICKS_VECTORS_INDEX"
+    ],
+    {
+      "databricks.workspaceUrl": "DATABRICKS_WORKSPACE_URL",
+      "databricks.token": "DATABRICKS_TOKEN",
+      "recordsIndex": "DATABRICKS_RECORDS_INDEX",
+      "vectorsIndex": "DATABRICKS_VECTORS_INDEX"
+    }
+  ],
+  [
+    "16-backends.md",
+    "VertexVectorSearchMemoryStore",
+    [
+      "VERTEX_MEMORY_INDEX_NAME",
+      "VERTEX_MEMORY_ENDPOINT_NAME",
+      "VERTEX_MEMORY_DEPLOYED_INDEX_ID",
+      "VERTEX_MEMORY_QUERY_BASE_URL",
+      "VERTEX_MEMORY_VECTOR_DIMENSIONS",
+      "VERTEX_MEMORY_SERVICE_ACCOUNT_PATH"
+    ],
+    {
+      "indexName": "VERTEX_MEMORY_INDEX_NAME",
+      "endpointName": "VERTEX_MEMORY_ENDPOINT_NAME",
+      "deployedIndexId": "VERTEX_MEMORY_DEPLOYED_INDEX_ID",
+      "queryBaseUrl": "VERTEX_MEMORY_QUERY_BASE_URL",
+      "vectorDimensions": "VERTEX_MEMORY_VECTOR_DIMENSIONS",
+      "vertex.serviceAccountPath": "VERTEX_MEMORY_SERVICE_ACCOUNT_PATH"
+    }
+  ],
+  [
+    "16-backends.md",
+    "S3VectorsMemoryStore",
+    [
+      "S3_VECTOR_BUCKET_NAME",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_REGION"
+    ],
+    {
+      "vectorBucketName": "S3_VECTOR_BUCKET_NAME",
+      "s3Vectors.region": "AWS_REGION",
+      "s3Vectors.credentials.accessKeyId": "AWS_ACCESS_KEY_ID",
+      "s3Vectors.credentials.secretAccessKey": "AWS_SECRET_ACCESS_KEY"
+    }
+  ],
+  [
+    "16-backends.md",
+    "MochowMemoryStore",
+    [
+      "MOCHOW_BASE_URL",
+      "MOCHOW_ACCOUNT",
+      "MOCHOW_API_KEY",
+      "MOCHOW_DATABASE"
+    ],
+    {
+      "mochow.baseUrl": "MOCHOW_BASE_URL",
+      "mochow.account": "MOCHOW_ACCOUNT",
+      "mochow.apiKey": "MOCHOW_API_KEY",
+      "database": "MOCHOW_DATABASE"
+    }
+  ]
+]

@@ -1,0 +1,18 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): exactly one defect, an action pinned by a full SHA that is not the commit the actions lock reviewed.
+# It lives outside .github/workflows, so GitHub never runs it. Every other rule of the workflow
+# policy, actionlint and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-unlocked-action-sha
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  seed:
+    name: seed
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Seed
+        uses: actions/checkout@0000000000000000000000000000000000000001 # v7.0.1
+        with:
+          persist-credentials: false

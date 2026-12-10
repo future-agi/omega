@@ -1,0 +1,21 @@
+{
+  "subcommands": {
+    "logs": "Read and verify the authorization audit log.",
+    "logs list": "List audit log entries.",
+    "logs get": "Show one audit log entry.",
+    "logs verify": "Check the audit log's hash chain."
+  },
+  "flags": {
+    "--store": "The audit log file, such as `.omega/audit-log.json`.",
+    "--decision": "List only entries with this decision.",
+    "--principal": "List only entries of this principal.",
+    "--resource": "List only entries for this kind of resource.",
+    "--action": "List only entries of this action.",
+    "--resource-id": "List only entries for this resource.",
+    "--limit": "The most entries to list.",
+    "--key-env": "The environment variable that holds the base64 HMAC key of a keyed log."
+  },
+  "arguments": {
+    "entryId": "The entry's id."
+  }
+}

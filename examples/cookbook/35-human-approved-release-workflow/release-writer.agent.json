@@ -1,0 +1,7 @@
+{
+  "id": "release-writer",
+  "name": "Release writer",
+  "instructions": "You write release notes. Given a version and its changes, write a heading with the version and one bullet per change, in plain words for users.",
+  "model": "echo",
+  "tools": []
+}

@@ -1,0 +1,13 @@
+/* A fork's "Back to original": a text button beside the branch's name, a 44 px tap target like the arrows (story.css .version-step). */
+.version-back {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 6px; font: inherit; font-size: 14px;
+  color: var(--primary-ink, var(--primary)); background: var(--surface); border: 1px solid var(--border); cursor: pointer; white-space: nowrap;
+}
+.version-back:hover { background: var(--surface-2); }
+.version-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The switcher starts its own line under "You · Turn 1", at the left: a longer branch name, the Back to original button or the
+   opening note grow to its right, so the arrows keep their place from branch to branch. */
+.turn-label .turn-versions { margin-left: 0; flex-basis: 100%; justify-content: flex-start; }
+.version-label { font-variant-numeric: tabular-nums; }
+.version-opening { color: var(--text-2); font-size: 13px; }

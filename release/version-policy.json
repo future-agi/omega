@@ -1,0 +1,54 @@
+{
+  "$comment": "Omega's version promise, as data. docs/public-docs/help/versioning.md states it for users; scripts/version-policy/release-plan.mjs (the release dry-run) and check-api-changes.mjs (the pull-request gate) enforce it. `releases` is the record of published releases, oldest first: the release process appends { version, date, commit } after each publish, and nothing else writes it. It is empty because nothing is published yet.",
+  "schemaVersion": 1,
+  "semver": {
+    "spec": "https://semver.org/spec/v2.0.0.html",
+    "majorZeroException": false,
+    "note": "Semantic Versioning 2.0.0 from the first public release, without item 4's exception for 0.y.z: a breaking change to a stable item increments the major, even from 0.x."
+  },
+  "versionGroup": {
+    "note": "Every package a release ships has the same version, and depends on the others at exactly that version, so one bump applies to the whole release (scripts/release stages them that way).",
+    "packages": [
+      "@omega/cli",
+      "@omega/memory",
+      "@omega/core",
+      "@omega/sdk",
+      "@omega/studio-protocol",
+      "@omega/studio-ui",
+      "@omega/agent-harness",
+      "@omega/bench",
+      "@omega/browser-tools-provider",
+      "@omega/code-worker-adapter",
+      "@omega/gateway",
+      "@omega/model-provider-adapter",
+      "@omega/model-chat-provider",
+      "@omega/model-response-provider",
+      "@omega/realtime-adapter",
+      "@omega/realtime-room-provider",
+      "@omega/realtime-web-provider",
+      "@omega/realtime-telephony-provider",
+      "@omega/robotics-adapter",
+      "@omega/robotics-ros2-provider",
+      "@omega/sandbox-hosted-provider",
+      "@omega/workflow-runtime-adapter",
+      "@omega/workflow-local-provider",
+      "@omega/workflow-graph-provider",
+      "@omega/studio-adapter-omega-agents"
+    ]
+  },
+  "deprecation": {
+    "minimumMinorReleases": 1,
+    "removal": "major",
+    "note": "A stable item is deprecated (a @deprecated tag naming its replacement, and a Deprecated changeset) in a minor release, keeps working through at least that minor release, and is removed only in a later major release. The dry-run refuses a major that removes a stable item that was not deprecated in the last release."
+  },
+  "securityFixes": {
+    "previousMajorMonths": 12,
+    "note": "When a new major ships, the previous major line gets security fixes, as patch releases, for 12 months from that day. Other fixes go to the current major only."
+  },
+  "firstPublicRelease": {
+    "version": "1.0.0",
+    "decided": true,
+    "note": "The owner's decision: the first public release is 1.0.0, as the docs state. Semantic Versioning 2.0.0 applies from 1.0.0 onward: a breaking change to a stable item increments the major release."
+  },
+  "releases": []
+}

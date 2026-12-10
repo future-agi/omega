@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/realtime/replay.md": {
+      "packages/core/src/agent-interaction-adapters.ts:284-345": [{ "text": "export function createAgentMessageFromRealtimeEvent(event: RealtimeEvent, options: RealtimeEventMappingOptions): AgentMessage | undefined {", "sha": "c53dd7e2271b" }],
+      "packages/core/src/portable-trace-replay.ts:385-393": [{ "text": "return createOmegaPortableTraceReplayCase({", "sha": "74e77dde2d97" }],
+      "packages/core/src/portable-trace-replay.ts:403-435": [{ "text": "export function createOmegaPortableTraceReplayCaseFromRuntimeAdapterInvocation(", "sha": "02fa45d531ae" }],
+      "packages/core/src/portable-trace-replay.ts:443-491": [{ "text": "export function createOmegaPortableTraceReplayCaseFromLiveRealtimeEvents(", "sha": "baf6665b6d0c" }],
+      "packages/core/src/portable-trace-replay.ts:746-938": [{ "text": "export async function runOmegaPortableTraceReplayFromArtifactSpec(", "sha": "0091326e4c1a" }],
+      "packages/core/src/portable-trace-replay.ts:949-1080": [{ "text": "export async function runOmegaPortableTraceReplay(", "sha": "725a981f228c" }],
+      "packages/core/src/realtime-replay.ts:120-287": [{ "text": "export function buildRealtimeReplay(", "sha": "c0563fbffc77" }],
+      "packages/core/src/realtime-replay.ts:210-224": [{ "text": "if (event.kind === \"realtime.response.delta\") {", "sha": "40570b224179" }],
+      "packages/core/src/realtime-replay.ts:289-389": [{ "text": "export function summarizeRealtimeTransportDiagnostics(", "sha": "0af40ba6b2c1" }],
+      "packages/core/src/realtime.ts:1431-1439": [{ "text": "for (const part of parts) {", "sha": "d6775e846175" }],
+      "packages/core/src/realtime.ts:1550-1557": [{ "text": "await this.record(\"realtime.response.completed\", {", "sha": "33d032d2783c" }, { "text": "await this.record(\"realtime.response.completed\", {", "sha": "33d032d2783c" }],
+      "packages/core/src/realtime.ts:1613-1620": [{ "text": "if (event.kind === \"model.stream.delta\" && event.content !== undefined) {", "sha": "ca7a963be0b6" }],
+      "packages/core/src/realtime.ts:1648-1654": [{ "text": "const events: RealtimeEvent[] = [", "sha": "b060db9ca7c4" }],
+      "packages/core/src/realtime.ts:3846": [{ "text": "export function buildRealtimeReplay(events: readonly RealtimeEvent[], sessionId?: string): RealtimeReplay {", "sha": "6b6925a7dd7b" }],
+      "packages/core/src/runtime-adapters.ts:1423-1425": [{ "text": "async getInvocation(id: string): Promise<OmegaRuntimeAdapterInvocationRecord | undefined> {", "sha": "997c20e2c02f" }],
+      "packages/core/src/streaming.ts:393-401": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "5228af59f935" }],
+      "packages/core/src/transport-common.ts:1117-1236": [{ "text": "function portableSemanticTraceProjection(trace: InteractionTrace): JsonObject {", "sha": "b768fe1f96a4" }],
+      "packages/core/src/transport-common.ts:785-891": [{ "text": "const checks: OmegaVisualProofReceiptCheck[] = [", "sha": "b604ccedd5c7" }],
+      "packages/realtime-adapter/src/index.ts:1046-1132": [{ "text": "context,", "sha": "84e18000c734" }],
+      "packages/realtime-adapter/src/index.ts:616-636": [{ "text": "...(controller.call !== undefined ? { call: controller.call } : {}),", "sha": "dc56d502bd75" }],
+      "packages/realtime-adapter/src/index.ts:964-990": [{ "text": "} as Record<string, unknown>) as unknown as OmegaRealtimeProviderConformanceKitResult;", "sha": "ccccd21a8755" }]
+    }
+  }
+}

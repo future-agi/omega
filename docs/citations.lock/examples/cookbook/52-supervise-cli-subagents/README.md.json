@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/52-supervise-cli-subagents/README.md": {
+      "packages/cli/src/family-inventories/agent-mailbox.ts:20-27": [{ "text": "{ usage: `omega agent-mailbox list [--store .omega/agent-mailboxes.json] [--status open] [--participant-id agent:worker] [--json]` },", "sha": "79bb09414694" }],
+      "packages/cli/src/subagent-command.ts:456": [{ "text": "return hasFlag(args, \"--check\") && !comparison.passed ? 1 : 0;", "sha": "5e1d3abe83bf" }],
+      "packages/cli/src/subagent-command.ts:596": [{ "text": "Use repeated --arg flags to pass command arguments without shell evaluation. --arg <value> passes the next word as it is, even one that starts with -- (such as --max-depth for a child omega subagent run); --arg=<value> passes the rest of the word.", "sha": "aefc94b5fc7d" }],
+      "packages/cli/src/subagent-command.ts:81-159": [{ "text": "const sandbox = subagentSandboxFromArgs(args, cwd);", "sha": "3371bdf04fdd" }],
+      "packages/cli/src/workers-recovery-command.ts:319": [{ "text": "throw new Error(`No interactive worker sessions found in ${sessionsStorePath}; nothing to recover.`);", "sha": "788f3ce7ca54" }],
+      "packages/cli/src/workers-recovery-command.ts:505-508": [{ "text": "omega workers recovery-plan (--sessions .omega/delegated-work.json | --plan plan.json) [--at <iso>|--now <iso>] [--stale-after-ms N] [--plan-id id] [--mailbox-store .omega/agent-mailboxes.json] [--session-store .omega/worker-recovery-sessions.json] [--out plan.json] [--check] [--json]", "sha": "0d8bd5afd1f4" }],
+      "packages/cli/src/workers-recovery-command.ts:512-513": [{ "text": "With --server, recovery-plan reads hosted interactive-worker-session evidence from delegated-work", "sha": "e27a95fad8ba" }],
+      "packages/cli/src/workers-recovery-command.ts:525-526": [{ "text": "With --server, apply-recovery posts the exact persisted plan to hosted mailbox/recovery stores and can", "sha": "db3e334a0de8" }],
+      "packages/core/src/delegated-work.ts:5443-5457": [{ "text": "function interactiveWorkerSessionStatus(", "sha": "ec9eacd9aeed" }],
+      "packages/core/src/sandbox.ts:539-542": [{ "text": "* @remarks Security: the root confines the file tools and a command's working directory, not the", "sha": "9b985d3f9525" }],
+      "packages/core/src/sandbox.ts:570-572": [{ "text": "constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {", "sha": "793905056c26" }],
+      "packages/core/src/sandbox.ts:661-676": [{ "text": "describeConfinement(): SandboxConfinementReport {", "sha": "17c1fbafdb35" }],
+      "packages/core/src/sandbox.ts:6617-6653": [{ "text": "function buildSandboxEnvironment(", "sha": "6569c114ab24" }],
+      "packages/core/src/sandbox.ts:860-863": [{ "text": "const env = buildSandboxEnvironment(this.policy, command.env, {", "sha": "76e3251174f3" }],
+      "packages/core/src/subagents.ts:1024-1034": [{ "text": "", "sha": "ec4066263c11" }],
+      "packages/core/src/subagents.ts:1105-1109": [{ "text": "const effectiveTimeoutMs = commandResult.timeoutMs ?? timeoutMs;", "sha": "e54d2eeedfc5" }],
+      "packages/core/src/subagents.ts:1314-1317": [{ "text": "dataClasses: [\"workspace\", \"terminal\", \"agent-transcript\"],", "sha": "d7cde17dc3e8" }],
+      "packages/core/src/subagents.ts:1791-1819": [{ "text": "", "sha": "a0e2b69c93a1" }],
+      "packages/core/src/subagents.ts:1906-1909": [{ "text": "", "sha": "e0ccb8f40b26" }],
+      "packages/core/src/subagents.ts:1918-1927": [{ "text": "const changes: SubagentSessionReplayComparisonChange[] = [];", "sha": "5f22d7eddae2" }],
+      "packages/core/src/subagents.ts:2004-2026": [{ "text": "}", "sha": "c5bfdd9c2cdf" }],
+      "packages/core/src/subagents.ts:2135-2141": [{ "text": "", "sha": "69e6f217757f" }],
+      "packages/core/src/subagents.ts:2518-2555": [{ "text": "", "sha": "880c9a1b997d" }],
+      "packages/core/src/subagents.ts:410": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/subagents.ts:43-56": [{ "text": "", "sha": "1c780dd50373" }],
+      "packages/core/src/subagents.ts:782-931": [{ "text": "", "sha": "ca83fa7b8aed" }],
+      "packages/core/src/subagents.ts:933-989": [{ "text": "", "sha": "2c426df653e3" }],
+      "packages/core/src/worker-recovery-execution.ts:241": [{ "text": "const at = optionalText(deps.now) ?? plan.at ?? nowIso();", "sha": "aff2b9434ef1" }, { "text": "const at = optionalText(deps.now) ?? plan.at ?? nowIso();", "sha": "aff2b9434ef1" }],
+      "packages/core/src/worker-recovery-execution.ts:257-298": [{ "text": "const redeliveryId = recoveryRedeliveryId(plan.fingerprint, original.id);", "sha": "127f10b45dda" }],
+      "packages/core/src/worker-recovery-execution.ts:272-283": [{ "text": "const created = await deps.mailbox.appendDelivery(", "sha": "45398ba63024" }],
+      "packages/core/src/worker-recovery-plan.ts:193-213": [{ "text": "* Map a durable {@link OmegaInteractiveWorkerSession} snapshot to the minimal recovery input.", "sha": "a28c06424a95" }],
+      "packages/core/src/worker-recovery-plan.ts:25-26": [{ "text": "/** Default: an active/ready worker idle longer than this (ms) is presumed orphaned. 5 minutes. */", "sha": "651dd3af91c8" }],
+      "packages/core/src/worker-recovery-plan.ts:84-136": [{ "text": "*/", "sha": "9bc054533b5c" }]
+    }
+  }
+}

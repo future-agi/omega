@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/robotics/ros2-options.md": {
+      "packages/core/src/transport-common.ts:127-163": [{ "text": "export interface OmegaRoboticsTransportDescriptorProjectionInput {", "sha": "7b8550f444dd" }],
+      "packages/core/src/transport-common.ts:1555-1610": [{ "text": "function roboticsTransportFamily(", "sha": "52d2b74500ef" }],
+      "packages/core/src/transport-common.ts:1555-1611": [{ "text": "function roboticsTransportFamily(", "sha": "06984123c955" }],
+      "packages/core/src/transport-common.ts:468-504": [{ "text": "export function createOmegaTransportBindingFromRoboticsDescriptor(", "sha": "1e0c1f807ea1" }],
+      "packages/robotics-adapter/src/index.ts:1021-1040": [{ "text": "function redactRoboticsConformanceSecrets(value: unknown, forbiddenSubstrings: readonly string[]): unknown {", "sha": "f0a422317d8d" }],
+      "packages/robotics-adapter/src/index.ts:326-390": [{ "text": "", "sha": "80f67ae12187" }],
+      "packages/robotics-adapter/src/index.ts:413": [{ "text": "id: options.id ?? `${descriptor.id}.binding`,", "sha": "9952485db406" }],
+      "packages/robotics-adapter/src/index.ts:424-436": [{ "text": "export async function runOmegaRoboticsAdapterConformance(", "sha": "b1c0dd6a315f" }],
+      "packages/robotics-adapter/src/index.ts:424-498": [{ "text": "export async function runOmegaRoboticsAdapterConformance(", "sha": "ba5abb592c64" }],
+      "packages/robotics-adapter/src/index.ts:424-547": [{ "text": "export async function runOmegaRoboticsAdapterConformance(", "sha": "e1c8a4c1dd3d" }, { "text": "export async function runOmegaRoboticsAdapterConformance(", "sha": "e1c8a4c1dd3d" }],
+      "packages/robotics-adapter/src/index.ts:524-546": [{ "text": "const secretSubstrings = (options.forbiddenSubstrings ?? []).filter((item) => item.length > 0);", "sha": "74c6c5dfc0e1" }],
+      "packages/robotics-adapter/src/index.ts:549-643": [{ "text": "export function omegaRoboticsAdapterConformanceReportToReleaseEvidence(", "sha": "9f11307d7a30" }],
+      "packages/robotics-adapter/src/index.ts:645-705": [{ "text": "export async function runOmegaRoboticsProviderConformanceKit(", "sha": "718d28ceffc0" }, { "text": "export async function runOmegaRoboticsProviderConformanceKit(", "sha": "718d28ceffc0" }],
+      "packages/robotics-adapter/src/index.ts:672": [{ "text": "ready: report.status === \"passed\",", "sha": "c83f00efca21" }],
+      "packages/robotics-adapter/src/index.ts:707-784": [{ "text": "async function runOmegaRoboticsAdapterSmoke(", "sha": "dc0e1302720b" }],
+      "packages/robotics-adapter/src/index.ts:786-803": [{ "text": "function roboticsDescriptorGate(", "sha": "44cf7216b90a" }],
+      "packages/robotics-adapter/src/index.ts:786-844": [{ "text": "function roboticsDescriptorGate(", "sha": "fa8e0adeef16" }],
+      "packages/robotics-adapter/src/index.ts:829-876": [{ "text": "function roboticsProtocolGate(", "sha": "29f2c6349aca" }],
+      "packages/robotics-adapter/src/index.ts:934-959": [{ "text": "function noSecretRoboticsConformanceGate(", "sha": "c283833c9b6a" }],
+      "packages/robotics-adapter/src/index.ts:961-974": [{ "text": "function roboticsConformanceStatus(", "sha": "893ab2422838" }],
+      "packages/robotics-ros2-provider/src/index.ts:121-140": [{ "text": "const DEFAULT_ROS2_PROVIDER_ID = \"omega-ros2-provider\";", "sha": "bd9f439536bb" }],
+      "packages/robotics-ros2-provider/src/index.ts:121-207": [{ "text": "const DEFAULT_ROS2_PROVIDER_ID = \"omega-ros2-provider\";", "sha": "22596da25514" }],
+      "packages/robotics-ros2-provider/src/index.ts:154-188": [{ "text": "export function createOmegaRos2RoboticsAdapterConfig(config: OmegaRos2RoboticsProviderConfig = {}): OmegaRoboticsAdapterConfig {", "sha": "89b505107b54" }],
+      "packages/robotics-ros2-provider/src/index.ts:189-206": [{ "text": "requiredEnv: uniqueStrings([", "sha": "8ba45441abd7" }],
+      "packages/robotics-ros2-provider/src/index.ts:209-240": [{ "text": "export function createOmegaRos2RoboticsBinding(", "sha": "bde4b4dca47b" }],
+      "packages/robotics-ros2-provider/src/index.ts:242-280": [{ "text": "export function createOmegaRos2RoboticsProviderConformanceKitOptions(", "sha": "2f8bea13ca50" }, { "text": "export function createOmegaRos2RoboticsProviderConformanceKitOptions(", "sha": "2f8bea13ca50" }],
+      "packages/robotics-ros2-provider/src/index.ts:288-329": [{ "text": "function ros2SensorProbe(subscription: OmegaRos2SensorSubscription): OmegaRoboticsSensorProbe {", "sha": "ef1cbb15041d" }],
+      "packages/robotics-ros2-provider/src/index.ts:50-94": [{ "text": "export interface OmegaRos2SensorSubscription {", "sha": "e22be8655fdf" }]
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/neptune.md": {
+      "packages/memory/src/backends/aws-sigv4.ts:17-27": [{ "text": "* ## What is deliberately NOT implemented", "sha": "e96768f62dbd" }],
+      "packages/memory/src/backends/aws-sigv4.ts:197-257": [{ "text": "/**", "sha": "47171d6cc2d8" }],
+      "packages/memory/src/backends/aws-sigv4.ts:220-224": [{ "text": "setOwn(sent, \"host\", url.host);", "sha": "c197d17fdf6b" }],
+      "packages/memory/src/backends/aws-sigv4.ts:240-250": [{ "text": "const scope = `${dateStamp}/${options.region}/${options.service}/${TERMINATOR}`;", "sha": "b05bc0cf42b5" }],
+      "packages/memory/src/backends/aws-sigv4.ts:263-274": [{ "text": "export function awsCredentialsFromEnvironment(env: NodeJS.ProcessEnv = process.env): AwsCredentials | undefined {", "sha": "9d532965ec6b" }],
+      "packages/memory/src/backends/aws-sigv4.ts:30-38": [{ "text": "/** Long-lived or STS credentials. `sessionToken` is present only for STS/role credentials. */", "sha": "7596391d0224" }],
+      "packages/memory/src/backends/aws-sigv4.ts:40-71": [{ "text": "/** One request to sign with AWS Signature Version 4. */", "sha": "1324979b06ef" }],
+      "packages/memory/src/backends/memory-neptune-analytics.ts:145-156": [{ "text": "const signed = signAwsRequestV4({", "sha": "789b72d5ab2c" }],
+      "packages/memory/src/backends/memory-neptune.live.test.ts:29-51": [{ "text": "const ENDPOINT = process.env.OMEGA_TEST_NEPTUNE_ENDPOINT;", "sha": "b3223dd00788" }],
+      "packages/memory/src/backends/memory-neptune.ts:109-151": [{ "text": "export function createNeptuneFetchClient(options: NeptuneFetchClientOptions): NeptuneTransport {", "sha": "31fe0579e694" }],
+      "packages/memory/src/backends/memory-neptune.ts:122-130": [{ "text": "const signed = signAwsRequestV4({", "sha": "8b1dafb29f28" }, { "text": "const signed = signAwsRequestV4({", "sha": "8b1dafb29f28" }],
+      "packages/memory/src/backends/memory-neptune.ts:159-176": [{ "text": "export const NEPTUNE_STATEMENTS = {", "sha": "646f084157e1" }],
+      "packages/memory/src/backends/memory-neptune.ts:165": [{ "text": "loadRecords: \"MATCH (n:OmegaMemoryRecord {partition: $partition}) RETURN n.id AS id, n.seq AS seq, n.record AS record\",", "sha": "876c1e7dd37d" }],
+      "packages/memory/src/backends/memory-neptune.ts:179-199": [{ "text": "export interface NeptuneStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "052a55d548a8" }],
+      "packages/memory/src/backends/memory-neptune.ts:223-246": [{ "text": "private constructor(client: NeptuneTransport, private readonly options: NeptuneStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "af8946787ddb" }],
+      "packages/memory/src/backends/memory-neptune.ts:250-257": [{ "text": "static async open(options: NeptuneStoreOptions = {}): Promise<NeptuneMemoryStore> {", "sha": "40ad294a9d8b" }],
+      "packages/memory/src/backends/memory-neptune.ts:250-262": [{ "text": "static async open(options: NeptuneStoreOptions = {}): Promise<NeptuneMemoryStore> {", "sha": "70e8d65a4faa" }],
+      "packages/memory/src/backends/memory-neptune.ts:301-303": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-neptune.ts:308-322": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "5d2480994602" }, { "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "5d2480994602" }],
+      "packages/memory/src/backends/memory-neptune.ts:329-344": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "b9502cd66239" }],
+      "packages/memory/src/backends/memory-neptune.ts:347-365": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-neptune.ts:409-418": [{ "text": "for (let i = 0; i < missing.length; i += 1) {", "sha": "988afb2414fe" }],
+      "packages/memory/src/backends/memory-neptune.ts:467-469": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
+      "packages/memory/src/backends/memory-neptune.ts:88-106": [{ "text": "export interface NeptuneFetchClientOptions {", "sha": "4e89ec3ddd14" }],
+      "packages/memory/src/backends/memory-s3-vectors.ts:138-147": [{ "text": "const signed = signAwsRequestV4({", "sha": "5ad787d32d78" }],
+      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],
+      "packages/memory/src/types.ts:916-920": [{ "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }, { "text": "readonly gistAnchors?: number;", "sha": "01331691f7dc" }]
+    }
+  }
+}

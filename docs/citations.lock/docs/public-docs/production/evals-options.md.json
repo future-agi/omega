@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/evals-options.md": {
+      "packages/cli/src/cli-main.ts:2012-2039": [{ "text": "// Only the object shape is checked before validating. `parseAgentWorkflow` throws on the first", "sha": "a34474abb2a1" }],
+      "packages/cli/src/cli-main.ts:2040-2067": [{ "text": "if (!Array.isArray(value.edges)) {", "sha": "813a3e7df305" }],
+      "packages/core/src/eval-registry.ts:130-152": [{ "text": "/**", "sha": "9274819ab2c8" }],
+      "packages/core/src/eval-registry.ts:1737-1750": [{ "text": "export function createAppProofBundleDriftHistory(", "sha": "64864815ed8b" }],
+      "packages/core/src/eval-registry.ts:197-212": [{ "text": "/** Input for recording one workflow eval run. */", "sha": "e0f010afc060" }],
+      "packages/core/src/eval-registry.ts:2044-2078": [{ "text": "export async function createWorkflowEvalSuiteRecord(", "sha": "87b286bda373" }],
+      "packages/core/src/eval-registry.ts:2080-2123": [{ "text": "export function createWorkflowEvalRunRecord(input: WorkflowEvalRunRecordInput): WorkflowEvalRunRecord {", "sha": "c6401dea68d7" }],
+      "packages/core/src/eval-registry.ts:2125-2159": [{ "text": "export async function createSimulationScenarioRecord(", "sha": "802ae123157e" }],
+      "packages/core/src/eval-registry.ts:2161-2212": [{ "text": "export async function createAppProofBundleRecord(", "sha": "9d789bca19f6" }],
+      "packages/core/src/eval-registry.ts:2242-2255": [{ "text": "export function filterWorkflowEvalSuiteRecords(", "sha": "aff403092586" }],
+      "packages/core/src/eval-registry.ts:2277-2298": [{ "text": "export function filterWorkflowEvalRunRecords(", "sha": "6c38dfd3c70a" }],
+      "packages/core/src/eval-registry.ts:2300-2313": [{ "text": "export function filterSimulationScenarioRecords(", "sha": "dd8eee59b8df" }],
+      "packages/core/src/eval-registry.ts:2315-2343": [{ "text": "export function filterAppProofBundleRecords(", "sha": "dafaf97ac9ef" }],
+      "packages/core/src/eval-registry.ts:2361-2371": [{ "text": "export function sortedWorkflowEvalSuiteRecords<T extends WorkflowEvalSuiteRecord>(records: readonly T[]): T[] {", "sha": "c94f98556fd4" }],
+      "packages/core/src/eval-registry.ts:2373-2375": [{ "text": "export function sortedWorkflowEvalRunRecords<T extends WorkflowEvalRunRecord>(records: readonly T[]): T[] {", "sha": "b1243826c694" }],
+      "packages/core/src/eval-registry.ts:2377-2387": [{ "text": "export function sortedSimulationScenarioRecords<T extends SimulationScenarioRecord>(records: readonly T[]): T[] {", "sha": "3cf4d53f8d25" }],
+      "packages/core/src/eval-registry.ts:2389-2399": [{ "text": "export function sortedAppProofBundleRecords<T extends AppProofBundleRecord>(records: readonly T[]): T[] {", "sha": "e24dfb5837bd" }],
+      "packages/core/src/eval-registry.ts:2559-2586": [{ "text": "export function assertAppProofBundleEvidence(value: unknown): asserts value is OmegaAppProofReleaseEvidence {", "sha": "a3167461ef5e" }],
+      "packages/core/src/eval-registry.ts:3301-3304": [{ "text": "function normalizeSuiteId(value: string, fallback: string): string {", "sha": "e86ecfe918d4" }],
+      "packages/core/src/eval-registry.ts:3336-3338": [{ "text": "function jsonString(value: JsonValue | undefined): string | undefined {", "sha": "9f1532e78a34" }],
+      "packages/core/src/eval-registry.ts:3340-3352": [{ "text": "function uniqueAgentRefs(agents: readonly AgentSpec[]): WorkflowEvalRunAgentRef[] {", "sha": "ce2e4143b8ec" }],
+      "packages/core/src/eval-registry.ts:350-358": [{ "text": "export interface SimulationScenarioRecordCreateInput {", "sha": "edc621fb8915" }],
+      "packages/core/src/eval-registry.ts:375-386": [{ "text": "export interface AppProofBundleRecordCreateInput {", "sha": "08fa346f55e5" }],
+      "packages/core/src/eval-registry.ts:438-449": [{ "text": "/** Filter for listing workflow eval suite versions. Every field that is set must match. */", "sha": "114cb20ac002" }],
+      "packages/core/src/eval-registry.ts:450-462": [{ "text": "/** Filter for listing workflow eval runs. Every field that is set must match. */", "sha": "30b50d9f82ec" }],
+      "packages/core/src/eval-registry.ts:464-469": [{ "text": "export interface SimulationScenarioRecordFilter {", "sha": "acf8f1afe978" }],
+      "packages/core/src/eval-registry.ts:471-481": [{ "text": "export interface AppProofBundleRecordFilter {", "sha": "89974261bd2d" }],
+      "packages/core/src/eval-registry.ts:655-1038": [{ "text": "export interface EvalRegistry {", "sha": "ee38c00af6ef" }],
+      "packages/core/src/eval-registry.ts:846-853": [{ "text": "/**", "sha": "5bb20ecc90aa" }],
+      "packages/core/src/framework.ts:3550-3594": [{ "text": "id,", "sha": "51beb1564e5b" }],
+      "packages/core/src/simulation.ts:415-438": [{ "text": "export function assertSimulationScenario(value: unknown): asserts value is SimulationScenario {", "sha": "dd232956717d" }],
+      "packages/core/src/sqlite.ts:1232-1243": [{ "text": "export class SqliteEvalRegistry implements EvalRegistry {", "sha": "9b8cae573286" }]
+    }
+  }
+}

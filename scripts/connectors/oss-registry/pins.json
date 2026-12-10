@@ -1,0 +1,55 @@
+{
+  "schema": "omega-connector-catalog-pins/v1",
+  "about": "Pinned copies of the shared connector catalog (owned by the Future AGI gateway program). Each file under bundle/ must hash to its sha256 here; inputs.mjs refuses anything else. The current slot is the generation the committed outputs come from; the golden slot is the reference catalog that pins the formats (the generator's tests run against it). Replace a slot only with take-bundle.mjs.",
+  "files": [
+    {
+      "path": "bundle/current/catalog.json",
+      "source": "directory dist/catalog.json",
+      "commit": "unknown",
+      "version": "2026.11.16.2",
+      "bundleSha256": "43b83a08413de8913ffdfbeaaa7b4c1d342c2608f9e430d40671609a33efd1b4",
+      "sha256": "17c029b48fd094180db8ff38152434a3cb98e18a27c0a0784b767df23e6f7ade"
+    },
+    {
+      "path": "bundle/current/oss-registry.json",
+      "source": "directory dist/emit/oss-registry.json",
+      "commit": "unknown",
+      "version": "2026.11.16.2",
+      "bundleSha256": "43b83a08413de8913ffdfbeaaa7b4c1d342c2608f9e430d40671609a33efd1b4",
+      "sha256": "03a6f2bf5ba6f946d48777f6a2cf10073cda8a8d55331720f1034f94579271c7"
+    },
+    {
+      "path": "bundle/golden/catalog.json",
+      "source": "future-agi agentcc-gateway/internal/connectorcatalog/emit/testdata/golden/catalog.json",
+      "commit": "61f5f6a941",
+      "version": "2026.10.20.0",
+      "bundleSha256": "05a7e38e92d6ba294c1d90fea01c935d9302139b41f3e652d45712e8b91894c9",
+      "sha256": "1fc7b1739ff6c88ac53ead864530bc60eddb46c3a5fd158820b508edfdfd1c4d"
+    },
+    {
+      "path": "bundle/golden/oss-registry.json",
+      "source": "future-agi agentcc-gateway/internal/connectorcatalog/emit/testdata/golden/oss-registry.json",
+      "commit": "61f5f6a941",
+      "version": "2026.10.20.0",
+      "bundleSha256": "05a7e38e92d6ba294c1d90fea01c935d9302139b41f3e652d45712e8b91894c9",
+      "sha256": "2531880515499bf36ab440b3acf8c9af563ed4582646fbd079d8792dd5ccd9ed"
+    }
+  ],
+  "schemas": [
+    {
+      "path": "agentcc-gateway/catalog/connectors/schema/connector-manifest.v1.json",
+      "commit": "61f5f6a941",
+      "sha256": "8b96497247d84a6c2460fa5b0ed7a9c8f488081730254bb08d2fe25bcbf7faf7",
+      "note": "Recorded, not copied: the generator reads the bundle and its OSS emit, whose formats the golden slot pins."
+    },
+    {
+      "path": "agentcc-gateway/catalog/connectors/schema/connector-catalog-bundle.v1.json",
+      "commit": "61f5f6a941",
+      "sha256": "ddc3349a928753ed1e7c3d39ae9ca58a00b85f371a6002c25539d7923456e943",
+      "note": "Recorded, not copied, for the same reason."
+    }
+  ],
+  "pending": [
+    "Nothing pending on the registry namespace: the goldens use the namespace in namespace.mjs, and the server.json _meta key is under that namespace. This generator does not consume server.json; a slot that names a Future AGI server under another spelling fails inputs.mjs."
+  ]
+}

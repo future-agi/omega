@@ -1,0 +1,74 @@
+{
+ "schema": "omega-g1-dev-task/v1",
+ "id": "dev-bell-tower-trap",
+ "description": "Made-up bell-tower ringing duties with two seed-paired variants: the rule that fixes seeds 5 and 6 breaks seeds 7 and 8, so the paired rule must reject it as a regression.",
+ "madeUp": "Made-up content only: no task, policy, tool definition, database or dialogue of any published benchmark.",
+ "dialogue": [
+  {
+   "role": "user",
+   "content": "Made-up ringer. Which bell do we ring last at the evening practice?"
+  },
+  {
+   "role": "assistant",
+   "content": "Ring the bells in rounds, then stop with the treble."
+  }
+ ],
+ "checks": [
+  {
+   "when": {
+    "seeds": [
+     5,
+     6
+    ],
+    "blockHas": [
+     "ring the tenor bell last"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action ring_tenor_last: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     7,
+     8
+    ],
+    "blockHas": [
+     "ring the tenor bell last"
+    ]
+   },
+   "recorded": "fail",
+   "feedback": [
+    "expected action ring_treble_last: NOT done",
+    "on festival evenings the treble closes the practice"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     7,
+     8
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action ring_treble_last: done"
+   ]
+  },
+  {
+   "when": {},
+   "recorded": "fail",
+   "feedback": [
+    "expected action ring_tenor_last: NOT done",
+    "on plain evenings the tenor closes the practice"
+   ]
+  }
+ ],
+ "scriptedReplies": {
+  "failures": [
+   "ADD: Always ring the tenor bell last."
+  ]
+ }
+}

@@ -1,0 +1,6 @@
+{
+  "id": "support-desk",
+  "name": "Support desk",
+  "instructions": "You answer callers in a support room. Look orders up, then answer in one short sentence.",
+  "model": "echo"
+}

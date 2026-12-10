@@ -1,0 +1,2122 @@
+{
+  "version": 1,
+  "about": "Docs-gate violations present when the gates in scripts/docs/gates/ were added (spec 6.2 G1), so v1 pages do not block while v2 replaces them. Per page, per gate/code, per key (what the violation is about): how many matching violations are allowed. It may only shrink: `node scripts/check-public-docs.mjs --update-baseline` lowers entries to what still matches and never adds one. Rename a page's key when the page moves.",
+  "recorded": [
+    "agent-rules",
+    "changelog-currency",
+    "deprecated-usage",
+    "diagram-ids",
+    "feature-coverage",
+    "fence-lang",
+    "generated-claims",
+    "hub-decision",
+    "include-tested",
+    "llms-contract",
+    "md-fidelity",
+    "model-ids",
+    "no-internal-ids",
+    "options-coverage",
+    "orphans",
+    "page-meta",
+    "prose",
+    "prose-identifiers",
+    "public-links",
+    "redirects",
+    "repo-paths",
+    "safe-examples",
+    "stale",
+    "stubs",
+    "untested-code",
+    "visible-citations",
+    "when-to-use"
+  ],
+  "files": {
+    "ARCHITECTURE.md": {
+      "no-internal-ids/internal-phrase": {
+        "RSI": 1
+      }
+    },
+    "CONTRIBUTING.md": {
+      "untested-code/untested-command": {
+        "bash: node scripts/check-public-docs.mjs --paths <your pages>   # includes, citations, links; --fix syncs include blocks": 1,
+        "bash: npm install -g pnpm@10.12.1": 1
+      }
+    },
+    "README.md": {
+      "untested-code/untested-command": {
+        "bash: git clone https://github.com/future-agi/omega.git": 1
+      }
+    },
+    "docs/OPEN-CORE-BOUNDARY.md": {
+      "no-internal-ids/internal-phrase": {
+        "RSI": 1
+      }
+    },
+    "docs/developer-guide/01-quickstart.md": {
+      "no-internal-ids/internal-phrase": {
+        "house model": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-command": {
+        "bash: npm install -g pnpm@10.12.1": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/core/src/framework.ts:1422": 1,
+        "packages/core/src/framework.ts:1427-1433": 1,
+        "packages/core/src/framework.ts:1434-1436": 1
+      }
+    },
+    "docs/developer-guide/02-memory.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/core/src/runtime-tool-forge.ts:296-312": 1,
+        "packages/core/src/sqlite.ts:203-237": 1,
+        "packages/core/src/sqlite.ts:255-269": 1,
+        "packages/memory/src/backends/memory-sqlite-vector.ts:183": 1,
+        "packages/memory/src/backends/memory-sqlite-vector.ts:68": 1,
+        "packages/memory/src/backends/memory-sqlite-vector.ts:68-72": 1,
+        "packages/memory/src/stores/memory.ts:10793-10801": 2,
+        "packages/memory/src/stores/memory.ts:10807-10859": 1,
+        "packages/memory/src/stores/memory.ts:10820-10821": 1,
+        "packages/memory/src/stores/memory.ts:206-227": 1,
+        "packages/memory/src/stores/memory.ts:218-221": 1,
+        "packages/memory/src/types.ts:78-149": 1
+      }
+    },
+    "docs/developer-guide/03-tools.md": {
+      "no-internal-ids/tracker-id": {
+        "F-072": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/core/src/tools.ts:523-536": 1,
+        "packages/core/src/tools.ts:528-542": 1,
+        "packages/core/src/tools.ts:780-794": 1
+      }
+    },
+    "docs/developer-guide/04-organs.md": {
+      "no-internal-ids/internal-phrase": {
+        "Since F-": 1
+      },
+      "no-internal-ids/tracker-id": {
+        "F-069": 1,
+        "F-121": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/core/src/task-tree-lifecycle.ts:138-155": 1,
+        "packages/core/src/task-tree-lifecycle.ts:193": 1,
+        "packages/core/src/task-tree-lifecycle.ts:201-248": 1,
+        "packages/core/src/task-tree-lifecycle.ts:251-254": 1,
+        "packages/core/src/task-tree-lifecycle.ts:320": 1,
+        "packages/core/src/task-tree-lifecycle.ts:352-360": 1,
+        "packages/core/src/task-tree-lifecycle.ts:403-413": 1,
+        "packages/core/src/task-tree-lifecycle.ts:508-527": 1,
+        "packages/core/src/task-tree-lifecycle.ts:8-15": 1,
+        "packages/core/src/task-tree-lifecycle.ts:98-134": 1
+      }
+    },
+    "docs/developer-guide/05-harness.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/agent-harness/src/agent/contract.ts:1-7": 1,
+        "packages/agent-harness/src/agent/contract.ts:186": 1,
+        "packages/agent-harness/src/agent/contract.ts:91-118": 1,
+        "packages/agent-harness/src/bench/adapters/smoke/adapter.ts:77-87": 1,
+        "packages/agent-harness/src/bench/adapters/tb2/adapter.ts:91-98": 1,
+        "packages/agent-harness/src/bench/normalize.ts:106-107": 1,
+        "packages/agent-harness/src/bench/runner.ts:149-178": 1,
+        "packages/agent-harness/src/bench/runner.ts:31-34": 1,
+        "packages/agent-harness/src/bench/runner.ts:42": 1,
+        "packages/agent-harness/src/bench/runner.ts:58-63": 1,
+        "packages/agent-harness/src/bench/runner.ts:65-68": 1,
+        "packages/agent-harness/src/bench/runner.ts:71-80": 1,
+        "packages/agent-harness/src/bench/types.ts:58-80": 1,
+        "packages/agent-harness/src/bench/types.ts:96-110": 1,
+        "packages/agent-harness/src/cli.ts:175": 1
+      }
+    },
+    "docs/developer-guide/README.md": {
+      "no-internal-ids/tracker-id": {
+        "F-121": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/memory/00-quickstart.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: import {": 2,
+        "ts: import { FileMemoryStore, createMemoryRecord } from \"@omega/memory\";": 1,
+        "ts: import { InMemoryMemoryStore, createMemoryRecord, type MemoryQuery } from \"@omega/memory\";": 1,
+        "ts: import { InMemoryMemoryStore, ingestMemoryDocument } from \"@omega/memory\";": 1,
+        "ts: import { InMemoryMemoryStore, ingestMemorySource } from \"@omega/memory\";": 1,
+        "ts: import { PgVectorMemoryStore } from \"@omega/memory/backends\";": 1,
+        "ts: import { PineconeMemoryStore } from \"@omega/memory/backends\";": 1,
+        "ts: import { QdrantMemoryStore } from \"@omega/memory/backends\";": 1,
+        "ts: import { RedisMemoryStore } from \"@omega/memory/backends\";": 1,
+        "ts: import { createVertexEmbedder } from \"@omega/core\";": 1,
+        "ts: import { extractMemoryCascade } from \"@omega/memory\";": 1
+      },
+      "untested-code/untested-command": {
+        "sh: git clone https://github.com/future-agi/omega.git": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/core/src/runtime-tool-forge.ts:287-314": 1,
+        "packages/memory/src/memory-embedding-default.ts:107": 1
+      }
+    },
+    "docs/memory/01-model.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: export interface MemoryRecord {": 1,
+        "ts: export type MemoryScope = \"global\" | \"org\" | \"workspace\" | \"agent\" | \"user\" | \"session\";": 1
+      },
+      "visible-citations/visible-citation": {
+        "graphiti_core/edges.py:54": 1,
+        "packages/memory/src/graph/extract.ts:141-144": 1,
+        "packages/memory/src/graph/graph.ts:451-489": 1,
+        "packages/memory/src/graph/graph.ts:5-15": 1,
+        "packages/memory/src/graph/index.ts:11-28": 1,
+        "packages/memory/src/graph/types.ts:65-71": 1,
+        "packages/memory/src/guards/contradiction.ts:23-27": 1,
+        "packages/memory/src/guards/contradiction.ts:4-8": 1,
+        "packages/memory/src/ingest/pipeline.ts:103-104": 1,
+        "packages/memory/src/ingest/pipeline.ts:126-153": 1,
+        "packages/memory/src/memory-graph-recall.ts:18-24": 1,
+        "packages/memory/src/memory-operational-lessons.ts:45-61": 1,
+        "packages/memory/src/memory-operational-lessons.ts:56": 1,
+        "packages/memory/src/memory-operational-provenance.ts:7": 1,
+        "packages/memory/src/memory-promotion-queue.ts:10-29": 1,
+        "packages/memory/src/read/decay.ts:6": 1,
+        "packages/memory/src/service/acl.ts:4-7": 1,
+        "packages/memory/src/service/acl.ts:9-13": 1,
+        "packages/memory/src/temporal/decision.ts:20-26": 1,
+        "packages/memory/src/temporal/usage-decay.ts:36-44": 1,
+        "packages/memory/src/temporal/usage-decay.ts:6-13": 1,
+        "packages/memory/src/temporal/visibility.ts:1-16": 1,
+        "packages/memory/src/temporal/visibility.ts:18-35": 1,
+        "packages/memory/src/temporal/visibility.ts:53-57": 1,
+        "packages/memory/src/types.ts:151": 1,
+        "packages/memory/src/types.ts:158-193": 2,
+        "packages/memory/src/types.ts:201": 1,
+        "packages/memory/src/types.ts:427": 1,
+        "packages/memory/src/types.ts:631-637": 1,
+        "search_filters.py:62-65": 1,
+        "packages/memory/src/memory-explain.ts:88": 1,
+        "packages/memory/src/stores/memory.ts:10133-10161": 1,
+        "packages/memory/src/stores/memory.ts:10605-10610": 1,
+        "packages/memory/src/stores/memory.ts:10714-10746": 1,
+        "packages/memory/src/stores/memory.ts:10714-10765": 1,
+        "packages/memory/src/stores/memory.ts:10976-11028": 1,
+        "packages/memory/src/stores/memory.ts:10999-11007": 1,
+        "packages/memory/src/stores/memory.ts:12666-12668": 1,
+        "packages/memory/src/stores/memory.ts:9347-9364": 1
+      }
+    },
+    "docs/memory/02-mechanisms.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/memory/src/embedding.ts:240": 1,
+        "packages/memory/src/graph/extract.ts:13-26": 1,
+        "packages/memory/src/graph/extract.ts:42-50": 1,
+        "packages/memory/src/graph/graph.ts:55-58": 1,
+        "packages/memory/src/graph/types.ts:40-65": 1,
+        "packages/memory/src/graph/types.ts:65": 1,
+        "packages/memory/src/graph/types.ts:73-79": 1,
+        "packages/memory/src/ingest/pipeline.ts:166-175": 1,
+        "packages/memory/src/ingest/pipeline.ts:200-201": 1,
+        "packages/memory/src/memory-explain-arithmetic.ts:37-44": 1,
+        "packages/memory/src/memory-file-lock.ts:1-20": 1,
+        "packages/memory/src/memory-file-lock.ts:23-45": 1,
+        "packages/memory/src/memory-graph-recall.ts:211-219": 1,
+        "packages/memory/src/memory-graph-recall.ts:229-237": 1,
+        "packages/memory/src/memory-graph-recall.ts:257-268": 1,
+        "packages/memory/src/rank/fusion.ts:54": 1,
+        "packages/memory/src/read/packer.ts:101-105": 1,
+        "packages/memory/src/read/packer.ts:152-182": 1,
+        "packages/memory/src/read/recall.ts:40-94": 1,
+        "packages/memory/src/types.ts:364": 1,
+        "packages/memory/src/memory-explain.ts:56": 1,
+        "packages/memory/src/stores/memory.ts:10133-10161": 1,
+        "packages/memory/src/stores/memory.ts:10714-10765": 1,
+        "packages/memory/src/stores/memory.ts:11119": 1,
+        "packages/memory/src/stores/memory.ts:12525-12559": 1,
+        "packages/memory/src/stores/memory.ts:12561-12592": 1,
+        "packages/memory/src/stores/memory.ts:12594-12654": 1,
+        "packages/memory/src/stores/memory.ts:12666-12668": 1,
+        "packages/memory/src/stores/memory.ts:12670-12703": 1,
+        "packages/memory/src/stores/memory.ts:12689-12703": 1,
+        "packages/memory/src/stores/memory.ts:12695-12703": 1
+      }
+    },
+    "docs/memory/03-using-it.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "js: await ingestMemoryDocument({ ...doc, binding: { scope: \"workspace\" } }, { store });": 1,
+        "js: console.log(JSON.stringify(memoryAdmissionVerdict(alphaRecord, { text: \"x\", scopes: [\"workspace\"], workspaceId: \"ws-beta\" })));": 1,
+        "js: const decided = queue.decide({": 1,
+        "js: const store = new FileMemoryStore(\"./.omega/memory.json\", {": 1,
+        "js: import { InMemoryMemoryStore } from \"@omega/core\";": 3,
+        "js: import { InMemoryMemoryStore, FileMemoryStore } from \"@omega/core\";": 1,
+        "js: import { InMemoryMemoryStore, createBitemporalEnvelope } from \"@omega/core\";": 1,
+        "js: import { InMemoryMemoryStore, createExplainableMemoryStore } from \"@omega/core\";": 1,
+        "js: import { InMemoryMemoryStore, exportPortableMemoryBundle, verifyPortableMemoryBundle,": 1,
+        "js: import { InMemoryMemoryStore, ingestMemoryDocument, chunkMemoryDocument } from \"@omega/core\";": 1,
+        "js: import { InMemoryMemoryStore, memoryAdmissionVerdict } from \"@omega/core\";": 1,
+        "js: import { InMemoryMemoryStore, recordOperationalLesson } from \"@omega/core\";": 1,
+        "js: import { createMemoryPromotionQueue } from \"@omega/core\";": 1,
+        "js: import { mkdtempSync } from \"node:fs\";": 1,
+        "js: import { resolveManagedTaskOwner } from \"@omega/core\";": 1,
+        "js: retrieval: { mode: \"hybrid\", strategy: \"relational\" }": 1,
+        "json: { \"mode\": \"graph\", \"graphProximity\": 0.5, \"graphWeight\": 4, \"graphScore\": 2,": 1,
+        "ts: interface MemoryStore {": 1
+      },
+      "untested-code/untested-command": {
+        "sh: omega memory put --content \"Deploys need the staging smoke test first.\" --importance 0.8 \\": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/memory/src/types.ts:548-555": 1,
+        "packages/memory/src/stores/memory.ts:179-193": 1,
+        "packages/memory/src/stores/memory.ts:214-237": 1
+      }
+    },
+    "docs/memory/04-governance.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/memory/src/graph/graph.ts:451-489": 1,
+        "packages/memory/src/graph/graph.ts:578-610": 1,
+        "packages/memory/src/service/acl.ts:4-7": 1,
+        "packages/memory/src/service/acl.ts:9-13": 1,
+        "packages/memory/src/service/gate.ts:339-352": 1,
+        "packages/memory/src/service/types.ts:69": 1,
+        "packages/memory/src/temporal/decision.ts:20-26": 1,
+        "packages/memory/src/types.ts:34": 1,
+        "packages/memory/src/stores/memory.ts:10605-10610": 1,
+        "packages/memory/src/stores/memory.ts:10611-10619": 1,
+        "packages/memory/src/stores/memory.ts:9570": 1
+      }
+    },
+    "docs/memory/05-evaluation.md": {
+      "model-ids/model-id-unlisted": {
+        "gpt-5.6-terra": 4
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-command": {
+        "(no language): node_modules/.bin/tsx packages/bench/src/memory-eval-cli.ts \\": 1,
+        "sh: node_modules/.bin/tsx packages/bench/src/memory-eval-cli.ts \\": 1
+      },
+      "visible-citations/visible-citation": {
+        "memory-eval-cli.ts:161": 1
+      }
+    },
+    "docs/memory/06-comparison.md": {
+      "model-ids/model-id-unlisted": {
+        "gpt-5": 1,
+        "gpt-5.6-terra": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "apply_frequency_weights.py:18": 1,
+        "cognee-completion-arms.py:206": 1,
+        "cognee/api/v1/cognify/cognify.py:350-376": 1,
+        "cognee/context_global_variables.py:160": 1,
+        "cognee/modules/search/methods/search.py:213-320": 1,
+        "cognee/shared/data_models.py:40-77": 1,
+        "cognee/shared/logging_utils.py:592": 2,
+        "cognee/tasks/memify/apply_frequency_weights.py:16": 1,
+        "cognee/tests/test_lancedb.py:55-65": 1,
+        "cognee/tests/test_pgvector.py:55-65": 1,
+        "cognify.py:56": 1,
+        "edges.py:271-277": 1,
+        "get_all_user_permission_datasets.py:41": 1,
+        "graph_completion_retriever.py:49-83": 1,
+        "graphiti_core/search/search_filters.py:62-65": 1,
+        "graphiti_core/utils/maintenance/edge_operations.py:570": 1,
+        "main.py:519-525": 2,
+        "main.py:919": 1,
+        "memory-eval-cli.ts:161": 1,
+        "modules/search/methods/search.py:181": 2,
+        "packages/memory/src/backends/memory-pgvector.ts:159": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:200": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:377-401": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:68": 1,
+        "packages/memory/src/eval/answering.ts:71-77": 1,
+        "packages/memory/src/graph/extract.ts:142-144": 1,
+        "packages/memory/src/graph/extract.ts:259-365": 1,
+        "packages/memory/src/graph/extract.ts:368-375": 1,
+        "packages/memory/src/graph/graph.ts:221-226": 1,
+        "packages/memory/src/graph/graph.ts:221-232": 1,
+        "packages/memory/src/graph/graph.ts:451-489": 1,
+        "packages/memory/src/graph/index.ts:11-28": 1,
+        "packages/memory/src/guards/contradiction.ts:23-27": 1,
+        "packages/memory/src/mgmt/retention.ts:51-125": 1,
+        "packages/memory/src/service/acl.ts:4-7": 1,
+        "packages/memory/src/temporal/types.ts:126-134": 1,
+        "packages/memory/src/temporal/usage-decay.ts:6-13": 2,
+        "packages/memory/src/temporal/visibility.ts:5-15": 1,
+        "search.py:181": 1,
+        "search.py:213-320": 1,
+        "search.py:392-405": 1,
+        "search_filters.py:62-65": 1,
+        "sqlite.ts:256": 1
+      }
+    },
+    "docs/memory/07-boundaries.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "06-comparison.md:218": 1,
+        "README.md:50": 1,
+        "drive.ts:2347": 1,
+        "edge_operations.py:570": 1,
+        "edges.py:54": 1,
+        "packages/bench/src/memory-eval-cli.ts:1046-1048": 1,
+        "packages/bench/src/memory-eval-cli.ts:537-549": 1,
+        "packages/bench/src/memory-eval-cli.ts:701-709": 1,
+        "packages/memory/src/stores/memory.ts:11453-11459": 1,
+        "packages/memory/src/stores/memory.ts:12671": 1,
+        "packages/memory/src/stores/memory.ts:12677-12682": 1
+      }
+    },
+    "docs/memory/08-ingestion-connectors.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: import { ingestMemorySource } from \"@omega/core\";": 1,
+        "ts: interface MemorySourceConnector {": 1
+      }
+    },
+    "docs/memory/09-extraction-cascade.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-command": {
+        "sh: node_modules/.bin/tsx packages/bench/src/memory-extraction-eval-cli.ts --cascade": 1
+      }
+    },
+    "docs/memory/10-graph-selection.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: // scratch.mts — run with: npx tsx scratch.mts 40": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/memory/src/graph/extract.ts:326-334": 1,
+        "packages/memory/src/graph/graph.ts:370-380": 1,
+        "packages/memory/src/graph/graph.ts:427-443": 1,
+        "packages/memory/src/graph/types.ts:128": 1
+      }
+    },
+    "docs/memory/11-extending.md": {
+      "no-internal-ids/internal-phrase": {
+        "for this page": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "js: const BROKEN = { id: \"poison.broken\", class: \"poison\", scan() { throw new Error(\"regex engine exploded\"); } };": 1,
+        "js: const EMPLOYEE_ID = {": 1,
+        "js: const TRIALS = {": 1,
+        "js: const candidates = { id: \"m\", async propose() { return [": 1,
+        "js: const hits = await store.search({": 1,
+        "js: const ontology = compileMemoryOntology({": 1,
+        "js: const query = { text: \"zzz nothing matches this\", scopes: [\"workspace\"], workspaceId: \"acme\",": 1,
+        "js: const screened = gate.screen(candidate);": 1,
+        "js: const shortBatch = {": 1,
+        "js: const store = new InMemoryMemoryStore({ graph: true });": 1,
+        "js: const ticketExtractor = {": 1,
+        "js: embedder.failOn = new Set([\"The office espresso machine is descaled every March. facilities\"]);": 1,
+        "js: function arrayEventStore() {": 1,
+        "js: function directoryPuller(dir) {": 1,
+        "js: function icsConnector() {": 1,
+        "js: import { DatabaseSync } from \"node:sqlite\";": 1,
+        "js: import { InMemoryMemoryStore } from \".../packages/core/dist/index.js\";": 1,
+        "js: import { runMemoryStoreConformance, seedMemoryStoreExact } from \".../packages/core/dist/index.js\";": 1,
+        "js: import { … } from \"/abs/path/to/omega/packages/core/dist/index.js\";": 1,
+        "js: let reached = false;": 1,
+        "js: resolveMemoryConnector({ uri: \"file:///corpus/q3.ics\", text: ICS }, defaultMemoryConnectors());": 1,
+        "js: retrieval: { keywordWeight: 1.2, entityWeight: 4.5, tagWeight: 2, recencyWeight: 0.25 }  // == \"entity\"": 1,
+        "json: {": 4,
+        "json: {\"verdict\":\"flagged\",\"blocked\":true,\"blockedBy\":[\"poison.broken\"],": 1,
+        "ts: export interface GuardDetector {            // :71": 1,
+        "ts: export interface MemoryExtractionModelStage {    // packages/memory/src/extract/types.ts:191-195 — the original, single-shot": 1,
+        "ts: export interface MemoryGraphExtractor {   // packages/memory/src/graph/types.ts:286-290": 1,
+        "ts: export interface MemorySourceConnector {          // :160": 1,
+        "ts: export interface MemorySourcePuller {   // :84": 1,
+        "ts: export interface MemoryVectorStore {         // packages/memory/src/event-log/vector-store.ts:55": 1,
+        "ts: export type MemoryEmbeddingKind = \"document\" | \"query\";                     // :68": 1,
+        "ts: interface MemoryConnectorParse {   // :132": 1,
+        "ts: readonly extraDetectors?: readonly GuardDetector[];   // packages/memory/src/guards/gate.ts:93": 1
+      },
+      "untested-code/untested-command": {
+        "sh: docker run -d --name omega-pgvector-lane -e POSTGRES_PASSWORD=omega \\": 1,
+        "sh: grep -rln \"OmegaMemoryBackend\" packages/memory/src packages/core/src --include=\"*.ts\" | grep -v \"\\.test\\.\"": 1,
+        "sh: grep -rn \"export function register\\|export function setDefault\\|export function install\" \\": 1
+      },
+      "visible-citations/visible-citation": {
+        "docs/memory/03-using-it.md:29-37": 3,
+        "docs/memory/03-using-it.md:43-51": 1,
+        "packages/memory/src/backends/memory-chroma.ts:156": 1,
+        "packages/memory/src/backends/memory-pgvector-client.ts:112-118": 1,
+        "packages/memory/src/backends/memory-pgvector-client.ts:136-177": 1,
+        "packages/memory/src/backends/memory-pgvector-client.ts:179-232": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:104": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:159": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:283": 1,
+        "packages/memory/src/backends/memory-qdrant.ts:177": 1,
+        "packages/memory/src/embedding.ts:160-240": 1,
+        "packages/memory/src/embedding.ts:240": 1,
+        "packages/memory/src/embedding.ts:247-269": 1,
+        "packages/memory/src/embedding.ts:29-32": 1,
+        "packages/memory/src/embedding.ts:324": 1,
+        "packages/memory/src/embedding.ts:362-387": 3,
+        "packages/memory/src/embedding.ts:397-408": 2,
+        "packages/memory/src/embedding.ts:410-435": 1,
+        "packages/memory/src/embedding.ts:71": 1,
+        "packages/memory/src/embedding.ts:71-110": 1,
+        "packages/memory/src/embedding.ts:82-99": 1,
+        "packages/memory/src/event-log/event-log.ts:125": 1,
+        "packages/memory/src/event-log/event-log.ts:168": 1,
+        "packages/memory/src/event-log/event-log.ts:30": 1,
+        "packages/memory/src/event-log/event-log.ts:71": 1,
+        "packages/memory/src/event-log/postgres-store.ts:55": 1,
+        "packages/memory/src/event-log/sqlite-store.ts:35": 1,
+        "packages/memory/src/event-log/vector-store.ts:56": 1,
+        "packages/memory/src/event-log/vector-store.ts:76-77": 1,
+        "packages/memory/src/event-log/vector-store.ts:78": 1,
+        "packages/memory/src/extract/admit.ts:136": 1,
+        "packages/memory/src/extract/admit.ts:136-166": 3,
+        "packages/memory/src/extract/admit.ts:73-127": 1,
+        "packages/memory/src/extract/admit.ts:92-95": 1,
+        "packages/memory/src/extract/cascade.ts:142-156": 1,
+        "packages/memory/src/extract/cascade.ts:151-156": 3,
+        "packages/memory/src/extract/cascade.ts:203-250": 5,
+        "packages/memory/src/extract/cascade.ts:277-287": 1,
+        "packages/memory/src/extract/cascade.ts:299": 2,
+        "packages/memory/src/extract/cascade.ts:67": 2,
+        "packages/memory/src/extract/passes.ts:100": 1,
+        "packages/memory/src/extract/passes.ts:127-158": 2,
+        "packages/memory/src/extract/relations.ts:44-54": 3,
+        "packages/memory/src/extract/types.ts:172-176": 1,
+        "packages/memory/src/extract/types.ts:186-195": 1,
+        "packages/memory/src/extract/types.ts:214-231": 1,
+        "packages/memory/src/extract/types.ts:214-246": 2,
+        "packages/memory/src/extract/types.ts:237-246": 1,
+        "packages/memory/src/extract/types.ts:249": 1,
+        "packages/memory/src/extract/types.ts:266-271": 1,
+        "packages/memory/src/graph/types.ts:205-212": 3,
+        "packages/memory/src/graph/types.ts:286-290": 1,
+        "packages/memory/src/graph/types.ts:293-298": 1,
+        "packages/memory/src/guards/gate.ts:120-139": 1,
+        "packages/memory/src/guards/gate.ts:14-19": 1,
+        "packages/memory/src/guards/gate.ts:209-219": 1,
+        "packages/memory/src/guards/gate.ts:239": 1,
+        "packages/memory/src/guards/gate.ts:242": 1,
+        "packages/memory/src/guards/gate.ts:252-260": 1,
+        "packages/memory/src/guards/gate.ts:277-283": 1,
+        "packages/memory/src/guards/gate.ts:295-300": 1,
+        "packages/memory/src/guards/gate.ts:345-347": 1,
+        "packages/memory/src/guards/gate.ts:41-69": 1,
+        "packages/memory/src/guards/gate.ts:81-86": 1,
+        "packages/memory/src/guards/secret-scan.ts:217-245": 1,
+        "packages/memory/src/guards/types.ts:47-68": 1,
+        "packages/memory/src/guards/types.ts:71": 2,
+        "packages/memory/src/ingest/chunk-dispatch.ts:102-131": 2,
+        "packages/memory/src/ingest/connector-crawl.ts:339-410": 1,
+        "packages/memory/src/ingest/connector-crawl.ts:57": 1,
+        "packages/memory/src/ingest/connector-database.ts:98": 1,
+        "packages/memory/src/ingest/connector-registry.ts:146-153": 1,
+        "packages/memory/src/ingest/connector-registry.ts:40": 1,
+        "packages/memory/src/ingest/connector-registry.ts:6-11": 1,
+        "packages/memory/src/ingest/connector-text.ts:19": 1,
+        "packages/memory/src/ingest/connector-types.ts:163-172": 2,
+        "packages/memory/src/ingest/connector-types.ts:186-230": 1,
+        "packages/memory/src/ingest/connector-types.ts:233-254": 1,
+        "packages/memory/src/ingest/pipeline.ts:103": 1,
+        "packages/memory/src/ingest/pipeline.ts:274-283": 1,
+        "packages/memory/src/ingest/pipeline.ts:275-282": 1,
+        "packages/memory/src/ingest/pipeline.ts:275-283": 2,
+        "packages/memory/src/ingest/pipeline.ts:65-69": 1,
+        "packages/memory/src/ingest/pipeline.ts:72-117": 2,
+        "packages/memory/src/ingest/pipeline.ts:83": 1,
+        "packages/memory/src/ingest/pipeline.ts:97-102": 1,
+        "packages/memory/src/ingest/puller-database.ts:47": 1,
+        "packages/memory/src/ingest/source-pull.ts:128": 1,
+        "packages/memory/src/ingest/source-pull.ts:141-157": 1,
+        "packages/memory/src/ingest/source-pull.ts:175": 1,
+        "packages/memory/src/ingest/source-pull.ts:185-302": 1,
+        "packages/memory/src/ingest/source-pull.ts:225-230": 1,
+        "packages/memory/src/ingest/source-pull.ts:261-271": 1,
+        "packages/memory/src/ingest/source-pull.ts:287-301": 2,
+        "packages/memory/src/ingest/source-pull.ts:86-91": 2,
+        "packages/memory/src/ingest/types.ts:212": 1,
+        "packages/memory/src/memory-backend.ts:119": 1,
+        "packages/memory/src/memory-backend.ts:119-146": 1,
+        "packages/memory/src/memory-embedding-default.ts:110-113": 1,
+        "packages/memory/src/memory-embedding-default.ts:43-53": 1,
+        "packages/memory/src/memory-embedding-default.ts:64": 1,
+        "packages/memory/src/memory-embedding-default.ts:73": 1,
+        "packages/memory/src/memory-graph-recall.ts:119-144": 1,
+        "packages/memory/src/memory-graph-recall.ts:160-167": 1,
+        "packages/memory/src/memory-graph-recall.ts:187": 1,
+        "packages/memory/src/memory-graph-recall.ts:187-249": 1,
+        "packages/memory/src/memory-lexical-default.ts:136": 1,
+        "packages/memory/src/memory-store-conformance.ts:383-630": 1,
+        "packages/memory/src/memory-vector-capability.ts:107": 1,
+        "packages/memory/src/memory-vector-capability.ts:211": 2,
+        "packages/memory/src/ontology/default-ontology.ts:252": 1,
+        "packages/memory/src/ontology/ontology.ts:195-203": 1,
+        "packages/memory/src/ontology/ontology.ts:294-304": 1,
+        "packages/memory/src/ontology/types.ts:155": 1,
+        "packages/memory/src/ontology/types.ts:155-169": 1,
+        "packages/memory/src/ontology/types.ts:29-35": 1,
+        "packages/memory/src/ontology/types.ts:42-45": 1,
+        "packages/memory/src/read/recall.ts:40-94": 1,
+        "packages/memory/src/read/types.ts:133": 1,
+        "packages/memory/src/read/types.ts:68": 1,
+        "packages/memory/src/service/gate.ts:174": 1,
+        "packages/memory/src/service/service.ts:60": 1,
+        "packages/memory/src/strategy/default-law.ts:103": 1,
+        "packages/memory/src/strategy/default-law.ts:71-75": 1,
+        "packages/memory/src/strategy/default-law.ts:87": 1,
+        "packages/memory/src/strategy/plan.ts:10-15": 1,
+        "packages/memory/src/strategy/plan.ts:65-73": 1,
+        "types.ts:534": 1,
+        "vector_stores/configs.py:9": 1,
+        "packages/memory/src/memory-lexical-recall.ts:239": 1,
+        "packages/memory/src/stores/memory.ts:244": 1
+      }
+    },
+    "docs/memory/12-operations.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-command": {
+        "(no language): $ omega memory lessons plan --store ./chat-memory.json": 1,
+        "(no language): $ omega memory put --content \"Vendor invoices are net-45.\" --scope workspace --workspace-id ws --importance 0.8 --store ./mem.json": 1,
+        "sh: $ npx vitest run src/memory-write-integrity.test.ts src/memory-write-integrity-residuals.test.ts": 1,
+        "sh: mv .omega/memory.json .omega/memory.json.broken   # or rm, once you have a copy": 1,
+        "sh: shasum -a 256 backup.json     # record this next to the backup, not inside it": 1
+      },
+      "visible-citations/visible-citation": {
+        "chat/agent-runtime.ts:326": 1,
+        "memory-command.ts:1146": 1,
+        "memory-command.ts:118": 1,
+        "memory-command.ts:119": 1,
+        "memory-command.ts:120": 1,
+        "memory-lexical-default.ts:136": 1,
+        "packages/cli/src/chat-command.ts:638": 2,
+        "packages/cli/src/chat/memory-tools.ts:185": 1,
+        "packages/cli/src/memory-command.ts:914-946": 1,
+        "packages/cli/src/memory-command.ts:956-966": 2,
+        "packages/core/src/vertex-embedder.ts:362-392": 1,
+        "packages/memory/src/backends/memory-pgvector-client.ts:139": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:152": 1,
+        "packages/memory/src/backends/memory-pgvector.ts:335": 1,
+        "packages/memory/src/embedding.ts:247-269": 1,
+        "packages/memory/src/embedding.ts:295-309": 2,
+        "packages/memory/src/embedding.ts:312-314": 1,
+        "packages/memory/src/event-log/event-log.ts:151": 1,
+        "packages/memory/src/event-log/event-log.ts:206": 1,
+        "packages/memory/src/event-log/event-log.ts:241": 1,
+        "packages/memory/src/event-log/event-log.ts:387": 1,
+        "packages/memory/src/event-log/event-log.ts:41": 1,
+        "packages/memory/src/event-log/event-log.ts:48": 3,
+        "packages/memory/src/event-log/hash-chain.ts:29": 2,
+        "packages/memory/src/event-log/hash-chain.ts:30": 1,
+        "packages/memory/src/event-log/hash-chain.ts:52": 1,
+        "packages/memory/src/event-log/hash-chain.ts:81": 1,
+        "packages/memory/src/event-log/persistence.ts:118": 2,
+        "packages/memory/src/event-log/persistence.ts:135": 1,
+        "packages/memory/src/event-log/persistence.ts:42": 1,
+        "packages/memory/src/event-log/persistence.ts:63": 1,
+        "packages/memory/src/event-log/vector-store.ts:269-291": 1,
+        "packages/memory/src/memory-file-lock.ts:12": 1,
+        "packages/memory/src/memory-file-lock.ts:14-21": 1,
+        "packages/memory/src/memory-file-lock.ts:202": 1,
+        "packages/memory/src/memory-file-lock.ts:23-34": 1,
+        "packages/memory/src/memory-file-lock.ts:234": 1,
+        "packages/memory/src/memory-file-lock.ts:256": 1,
+        "packages/memory/src/memory-file-lock.ts:53": 1,
+        "packages/memory/src/memory-graph-recall.ts:187-249": 1,
+        "packages/memory/src/memory-lexical-default.ts:136": 1,
+        "packages/memory/src/memory-portability-transfer.ts:100": 1,
+        "packages/memory/src/memory-portability-transfer.ts:96": 1,
+        "packages/memory/src/memory-portability.ts:207": 2,
+        "packages/memory/src/memory-vector-capability.ts:172": 2,
+        "packages/memory/src/mgmt/compaction.ts:101-184": 1,
+        "packages/memory/src/mgmt/compaction.ts:41-61": 1,
+        "packages/memory/src/mgmt/export.ts:120": 2,
+        "packages/memory/src/mgmt/export.ts:59": 1,
+        "packages/memory/src/mgmt/retention.ts:51": 1,
+        "packages/memory/src/stores/memory-file-document.ts:56": 1,
+        "packages/memory/src/stores/memory-store-guards.ts:23": 2,
+        "sqlite.ts:227": 1,
+        "sqlite.ts:251": 1,
+        "sqlite.ts:254": 1,
+        "types.ts:26": 1,
+        "vertex-embedder.ts:125": 1,
+        "vertex-embedder.ts:198": 1,
+        "vertex-embedder.ts:72": 1,
+        "packages/memory/src/memory-lexical-recall.ts:239": 1,
+        "packages/memory/src/stores/memory.ts:10494-10520": 1,
+        "packages/memory/src/stores/memory.ts:10718-10720": 2,
+        "packages/memory/src/stores/memory.ts:10767": 1,
+        "packages/memory/src/stores/memory.ts:2910": 1,
+        "packages/memory/src/stores/memory.ts:327": 1,
+        "packages/memory/src/stores/memory.ts:3303-3314": 2,
+        "packages/memory/src/stores/memory.ts:343": 2,
+        "packages/memory/src/stores/memory.ts:3572-3589": 1,
+        "packages/memory/src/stores/memory.ts:371": 1,
+        "packages/memory/src/stores/memory.ts:3898-3900": 1,
+        "packages/memory/src/stores/memory.ts:3960-3989": 1,
+        "packages/memory/src/stores/memory.ts:4015-4024": 1,
+        "packages/memory/src/stores/memory.ts:4060": 1,
+        "packages/memory/src/stores/memory.ts:4117": 2,
+        "packages/memory/src/stores/memory.ts:4148-4155": 1,
+        "packages/memory/src/stores/memory.ts:4636": 1,
+        "packages/memory/src/stores/memory.ts:4997-5009": 1,
+        "packages/memory/src/stores/memory.ts:9347-9364": 1,
+        "packages/memory/src/stores/memory.ts:9382-9401": 1,
+        "packages/memory/src/stores/memory.ts:9406-9447": 1,
+        "packages/memory/src/stores/memory.ts:9570": 1
+      }
+    },
+    "docs/memory/13-api-reference.md": {
+      "no-internal-ids/internal-phrase": {
+        "RSI": 1,
+        "anti-theater": 2
+      },
+      "untested-code/untested-code": {
+        "js: // surface.mjs — run with: node surface.mjs 'memory'": 1,
+        "js: const dirty = \"Ship it. AWS key AKIAIOSFODNN7EXAMPLE and mail ops@acme.example. \"": 1,
+        "js: const doc = {": 1,
+        "js: const idx = createBm25Index();": 1,
+        "js: const idx = createMemoryGraphIndex();": 1,
+        "js: const legs = [": 1,
+        "js: const store = new FileMemoryStore(\"./.omega/memory.json\", {": 1,
+        "js: import {": 1,
+        "js: import { LONGMEMEVAL_OFFICIAL_JUDGE, assertGraderProvenance, porterStem }": 1,
+        "js: memoryAdmissionVerdict(record, { text: \"x\", scopes: [\"workspace\"], workspaceId: \"beta\" })": 1,
+        "js: resolveRankTies(": 1,
+        "ts: checkMemoryDurability(store, id) // -> { durable: boolean, checkedAgainst: \"disk\" | \"in-memory\" }": 1,
+        "ts: interface MemoryStore {": 1
+      }
+    },
+    "docs/memory/14-doc-integrity.md": {
+      "page-meta/fence-in-blockquote": {
+        "fence:> ```ts": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-command": {
+        "(no language): $ node docs/memory/scripts/check-citations.mjs": 1,
+        "(no language): $ node docs/memory/scripts/check-citations.mjs --fix": 1,
+        "sh: node docs/memory/scripts/check-citations.mjs": 1
+      },
+      "visible-citations/visible-citation": {
+        "README.md:50": 2,
+        "acl.ts:4-7": 2,
+        "check-citations.mjs:101": 1,
+        "check-citations.mjs:111": 1,
+        "check-citations.mjs:88": 1,
+        "citation-anchors.mjs:121": 1,
+        "citation-anchors.mjs:140": 1,
+        "citation-anchors.mjs:147": 1,
+        "citation-anchors.mjs:155": 1,
+        "citation-anchors.mjs:161": 1,
+        "citation-anchors.mjs:163": 1,
+        "docs/memory/scripts/check-citations.mjs:278-288": 1,
+        "drive.ts:2347": 1,
+        "edges.py:54": 1,
+        "extract/cascade.ts:26": 1,
+        "graph/graph.ts:5-15": 1,
+        "memory-embedding.ts:322-325": 1,
+        "memory.ts:10537": 1,
+        "memory.ts:11044": 1,
+        "memory.ts:1490": 1,
+        "memory.ts:7927": 2,
+        "memory.ts:7934-7938": 1,
+        "memory.ts:8099": 1,
+        "memory.ts:8172": 1,
+        "memory.ts:8275": 1,
+        "memory.ts:8575": 4,
+        "memory.ts:8582-8586": 1,
+        "memory.ts:8724": 1,
+        "memory.ts:8747": 3,
+        "memory.ts:9727": 1,
+        "memory.ts:9846": 1,
+        "packages/core/src/types.ts:449": 1,
+        "packages/memory/src/event-log/event-log.ts:110": 1,
+        "packages/memory/src/event-log/event-log.ts:71": 1,
+        "packages/memory/src/ingest/connector-types.ts:227-229": 1,
+        "packages/memory/src/service/acl.ts:4-7": 1,
+        "packages/memory/src/types.ts:61": 1,
+        "scripts/check-citations.mjs:183": 2,
+        "scripts/check-citations.mjs:208": 1,
+        "scripts/check-citations.mjs:219": 1,
+        "scripts/check-citations.mjs:272": 1,
+        "scripts/check-citations.mjs:314": 1,
+        "scripts/check-citations.mjs:50": 1,
+        "scripts/check-citations.mjs:59": 1,
+        "scripts/check-citations.mjs:74": 1,
+        "scripts/citation-anchors.mjs:64": 1,
+        "scripts/citation-scan.mjs:112": 1,
+        "scripts/citation-scan.mjs:171": 1,
+        "scripts/citation-scan.mjs:242": 1,
+        "scripts/citation-scan.mjs:248": 1,
+        "scripts/citation-scan.mjs:27": 1,
+        "scripts/citation-scan.mjs:306": 1,
+        "scripts/citation-scan.mjs:359": 1,
+        "scripts/citation-scan.mjs:44": 1,
+        "types.ts:443": 2,
+        "types.ts:447": 1,
+        "types.ts:449": 2,
+        "types.ts:509-515": 1,
+        "visibility.ts:5-15": 1,
+        "packages/memory/src/stores/memory.ts:10976-11028": 2,
+        "packages/memory/src/stores/memory.ts:10999-11007": 2,
+        "packages/memory/src/stores/memory.ts:12671": 1,
+        "packages/memory/src/stores/memory.ts:12674-12692": 1,
+        "packages/memory/src/stores/memory.ts:12695-12703": 1,
+        "packages/memory/src/stores/memory.ts:13491-13494": 1,
+        "packages/memory/src/stores/memory.ts:3799": 1,
+        "packages/memory/src/stores/memory.ts:9609": 1,
+        "packages/memory/src/stores/memory.ts:9656": 1
+      }
+    },
+    "docs/memory/15-human-memory.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "brain-memory.ts:21-30": 2,
+        "harness-os/managed/types.ts:1317": 1,
+        "memory-command.ts:1077-1081": 1,
+        "memory-rest-cycle-runner.ts:11-14": 1,
+        "packages/cli/src/memory-command.ts:137": 1,
+        "packages/memory/src/embedding.ts:167": 1,
+        "packages/memory/src/embedding.ts:45": 1,
+        "packages/memory/src/eval/abstention-contract.ts:13-15": 1,
+        "packages/memory/src/eval/abstention-contract.ts:19-27": 1,
+        "packages/memory/src/eval/abstention-contract.ts:47": 1,
+        "packages/memory/src/event-log/types.ts:19-22": 1,
+        "packages/memory/src/extract/cascade.ts:27-28": 1,
+        "packages/memory/src/extract/cascade.ts:29-34": 1,
+        "packages/memory/src/graph/graph.ts:370-380": 1,
+        "packages/memory/src/graph/graph.ts:451-489": 1,
+        "packages/memory/src/graph/graph.ts:6-11": 1,
+        "packages/memory/src/graph/types.ts:106-117": 1,
+        "packages/memory/src/guards/contradiction.ts:4-8": 1,
+        "packages/memory/src/memory-gist.ts:162": 1,
+        "packages/memory/src/memory-gist.ts:201": 1,
+        "packages/memory/src/memory-gist.ts:291-346": 1,
+        "packages/memory/src/memory-gist.ts:81": 1,
+        "packages/memory/src/memory-reply-promotion.ts:165-206": 1,
+        "packages/memory/src/mgmt/consolidation.ts:10-16": 1,
+        "packages/memory/src/mgmt/consolidation.ts:194-202": 2,
+        "packages/memory/src/mgmt/consolidation.ts:71": 1,
+        "packages/memory/src/ontology/default-ontology.ts:25-29": 1,
+        "packages/memory/src/ontology/default-ontology.ts:8": 1,
+        "packages/memory/src/ontology/ontology.ts:17-19": 1,
+        "packages/memory/src/read/decay.ts:101": 1,
+        "packages/memory/src/read/decay.ts:108": 1,
+        "packages/memory/src/read/decay.ts:122-126": 1,
+        "packages/memory/src/read/decay.ts:46-49": 1,
+        "packages/memory/src/read/decay.ts:51-56": 1,
+        "packages/memory/src/read/decay.ts:6": 1,
+        "packages/memory/src/read/decay.ts:71-82": 2,
+        "packages/memory/src/read/decay.ts:88-119": 1,
+        "packages/memory/src/service/gate.ts:319-320": 1,
+        "packages/memory/src/service/usage-tally.ts:16": 1,
+        "packages/memory/src/service/usage-tally.ts:68": 1,
+        "sleep-daemon.ts:17-18": 1,
+        "sleep-daemon.ts:6-8": 1
+      }
+    },
+    "docs/memory/16-backends.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: import { AzureAISearchMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { CassandraMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { ChromaMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { DatabricksVectorSearchMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { ElasticMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { FaissMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { FalkorDbMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { KuzuLocalMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { KuzuMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { LanceDbMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { MemgraphMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { MilvusMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { MochowMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { MongoDbMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { MySqlMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { Neo4jMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { NeptuneAnalyticsMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { NeptuneMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { OpenSearchMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { PgVectorMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { PineconeMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { QdrantMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { RedisMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { S3VectorsMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { SqliteVectorMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { TurbopufferMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { UpstashVectorMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { VertexVectorSearchMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { WeaviateMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { openSupabasePgVectorStore } from \"@omega/core\";": 1
+      },
+      "untested-code/untested-command": {
+        "sh: docker run -d --name omega-cassandra \\": 1,
+        "sh: docker run -d --name omega-chroma \\": 1,
+        "sh: docker run -d --name omega-es \\": 1,
+        "sh: docker run -d --name omega-falkordb \\": 1,
+        "sh: docker run -d --name omega-memgraph \\": 1,
+        "sh: docker run -d --name omega-milvus --security-opt seccomp:unconfined -e ETCD_USE_EMBED=true -e ETCD_DATA_DIR=/var/lib/milvus/etcd -e ETCD_CONFIG_PATH=/milvus/configs/embedEtcd.yaml -e COMMON_STORAGETYPE=local \\": 1,
+        "sh: docker run -d --name omega-mongo \\": 1,
+        "sh: docker run -d --name omega-mysql \\": 1,
+        "sh: docker run -d --name omega-neo4j \\": 1,
+        "sh: docker run -d --name omega-opensearch \\": 1,
+        "sh: docker run -d --name omega-pg \\": 1,
+        "sh: docker run -d --name omega-qdrant \\": 1,
+        "sh: docker run -d --name omega-redis \\": 1,
+        "sh: docker run -d --name omega-weaviate \\": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/memory/src/backends/memory-falkordb.ts:197-222": 1,
+        "packages/memory/src/backends/memory-pgvector-client.ts:149": 1,
+        "packages/memory/src/backends/memory-sqlite-vector.ts:42-52": 1,
+        "packages/memory/src/memory-optional-dependency.ts:69": 1
+      }
+    },
+    "docs/memory/17-migration.md": {
+      "fence-lang/python-fence": {
+        "python": 2
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "python: from mem0 import Memory": 2,
+        "ts: import assert from \"node:assert/strict\";": 1,
+        "ts: import { InMemoryMemoryStore, createMemoryRecord } from \"@omega/core\";": 1,
+        "ts: import { readFileSync } from \"node:fs\";": 1
+      }
+    },
+    "docs/memory/18-architecture.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/memory/19-cookbook.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: const record = createMemoryRecord({ /* … */ });": 1,
+        "ts: const results = await store.search({": 1,
+        "ts: import type {": 1,
+        "ts: import {": 5,
+        "ts: import { FileMemoryStore, createMemoryRecord } from \"@omega/core\";": 2,
+        "ts: import { InMemoryMemoryStore, PgVectorMemoryStore } from \"@omega/core\";": 1,
+        "ts: import { InMemoryMemoryStore, createMemoryRecord, explainMemoryRecall } from \"@omega/core\";": 1,
+        "ts: import { InMemoryMemoryStore, ingestMemorySource, createForgeEmbedder } from \"@omega/core\";": 1,
+        "ts: import { PgVectorMemoryStore, createMemoryRecord } from \"@omega/core\";": 2,
+        "ts: import { applyRetentionPolicy, createMemoryEventLog, createMemoryScopeRef } from \"@omega/core\";": 1,
+        "ts: import { createMemoryEventLog, createMemoryScopeRef, runConsolidationCycle } from \"@omega/core\";": 1,
+        "ts: import { createMemoryScopeRef, createMemoryWriteGate } from \"@omega/core\";": 1,
+        "ts: import { createMemoryScopeTree, createMemoryAcl } from \"@omega/core\";": 1,
+        "ts: import { mkdtempSync, readFileSync } from \"node:fs\";": 1,
+        "ts: import { mkdtempSync, readFileSync, writeFileSync } from \"node:fs\";": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/memory/src/memory-deletion.ts:194": 1,
+        "packages/memory/src/memory-portability-transfer.ts:134-139": 1,
+        "packages/memory/src/memory-portability.ts:467-475": 1,
+        "packages/memory/src/mgmt/consolidation.ts:122-215": 1,
+        "packages/memory/src/mgmt/consolidation.ts:123-126": 1,
+        "packages/memory/src/mgmt/consolidation.ts:189-203": 1,
+        "packages/memory/src/mgmt/consolidation.ts:222-245": 1,
+        "packages/memory/src/mgmt/consolidation.ts:71": 1,
+        "packages/memory/src/mgmt/consolidation.ts:77-89": 1,
+        "packages/memory/src/mgmt/retention.ts:103-106": 1,
+        "packages/memory/src/mgmt/retention.ts:51": 1,
+        "packages/memory/src/mgmt/types.ts:112-124": 1,
+        "packages/memory/src/mgmt/types.ts:218-242": 1
+      }
+    },
+    "docs/memory/20-integrations.md": {
+      "fence-lang/python-fence": {
+        "python": 5
+      },
+      "model-ids/model-id-unlisted": {
+        "gpt-4o": 6
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "go: package main": 1,
+        "python: from langchain_core.retrievers import BaseRetriever": 1,
+        "python: from llama_index.core.retrievers import BaseRetriever": 1,
+        "python: import os": 3,
+        "rust: use reqwest::Client;": 1,
+        "ts: // memory-bridge.ts: an HTTP bridge over any MemoryStore, then a two-tenant self-check.": 1,
+        "ts: import Anthropic from \"@anthropic-ai/sdk\";": 1,
+        "ts: import { BufferMemory } from \"langchain/memory\";": 1,
+        "ts: import { ChatOpenAI } from \"@langchain/openai\";": 1,
+        "ts: import { OpenAI, Settings } from \"llamaindex\";": 1,
+        "ts: import { generateText, tool } from \"ai\";": 1,
+        "ts: import { streamText } from \"ai\";": 1
+      },
+      "untested-code/untested-command": {
+        "bash: curl -X POST http://localhost:8787/memory/put \\": 1
+      }
+    },
+    "docs/memory/21-security.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-code": {
+        "ts: import { readFileSync } from \"node:fs\";": 1
+      },
+      "visible-citations/visible-citation": {
+        "packages/core/src/harness-os/runtime/guarded-memory.ts:43": 1,
+        "packages/memory/src/graph/graph.ts:222-232": 1,
+        "packages/memory/src/graph/graph.ts:451-489": 1,
+        "packages/memory/src/graph/graph.ts:578-610": 1,
+        "packages/memory/src/graph/index.ts:12-16": 1,
+        "packages/memory/src/memory-deletion.ts:158-194": 1,
+        "packages/memory/src/memory-portability.ts:127-142": 1,
+        "packages/memory/src/memory-portability.ts:32-36": 1,
+        "packages/memory/src/memory-portability.ts:423-432": 1,
+        "packages/memory/src/memory-portability.ts:467-475": 1,
+        "packages/memory/src/mgmt/compaction.ts:5-8": 1,
+        "packages/memory/src/mgmt/export.ts:7-8": 1
+      }
+    },
+    "docs/memory/22-faq.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "untested-code/untested-command": {
+        "sh: git clone https://github.com/future-agi/omega.git": 1
+      }
+    },
+    "docs/memory/README.md": {
+      "no-internal-ids/internal-phrase": {
+        "anti-theater": 1
+      },
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      },
+      "visible-citations/visible-citation": {
+        "memory.ts:10314": 1,
+        "packages/memory/src/graph/index.ts:12-16": 1
+      }
+    },
+    "docs/public-docs/concepts/multi-agent-patterns.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1
+      }
+    },
+    "docs/public-docs/contributing/writing-docs.md": {
+      "untested-code/untested-command": {
+        "bash: node scripts/check-public-docs.mjs --fix --only include --paths docs/public-docs/how-to/tools/retry-a-tool.md": 1,
+        "bash: node scripts/check-public-docs.mjs --paths docs/public-docs/<page>.md": 1,
+        "bash: node scripts/check-public-docs.mjs --update-lock --paths docs/public-docs/<page>.md": 1
+      }
+    },
+    "docs/public-docs/deploy/docker.md": {
+      "untested-code/untested-command": {
+        "text: docker run --rm omega-cli --version": 1
+      }
+    },
+    "docs/public-docs/deploy/embed-in-a-node-server.md": {
+      "untested-code/untested-command": {
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/deploy/kubernetes.md": {
+      "untested-code/untested-command": {
+        "text: docker build -f examples/multinode/deploy/Dockerfile -t omega-multinode-node:k8s .": 1,
+        "text: for ip in $(kubectl -n omega-multinode get pods -l app.kubernetes.io/name=omega-node \\": 1,
+        "text: helm install omega examples/multinode/deploy/helm/omega-multinode-node -n omega --create-namespace --wait": 1,
+        "text: kubectl apply -f examples/multinode/deploy/k8s/": 1
+      }
+    },
+    "docs/public-docs/deploy/memory-operations.md": {
+      "untested-code/untested-command": {
+        "text: $ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/deploy/memory-operations/recall-cost.ts 1000 10000 100000": 1
+      }
+    },
+    "docs/public-docs/deploy/multinode.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_NODE_ID=node-a OMEGA_PORT=8081 OMEGA_LEASE_SQLITE=/srv/omega/leases.sqlite \\": 1,
+        "text: OMEGA_ROUTER_NODES=node-a=http://127.0.0.1:8081,node-b=http://127.0.0.1:8082 \\": 1,
+        "text: curl -s -X POST http://127.0.0.1:8080/tenants/acme/work \\": 1,
+        "text: docker compose -f examples/multinode/deploy/docker-compose.yml -p omega-multinode up -d --build --wait": 1
+      }
+    },
+    "docs/public-docs/deploy/self-hosting.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_MODEL_BASE_URL=https://llm.internal/v1 OMEGA_MODEL=qwen3-32b OMEGA_MODEL_API_KEY=\"<your key>\" \\": 1
+      }
+    },
+    "docs/public-docs/get-started/coding-agents.md": {
+      "untested-code/untested-command": {
+        "text: claude plugin marketplace add /path/to/omega": 1
+      }
+    },
+    "docs/public-docs/get-started/first-real-model.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export AZURE_OPENAI_ENDPOINT=\"https://<resource>.openai.azure.com\"": 1,
+        "text: export DEEPSEEK_API_KEY=\"<your DeepSeek API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export GROQ_API_KEY=\"<your Groq API key>\"": 1,
+        "text: export MISTRAL_API_KEY=\"<your Mistral API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 2,
+        "text: export OPENROUTER_API_KEY=\"<your OpenRouter API key>\"": 1,
+        "text: export XAI_API_KEY=\"<your xAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/get-started/installation.md": {
+      "untested-code/untested-command": {
+        "text: ./install.sh                      # install": 1,
+        "text: git clone https://github.com/future-agi/omega.git": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-crewai.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-genkit.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-langchain.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-langgraph.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-mastra.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-openai-agents-sdk.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/from-vercel-ai-sdk.md": {
+      "untested-code/untested-command": {
+        "text: ANTHROPIC_API_KEY=... OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/migrate/memory-from-mem0-and-others.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node --import tsx \\": 1
+      }
+    },
+    "docs/public-docs/get-started/quickstart.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: git clone https://github.com/future-agi/omega.git": 1
+      }
+    },
+    "docs/public-docs/get-started/see-your-run.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: node packages/cli/dist/index.js login openai --api-key": 1
+      }
+    },
+    "docs/public-docs/help/background/memory-doc-integrity.md": {
+      "untested-code/untested-command": {
+        "bash: pnpm check:memory-citations": 1
+      }
+    },
+    "docs/public-docs/help/troubleshooting/channels-and-gateway.md": {
+      "untested-code/untested-command": {
+        "text: curl -s \"https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getMe\"": 1,
+        "text: export TELEGRAM_BOT_TOKEN=\"<botfather-token>\"": 1
+      }
+    },
+    "docs/public-docs/help/troubleshooting/deploy.md": {
+      "untested-code/untested-command": {
+        "text: curl -i \"$HEALTH_URL\"": 1,
+        "text: ssh -L 8080:127.0.0.1:8080 you@server": 1
+      }
+    },
+    "docs/public-docs/help/troubleshooting/install-and-build.md": {
+      "untested-code/untested-command": {
+        "text: npm install -g pnpm@10.12.1": 1,
+        "text: nvm install 22": 1
+      }
+    },
+    "docs/public-docs/help/troubleshooting/sandbox-and-shell.md": {
+      "untested-code/untested-command": {
+        "text: docker version": 1,
+        "text: realpath shared/notes.txt": 1
+      }
+    },
+    "docs/public-docs/help/troubleshooting/societies-and-subagents.md": {
+      "untested-code/untested-command": {
+        "text: command -v code-reviewer": 1,
+        "text: git -C repo rev-parse --is-inside-work-tree": 1
+      }
+    },
+    "docs/public-docs/help/upgrading.md": {
+      "untested-code/untested-command": {
+        "text: export OMEGA_FI_TRACING=off": 1,
+        "text: git checkout <that-commit>": 1,
+        "text: git pull --ff-only": 1,
+        "text: git rev-parse --short HEAD": 1,
+        "text: omega subagent run --command node --arg worker.mjs --task \"Summarise the report\" --pass-env OPENAI_API_KEY": 1
+      }
+    },
+    "docs/public-docs/integrations/channels/gateway.md": {
+      "untested-code/untested-command": {
+        "text: pnpm install && pnpm build": 1
+      }
+    },
+    "docs/public-docs/integrations/channels/signed-webhooks.md": {
+      "untested-code/untested-command": {
+        "text: openssl rand -hex 32": 1
+      }
+    },
+    "docs/public-docs/integrations/channels/telegram.md": {
+      "untested-code/untested-command": {
+        "text: curl -s \"https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook\" \\": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/azure-ai-search.md": {
+      "untested-code/untested-command": {
+        "text: az search admin-key show --service-name my-service --resource-group my-group \\": 1,
+        "text: az search service create --name my-service --resource-group my-group --sku basic": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/databricks-vector-search.md": {
+      "untested-code/untested-command": {
+        "text: export DATABRICKS_WORKSPACE_URL=\"https://<workspace>.cloud.databricks.com\"": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/index.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/kuzu-local.md": {
+      "untested-code/untested-command": {
+        "text: npm install kuzu@0.11.3": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/kuzu.md": {
+      "untested-code/untested-command": {
+        "text: docker run -d --name omega-kuzu -p 8000:8000 -e KUZU_DIR=/database kuzudb/api-server:0.11.2": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/mochow.md": {
+      "untested-code/untested-command": {
+        "text: export MOCHOW_BASE_URL=\"http://<instance>.vdb.<region>.baidubce.com\"": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/neo4j.md": {
+      "untested-code/untested-command": {
+        "text: docker run -d --name omega-neo4j -e NEO4J_AUTH=none -p 7474:7474 -p 7687:7687 neo4j:5.26": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/neptune-analytics.md": {
+      "untested-code/untested-command": {
+        "text: aws neptune-graph create-graph --region us-east-1 --graph-name agent-memory \\": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/pinecone.md": {
+      "untested-code/untested-command": {
+        "text: export PINECONE_INDEX_HOST=\"https://<index>-<project>.svc.<environment>.pinecone.io\"": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/s3-vectors.md": {
+      "untested-code/untested-command": {
+        "text: aws s3vectors create-vector-bucket --region us-east-1 --vector-bucket-name acme-agent-memory": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/turbopuffer.md": {
+      "untested-code/untested-command": {
+        "text: export TURBOPUFFER_BASE_URL=\"https://<region>.turbopuffer.com\"": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/upstash-vector.md": {
+      "untested-code/untested-command": {
+        "text: export UPSTASH_VECTOR_REST_URL=\"https://<index>-<region>-vector.upstash.io\"": 1
+      }
+    },
+    "docs/public-docs/integrations/memory/vertex-vector-search.md": {
+      "untested-code/untested-command": {
+        "text: gcloud ai index-endpoints describe ENDPOINT_ID --region=us-central1 \\": 1,
+        "text: {\"config\": {": 1
+      }
+    },
+    "docs/public-docs/integrations/models/anthropic.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im1/anthropic.ts": 1,
+        "text: omega login anthropic --api-key": 1
+      }
+    },
+    "docs/public-docs/integrations/models/aws-bedrock.md": {
+      "untested-code/untested-command": {
+        "text: export AWS_ACCESS_KEY_ID=\"<your access key id>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im1/aws-bedrock.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/azure-openai.md": {
+      "untested-code/untested-command": {
+        "text: export AZURE_OPENAI_ENDPOINT=\"https://<resource>.openai.azure.com\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im2/azure-openai.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/bring-your-own-provider-options.md": {
+      "untested-code/untested-command": {
+        "text: omega model kit packages/model-chat-provider/dist/index.js \\": 1
+      }
+    },
+    "docs/public-docs/integrations/models/bring-your-own-provider.md": {
+      "untested-code/untested-command": {
+        "text: omega model kit ./dist/kit.js --live --out kit.json --proof-out proof.json": 1,
+        "text: pnpm install": 1
+      }
+    },
+    "docs/public-docs/integrations/models/cohere.md": {
+      "untested-code/untested-command": {
+        "text: export COHERE_API_KEY=\"<your Cohere API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im3/cohere.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/deepseek.md": {
+      "untested-code/untested-command": {
+        "text: export DEEPSEEK_API_KEY=\"<your DeepSeek API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im2/deepseek.ts": 1,
+        "text: omega model smoke chat-completions-compatible \\": 1
+      }
+    },
+    "docs/public-docs/integrations/models/google-gemini.md": {
+      "untested-code/untested-command": {
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im1/google-gemini.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/groq.md": {
+      "untested-code/untested-command": {
+        "text: export GROQ_API_KEY=\"<your Groq API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im2/groq.ts": 1,
+        "text: omega model smoke chat-completions-compatible \\": 1
+      }
+    },
+    "docs/public-docs/integrations/models/media-generation.md": {
+      "untested-code/untested-command": {
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: node --import tsx examples/docs/gaps/gap-work/media/vertex.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/mistral.md": {
+      "untested-code/untested-command": {
+        "text: export MISTRAL_API_KEY=\"<your Mistral API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im2/mistral.ts": 1,
+        "text: omega model smoke chat-completions-compatible \\": 1
+      }
+    },
+    "docs/public-docs/integrations/models/ollama.md": {
+      "untested-code/untested-command": {
+        "text: ollama serve &": 1
+      }
+    },
+    "docs/public-docs/integrations/models/openai.md": {
+      "untested-code/untested-command": {
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im1/openai.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/openrouter.md": {
+      "untested-code/untested-command": {
+        "text: export OPENROUTER_API_KEY=\"<your OpenRouter API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im2/openrouter.ts": 1,
+        "text: omega model smoke chat-completions-compatible \\": 1
+      }
+    },
+    "docs/public-docs/integrations/models/sap-ai-core.md": {
+      "untested-code/untested-command": {
+        "text: export AICORE_SERVICE_KEY='<the service key JSON, on one line>'": 1,
+        "text: node --import tsx examples/docs/integrations/models/im3/sap-ai-core.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/vertex-ai.md": {
+      "untested-code/untested-command": {
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: node --import tsx examples/docs/integrations/models/im1/vertex-ai.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/watsonx.md": {
+      "untested-code/untested-command": {
+        "text: export WATSONX_AI_APIKEY=\"<your IBM Cloud API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im3/watsonx.ts": 1
+      }
+    },
+    "docs/public-docs/integrations/models/xai.md": {
+      "untested-code/untested-command": {
+        "text: export XAI_API_KEY=\"<your xAI API key>\"": 1,
+        "text: node --import tsx examples/docs/integrations/models/im2/xai.ts": 1,
+        "text: omega model smoke chat-completions-compatible \\": 1
+      }
+    },
+    "docs/public-docs/integrations/observability/futureagi.md": {
+      "untested-code/untested-command": {
+        "text: export FI_API_KEY=<your API key>": 1
+      }
+    },
+    "docs/public-docs/integrations/observability/otel-collector.md": {
+      "untested-code/untested-command": {
+        "text: docker run --rm -p 127.0.0.1:4318:4318 -e LANGSMITH_API_KEY \\": 1,
+        "text: export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318": 1
+      }
+    },
+    "docs/public-docs/integrations/observability/otlp.md": {
+      "untested-code/untested-command": {
+        "text: docker run -p 127.0.0.1:4317:4317 -p 127.0.0.1:4318:4318 otel/opentelemetry-collector:0.161.0": 1,
+        "text: export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318": 1
+      }
+    },
+    "docs/public-docs/integrations/protocols/a2a.md": {
+      "untested-code/untested-command": {
+        "text: export FX_DESK_TOKEN=...": 1
+      }
+    },
+    "docs/public-docs/integrations/protocols/workflow-runtime-providers.md": {
+      "untested-code/untested-command": {
+        "text: pnpm install && pnpm build": 1
+      }
+    },
+    "docs/public-docs/integrations/realtime/live-conversation.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 ANTHROPIC_API_KEY=... OPENAI_API_KEY=... \\": 1
+      }
+    },
+    "docs/public-docs/integrations/robotics/ros2.md": {
+      "untested-code/untested-command": {
+        "text: pnpm install && pnpm build": 1
+      }
+    },
+    "docs/public-docs/integrations/tools/code-workers.md": {
+      "untested-code/untested-command": {
+        "text: pnpm install && pnpm build": 1
+      }
+    },
+    "docs/public-docs/integrations/tools/mcp-options.md": {
+      "untested-code/untested-command": {
+        "text: docker pull ghcr.io/github/github-mcp-server": 1
+      }
+    },
+    "docs/public-docs/integrations/tools/openapi.md": {
+      "untested-code/untested-command": {
+        "text: export SHOP_API_TOKEN=\"<your API token>\"": 1
+      }
+    },
+    "docs/public-docs/integrations/tools/sandboxes.md": {
+      "untested-code/untested-command": {
+        "text: docker pull alpine:latest": 1,
+        "text: docker with alpine:latest: ready": 1
+      }
+    },
+    "docs/public-docs/integrations/tools/web-search.md": {
+      "untested-code/untested-command": {
+        "text: export BRAVE_API_KEY=\"<your Brave Search API key>\"": 1
+      }
+    },
+    "docs/public-docs/memory/benchmarks.md": {
+      "untested-code/untested-command": {
+        "text: node packages/bench/dist/memory-eval-cli.js --dataset-root <dir> --lme-split s \\": 1,
+        "text: node_modules/.bin/tsx packages/bench/src/memory-eval-cli.ts --dataset-root <dir> \\": 1
+      }
+    },
+    "docs/public-docs/memory/embeddings.md": {
+      "untested-code/untested-command": {
+        "text: ollama pull nomic-embed-text": 1
+      }
+    },
+    "docs/public-docs/memory/evaluation.md": {
+      "untested-code/untested-command": {
+        "text: node packages/bench/dist/memory-eval-cli.js --dataset-root /path/to/datasets \\": 1
+      }
+    },
+    "docs/public-docs/orchestration/agent-rooms.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/orchestration/scheduling-and-queues.md": {
+      "untested-code/untested-command": {
+        "text: */15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest": 1
+      }
+    },
+    "docs/public-docs/orchestration/shared-state.md": {
+      "untested-code/untested-command": {
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/production/checklist.md": {
+      "untested-code/untested-command": {
+        "text: node packages/cli/dist/index.js deployment check --endpoint https://agents.example.com/health --expected-status 200 --id support-api": 1
+      }
+    },
+    "docs/public-docs/production/evolution-and-rsi.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-loader ./examples/docs/_shared/workspace-resolve.mjs examples/docs/gaps/gap-evolve/chat-voice.ts": 1,
+        "text: OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-loader ./examples/docs/_shared/workspace-resolve.mjs examples/docs/gaps/gap-evolve/smallest.ts": 1
+      }
+    },
+    "docs/public-docs/production/platform-guards.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1
+      }
+    },
+    "docs/public-docs/production/public-benchmarks.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-loader ./examples/docs/_shared/workspace-resolve.mjs examples/docs/gaps/gap-evolve/tb-task.ts": 1
+      }
+    },
+    "docs/public-docs/production/testing.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs": 1
+      }
+    },
+    "docs/public-docs/reference/agent-spec-schema.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/public-docs/reference/cli.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/public-docs/reference/cli/speech-provider.md": {
+      "untested-code/untested-command": {
+        "sh: omega speech-provider check --speech-provider audio-compatible --speech-base-url http://127.0.0.1:8000/v1 --json": 1,
+        "text: omega speech-provider check --speech-provider audio-compatible --speech-base-url <url> [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]": 1
+      }
+    },
+    "docs/public-docs/reference/env.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/public-docs/reference/exit-codes.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/public-docs/reference/index.md": {
+      "visible-citations/visible-citation": {
+        "packages/sdk/src/index.ts:33": 1,
+        "packages/sdk/src/index.ts:70": 1,
+        "packages/sdk/src/surface.ts:110": 1
+      }
+    },
+    "docs/public-docs/reference/sdk-api.md": {
+      "page-meta/meta-missing": {
+        "meta-missing": 1
+      }
+    },
+    "docs/public-docs/showcases/engineering-team.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export GROQ_API_KEY=\"<your Groq API key>\"": 1,
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/showcases/research-society.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export GROQ_API_KEY=\"<your Groq API key>\"": 1,
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/showcases/self-improving-agent.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=openai-compatible:qwen2.5:7b-instruct OMEGA_LIVE_BASE_URL=http://localhost:11434/v1 \\": 1,
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export GROQ_API_KEY=\"<your Groq API key>\"": 1,
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/showcases/support-org.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export GROQ_API_KEY=\"<your Groq API key>\"": 1,
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: ollama pull qwen2.5:7b-instruct": 1
+      }
+    },
+    "docs/public-docs/site/README.md": {
+      "no-internal-ids/tracker-id": {
+        "F-088": 1
+      },
+      "untested-code/untested-command": {
+        "sh: node --test docs/public-docs/site/build.test.mjs": 1,
+        "sh: node docs/public-docs/site/build.mjs --out ./_site && npx --yes serve ./_site": 1,
+        "sh: node docs/public-docs/site/build.mjs --out ./_site --base-url /omega --repo-ref main": 1,
+        "sh: node docs/public-docs/site/build.mjs --out .omega/docs-site": 1
+      }
+    },
+    "docs/public-docs/tutorials/agent-skills.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/approval-workflow.md": {
+      "untested-code/untested-command": {
+        "text: */15 * * * * cd /path/to/omega && mkdir -p .omega && flock -n .omega/release-tick.lock node --import tsx examples/docs/tutorials/approval-workflow/04-run-nightly.ts tick": 1,
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: node --import tsx examples/docs/tutorials/approval-workflow/04-run-nightly.ts pending": 1
+      }
+    },
+    "docs/public-docs/tutorials/browse-the-web.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/chatbot-with-memory.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/coding-agent.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/data-analyst.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/document-qa.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 2,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 2,
+        "text: ollama pull nomic-embed-text": 1
+      }
+    },
+    "docs/public-docs/tutorials/extract-documents.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: node --import tsx examples/docs/tutorials/extract-documents/05-score-the-fields.ts": 1
+      }
+    },
+    "docs/public-docs/tutorials/guard-a-support-agent.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/inbox-assistant.md": {
+      "untested-code/untested-command": {
+        "text: */15 * * * * cd /path/to/omega && node --import tsx examples/docs/tutorials/inbox-assistant/05-every-night.ts": 1,
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: omega mcp test gmail": 1
+      }
+    },
+    "docs/public-docs/tutorials/plan-and-execute.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/research-assistant.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/share-your-agent.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: npx skills add your-account/translation-team --list": 1,
+        "text: vhs examples/docs/tutorials/share-your-agent/record.tape": 1
+      }
+    },
+    "docs/public-docs/tutorials/ship-to-production.md": {
+      "untested-code/untested-command": {
+        "text: curl -s http://127.0.0.1:8787/chat -d '{\"message\":\"Please refund order A-100.\"}'": 1,
+        "text: docker build -t support-desk -f examples/docs/tutorials/ship-to-production/Dockerfile .": 1,
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_VERTEX_CREDS=/path/to/key.json": 1,
+        "text: export OPENAI_API_KEY": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/sql-analyst.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/summarize-feedback.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/supervisor-team.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/support-desk.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1,
+        "text: export SLACK_SIGNING_SECRET=\"<your Slack signing secret>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/terminal-agent.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=ollama:<model> node --import tsx examples/docs/tutorials/terminal-agent/session.ts": 1,
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "docs/public-docs/tutorials/voice-agent.md": {
+      "untested-code/untested-command": {
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 4
+      }
+    },
+    "docs/public-docs/tutorials/web-chat-app.md": {
+      "untested-code/untested-command": {
+        "text: export ANTHROPIC_API_KEY=\"<your Anthropic API key>\"": 1,
+        "text: export GEMINI_API_KEY=\"<your Gemini API key>\"": 1,
+        "text: export OMEGA_LIVE_VERTEX=1": 1,
+        "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
+      }
+    },
+    "examples/cookbook/01-first-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/01-first-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/02-tool-calling-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/02-tool-calling-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/03-cli-spec-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_VERTEX=1 OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/03-cli-spec-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/04-openai-compatible-endpoint/README.md": {
+      "model-ids/model-id-unlisted": {
+        "llama3.2": 4
+      },
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=openai-compatible:qwen2.5:7b-instruct OMEGA_LIVE_BASE_URL=http://127.0.0.1:11434/v1 node examples/cookbook/04-openai-compatible-endpoint/index.mjs": 1
+      }
+    },
+    "examples/cookbook/05-vertex-house-model/README.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/05-vertex-house-model/index.mjs": 1
+      }
+    },
+    "examples/cookbook/06-streaming-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/06-streaming-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/07-structured-extraction/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/07-structured-extraction/index.mjs": 1
+      }
+    },
+    "examples/cookbook/08-router-and-retry/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/08-router-and-retry/index.mjs": 1
+      }
+    },
+    "examples/cookbook/09-budget-capped-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/09-budget-capped-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/10-prompt-versioned-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/10-prompt-versioned-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/11-byo-provider-adapter/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/11-byo-provider-adapter/index.mjs": 1
+      }
+    },
+    "examples/cookbook/12-approval-gated-ops-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/12-approval-gated-ops-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/13-durable-approval-inbox/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/13-durable-approval-inbox/index.mjs": 1
+      }
+    },
+    "examples/cookbook/14-default-deny-tool-firewall/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/14-default-deny-tool-firewall/index.mjs": 1
+      }
+    },
+    "examples/cookbook/15-rest-api-agent-openapi/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/15-rest-api-agent-openapi/index.mjs": 1
+      }
+    },
+    "examples/cookbook/16-mcp-notes-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/16-mcp-notes-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/17-sandboxed-coding-helper/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/17-sandboxed-coding-helper/index.mjs": 1
+      }
+    },
+    "examples/cookbook/18-governed-coding-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/18-governed-coding-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/19-least-privilege-audit-trail/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/19-least-privilege-audit-trail/index.mjs": 1
+      }
+    },
+    "examples/cookbook/20-measure-before-trust-tools/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/20-measure-before-trust-tools/index.mjs": 1
+      }
+    },
+    "examples/cookbook/21-parallel-readonly-research/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/21-parallel-readonly-research/index.mjs": 1
+      }
+    },
+    "examples/cookbook/22-secret-safe-memory-writer/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/22-secret-safe-memory-writer/index.mjs": 1
+      }
+    },
+    "examples/cookbook/23-session-memory-assistant/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/23-session-memory-assistant/index.mjs": 1
+      }
+    },
+    "examples/cookbook/24-cross-session-user-profile/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/24-cross-session-user-profile/index.mjs": 1
+      }
+    },
+    "examples/cookbook/25-multi-tenant-memory/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/25-multi-tenant-memory/index.mjs": 1
+      }
+    },
+    "examples/cookbook/26-document-qa-rag/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/26-document-qa-rag/index.mjs": 1
+      }
+    },
+    "examples/cookbook/27-website-and-database-knowledge/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/27-website-and-database-knowledge/index.mjs": 1
+      }
+    },
+    "examples/cookbook/28-knowledge-graph-extraction/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/28-knowledge-graph-extraction/index.mjs": 1
+      }
+    },
+    "examples/cookbook/29-explainable-recall/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/29-explainable-recall/index.mjs": 1
+      }
+    },
+    "examples/cookbook/30-gdpr-erasure/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/30-gdpr-erasure/index.mjs": 1
+      }
+    },
+    "examples/cookbook/31-verified-claims/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/31-verified-claims/index.mjs": 1
+      }
+    },
+    "examples/cookbook/32-time-travel-and-expiring-lessons/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/32-time-travel-and-expiring-lessons/index.mjs": 1
+      }
+    },
+    "examples/cookbook/33-team-memory-with-review/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/33-team-memory-with-review/index.mjs": 1
+      }
+    },
+    "examples/cookbook/34-portable-memory-and-byo-backend/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/34-portable-memory-and-byo-backend/index.mjs": 1
+      }
+    },
+    "examples/cookbook/35-human-approved-release-workflow/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/35-human-approved-release-workflow/index.mjs": 1
+      }
+    },
+    "examples/cookbook/36-support-ticket-router/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/36-support-ticket-router/index.mjs": 1
+      }
+    },
+    "examples/cookbook/37-parallel-research-fanout/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/37-parallel-research-fanout/index.mjs": 1
+      }
+    },
+    "examples/cookbook/38-wait-for-customer-reply/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/38-wait-for-customer-reply/index.mjs": 1
+      }
+    },
+    "examples/cookbook/39-crash-safe-workflow/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/39-crash-safe-workflow/index.mjs": 1
+      }
+    },
+    "examples/cookbook/40-background-job-queue/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/40-background-job-queue/index.mjs": 1
+      }
+    },
+    "examples/cookbook/41-nightly-scheduled-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: */15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest >> /var/log/digest.log 2>&1": 1
+      }
+    },
+    "examples/cookbook/42-payment-saga/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/42-payment-saga/index.mjs": 1
+      }
+    },
+    "examples/cookbook/44-crash-recovering-governed-process/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/44-crash-recovering-governed-process/index.mjs": 1
+      }
+    },
+    "examples/cookbook/45-triage-handoff-desk/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/45-triage-handoff-desk/index.mjs": 1
+      }
+    },
+    "examples/cookbook/47-research-review-society/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/47-research-review-society/index.mjs": 1
+      }
+    },
+    "examples/cookbook/48-delegate-to-society-tool/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/48-delegate-to-society-tool/index.mjs": 1
+      }
+    },
+    "examples/cookbook/49-society-tree-and-elastic-workers/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs": 1
+      }
+    },
+    "examples/cookbook/50-verified-task-tree-with-reviewer/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs": 1
+      }
+    },
+    "examples/cookbook/57-otlp-trace-export/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/57-otlp-trace-export/index.mjs": 1
+      }
+    },
+    "examples/cookbook/60-bench-your-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/60-bench-your-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/61-simulation-and-optimization/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/61-simulation-and-optimization/index.mjs": 1
+      }
+    },
+    "examples/cookbook/62-signed-webhook-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/62-signed-webhook-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/63-slack-and-whatsapp-handlers/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs": 1
+      }
+    },
+    "examples/cookbook/64-telegram-dm-bot/README.md": {
+      "untested-code/untested-command": {
+        "text: TELEGRAM_BOT_TOKEN=<token from @BotFather> OMEGA_NO_UPDATE_CHECK=1 \\": 1
+      }
+    },
+    "examples/cookbook/65-pairing-gated-bot/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/65-pairing-gated-bot/index.mjs": 1
+      }
+    },
+    "examples/cookbook/66-voice-turn/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/66-voice-turn/index.mjs": 1
+      }
+    },
+    "examples/cookbook/67-realtime-room-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/67-realtime-room-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/68-ros2-robot-safe-conformance/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/68-ros2-robot-safe-conformance/index.mjs": 1
+      }
+    },
+    "examples/cookbook/69-a2a-client/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/69-a2a-client/index.mjs": 1
+      }
+    },
+    "examples/cookbook/70-external-runtime-adapter/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/70-external-runtime-adapter/index.mjs": 1
+      }
+    },
+    "examples/cookbook/72-local-web-gui/README.md": {
+      "untested-code/untested-command": {
+        "text: OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=your-model OMEGA_MODEL_API_KEY=your-key \\": 1,
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/72-local-web-gui/index.mjs": 1
+      }
+    },
+    "examples/cookbook/75-read-omega-docs-with-an-agent/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs": 1
+      }
+    },
+    "examples/cookbook/README.md": {
+      "untested-code/untested-command": {
+        "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/02-tool-calling-agent/index.mjs": 1
+      }
+    }
+  }
+}

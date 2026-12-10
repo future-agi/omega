@@ -1,0 +1,158 @@
+/**
+ * A bounded, no-follow picture of a run workspace, and the files that changed against an earlier picture.
+ *
+ * The scan never follows a symbolic link: a link is recorded as a link (so a link the turn created is
+ * REFUSED by name, not read), and a linked directory is never entered. Hidden entries, the executor's own
+ * private state and dependency trees are left out entirely. Every entry carries an identity key built from
+ * `lstat` (kind, size, mtime, ctime, inode), so "created or changed by the turn" is a key that differs from
+ * the picture taken before it.
+ *
+ * Bounded twice: by entry count and by wall time. A scan that hits either bound is INCOMPLETE and says
+ * which bound it hit; an incomplete scan is never compared, because absence from a partial picture would
+ * look like a deletion and presence like a creation.
+ */
+
+import { lstat, readdir, realpath } from "node:fs/promises";
+import path from "node:path";
+
+import type { ResolvedWorkspaceArtifactHarvestOptions } from "./options.js";
+
+export type ScannedEntryKind = "file" | "symlink" | "other";
+
+export interface ScannedEntry {
+  readonly kind: ScannedEntryKind;
+  /** `lstat` identity: kind, size, mtime and ctime in ns, inode. Equal keys mean an untouched entry. */
+  readonly key: string;
+  readonly size: number;
+  readonly dev: bigint;
+  readonly ino: bigint;
+  readonly nlink: number;
+}
+
+export type WorkspaceScan =
+  | { readonly complete: true; readonly entries: ReadonlyMap<string, ScannedEntry> }
+  | { readonly complete: false; readonly bound: "entry_limit" | "deadline" | "root_unavailable" };
+
+/** Directory names never entered whatever the options say: the repository's private run-state tree. */
+const ALWAYS_EXCLUDED_DIRECTORY_NAMES: ReadonlySet<string> = new Set([".omega"]);
+
+export interface ScanScope {
+  /** The canonical (realpath) workspace root. */
+  readonly realRoot: string;
+  /** Workspace-relative POSIX prefixes that are executor-private and never scanned. */
+  readonly privatePrefixes: readonly string[];
+}
+
+/** Canonical root plus the executor-private prefixes inside it (its host state dir, when that is inside). */
+export async function resolveScanScope(rootDir: string, hostStateDir: string): Promise<ScanScope | undefined> {
+  let realRoot: string;
+  try {
+    realRoot = await realpath(rootDir);
+  } catch {
+    return undefined;
+  }
+  const privatePrefixes: string[] = [];
+  const stateDir = await realpath(hostStateDir).catch(() => path.resolve(hostStateDir));
+  const relative = path.relative(realRoot, path.join(stateDir, ".omega"));
+  if (relative.length > 0 && !relative.startsWith("..") && !path.isAbsolute(relative)) {
+    privatePrefixes.push(relative.split(path.sep).join("/"));
+  }
+  return { realRoot, privatePrefixes };
+}
+
+/** The identity key of one entry: equal keys mean the scan saw the same, untouched entry. */
+export function entryKey(
+  kind: ScannedEntryKind,
+  info: { readonly size: bigint; readonly mtimeNs: bigint; readonly ctimeNs: bigint; readonly ino: bigint }
+): string {
+  return `${kind}:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${info.ino}`;
+}
+
+function lstatBig(target: string) {
+  return lstat(target, { bigint: true });
+}
+
+function isPrivate(relative: string, scope: ScanScope): boolean {
+  return scope.privatePrefixes.some((prefix) => relative === prefix || relative.startsWith(`${prefix}/`));
+}
+
+/** Walk the workspace without following links, inside the option bounds. */
+export async function scanWorkspace(
+  scope: ScanScope,
+  options: ResolvedWorkspaceArtifactHarvestOptions,
+  now: () => number = Date.now
+): Promise<WorkspaceScan> {
+  const deadline = now() + options.scanDeadlineMs;
+  const entries = new Map<string, ScannedEntry>();
+  const pending: string[] = [""];
+  let visited = 0;
+  try {
+    const rootInfo = await lstatBig(scope.realRoot);
+    if (!rootInfo.isDirectory()) return { complete: false, bound: "root_unavailable" };
+  } catch {
+    return { complete: false, bound: "root_unavailable" };
+  }
+  while (pending.length > 0) {
+    const relativeDir = pending.pop()!;
+    const absoluteDir = relativeDir.length === 0 ? scope.realRoot : path.join(scope.realRoot, relativeDir);
+    let names: string[];
+    try {
+      // Re-check the directory is still a real directory right before listing it: a directory swapped for
+      // a link after it was queued is not entered.
+      const info = await lstatBig(absoluteDir);
+      if (!info.isDirectory()) continue;
+      names = await readdir(absoluteDir);
+    } catch {
+      continue; // A directory removed mid-scan is simply absent from this picture.
+    }
+    names.sort();
+    for (const name of names) {
+      visited += 1;
+      if (visited > options.maxScanEntries) return { complete: false, bound: "entry_limit" };
+      if (now() > deadline) return { complete: false, bound: "deadline" };
+      if (options.skipHidden && name.startsWith(".")) continue;
+      const relative = relativeDir.length === 0 ? name : `${relativeDir}/${name}`;
+      if (isPrivate(relative, scope)) continue;
+      let info: Awaited<ReturnType<typeof lstatBig>>;
+      try {
+        info = await lstatBig(path.join(scope.realRoot, relative));
+      } catch {
+        continue;
+      }
+      if (info.isDirectory()) {
+        if (!ALWAYS_EXCLUDED_DIRECTORY_NAMES.has(name) && !options.excludedDirectoryNames.has(name)) pending.push(relative);
+        continue;
+      }
+      const kind: ScannedEntryKind = info.isSymbolicLink() ? "symlink" : info.isFile() ? "file" : "other";
+      entries.set(relative, {
+        kind,
+        key: entryKey(kind, info),
+        size: Number(info.size),
+        dev: info.dev,
+        ino: info.ino,
+        nlink: Number(info.nlink)
+      });
+    }
+  }
+  return { complete: true, entries };
+}
+
+/**
+ * Workspace-relative paths whose entry is new or whose identity key changed since `before`, in code-unit
+ * order (deterministic across hosts). Deleted entries are not candidates.
+ */
+export function changedEntries(
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, ScannedEntry>
+): readonly string[] {
+  const changed: string[] = [];
+  for (const [relative, entry] of after) {
+    if (before.get(relative) !== entry.key) changed.push(relative);
+  }
+  return changed.sort();
+}
+
+/** The identity keys of a complete scan, the form the baseline and the persisted manifest hold. */
+export function entryKeys(entries: ReadonlyMap<string, ScannedEntry>): Map<string, string> {
+  return new Map([...entries].map(([relative, entry]) => [relative, entry.key]));
+}

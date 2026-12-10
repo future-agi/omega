@@ -1,0 +1,55 @@
+{
+  "x-omega-fragment": "document",
+  "head": {
+    "openapi": "3.1.0",
+    "info": {
+      "title": "Omega Studio protocol",
+      "version": "1.0",
+      "description": "The local protocol `omega dev` serves on a loopback address. The local API uses the project's token for authentication, not an account login.\n\nEvery operation except this document and `/docs` needs the project's token as `Authorization: Bearer <token>`. `omega dev`\nkeeps one 256-bit token per project in `.omega/studio.key` (readable only by you), so a link carrying that token keeps working when\nit starts again on the same host and port with the token unchanged; `omega dev --new-key` replaces it, and every older link stops working. The page link carries the token in its fragment (`http://127.0.0.1:<port>/#t=<token>`). Studio sets no cookie and reads no token from a query string. A browser page on another origin that calls the Studio API must be allowed with `--allow-origin`.\n\nEvent streams (`text/event-stream`) are resumable: an event's `id` is the seq it was stored with (`<runId>:<seq>` on a\nthread stream), so a client that reconnects with `Last-Event-ID` receives exactly the events it has not seen, from the\nsame durable log after a restart too. `studio.replayed` marks the end of the stored part, `studio.end` a run's end.\n\nUnversioned routes are not part of this contract: `/` (the Studio page) and `/assets/*` (its static script and style\nfiles). Like this document and `/docs`, they load by navigation without the token and hold no project data."
+    },
+    "security": [
+      {
+        "studioToken": []
+      }
+    ],
+    "components": {
+      "securitySchemes": {
+        "studioToken": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "This project's Studio token is kept in .omega/studio.key; the page link carries it in its #t= fragment."
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Server",
+      "description": "What this server is and can do, and the worker that runs the project's code."
+    },
+    {
+      "name": "Entries",
+      "description": "The project's entries, their declared graphs and schemas."
+    },
+    {
+      "name": "Threads",
+      "description": "Threads group an entry's runs; status and state are derived from them."
+    },
+    {
+      "name": "Runs",
+      "description": "Stateful, stateless and background runs; cancel; resumable event streams."
+    },
+    {
+      "name": "State",
+      "description": "A run's or thread's state, its checkpoints and its history (newest first)."
+    },
+    {
+      "name": "Decisions",
+      "description": "Pauses that wait on a person, the decisions on them, and the audit trail of every write."
+    },
+    {
+      "name": "Meta",
+      "description": "This contract, as JSON and as a page."
+    }
+  ]
+}

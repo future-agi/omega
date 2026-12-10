@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "zclawbench",
+    "dataset": "zai-org/ZClawBench",
+    "revision": "1827e7630e3650c27bc0189e099490824a05ce0a",
+    "config": "default",
+    "rowsApi": "https://datasets-server.huggingface.co/rows",
+    "pageSize": 100,
+    "splits": {
+      "train": {
+        "rows": 696,
+        "tasks": 116,
+        "parquetPath": "train.parquet",
+        "parquetSha256": "498e7c496f5cc22d706236e91e1c81d217a24148d95a0a2d079c05072aa83e75"
+      }
+    },
+    "runtime": null,
+    "grading": "UNAVAILABLE — official evaluator code unpublished; official scoring is a three-tier framework (script-based verification with unreleased scripts + agentic point-wise LLM-judge + agentic pair-wise LLM-judge), so only a future tier-1 script subset could ever be deterministic",
+    "availability": {
+      "status": "harness-unreleased-judge-heavy",
+      "checkedAt": "2026-07-12",
+      "dataset": "released (MIT, ungated) but trajectories-only: 696 rows of {task_id, trajectory, model_name, task_category} = 116 tasks x 6 models of per-model run logs; canonical task instructions, environment scaffolding (skills/mock services the prompts reference), per-task checklists, and verification scripts are NOT published; first-user-message instruction text drifts across models (80/116 tasks have cross-model variants), so no canonical model-visible prompt is recoverable",
+      "harness": "unreleased — dataset card states: 'We are currently preparing the code for open-source release, including decoupling it from our internal framework, and expect to release it soon.'",
+      "evidence": [
+        "https://huggingface.co/datasets/zai-org/ZClawBench (revision 1827e7630e3650c27bc0189e099490824a05ce0a, checked 2026-07-12)",
+        "GitHub repository search for 'ZClawBench': 0 results (https://api.github.com/search/repositories?q=ZClawBench, 2026-07-12)",
+        "HF dataset features confirm trajectory-only schema: task_id/trajectory/model_name/task_category, 696 examples"
+      ],
+      "unblockCondition": "official repo published with canonical task definitions, environment scaffolding, and the tier-1 deterministic verification scripts; then replace zclawbench-corpus.mjs stub emission with a real adapter + official script evaluator and flip the script-verified subset to runnable:true (judge-only tasks stay runnable:false)"
+    },
+    "notes": "All 116 records are runnable:false stubs grounded in the pinned trajectories (real task_id + task_category + operator-side instruction-variant hash). No task content is fabricated and no oracle exists to leak. select-batch must exclude the family from runnable selection until the unblock condition is met."
+  }
+}

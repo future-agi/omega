@@ -1,0 +1,135 @@
+{
+  "//": [
+    "Type-checks every docs snippet and test (pnpm docs:typecheck): strict, against the built .d.ts of each package.",
+    "paths maps the @omega/* packages the repo root does not link to their built types. scripts/docs/run-snippets.mjs",
+    "checks this list against every packages/*/package.json exports map and prints the entries to add when one is missing."
+  ],
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@omega/agent-harness": [
+        "../../packages/agent-harness/dist/index.d.ts"
+      ],
+      "@omega/agent-harness/agent": [
+        "../../packages/agent-harness/dist/agent/index.d.ts"
+      ],
+      "@omega/agent-harness/agents": [
+        "../../packages/agent-harness/dist/agents/index.d.ts"
+      ],
+      "@omega/agent-server": [
+        "../../packages/agent-server/dist/index.d.ts"
+      ],
+      "@omega/agent-server/deploy-client": [
+        "../../packages/agent-server/dist/deploy/client.d.ts"
+      ],
+      "@omega/bench": [
+        "../../packages/bench/dist/index.d.ts"
+      ],
+      "@omega/browser-tools-provider": [
+        "../../packages/browser-tools-provider/dist/index.d.ts"
+      ],
+      "@omega/code-worker-adapter": [
+        "../../packages/code-worker-adapter/dist/index.d.ts"
+      ],
+      "@omega/code-worker-adapter/cli": [
+        "../../packages/code-worker-adapter/dist/cli.d.ts"
+      ],
+      "@omega/gateway": [
+        "../../packages/gateway/dist/index.d.ts"
+      ],
+      "@omega/hub": [
+        "../../packages/hub/index.d.ts"
+      ],
+      "@omega/hub/schema/omega.hub.schema.json": [
+        "../../packages/hub/schema/omega.hub.schema.json"
+      ],
+      "@omega/langchain-adapter": [
+        "../../packages/langchain-adapter/dist/index.d.ts"
+      ],
+      "@omega/model-chat-provider": [
+        "../../packages/model-chat-provider/dist/index.d.ts"
+      ],
+      "@omega/model-provider-adapter": [
+        "../../packages/model-provider-adapter/dist/index.d.ts"
+      ],
+      "@omega/model-provider-adapter/cli": [
+        "../../packages/model-provider-adapter/dist/cli.d.ts"
+      ],
+      "@omega/model-response-provider": [
+        "../../packages/model-response-provider/dist/index.d.ts"
+      ],
+      "@omega/realtime-adapter": [
+        "../../packages/realtime-adapter/dist/index.d.ts"
+      ],
+      "@omega/realtime-adapter/cli": [
+        "../../packages/realtime-adapter/dist/cli.d.ts"
+      ],
+      "@omega/realtime-room-provider": [
+        "../../packages/realtime-room-provider/dist/index.d.ts"
+      ],
+      "@omega/realtime-telephony-provider": [
+        "../../packages/realtime-telephony-provider/dist/index.d.ts"
+      ],
+      "@omega/realtime-web-provider": [
+        "../../packages/realtime-web-provider/dist/index.d.ts"
+      ],
+      "@omega/robotics-adapter": [
+        "../../packages/robotics-adapter/dist/index.d.ts"
+      ],
+      "@omega/robotics-adapter/cli": [
+        "../../packages/robotics-adapter/dist/cli.d.ts"
+      ],
+      "@omega/robotics-ros2-provider": [
+        "../../packages/robotics-ros2-provider/dist/index.d.ts"
+      ],
+      "@omega/sandbox-hosted-provider": [
+        "../../packages/sandbox-hosted-provider/dist/index.d.ts"
+      ],
+      "@omega/sandbox-hosted-provider/testing": [
+        "../../packages/sandbox-hosted-provider/dist/testing.d.ts"
+      ],
+      "@omega/studio": [
+        "../../packages/studio/dist/index.d.ts"
+      ],
+      "@omega/studio/testing": [
+        "../../packages/studio/dist/testing.d.ts"
+      ],
+      "@omega/studio-adapter-omega-agents": [
+        "../../packages/studio-adapter-omega-agents/dist/index.d.ts"
+      ],
+      "@omega/studio-adapter-omega-agents/browser": [
+        "../../packages/studio-adapter-omega-agents/dist/browser.d.ts"
+      ],
+      "@omega/studio-protocol": [
+        "../../packages/studio-protocol/dist/index.d.ts"
+      ],
+      "@omega/studio-protocol/client": [
+        "../../packages/studio-protocol/dist/client/index.d.ts"
+      ],
+      "@omega/studio-protocol/testing": [
+        "../../packages/studio-protocol/dist/testing/index.d.ts"
+      ],
+      "@omega/studio-ui": [
+        "../../packages/studio-ui/dist/index.d.ts"
+      ],
+      "@omega/workflow-runtime-adapter": [
+        "../../packages/workflow-runtime-adapter/dist/index.d.ts"
+      ],
+      "@omega/workflow-runtime-adapter/cli": [
+        "../../packages/workflow-runtime-adapter/dist/cli.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "exclude": [
+    "migrate/*/before/**",
+    "_templates/migration/before/**"
+  ]
+}

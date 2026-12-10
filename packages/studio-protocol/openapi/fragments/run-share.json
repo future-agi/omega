@@ -1,0 +1,759 @@
+{
+  "x-omega-fragment": "run-share",
+  "paths": {
+    "/studio/v1/runs/{runId}/share": {
+      "post": {
+        "operationId": "shareRun",
+        "summary": "Creates a public, read-only link to a frozen, redacted snapshot of one finished run. The token is shown once, in this answer. On omega serve, a request that names no caller the server can identify is refused with actor_required (403). Without auth handlers only the run's actor or an owner or admin may share, list or revoke: anyone else is refused with share_not_permitted (403).",
+        "tags": [
+          "Runs"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioRunShareRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The stored run's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          },
+          {
+            "name": "rotate",
+            "in": "query",
+            "required": false,
+            "description": "true revokes the run's live share and issues a new one.",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The share, with the token and the url (the path /studio/v1/shared/{token}, to join with the server address) built from it, shown once; token and url are null on an idempotent replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunShareCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: expiresInDays is not a whole number from 1 to 90, or the body or rotate is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the run was not found; or share_disabled: sharing is turned off on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "share_exists: the run has a live share and rotate is not true; run_not_terminal: the run has not finished; or idempotency_in_flight.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds the server's request-body limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "idempotency_conflict: this Idempotency-Key was used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getRunShare",
+        "summary": "The run's active share without its token (url is null), or share null.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The stored run's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active share or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunShareStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the run was not found; or share_disabled: sharing is turned off on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unshareRun",
+        "summary": "Revokes the run's active share at once. On omega serve, a request that names no caller the server can identify is refused with actor_required (403). Without auth handlers only the run's actor or an owner or admin may share, list or revoke: anyone else is refused with share_not_permitted (403).",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The stored run's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Replay returns the first answer for 24 hours; the same key with a different body is 422 idempotency_conflict, and while the first request is in flight 409 idempotency_in_flight.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run id with revoked true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunShareRevoked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the run was not found or has no active share; or share_disabled: sharing is turned off on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/runs/{runId}/shares": {
+      "get": {
+        "operationId": "listRunShares",
+        "summary": "The run's active shares, newest first, without tokens.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The stored run's id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many items (1 to 200, default 50).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "The previous page's nextCursor: opaque.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of shares.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunShareList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request: limit or cursor is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: the run was not found; or share_disabled: sharing is turned off on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/shared/{token}": {
+      "get": {
+        "operationId": "readSharedRun",
+        "summary": "The only unauthenticated route. A browser (Accept: text/html) gets a read-only page of the run: its question, its answer and its steps, with no ids and no script. Any other client gets the frozen, redacted trace tree without the run, thread and trace identifiers. An unknown, expired, revoked or refused token (and a switched-off feature) all get one identical 404; the page says: This link has expired or was revoked.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "description": "The share token.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43,128}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The snapshot as JSON (or, for Accept: text/html, the page), with no-store, no-referrer, noindex and nosniff headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioSharedRun"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: identical for every refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited per source address or per token; no detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioRunShareRequest": {
+      "type": "object",
+      "properties": {
+        "expiresInDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioRunShare": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "null"
+        }
+      },
+      "required": [
+        "id",
+        "runId",
+        "expiresAt",
+        "createdAt",
+        "actor",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunShareIssued": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "token": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "runId",
+        "expiresAt",
+        "createdAt",
+        "actor",
+        "url",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunShareCreated": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-share/1"
+        },
+        "share": {
+          "$ref": "#/components/schemas/StudioRunShareIssued"
+        }
+      },
+      "required": [
+        "protocol",
+        "share"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunShareStatus": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-share/1"
+        },
+        "share": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/StudioRunShare"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "share"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunShareList": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-share/1"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioRunShare"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "protocol",
+        "items",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunShareRevoked": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-share/1"
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revoked": {
+          "const": true
+        }
+      },
+      "required": [
+        "protocol",
+        "runId",
+        "revoked"
+      ],
+      "additionalProperties": false
+    },
+    "StudioSharedRunTree": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "live",
+        "contentLane",
+        "throughSeq",
+        "startedAt",
+        "endedAt",
+        "wallMs",
+        "agentMs",
+        "humanWaitMs",
+        "idleMs",
+        "modelCalls",
+        "toolCalls",
+        "tokens",
+        "cost",
+        "nodes"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "contentLane": {
+          "enum": [
+            "local",
+            "off"
+          ]
+        },
+        "throughSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wallMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "agentMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "humanWaitMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "idleMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudioTraceStep"
+              },
+              {
+                "$ref": "#/components/schemas/StudioTraceModelCall"
+              },
+              {
+                "$ref": "#/components/schemas/StudioTraceToolCall"
+              },
+              {
+                "$ref": "#/components/schemas/StudioTraceWait"
+              }
+            ]
+          }
+        },
+        "subagents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioSubagent"
+          }
+        },
+        "askedRuns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioAskedRun"
+          }
+        },
+        "askedBy": {
+          "$ref": "#/components/schemas/StudioAskedBy"
+        }
+      }
+    },
+    "StudioSharedRun": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "studio-run-share/1"
+        },
+        "run": {
+          "$ref": "#/components/schemas/StudioSharedRunTree"
+        },
+        "sharedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "protocol",
+        "run",
+        "sharedAt",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

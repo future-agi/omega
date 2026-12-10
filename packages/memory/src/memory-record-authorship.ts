@@ -1,0 +1,13 @@
+import type { MemoryRecord } from "./types.js";
+
+/** Explicit markers written by the human remember/knowledge surfaces override operational labels. */
+export function memoryRecordExplicitlyHumanAuthored(record: MemoryRecord): boolean {
+  if (record.tags.includes("user-fact") || record.tags.includes("customer-authored")) return true;
+  if (record.metadata?.via === "slash-remember" || record.metadata?.via === "tui-remember") return true;
+  const provenance = record.metadata == null ? undefined : ownField(record.metadata, "provenance"); // never an inherited provenance
+  if (provenance === null || typeof provenance !== "object" || Array.isArray(provenance)) return false;
+  return ["user", "user-stated", "human", "manual"].includes(String(provenance.source));
+}
+
+// The own-property read (P-POLL B2). At the end so that no line above it moves (the docs cite these files by line number).
+import { ownField } from "./internal/own-fields.js";

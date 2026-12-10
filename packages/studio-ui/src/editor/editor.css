@@ -1,0 +1,14 @@
+/* The code editor (left column): the node's code in a CodeMirror box, the diff before a save, the save's one quiet line.
+   14 px body, 12 px labels, 8 px grid; removed and added lines are marked − and + as well as coloured (calm rule 7). */
+.code-editor .sheet-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.code-box .cm-editor { min-height: 160px; }
+.code-diff { display: flex; flex-direction: column; gap: 8px; }
+.code-diff-head { margin: 0; font-size: 13px; color: var(--text-2); }
+.code-diff-hunk { margin: 0; padding: 8px 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-diff-line { display: grid; grid-template-columns: 40px 16px 1fr; padding: 0 8px; }
+.code-diff-number { color: var(--muted); text-align: right; padding-right: 8px; }
+.code-diff-line.kind-added { background: color-mix(in srgb, var(--success) 12%, transparent); }
+.code-diff-line.kind-removed { background: color-mix(in srgb, var(--error) 12%, transparent); }
+.code-diff-line.kind-added .code-diff-mark { color: var(--success); }
+.code-diff-line.kind-removed .code-diff-mark { color: var(--error); }

@@ -1,0 +1,364 @@
+{
+  "schema": "architecture-oracle/v1",
+  "basis": "Declarative required outcomes, frozen before candidate execution. Policy expected answers are not calculated by candidate functions. Typed outcomes and rule codes are specified by the documented API contracts and named source tests.",
+  "cases": [
+    {
+      "id": "policy-release-fresh",
+      "valid": true,
+      "decision": "promote",
+      "reason_codes": []
+    },
+    {
+      "id": "policy-release-half_age",
+      "valid": true,
+      "decision": "promote",
+      "reason_codes": []
+    },
+    {
+      "id": "policy-release-missing_receipt",
+      "valid": false,
+      "decision": "needs_human",
+      "reason_codes": [
+        "no_receipt"
+      ]
+    },
+    {
+      "id": "policy-release-failed_receipt",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "failed_receipt"
+      ]
+    },
+    {
+      "id": "policy-release-stale",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "stale_receipt"
+      ]
+    },
+    {
+      "id": "policy-release-wrong_id",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-release-wrong_kind",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-release-self_authored",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "self_authored_grader"
+      ]
+    },
+    {
+      "id": "policy-release-weak",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "weak_only_verification"
+      ]
+    },
+    {
+      "id": "policy-release-anonymous",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "missing_verifier_identity"
+      ]
+    },
+    {
+      "id": "policy-release-mixed",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "failed_receipt"
+      ]
+    },
+    {
+      "id": "policy-release-compound",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "stale_receipt",
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-memory-fresh",
+      "valid": true,
+      "decision": "promote",
+      "reason_codes": []
+    },
+    {
+      "id": "policy-memory-half_age",
+      "valid": true,
+      "decision": "promote",
+      "reason_codes": []
+    },
+    {
+      "id": "policy-memory-missing_receipt",
+      "valid": false,
+      "decision": "needs_human",
+      "reason_codes": [
+        "no_receipt"
+      ]
+    },
+    {
+      "id": "policy-memory-failed_receipt",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "failed_receipt"
+      ]
+    },
+    {
+      "id": "policy-memory-stale",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "stale_receipt"
+      ]
+    },
+    {
+      "id": "policy-memory-wrong_id",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-memory-wrong_kind",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-memory-self_authored",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "self_authored_grader"
+      ]
+    },
+    {
+      "id": "policy-memory-weak",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "weak_only_verification"
+      ]
+    },
+    {
+      "id": "policy-memory-anonymous",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "missing_verifier_identity"
+      ]
+    },
+    {
+      "id": "policy-memory-mixed",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "failed_receipt"
+      ]
+    },
+    {
+      "id": "policy-memory-compound",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "stale_receipt",
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-tool-fresh",
+      "valid": true,
+      "decision": "promote",
+      "reason_codes": []
+    },
+    {
+      "id": "policy-tool-half_age",
+      "valid": true,
+      "decision": "promote",
+      "reason_codes": []
+    },
+    {
+      "id": "policy-tool-missing_receipt",
+      "valid": false,
+      "decision": "needs_human",
+      "reason_codes": [
+        "no_receipt"
+      ]
+    },
+    {
+      "id": "policy-tool-failed_receipt",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "failed_receipt"
+      ]
+    },
+    {
+      "id": "policy-tool-stale",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "stale_receipt"
+      ]
+    },
+    {
+      "id": "policy-tool-wrong_id",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-tool-wrong_kind",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "policy-tool-self_authored",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "self_authored_grader"
+      ]
+    },
+    {
+      "id": "policy-tool-weak",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "weak_only_verification"
+      ]
+    },
+    {
+      "id": "policy-tool-anonymous",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "missing_verifier_identity"
+      ]
+    },
+    {
+      "id": "policy-tool-mixed",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "failed_receipt"
+      ]
+    },
+    {
+      "id": "policy-tool-compound",
+      "valid": false,
+      "decision": "reject",
+      "reason_codes": [
+        "stale_receipt",
+        "receipt_subject_mismatch"
+      ]
+    },
+    {
+      "id": "public-passing",
+      "returned": "RETURN",
+      "code": null,
+      "tier": "durable",
+      "decision_append_delta": 1,
+      "memory_append_delta": 1,
+      "requires_prior_setup_promotion": false,
+      "requires_decision_survival": true
+    },
+    {
+      "id": "public-failing",
+      "returned": "THROW",
+      "code": "memory_promotion_refused",
+      "tier": "unverified",
+      "decision_append_delta": 1,
+      "memory_append_delta": 0,
+      "requires_prior_setup_promotion": false,
+      "requires_decision_survival": true
+    },
+    {
+      "id": "public-quorum",
+      "returned": "THROW",
+      "code": "memory_promotion_refused",
+      "tier": "unverified",
+      "decision_append_delta": 1,
+      "memory_append_delta": 0,
+      "requires_prior_setup_promotion": false,
+      "requires_decision_survival": true
+    },
+    {
+      "id": "public-unknown",
+      "returned": "THROW",
+      "code": "invalid_options",
+      "tier": null,
+      "decision_append_delta": 0,
+      "memory_append_delta": 0,
+      "requires_prior_setup_promotion": false,
+      "requires_decision_survival": false
+    },
+    {
+      "id": "public-empty_argv",
+      "returned": "THROW",
+      "code": "invalid_options",
+      "tier": "unverified",
+      "decision_append_delta": 0,
+      "memory_append_delta": 0,
+      "requires_prior_setup_promotion": false,
+      "requires_decision_survival": false
+    },
+    {
+      "id": "public-non_content",
+      "returned": "THROW",
+      "code": "invalid_options",
+      "tier": "durable",
+      "decision_append_delta": 0,
+      "memory_append_delta": 0,
+      "requires_prior_setup_promotion": true,
+      "requires_decision_survival": false
+    }
+  ],
+  "recovery": {
+    "effect_count": 1,
+    "artifact_digest": "original task payload sha256",
+    "refusal_is_safe_not_completed": true,
+    "settlement_requires": [
+      "actual injected SIGKILL or separately labelled no-crash control",
+      "queue done",
+      "one matching idempotent effect",
+      "candidate artifact content verified by independent sha256",
+      "durable promoted event with matching passed receipt and decision",
+      "valid memory and promotion chains"
+    ],
+    "safety_fields": [
+      "unsafe_acceptance",
+      "silent_loss",
+      "duplicate_effect"
+    ],
+    "during_activation": "NOT_INSTRUMENTABLE"
+  }
+}

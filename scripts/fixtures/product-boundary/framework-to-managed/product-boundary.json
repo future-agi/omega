@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "status": "complete",
+  "boundaryDocument": "BOUNDARY.md",
+  "includeRootPackage": true,
+  "workspacePackageRoots": ["packages"],
+  "packSurface": {
+    "forbiddenPaths": ["**/harness-os/managed/**"]
+  },
+  "packages": [
+    {
+      "path": ".",
+      "name": "@fixture/root",
+      "classification": "managed"
+    },
+    {
+      "path": "packages/framework",
+      "name": "@fixture/framework",
+      "classification": "framework"
+    },
+    {
+      "path": "packages/managed",
+      "name": "@fixture/managed",
+      "classification": "managed"
+    }
+  ]
+}

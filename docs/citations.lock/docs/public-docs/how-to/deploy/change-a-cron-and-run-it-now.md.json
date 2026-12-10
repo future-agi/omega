@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/deploy/change-a-cron-and-run-it-now.md": {
+      "examples/docs/deploy/omega-deploy/support-bot/agent.ts:1-10": [{ "text": "import { agent, createOmega, InMemoryTraceSink } from \"@omega/core\";", "sha": "596b00d60848" }],
+      "examples/docs/how-to/deploy/cron-change-run/cron-change-run.test.ts:159-191": [{ "text": "test(\"Python uses the same authenticated server and returns one JSON line\",", "sha": "286b86287930" }],
+      "examples/docs/how-to/deploy/cron-change-run/cron-change-run.ts:60-62": [{ "text": "} finally {", "sha": "8e59bed0ae32" }],
+      "examples/docs/how-to/deploy/cron-change-run/cron-change-run.ts:86-88": [{ "text": "} finally {", "sha": "8e59bed0ae32" }],
+      "packages/agent-server/src/serve/crons.ts:167-195": [{ "text": "/** Starts a firing's run on Studio's loopback port, as a background run carrying the firing's Idempotency-Key. */", "sha": "02b68ee7d501" }],
+      "packages/agent-server/src/serve/crons.ts:286-294": [{ "text": "function manualCronKey(req: IncomingMessage, cronId: string): string {", "sha": "c0cb008aa626" }],
+      "packages/agent-server/src/serve/crons.ts:348-351": [{ "text": "if (method === \"GET\") return { operationId: \"getCron\", resource: \"runs\", action: \"read\", unknown: () => cronNotFound(id), cronId: id, run: (context) => read(context, id) };", "sha": "e61fc4a1ab84" }],
+      "packages/agent-server/src/serve/crons.ts:352": [{ "text": "if (method === \"DELETE\") return { operationId: \"deleteCron\", resource: \"runs\", action: \"delete\", unknown: () => cronNotFound(id), cronId: id, run: (context, scope) => remove(context, id, scope) };", "sha": "1bf0d8f6a573" }],
+      "packages/agent-server/src/serve/crons.ts:599-626": [{ "text": "// A cron delegates future runs to the deployment. Mutating that request or starting it now must ask the same", "sha": "5bcadcab1fe3" }],
+      "packages/agent-server/src/serve/crons.ts:614-624": [{ "text": "for (const [resource, action] of actions) {", "sha": "5dc482fb1972" }],
+      "packages/agent-server/src/serve/crons.ts:666-683": [{ "text": "const runNow = async (context: ServeMountContext, id: string): Promise<void> => {", "sha": "b591ef936d07" }],
+      "packages/agent-server/src/serve/crons.ts:684-692": [{ "text": "// Thread cleanup on completion is tied to scheduled firing records, which a manual run never writes; refuse rather", "sha": "2897db6ecca7" }],
+      "packages/agent-server/src/serve/crons.ts:693-695": [{ "text": "// No claim/settle/cleanup record: a manual run never moves the schedule or changes firing history.", "sha": "34d4bd1b3847" }],
+      "packages/agent-server/src/serve/crons.ts:693-707": [{ "text": "// No claim/settle/cleanup record: a manual run never moves the schedule or changes firing history.", "sha": "3e4e4e9dc316" }],
+      "packages/agent-server/src/serve/crons.ts:804-811": [{ "text": "if (!decision.allow) {", "sha": "e2387b007ee4" }],
+      "packages/sdk/src/remote/client.ts:1103-1105": [{ "text": "checkRunChoices(copy, threadId);", "sha": "dc77a0c840ce" }],
+      "packages/sdk/src/remote/client.ts:1778-1902": [{ "text": "const entry = await assistantEntry(assistantId, signal);", "sha": "86b5698ca036" }],
+      "packages/sdk/src/remote/client.ts:1827-1828": [{ "text": "return cronPages(sorted, offset, limit, false, options.signal);", "sha": "01a2c8a99a73" }],
+      "packages/sdk/src/remote/client.ts:1898": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/sdk/src/remote/client.ts:204-206": [{ "text": "* type State = { messages: string[]; count: number };", "sha": "e05d1d266329" }],
+      "packages/sdk/src/remote/client.ts:2199-2201": [{ "text": "", "sha": "ecd6b41102c7" }],
+      "packages/sdk/src/remote/types.ts:1549-1656": [{ "text": "", "sha": "18619e168945" }],
+      "packages/sdk/src/remote/types.ts:1627-1656": [{ "text": "", "sha": "d133772b0ffa" }],
+      "packages/sdk/src/remote/types.ts:3325-3329": [{ "text": "update(cronId: string, patch: RemoteCronUpdate, options?: RemoteCronOptions): Promise<RemoteCron>;", "sha": "881153b8adf5" }],
+      "packages/studio/src/runs/crons-shared.ts:87-140": [{ "text": "export function planCronUpdate(row: StudioCronRow, update: ReturnType<typeof parseStudioCronUpdate>, now: number): CronUpdatePlan {", "sha": "cc8542059cea" }],
+      "packages/studio/src/runs/crons.ts:195-210": [{ "text": "update(id: string, patch: ReturnType<typeof parseStudioCronUpdate>): StudioCronRow | undefined {", "sha": "ef2d5cbbf144" }],
+      "packages/studio/src/runs/crons.ts:431-444": [{ "text": "/** A cron as the API shows it: never its run request (its input), never a token. */", "sha": "d16f97cff6e5" }],
+      "packages/studio/src/threads/idempotency.ts:112-115": [{ "text": "if (row.fingerprint !== fingerprint) {", "sha": "482a317493c1" }],
+      "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
+      "packages/studio/src/threads/idempotency.ts:89-94": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "188379a175a3" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2561-2575": [{ "text": "\"\"\"", "sha": "a6e36d27d5f1" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:2901-2930": [{ "text": "if not isinstance(value, dict):", "sha": "128d579c68b1" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3058-3137": [{ "text": "if on_run_completed is not None:", "sha": "24e4f0f7ab9b" }],
+      "sdks/python/omega_client/src/omega_client/__init__.py:3333-3334": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
+    }
+  }
+}

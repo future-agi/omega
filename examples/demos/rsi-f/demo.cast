@@ -1,0 +1,8 @@
+{"version": 2, "width": 150, "height": 24, "timestamp": 1795880062, "env": {"SHELL": "/bin/bash", "TERM": null}, "title": "Omega learning loop (RSI demo, part f)"}
+[0.002214, "o", "$ node --import tsx examples/demos/rsi-f/demo.ts --live\r\n\r\n"]
+[27.461755, "o", "1. Eval on deepseek/deepseek-v4.1-flash-1017: 10 support questions, 0 passed, 10 failed -> 10 weak-task rows (5 shipping, 5 refunds)  [PASS]\r\n"]
+[36.162407, "o", "2. Smallest adaptation: memory/prompt/policy. Why: every failed judge is output.contains, which the loop reads as a missing fact, so the selector chose \"memory/prompt/policy\" (rank 0) as the smallest mode sufficient for every active signal in capability \"shipping\"  [PASS]\r\n3. Loop 1 (shipping): cohort of 5 rows, 3 train, 2 held out; candidate deepseek/deepseek-v4.1-flash-1017:omega-echo-aff2c119ff06bf49 built by omega-echo-trainer/v0  [PASS]\r\n"]
+[36.162464, "o", "4. Loop 1 gate: held-out 0/2 on the base model, 2/2 on the candidate; replay of 1 older task(s): promote -> PROMOTED  [PASS]\r\n"]
+[56.452219, "o", "5. Loop 2 (refunds): cohort of 5 rows, 3 train, 2 held out; candidate ...omega-echo-70011ae905932f62 built on loop 1's model  [PASS]\r\n6. Loop 2 gate: held-out 0/2 -> 2/2 (held-out gate: promote); replay of 3 older task(s): reject, regressed shipping, 2 of 3 failed -> REFUSED: forgetting caught by replay  [PASS]\r\n"]
+[56.452774, "o", "7. Loop 3 (same refund evidence): skipped-known-bad, 0 model calls; 1 refusal archived; still serving loop 1's model: yes  [PASS]\r\n"]
+[56.453683, "o", "Model calls: 23 of 300 allowed (live, deepseek/deepseek-v4.1-flash-1017 over OpenAI Chat Completions; recorded 23 replies to fixtures/live-run.json).\r\n"]

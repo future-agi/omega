@@ -1,0 +1,55 @@
+{
+  "$comment": "The repository's GitHub Actions policy, read by scripts/ci/workflow-policy/check.mjs on every pull request (security.yml, workflow-policy job). Every workflow starts from `permissions: {}`; each job names its own scopes; a write scope is allowed only where `writeScopes` names that workflow file and job. The publish block is read by the policy check and by scripts/ci/publish/*.mjs inside publish.yml: it names the only jobs that may hold `id-token: write`, the protected environments they must run in, and who may approve them. docs/maintainers/CI-SECURITY.md explains each rule and the owner steps.",
+  "schemaVersion": 1,
+  "workflowsDir": ".github/workflows",
+  "actionsLock": "scripts/ci/security/actions.lock.json",
+  "writeScopes": {
+    "docs-links.yml": {
+      "links": ["issues"]
+    },
+    "hub-discussions.yml": {
+      "ensure": ["discussions"]
+    },
+    "security.yml": {
+      "codeql": ["security-events"]
+    },
+    "docker-publish.yml": {
+      "docker-publish": ["packages"]
+    },
+    "publish.yml": {
+      "publish-npm": ["id-token"],
+      "publish-pypi-client": ["id-token"],
+      "publish-ghcr": ["packages", "id-token"],
+      "publish-github-release": ["contents"],
+      "publish-private-staging": ["id-token"]
+    }
+  },
+  "untrustedTriggers": ["pull_request", "pull_request_review", "pull_request_review_comment", "issues", "issue_comment", "discussion", "discussion_comment", "fork", "watch", "gollum"],
+  "forbiddenTriggers": ["pull_request_target", "workflow_run"],
+  "requiredChecks": {
+    "$comment": "The jobs the owner marks as required status checks in the default branch's ruleset (source: GitHub Actions), so that a red gate blocks the merge (READINESS L26; owner step 6 in docs/maintainers/CI-SECURITY.md). Keyed by workflow file, as job ids; GitHub names each check by the job's name: (its id when it has none). policy.test.mjs fails when a job that every pull request runs is missing here (a job with continue-on-error: true reports without gating, so it need not be listed), when a job here can be skipped or does not run on pull_request and merge_group, or when CI-SECURITY.md does not name a check.",
+    "ci.yml": ["verify", "docs-examples", "docs-outputs", "subagents-windows", "postgres", "live-containers", "memory-postgres", "docker-image", "hub", "browser-engines", "cli-bundle-update"],
+    "repository-hygiene.yml": ["repository-hygiene"],
+    "docker-publish.yml": ["docker-smoke"],
+    "security-gitleaks.yml": ["gitleaks"],
+    "security.yml": ["workflow-policy", "secrets", "dependencies", "sast"],
+    "version-policy.yml": ["api-reports"]
+  },
+  "publish": {
+    "workflow": "publish.yml",
+    "repository": "future-agi/omega",
+    "repositoryNote": "The canonical public repository (owner/name) the publish workflow may run in. The canonical public repository is future-agi/omega. npm trusted publishers are registered for this repository, this workflow file name and these environment names, so renaming any of them breaks the binding.",
+    "approvers": ["nik13"],
+    "approversSource": "The GitHub account the owner's machine is signed in as on 2026-10-20 (gh api user). The owner confirms it, and is the only release approver (nothing publishes without the owner's go).",
+    "tagPattern": "v*",
+    "environments": {
+      "npm": { "name": "npm-publish", "job": "publish-npm" },
+      "pypiClient": { "name": "pypi-publish", "job": "publish-pypi-client" },
+      "ghcr": { "name": "ghcr-publish", "job": "publish-ghcr" },
+      "githubRelease": { "name": "github-release", "job": "publish-github-release" },
+      "vscode": { "name": "vscode-publish", "job": "publish-vscode" },
+      "privateStaging": { "name": "private-staging", "job": "publish-private-staging" }
+    },
+    "approvalStep": "node scripts/ci/publish/verify-approval.mjs"
+  }
+}

@@ -1,0 +1,1 @@
+{"steps": [{"role": "agent", "action": "read", "target": "data/public/task.md"}]}

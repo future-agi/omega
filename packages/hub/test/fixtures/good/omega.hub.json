@@ -1,0 +1,17 @@
+{
+  "schema": "omega-hub/v1",
+  "id": "good",
+  "title": "An invoice auditor",
+  "tagline": "Checks each invoice line against the order and flags the ones that do not add up.",
+  "kind": "agent",
+  "cover": { "emoji": "🧾", "from": "yellow", "to": "gray" },
+  "author": { "github": "octocat", "name": "Octo Cat", "kind": "community" },
+  "tags": ["invoices", "audit"],
+  "difficulty": "starter",
+  "license": "MIT",
+  "added": "2026-10-05",
+  "models": { "keyless": "none", "live": [] },
+  "run": { "keyless": ["node", "main.mjs"] },
+  "test": "main.test.mjs",
+  "demo": { "cast": "demo.cast" }
+}

@@ -1,0 +1,145 @@
+{
+  "include": [
+    "_model-provider"
+  ],
+  "subcommands": {
+    "validate": "Check a workflow file for errors.",
+    "run": "Run a workflow and save the run.",
+    "eval-compare": "Compare two workflow eval runs and report regressions.",
+    "optimize": "Try workflow variants from an optimization plan and pick the best one.",
+    "adapt-communication": "Propose a better communication profile from a workflow eval result.",
+    "communication-policy": "Save, list and promote workflow communication policies.",
+    "communication-policy save": "Save a communication profile as a policy.",
+    "communication-policy promote-from-optimization": "Save and promote the communication profile an optimization picked.",
+    "communication-policy list": "List communication policies.",
+    "communication-policy promote": "Promote a communication policy.",
+    "dispatch-policy-receipt": "Save and read the receipts of dispatch policy promotions.",
+    "dispatch-policy-receipt save": "Save a dispatch policy promotion receipt.",
+    "dispatch-policy-receipt list": "List dispatch policy promotion receipts.",
+    "dispatch-policy-receipt get": "Show one receipt.",
+    "dispatch-policy-receipt materialize-memory": "Save what a receipt learned as memory.",
+    "list": "List saved workflow runs.",
+    "approvals": "List the approvals that waiting runs need.",
+    "approve": "Approve or reject a waiting run's approval and resume it.",
+    "get": "Show one workflow run.",
+    "evidence": "Show the evidence a workflow run recorded.",
+    "resume": "Resume a waiting run with a value.",
+    "expire": "Resume each waiting run past its deadline so its step takes its `onExpire` answer."
+  },
+  "subcommandFlags": {
+    "list": {
+      "--status": "List only runs with this status."
+    },
+    "communication-policy save": {
+      "--status": {
+        "summary": "The status to save the policy with.",
+        "default": "accepted"
+      }
+    },
+    "communication-policy list": {
+      "--status": "List only policies with this status."
+    },
+    "eval-compare": {
+      "--out": "Write the comparison to this file."
+    },
+    "dispatch-policy-receipt list": {
+      "--store": {
+        "summary": "The receipt store.",
+        "default": ".omega/workflow-dispatch-policy-promotion-receipts.json"
+      }
+    },
+    "dispatch-policy-receipt get": {
+      "--store": {
+        "summary": "The receipt store.",
+        "default": ".omega/workflow-dispatch-policy-promotion-receipts.json"
+      }
+    },
+    "dispatch-policy-receipt save": {
+      "--store": {
+        "summary": "The receipt store.",
+        "default": ".omega/workflow-dispatch-policy-promotion-receipts.json"
+      }
+    },
+    "dispatch-policy-receipt materialize-memory": {
+      "--store": {
+        "summary": "The receipt store.",
+        "default": ".omega/workflow-dispatch-policy-promotion-receipts.json"
+      }
+    },
+    "eval": {
+      "--repeats": {
+        "summary": "Run each case this many times, each in its own session. A case passes only when every run passes, and its score is the mean.",
+        "default": "1"
+      }
+    },
+    "optimize": {
+      "--repeats": {
+        "summary": "Run each eval case this many times per candidate. A case passes only when every run passes, and its score is the mean.",
+        "default": "1"
+      },
+      "--ship-cockpit-route-dispatch-plan": "A release scorecard, as `omega release report --out` writes it, whose route-dispatch remediation is folded into the communication profile before optimizing."
+    }
+  },
+  "flags": {
+    "--input": "The workflow's input text.",
+    "--input-json": "The workflow's input, as JSON.",
+    "--stream": "Print events as the run goes.",
+    "--server": "Run the workflow on this Omega server.",
+    "--run-store": {
+      "summary": "The workflow run store, a `.json` or `.sqlite` file.",
+      "default": ".omega/workflow-runs.json"
+    },
+    "--no-run-store": "Run without saving the run. It then does not show in `list`, `get` or `approvals`.",
+    "--suite": "The workflow eval suite to run.",
+    "--record-run": "Save the eval run in the eval store.",
+    "--save-suite": "Save the eval suite in the eval store.",
+    "--eval-store": "The eval store, a `.json` or `.sqlite` file.",
+    "--trace-out": "Write the trace events to this file.",
+    "--fail-on-regression": "Exit 1 on any regression.",
+    "--fail-on-critical": "Exit 1 on a critical regression.",
+    "--plan": "The workflow optimization plan.",
+    "--communication-profile": "A communication profile to apply before optimizing.",
+    "--communication-policy": "A saved communication policy to apply before optimizing, such as `latest`.",
+    "--selected-workflow-out": "Write the best workflow to this file.",
+    "--workflow-eval-result": "The workflow eval result to read, as `omega workflow eval --json` prints it.",
+    "--base-profile": "The communication profile to start from.",
+    "--profile-out": "Write the proposed profile to this file.",
+    "--profile": "The communication profile to save.",
+    "--adaptation": "Save the profile from an `adapt-communication` result.",
+    "--workflow-optimization-result": "Save the profile from a workflow optimization result.",
+    "--policy-id": "The policy's id.",
+    "--store": {
+      "summary": "The communication policy store.",
+      "default": ".omega/workflow-communication-policies.json"
+    },
+    "--release-id": "The release the policy is promoted for.",
+    "--reviewer": "Who reviewed the promotion, recorded with it.",
+    "--receipt": "The receipt file to save.",
+    "--candidate-id": "List only receipts of this candidate.",
+    "--route": "List only receipts of this route.",
+    "--memory-store": "The memory store to write to.",
+    "--scope": "The memory scope to write to, such as `agent`.",
+    "--agent-id": "The agent the memory belongs to.",
+    "--approval": "The id of the approval to decide.",
+    "--reject": "Reject the approval instead of approving it.",
+    "--reason": "Why, recorded with the decision.",
+    "--approver": "Which of your own names (the OS user, or `OMEGA_APPROVER`) to record as who decided; any other name is refused.",
+    "--release-claim": "Release a claim that an interrupted `approve` or `resume` left on the run.",
+    "--allow-unfingerprinted-checkpoint": "Resume a checkpoint written before graph fingerprints, unchecked; each such resume prints a warning.",
+    "--allow-graph-change": "Resume even though the checkpoint's graph fingerprint differs from the stored workflow's.",
+    "--checkpoint": "The checkpoint to resume from, or `latest`.",
+    "--value": "The value to resume with.",
+    "--value-json": "The value to resume with, as JSON.",
+    "--resume-key": "The key of the waiting step to resume.",
+    "--dry-run": "List the runs past their deadline and resume none."
+  },
+  "arguments": {
+    "omega.workflow.json": "The workflow file.",
+    "runId": "The workflow run's id. `omega workflow list` shows them.",
+    "policyRecordId": "The communication policy's id.",
+    "receiptId": "The receipt's id.",
+    "receipt.json": "The receipt file to save.",
+    "baselineWorkflowEvalRunId": "The workflow eval run to compare against.",
+    "candidateWorkflowEvalRunId": "The workflow eval run to compare."
+  }
+}

@@ -1,0 +1,290 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  modelStreamEventToJson,
+  type InMemoryTraceSink,
+  type JsonObject,
+  type ModelStreamEvent,
+  type RunOutput,
+  type ToolResult,
+  type TraceEvent,
+} from "@omega/core";
+import type { ChatActiveTurnActivity } from "../chat/active-turn-activity.js";
+import { isTransientChatError, retryDelayMs } from "../chat/retry-policy.js";
+import {
+  handleStreamRender,
+  renderToolResultCard,
+  toolCallRecordsFromModelStreamEvent,
+} from "../chat/stream-records.js";
+import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
+import { contentToText, writeOut } from "../chat/utils.js";
+
+export interface ChatCommandTurnRuntimeHooks {
+  readonly signal: AbortSignal;
+  readonly onTraceEvent: (event: TraceEvent) => void;
+  readonly onModelStreamEvent: (event: ModelStreamEvent, context?: { readonly runId: string; readonly streaming?: boolean; readonly provisional?: boolean }) => void;
+  readonly onToolResult: (result: ToolResult) => void;
+}
+
+/** Observe existing trace boundaries without publishing any draft/diagnostic content. The async
+ * scope isolates concurrent runs; the first run.started pins the foreground run, not its members.
+ * The original sink still owns storage and reads, and observer failures never fail execution.
+ */
+export function createChatCommandTurnTrace(sink: Pick<InMemoryTraceSink, "record" | "list">, summariesOnly = false) {
+  const scope = new AsyncLocalStorage<{
+    observe: (event: TraceEvent) => void;
+    runId?: string;
+    active: boolean;
+  }>();
+  return {
+    async record(event: TraceEvent): Promise<void> {
+      // Private trace detail is keyed by the original object. Do not retain it in chat history.
+      await sink.record(summariesOnly ? { ...event } : event);
+      const current = scope.getStore();
+      if (current === undefined || !current.active) return;
+      if (current.runId === undefined && event.kind === "run.started") current.runId = event.runId;
+      if (event.runId !== current.runId) return;
+      try { current.observe(event); } catch { /* Presentation is not an execution boundary. */ }
+    },
+    list: (traceId?: string) => sink.list(traceId),
+    async run<T>(observe: (event: TraceEvent) => void, operation: () => Promise<T>): Promise<T> {
+      const current = { observe, active: true };
+      return scope.run(current, async () => {
+        try { return await operation(); }
+        finally { current.active = false; }
+      });
+    },
+  };
+}
+
+export interface ChatCommandTurnRuntimeInput {
+  readonly run: (hooks: ChatCommandTurnRuntimeHooks) => Promise<RunOutput>;
+  readonly controller: AbortController;
+  readonly activity: ChatActiveTurnActivity;
+  readonly io: ChatCommandIo;
+  readonly json: boolean;
+  readonly eventStream?: Pick<ReturnType<typeof import("../event-stream.js").createEventStream>, "beginAttempt" | "trace" | "model" | "close">;
+  /** Keep masked tool-call arguments on the turn record (default true). */
+  readonly recordToolArguments?: boolean;
+  readonly turnRich: boolean;
+  readonly turnLiveStream: boolean;
+  readonly verboseTools: boolean;
+  readonly maxRetries: number;
+  readonly sleep: (ms: number) => Promise<void>;
+}
+
+export interface ChatCommandTurnRuntimeResult {
+  readonly attempt: number;
+  readonly events: readonly JsonObject[];
+  readonly toolCalls: readonly ChatToolCallRecord[];
+  readonly streamed: string;
+  readonly completedContent: string;
+  readonly output?: RunOutput;
+  readonly runError?: unknown;
+}
+
+export async function runChatCommandTurnRuntime(
+  input: ChatCommandTurnRuntimeInput,
+): Promise<ChatCommandTurnRuntimeResult> {
+  const events: JsonObject[] = [];
+  const toolCalls: ChatToolCallRecord[] = [];
+  let streamed = "";
+  let completedContent = "";
+  let output: RunOutput | undefined;
+  let runError: unknown;
+  let attempt = 0;
+
+  while (true) {
+    attempt += 1;
+    events.length = 0;
+    toolCalls.length = 0;
+    streamed = "";
+    completedContent = "";
+    runError = undefined;
+    output = undefined;
+
+    // The caller painted waiting first. A held stream supplies no started event until release,
+    // so start the live clock at the run boundary instead. Later live/held started is a no-op.
+    let modelActivityActive = !input.json;
+    let presentedTextInModelCall = false;
+    let repairTurn: number | undefined;
+    let foregroundRunId: string | undefined;
+    if (!input.json) input.activity.set({ phase: "thinking", attempt });
+
+    let activeAttempt = true;
+    input.eventStream?.beginAttempt(attempt);
+    try {
+      output = await input.run({
+        signal: input.controller.signal,
+        onTraceEvent: (event) => {
+          if (!activeAttempt) return;
+          if (input.eventStream !== undefined) {
+            if (event.kind === "run.started") foregroundRunId ??= event.runId;
+            input.eventStream.trace(event);
+          }
+          if (input.json || input.controller.signal.aborted) return;
+          if (event.kind === "model.adversarial_verify.refuted") {
+            // A missing judgement is not an objection, and exhaustion starts no repair.
+            repairTurn = event.data.exhausted === false && event.data.unavailableCapability === undefined &&
+              typeof event.data.turn === "number" ? event.data.turn : undefined;
+          } else if (event.kind === "model.requested") {
+            if (repairTurn !== undefined && typeof event.data.turn === "number" && event.data.turn > repairTurn) {
+              input.activity.stop();
+              writeOut(input.io, "  Check objected; starting a repair round.\n");
+              repairTurn = undefined;
+            }
+            presentedTextInModelCall = false;
+            modelActivityActive = true;
+            input.activity.set({ phase: "thinking", attempt, detail: "generating" });
+          } else if (event.kind === "model.responded" && event.data.hasToolCalls === false && !presentedTextInModelCall) {
+            // There is no verifier-start trace event. This includes checking and other post-model
+            // work; do not infer "verifying" from model.responded or from a held stream's silence.
+            modelActivityActive = true;
+            input.activity.set({ phase: "thinking", attempt, detail: "working" });
+          }
+        },
+        onModelStreamEvent: (event, context) => {
+          if (!activeAttempt || input.controller.signal.aborted) {
+            return;
+          }
+          if (input.eventStream !== undefined) {
+            // Core also delivers generate() as synthetic started/delta/completed callbacks.
+            // Forward released completion boundaries, but not synthetic deltas as live text.
+            if (!context || context.runId !== foregroundRunId || context.provisional === true) return;
+            if ((event.kind === "model.stream.delta" && context.streaming === true) ||
+                event.kind === "model.stream.completed" || event.kind === "model.stream.retracted") {
+              input.eventStream.model(event);
+            }
+            if (event.kind === "model.stream.retracted") {
+              streamed = "";
+              completedContent = "";
+            }
+          }
+          if (event.kind === "model.stream.completed") {
+            const completedText = contentToText(event.response?.content);
+            if (completedText.length > 0) {
+              completedContent = completedText;
+              presentedTextInModelCall = true;
+            }
+          }
+          if (event.kind === "model.stream.started") {
+            if (input.json) {
+              if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
+              return;
+            }
+            if (!modelActivityActive) {
+              modelActivityActive = true;
+              input.activity.set({ phase: "thinking", attempt });
+            }
+            return;
+          }
+          if (event.kind === "model.stream.delta" && contentToText(event.content).length > 0) {
+            presentedTextInModelCall = true;
+          }
+          const streamToolCalls = toolCallRecordsFromModelStreamEvent(event, { recordArguments: input.recordToolArguments !== false });
+          const completedWithOnlyToolCalls = event.kind === "model.stream.completed" &&
+            streamToolCalls.length > 0 &&
+            contentToText(event.response?.content).length === 0;
+          if (!input.json && !completedWithOnlyToolCalls) {
+            modelActivityActive = false;
+            input.activity.stop();
+          }
+          const newStreamToolCalls = streamToolCalls.filter((record) =>
+            !toolCalls.some((existing) => existing.id === record.id)
+          );
+          for (const record of newStreamToolCalls) {
+            if (!toolCalls.some((existing) => existing.id === record.id)) {
+              toolCalls.push(record);
+            }
+          }
+          if (input.json) {
+            if (input.eventStream === undefined) events.push(modelStreamEventToJson(event));
+            if (event.kind === "model.stream.delta" && event.content !== undefined) {
+              streamed += contentToText(event.content);
+            }
+            return;
+          }
+          handleStreamRender(event, input.io, (text) => {
+            streamed += text;
+          }, input.turnRich, input.turnLiveStream);
+          if (event.kind === "model.stream.retracted") {
+            // A held rejection retracts before the repair request is assembled. Keep a neutral
+            // clock running during that gap, without treating the withdrawn draft as live text.
+            modelActivityActive = true;
+            input.activity.set({ phase: "thinking", attempt, detail: "working" });
+          }
+          if (event.kind === "model.stream.tool_call" || (completedWithOnlyToolCalls && newStreamToolCalls.length > 0)) {
+            modelActivityActive = false;
+            const latestTool = newStreamToolCalls.at(-1) ?? streamToolCalls.at(-1);
+            input.activity.set({
+              phase: "tool",
+              toolName: latestTool?.name ?? "tool",
+              toolIndex: toolCalls.length,
+              toolCount: toolCalls.length,
+            });
+          }
+        },
+        onToolResult: (result) => {
+          if (!activeAttempt || input.controller.signal.aborted) {
+            return;
+          }
+          if (!input.json) {
+            modelActivityActive = false;
+            input.activity.stop();
+            writeOut(input.io, renderToolResultCard(result, { verbose: input.verboseTools }));
+            input.activity.set({
+              phase: "composing",
+              toolCount: toolCalls.length,
+            });
+          }
+        },
+      });
+    } catch (error) {
+      runError = error;
+    } finally {
+      // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
+      activeAttempt = false;
+      input.eventStream?.close();
+    }
+
+    if (input.controller.signal.aborted) {
+      break;
+    }
+    if (runError !== undefined && attempt <= input.maxRetries && isTransientChatError(runError)) {
+      input.activity.stop();
+      const detail = cutForDisplay(maskCaughtErrorText(runError, runError instanceof Error ? runError.message : String(runError)), 60);
+      if (!input.json) {
+        writeOut(input.io, `\n  ↻ transient error (${detail}); retrying ${attempt}/${input.maxRetries}…\n  `);
+      }
+      input.activity.set({
+        phase: "retrying",
+        attempt: attempt + 1,
+        detail,
+      });
+      await input.sleep(retryDelayMs(attempt));
+      // Legacy turn records clear failed-attempt data at the next loop boundary.
+      if (input.eventStream !== undefined && input.controller.signal.aborted) break;
+      input.activity.set({
+        phase: "waiting",
+        attempt: attempt + 1,
+      });
+      continue;
+    }
+    break;
+  }
+
+  return {
+    attempt,
+    events,
+    toolCalls,
+    streamed,
+    completedContent,
+    ...(output !== undefined ? { output } : {}),
+    ...(runError !== undefined ? { runError } : {}),
+  };
+}
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { maskCaughtErrorText } from "../environment-variable-name.js";
+
+// Display cuts are masked as cut. Imported last (hoisted) so the lines above keep their numbers.
+import { cutForDisplay } from "../display-cut.js";

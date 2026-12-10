@@ -1,0 +1,16 @@
+@media (prefers-contrast:more){
+  :root,:root[data-theme="light"]{--fg-soft:#2f343d;--border:#8c929c;--accent:#1f46b0}
+  :root[data-theme="dark"]{--fg-soft:#c9ced8;--border:#6b7280;--accent:#a9c1ff}
+  .ask,.code-block .copy{opacity:1}
+  a{text-decoration:underline}
+}
+@media (prefers-contrast:more) and (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--fg-soft:#c9ced8;--border:#6b7280;--accent:#a9c1ff}
+}
+@media (forced-colors:active){
+  .badge,.pill,.chip-surface,.chip-status,.ask,.card,.callout,.learn,.glance,.retired-banner,.page-actions>summary{border:1px solid CanvasText}
+  .code-block .ln.hl,.code-block .ln:target{forced-color-adjust:none;box-shadow:none;clip-path:none;outline:2px solid Highlight}
+  .code-anno::before,.code-notes li::before,.steps>.step::before{forced-color-adjust:none;background:Highlight;color:HighlightText}
+  a.term:hover .term-def,a.term:focus-visible .term-def{border:1px solid CanvasText}
+  :focus-visible{outline:2px solid Highlight}
+}

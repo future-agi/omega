@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/tools/computer-use-options.md": {
+      "packages/computer-use-provider/src/file-transfer.ts:12-35": [{ "text": "/** The most bytes one transfer moves, the same cap as the browser upload. */", "sha": "74853e3a592c" }],
+      "packages/computer-use-provider/src/file-transfer.ts:153-156": [{ "text": "export function checkDownloadIntegrity(stdout: Uint8Array, stderr: string): void {", "sha": "bed695b89c72" }],
+      "packages/computer-use-provider/src/file-transfer.ts:186-210": [{ "text": "'r=$(realpath -m -- \"$root\") || exit 1',", "sha": "cdfeb7dedaa2" }],
+      "packages/computer-use-provider/src/file-transfer.ts:212-226": [{ "text": "'[ -e \"$full\" ] || exit 13',", "sha": "f67de431e95d" }],
+      "packages/computer-use-provider/src/file-transfer.ts:38-59": [{ "text": "/** A path relative to the file root, or a thrown `invalid_path` error. */", "sha": "c637bf3401b8" }],
+      "packages/computer-use-provider/src/file-transfer.ts:63-78": [{ "text": "/**", "sha": "dda07bd60f5b" }],
+      "packages/computer-use-provider/src/file-transfer.ts:80-95": [{ "text": "/**", "sha": "b759fbf15da7" }],
+      "packages/computer-use-provider/src/sandbox-desktop.ts:23-27": [{ "text": "export type SandboxExec = (", "sha": "331d460ba9c6" }],
+      "packages/computer-use-provider/src/sandbox-provider-exec.ts:124-133": [{ "text": "/** The decoded body of the wrapper's output and the exit status in its trailer line, checked against the trailer's byte count; throws when the output was cut or is not what the wrapper prints. */", "sha": "258013c906a9" }],
+      "packages/computer-use-provider/src/sandbox-provider-exec.ts:28-84": [{ "text": "/**", "sha": "b53afa8baabf" }],
+      "packages/computer-use-provider/src/sandbox-provider-exec.ts:85-89": [{ "text": "} catch (error) {", "sha": "ba024134692a" }],
+      "packages/computer-use-provider/src/sandbox-provider-exec.ts:90-95": [{ "text": "// Each fault below carries the command's stderr, kept out of its message: a write that ran to its rename and printed its tag is proven by it.", "sha": "5f9ccf08b0ba" }],
+      "packages/computer-use-provider/src/sandbox-provider-exec.ts:98-105": [{ "text": "if (result.stdout.length > 0 || result.exitCode === 0) {", "sha": "e9ce7ab0ff06" }]
+    }
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "scope": "Existing pinned Omega PTY harness adapters; supported means an adapter exists, not that data, environments or the full official protocol are available.",
+  "suites": [
+    {
+      "id": "appworld",
+      "family": "appworld",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "blocked",
+      "limitations": "AppWorld execute/answer driver and required installed world material are not wired into this PTY harness.",
+      "builder": "diverse-agentic-corpus.mjs",
+      "builderExport": "buildAppWorldTasks"
+    },
+    {
+      "id": "assistantbench",
+      "family": "assistantbench",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "supported",
+      "limitations": "Official question_scorer adapter exists, but campaign-report has no grader provenance entry; never claim an official score. Requires staged validation rows and scorer Python.",
+      "builder": "diverse-agentic-corpus.mjs",
+      "builderExport": "buildAssistantBenchTasks"
+    },
+    {
+      "id": "bfcl",
+      "family": "bfcl",
+      "variant": null,
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Only the pinned single-turn AST categories are supported; requires checkout and official scorer Python.",
+      "builder": "bfcl-corpus.mjs",
+      "builderExport": "buildBfclTasks"
+    },
+    {
+      "id": "bigcodebench",
+      "family": "bigcodebench",
+      "variant": null,
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Pinned upstream row tests in isolated Docker; library dependencies and source rows must be staged.",
+      "builder": "coding-bench-corpus.mjs",
+      "builderExport": "buildCodingBenchTasks"
+    },
+    {
+      "id": "browsecomp",
+      "family": "browsecomp",
+      "variant": null,
+      "graderClass": "OURS",
+      "adapterStatus": "supported",
+      "limitations": "Local deterministic exact-match substitute for the official model judge; not an official BrowseComp score.",
+      "builder": "browsecomp-corpus.mjs",
+      "builderExport": "buildBrowseCompTasks"
+    },
+    {
+      "id": "evalplus-humanevalplus",
+      "family": "evalplus",
+      "variant": "humanevalplus",
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Selects only HumanEvalPlus records; official tests run in the existing Docker adapter.",
+      "builder": "coding-bench-corpus.mjs",
+      "builderExport": "buildCodingBenchTasks"
+    },
+    {
+      "id": "evalplus-mbppplus",
+      "family": "evalplus",
+      "variant": "mbppplus",
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Selects only MBPPPlus records; official tests run in the existing Docker adapter.",
+      "builder": "coding-bench-corpus.mjs",
+      "builderExport": "buildCodingBenchTasks"
+    },
+    {
+      "id": "gaia-validation",
+      "family": "gaia",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "supported",
+      "limitations": "Scorer is a JavaScript port of GAIA question_scorer; current campaign-report leaves GAIA UNKNOWN. Gated data and attachments required.",
+      "builder": "gaia-corpus.mjs",
+      "builderExport": "buildGaiaTasks"
+    },
+    {
+      "id": "jobbench",
+      "family": "jobbench",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "blocked",
+      "limitations": "Current adapter is an inventory stub; official judge execution is not wired.",
+      "builder": "jobbench-corpus.mjs",
+      "builderExport": "buildJobbenchTasks"
+    },
+    {
+      "id": "livecodebench",
+      "family": "livecodebench",
+      "variant": null,
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Pinned tests are referenced by cached byte slices; 1.25 GB source and runtime dependencies required. Missing material is BLOCKED.",
+      "builder": "coding-bench-corpus.mjs",
+      "builderExport": "buildCodingBenchTasks"
+    },
+    {
+      "id": "mcp-atlas",
+      "family": "mcp-atlas",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "blocked",
+      "limitations": "Current adapter blocks official judge-only scoring; a dataset download is not a runnable evaluator.",
+      "builder": "mcp-atlas-corpus.mjs",
+      "builderExport": "buildMcpAtlasTasks"
+    },
+    {
+      "id": "mle-bench",
+      "family": "mle-bench",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "blocked",
+      "limitations": "Current harness excludes all tasks pending competition data, compute and driven submission environments.",
+      "builder": "mle-bench-corpus.mjs",
+      "builderExport": "buildMleBenchTasks"
+    },
+    {
+      "id": "osworld-verified",
+      "family": "osworld-verified",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "blocked",
+      "limitations": "GUI VM and computer-use driver are not wired into this PTY harness.",
+      "builder": "osworld-verified-corpus.mjs",
+      "builderExport": "buildOsworldTasks"
+    },
+    {
+      "id": "spider2",
+      "family": "spider2",
+      "variant": null,
+      "graderClass": "PORT",
+      "adapterStatus": "supported",
+      "limitations": "Only local SQLite instances with gold result material are runnable; BigQuery/Snowflake tasks remain blocked. Ported scoring is not an official score.",
+      "builder": "diverse-agentic-corpus.mjs",
+      "builderExport": "buildSpider2Tasks"
+    },
+    {
+      "id": "swe-bench-verified",
+      "family": "swe-bench-verified",
+      "variant": null,
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Pinned upstream hidden tests and Docker TestSpec environment; downloaded parquet alone does not provision it.",
+      "builder": "swe-bench-verified-corpus.mjs",
+      "builderExport": "buildSweBenchVerifiedTasks"
+    },
+    {
+      "id": "tau2-bench",
+      "family": "tau2-telecom",
+      "variant": null,
+      "graderClass": "OURS",
+      "adapterStatus": "supported",
+      "limitations": "Existing PTY adapter covers the pinned telecom base split with deterministic local assertions; not the full official tau2 protocol or all domains.",
+      "builder": "build-corpus-10k.mjs",
+      "builderExport": "buildCorpus"
+    },
+    {
+      "id": "terminal-bench-2-1",
+      "family": "terminal-bench",
+      "variant": null,
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Source task hashes must match the harness lock; downloader pin may differ. Ordinary runs are non-promotional; release campaigns must use terminal-bench-release-clean-env.sh.",
+      "builder": "terminal-bench-corpus.mjs",
+      "builderExport": "buildTerminalBenchTasks"
+    },
+    {
+      "id": "toolathlon",
+      "family": "toolathlon",
+      "variant": null,
+      "graderClass": "OFFICIAL",
+      "adapterStatus": "supported",
+      "limitations": "Only local-pure tasks with upstream evaluation/main.py are supported; external-service tasks remain blocked.",
+      "builder": "toolathlon-corpus.mjs",
+      "builderExport": "buildToolathlonTasks"
+    },
+    {
+      "id": "webvoyager",
+      "family": "webvoyager",
+      "variant": null,
+      "graderClass": "OURS",
+      "adapterStatus": "supported",
+      "limitations": "Only the deterministic golden-answer subset is runnable. This is not the official vision/model judged score.",
+      "builder": "webvoyager-corpus.mjs",
+      "builderExport": "buildWebVoyagerTasks"
+    },
+    {
+      "id": "zclawbench",
+      "family": "zclawbench",
+      "variant": null,
+      "graderClass": "UNKNOWN",
+      "adapterStatus": "blocked",
+      "limitations": "The current adapter remains an inventory stub with no integrated official evaluator.",
+      "builder": "zclawbench-corpus.mjs",
+      "builderExport": "buildZclawbenchTasks"
+    }
+  ]
+}

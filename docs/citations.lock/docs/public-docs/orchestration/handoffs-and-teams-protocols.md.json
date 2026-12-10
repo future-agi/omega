@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/orchestration/handoffs-and-teams-protocols.md": {
+      "packages/core/src/communication-trace-summary.ts:475-644": [{ "text": "export function reviewCommunicationTrace(", "sha": "88deffa3e965" }],
+      "packages/core/src/framework.ts:1970-1988": [{ "text": "try { output = await lifecycle.hop(agent.id, chain, chain.length - 1, () => dispatch(leasedRunSpec(agent, backLimits), backDuration.signal === undefined ? back : { ...back, signal: backDuration.signal }, routedRuntimeSelectedToolPlanOptions(runtimeRunOptionsForAgent(this.runtime, agent, this.agents, handoffJournalOptions(this.runtime, this.agents, chain, applyHandoffRouteLimits(hopOptions, backLimits, this.runtime.spendBudget?.priceTable)))))); } finally { backDuration.dispose(); }", "sha": "3635ed51dc19" }],
+      "packages/core/src/framework.ts:2038-2098": [{ "text": "handoffTrailStep(this.agents, trail, chain, routeLimits);", "sha": "6f9c4f2e02ab" }],
+      "packages/core/src/framework.ts:3125-3136": [{ "text": "options: OmegaCommunicationReviewOptions", "sha": "00e30b18c97f" }],
+      "packages/core/src/framework.ts:3853-3859": [{ "text": "edges,", "sha": "040ca403087e" }],
+      "packages/core/src/framework.ts:4834-4912": [{ "text": "routerId: string,", "sha": "cceb9bc0ae84" }],
+      "packages/core/src/framework.ts:6593-6605": [{ "text": "function frameworkAgentReleasePolicy(", "sha": "f68021d556cb" }],
+      "packages/core/src/framework.ts:8120-8171": [{ "text": "/**", "sha": "c4cf4b202724" }],
+      "packages/core/src/framework.ts:8177-8196": [{ "text": "/** The run's `maxHandoffs`, which the resumed run counts its earlier hops against. */", "sha": "bbd3e0942607" }],
+      "packages/core/src/framework.ts:8677-8715": [{ "text": ": `the run ended on a handoff${to} that was not routed${typeof reason === \"string\" ? `: ${reason}` : \"\"} (metadata.handoffBlocked)`;", "sha": "4cd995e0d48f" }],
+      "packages/core/src/swarm-active-agent-store.ts:1-207": [{ "text": "import { createHash } from \"node:crypto\";", "sha": "ff6db61e5ae9" }],
+      "packages/core/src/swarm-session.ts:12-51": [{ "text": "/** Host-owned active-agent persistence; get/set receive an opaque, tenant-scoped session key. */", "sha": "02c652a5d88e" }],
+      "packages/core/src/swarm-session.ts:120-123": [{ "text": "const output = await run(input, { ...remaining, ...controls, ...scopes, sessionId, agentId });", "sha": "f1c4d192d155" }],
+      "packages/core/src/swarm-session.ts:53-58": [{ "text": "function activeAgentKey(sessionId: string, scopes: Record<string, string | undefined>): string {", "sha": "5862c10fda3b" }],
+      "packages/core/src/swarm-session.ts:60-92": [{ "text": "/**", "sha": "782ce61c5ea5" }],
+      "packages/core/src/swarm-session.ts:86-92": [{ "text": "const key = activeAgentKey(sessionId, scopes);", "sha": "d7402a20489a" }],
+      "packages/core/src/swarm-session.ts:93-128": [{ "text": "const agentId = stored != null && registered.has(stored) ? stored : defaultAgent;", "sha": "b9a27cef066b" }],
+      "packages/core/src/swarm.ts:102-125": [{ "text": "app,", "sha": "dbe551b5fd5f" }],
+      "packages/core/src/swarm.ts:128-243": [{ "text": "/**", "sha": "9a1864479f23" }],
+      "packages/core/src/swarm.ts:18-57": [{ "text": "/** Persists the last successful agent; get/set receive an opaque, tenant-scoped session key. */", "sha": "911eabf324a7" }],
+      "packages/core/src/swarm.ts:59-64": [{ "text": "function activeAgentKey(input: RunInput, sessionId: string): string {", "sha": "29a9f6caf53c" }],
+      "packages/core/src/swarm.ts:72-85": [{ "text": "export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm {", "sha": "247bc716450b" }],
+      "packages/core/src/swarm.ts:86-94": [{ "text": "const historyFilter = handoffHistory === \"last-turn\"", "sha": "829ec0be3811" }],
+      "packages/core/src/swarm.ts:95-126": [{ "text": "const app = createOmega({ ...options.app, agents, defaultAgent });", "sha": "d113c4902f2d" }],
+      "packages/core/src/verified-handoff.ts:136-221": [{ "text": "export interface MakeVerifiedHandoffInput {", "sha": "897c04e14c5d" }],
+      "packages/core/src/workflow-optimization.ts:952-1233": [{ "text": "export function workflowCommunicationOptimizationJudges(", "sha": "6c052a216d66" }],
+      "packages/core/src/workflow.ts:2839-2872": [{ "text": "throw maskedWorkflowToolRejection(error, thrown.error!);", "sha": "44e153ccb98f" }],
+      "packages/core/src/workflow.ts:3104": [{ "text": "// A \"stateless\" child's checkpoints are not persisted: nothing of it is kept.", "sha": "d86c472a6d3d" }]
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/59-proof-receipts-and-promotion-ledger/README.md": {
+      "packages/cli/src/os-command.ts:80-83": [{ "text": "function localOsServerCommandUnavailable(io: OsCommandIo): number {", "sha": "437e6714540a" }],
+      "packages/cli/src/proof-command.ts:271-287": [{ "text": "function proofReceiptRecordFilterFromArgs(args: readonly string[]): OmegaProofReceiptRecordFilter {", "sha": "3a3eadf2a741" }],
+      "packages/cli/src/proof-command.ts:304": [{ "text": "Proof receipts are portable evidence envelopes for visual, command, release, and governance gates. Supported protocols include omega-builder-visual-proof/v0 and omega-evidence-proof/v0. Store paths ending in .sqlite, .sqlite3, or .db use the native SQLite proof ledger. validate and summary always fail an edited receipt; with --require-integrity they also fail one that records no sha256 digest.", "sha": "902abbcbda12" }],
+      "packages/cli/src/proof-command.ts:56-88": [{ "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "5547a0559bd7" }],
+      "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "9096e8433521" }],
+      "packages/core/src/harness-os/promotion/engine.ts:165": [{ "text": "if (input.proofReceiptRefs !== undefined) decisionInput.proofReceiptRefs = input.proofReceiptRefs;", "sha": "bfda46a6a219" }],
+      "packages/core/src/harness-os/promotion/engine.ts:205-225": [{ "text": "export function decideRollback(input: DecideRollbackInput): PromotionDecision {", "sha": "de99d81750f7" }],
+      "packages/core/src/harness-os/promotion/engine.ts:265-291": [{ "text": "function composeRules(customRules: readonly PromotionRule[] | undefined): readonly PromotionRule[] {", "sha": "3c4ca1f6518e" }],
+      "packages/core/src/harness-os/promotion/engine.ts:294-315": [{ "text": "function runRule(rule: PromotionRule, context: PromotionRuleContext): PromotionRuleReport {", "sha": "1c1301450c5f" }],
+      "packages/core/src/harness-os/promotion/engine.ts:362-369": [{ "text": "function deriveDecision(", "sha": "0b3b1d8e2ddf" }],
+      "packages/core/src/harness-os/promotion/engine.ts:63-111": [{ "text": "export function evaluatePromotionPolicy(input: PromotionPolicyInput): PromotionPolicyEvaluation {", "sha": "ec032b2f7089" }],
+      "packages/core/src/harness-os/promotion/engine.ts:75": [{ "text": "const evaluatedAt = (input.now ?? nowIso)();", "sha": "94ba695c55ad" }],
+      "packages/core/src/harness-os/promotion/rules.ts:144-153": [{ "text": "export const BUILT_IN_PROMOTION_RULES: readonly PromotionRule[] = [", "sha": "76b8a728af86" }],
+      "packages/core/src/harness-os/promotion/rules.ts:176-186": [{ "text": "{", "sha": "2e2e36d334f3" }],
+      "packages/core/src/harness-os/promotion/rules.ts:239-258": [{ "text": "{", "sha": "340b81cce6cb" }],
+      "packages/core/src/harness-os/promotion/rules.ts:324-363": [{ "text": "{", "sha": "d0d1b1b10390" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger-postgres-store.ts:50": [{ "text": "export function createPromotionLedgerPostgresStore(options: PromotionLedgerPostgresStoreOptions): PromotionLedgerStore {", "sha": "9752dfcc3305" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger-sqlite-store.ts:40": [{ "text": "export function createPromotionLedgerSqliteStore(options: PromotionLedgerSqliteStoreOptions): PromotionLedgerStore {", "sha": "aed104bf47b9" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:133-173": [{ "text": "* is rehydrated from the last chained entry on disk, and each new decision is", "sha": "cbee7e3255a5" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:180-191": [{ "text": "const recordedAt = nowIso();", "sha": "0921bfc489be" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:203-209": [{ "text": "if (filePath === undefined) return append(decision);", "sha": "3c8916194a62" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:40": [{ "text": "import { createLockFile, lockOwnerIsGone, lockOwnerRecord, readLockFile, releaseLockFile, removeStaleLockFile } from \"../../lock-file.js\";", "sha": "aebe49143331" }],
+      "packages/core/src/proof-receipt-store.ts:223-224": [{ "text": "const fingerprint = stableFingerprint(omegaProofReceiptToJson(receipt));", "sha": "3a28198be6b1" }],
+      "packages/core/src/proof-receipt-store.ts:229": [{ "text": "passed: summary.passed,", "sha": "65b2e145f47a" }],
+      "packages/core/src/proof-receipt-store.ts:376-380": [{ "text": "function stableFingerprint(value: unknown): string {", "sha": "9276a113a21a" }],
+      "packages/core/src/proof-receipts.ts:341-358": [{ "text": "export function createOmegaEvidenceProofReceipt(input: OmegaEvidenceProofReceiptInput): OmegaEvidenceProofReceipt {", "sha": "7ed96300a830" }],
+      "packages/core/src/proof-receipts.ts:346": [{ "text": "const status = input.status ?? aggregateProofReceiptStatus(checks.map((check) => check.status));", "sha": "0ff30dbfff27" }],
+      "packages/core/src/proof-receipts.ts:526-531": [{ "text": "const failedChecks = checks.filter((check) => check.status === \"failed\").length;", "sha": "b29806c960a7" }],
+      "packages/core/src/proof-receipts.ts:556-572": [{ "text": "function normalizeProofReceiptCheck(check: OmegaVisualProofReceiptCheck, path: string): OmegaVisualProofReceiptCheck {", "sha": "1ef632968643" }],
+      "packages/core/src/proof-receipts.ts:764-775": [{ "text": "function aggregateProofReceiptStatus(statuses: readonly OmegaProofReceiptStatus[]): OmegaProofReceiptStatus {", "sha": "6c94aa258c1f" }],
+      "packages/memory/src/contracts.ts:1025-1027": [{ "text": "if (input.decision === \"promote\" && !groundTruthReceiptsAllowPromotion(groundTruthReceipts)) {", "sha": "5f769c6b5efe" }],
+      "packages/memory/src/contracts.ts:1030-1033": [{ "text": "id: optionalText(input.id) ?? createId(\"promo\"),", "sha": "9564a552ec0f" }],
+      "packages/memory/src/contracts.ts:291-300": [{ "text": "export type GroundTruthTrustTier = \"strong\" | \"medium\" | \"weak\";", "sha": "e583251531cb" }],
+      "packages/memory/src/contracts.ts:588-594": [{ "text": "export function createGroundTruthReceipt(input: GroundTruthReceiptInput): GroundTruthReceipt {", "sha": "9b72b1e28c72" }],
+      "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
+    }
+  }
+}

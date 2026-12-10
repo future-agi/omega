@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/plugins-and-packs-capability-packs.md": {
+      "packages/cli/src/capability-packs-command.ts:308-583": [{ "text": "async function capabilityPackInstall(args: string[]): Promise<number> {", "sha": "27048b902aef" }],
+      "packages/cli/src/capability-packs-command.ts:867-920": [{ "text": "async function capabilityPackActivationEvidenceFromArgs(", "sha": "2272aa272b74" }],
+      "packages/cli/src/skill-inventory.ts:54-80": [{ "text": "export async function collectSkillInventory(options: SkillInventoryOptions = {}): Promise<SkillInventory> {", "sha": "726cd9ec1170" }],
+      "packages/core/src/capability-packs.ts:1690-1730": [{ "text": "async function findCapabilitySkillFiles(root: string, maxDepth: number, maxFiles: number): Promise<string[]> {", "sha": "5c24bad2de1f" }],
+      "packages/core/src/capability-packs.ts:447-456": [{ "text": "const defaultInstallPolicy: Required<CapabilityPackInstallPolicy> = Object.freeze({", "sha": "69915b1e189f" }],
+      "packages/core/src/capability-packs.ts:460-525": [{ "text": "export async function readCapabilityPackFromDirectory(options: ReadCapabilityPackOptions): Promise<CapabilityPackManifest> {", "sha": "ad2776a325a8" }],
+      "packages/core/src/capability-packs.ts:545-620": [{ "text": "export function createCapabilityPackInstallPlan(", "sha": "377fc5240bc4" }]
+    }
+  }
+}

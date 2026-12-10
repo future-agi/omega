@@ -1,0 +1,620 @@
+{
+  "generatedBy": "generators/model-vendor-pages.mjs",
+  "standInKey": "stand-in-key",
+  "vendors": [
+    {
+      "slug": "together",
+      "id": "togetherai",
+      "name": "Together AI",
+      "kind": "hosted",
+      "model": "togetherai:meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      "modelName": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.together.xyz/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "TOGETHER_API_KEY",
+        "TOGETHER_AI_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "TOGETHER_API_KEY or TOGETHER_AI_API_KEY"
+      ]
+    },
+    {
+      "slug": "fireworks",
+      "id": "fireworks-ai",
+      "name": "Fireworks AI",
+      "kind": "hosted",
+      "model": "fireworks-ai:accounts/fireworks/models/gpt-oss-120b",
+      "modelName": "accounts/fireworks/models/gpt-oss-120b",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.fireworks.ai/inference/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "FIREWORKS_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "FIREWORKS_API_KEY"
+      ]
+    },
+    {
+      "slug": "nvidia-nim",
+      "id": "nvidia",
+      "name": "NVIDIA NIM",
+      "kind": "hosted",
+      "model": "nvidia:meta/llama-3.3-70b-instruct",
+      "modelName": "meta/llama-3.3-70b-instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "NVIDIA_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "NVIDIA_API_KEY"
+      ]
+    },
+    {
+      "slug": "cerebras",
+      "id": "cerebras",
+      "name": "Cerebras",
+      "kind": "hosted",
+      "model": "cerebras:gpt-oss-120b",
+      "modelName": "gpt-oss-120b",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.cerebras.ai/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "CEREBRAS_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "CEREBRAS_API_KEY"
+      ]
+    },
+    {
+      "slug": "perplexity",
+      "id": "perplexity",
+      "name": "Perplexity",
+      "kind": "hosted",
+      "model": "perplexity:sonar",
+      "modelName": "sonar",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.perplexity.ai/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "PERPLEXITY_API_KEY",
+        "PPLX_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "PERPLEXITY_API_KEY or PPLX_API_KEY"
+      ]
+    },
+    {
+      "slug": "hugging-face",
+      "id": "huggingface",
+      "name": "Hugging Face Inference Providers",
+      "kind": "hosted",
+      "model": "huggingface:openai/gpt-oss-120b",
+      "modelName": "openai/gpt-oss-120b",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://router.huggingface.co/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "HF_TOKEN",
+        "HUGGINGFACEHUB_API_TOKEN"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "HF_TOKEN or HUGGINGFACEHUB_API_TOKEN"
+      ]
+    },
+    {
+      "slug": "databricks",
+      "id": "databricks",
+      "name": "Databricks",
+      "kind": "hosted",
+      "model": "databricks:databricks-claude-sonnet-4-5",
+      "modelName": "databricks-claude-sonnet-4-5",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://dbc-0000.cloud.databricks.com/ai-gateway/mlflow/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "DATABRICKS_TOKEN"
+      ],
+      "urlEnv": [
+        "DATABRICKS_HOST"
+      ],
+      "standIn": {
+        "DATABRICKS_HOST": "https://dbc-0000.cloud.databricks.com/"
+      },
+      "needs": [
+        "DATABRICKS_HOST",
+        "DATABRICKS_TOKEN"
+      ]
+    },
+    {
+      "slug": "alibaba-qwen",
+      "id": "alibaba",
+      "name": "Alibaba Qwen (DashScope)",
+      "kind": "hosted",
+      "model": "alibaba:qwen-plus",
+      "modelName": "qwen-plus",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "DASHSCOPE_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "DASHSCOPE_API_KEY"
+      ]
+    },
+    {
+      "slug": "moonshot",
+      "id": "moonshotai",
+      "name": "Moonshot AI (Kimi)",
+      "kind": "hosted",
+      "model": "moonshotai:kimi-k2.6",
+      "modelName": "kimi-k2.6",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.moonshot.ai/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "MOONSHOT_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "MOONSHOT_API_KEY"
+      ]
+    },
+    {
+      "slug": "z-ai",
+      "id": "zai",
+      "name": "Z.AI (GLM)",
+      "kind": "hosted",
+      "model": "zai:glm-5.3",
+      "modelName": "glm-5.3",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.z.ai/api/paas/v4/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "ZHIPU_API_KEY",
+        "ZAI_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "ZHIPU_API_KEY or ZAI_API_KEY"
+      ]
+    },
+    {
+      "slug": "nebius",
+      "id": "nebius",
+      "name": "Nebius Token Factory",
+      "kind": "hosted",
+      "model": "nebius:meta-llama/Meta-Llama-3.1-70B-Instruct",
+      "modelName": "meta-llama/Meta-Llama-3.1-70B-Instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.tokenfactory.nebius.com/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "NEBIUS_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "NEBIUS_API_KEY"
+      ]
+    },
+    {
+      "slug": "baseten",
+      "id": "baseten",
+      "name": "Baseten Model APIs",
+      "kind": "hosted",
+      "model": "baseten:moonshotai/Kimi-K3",
+      "modelName": "moonshotai/Kimi-K3",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://inference.baseten.co/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "BASETEN_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "BASETEN_API_KEY"
+      ]
+    },
+    {
+      "slug": "upstage",
+      "id": "upstage",
+      "name": "Upstage (Solar)",
+      "kind": "hosted",
+      "model": "upstage:solar-pro4",
+      "modelName": "solar-pro4",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.upstage.ai/v1/solar/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "UPSTAGE_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "UPSTAGE_API_KEY"
+      ]
+    },
+    {
+      "slug": "oci-generative-ai",
+      "id": "oci",
+      "name": "OCI Generative AI",
+      "kind": "hosted",
+      "model": "oci:openai.gpt-oss-120b",
+      "modelName": "openai.gpt-oss-120b",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://inference.generativeai.us-chicago-1.oci.oraclecloud.com/openai/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "OCI_GENAI_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "OCI_GENAI_API_KEY"
+      ]
+    },
+    {
+      "slug": "cloudflare-workers-ai",
+      "id": "cloudflare-workers-ai",
+      "name": "Cloudflare Workers AI",
+      "kind": "hosted",
+      "model": "cloudflare-workers-ai:@cf/meta/llama-3.1-8b-instruct",
+      "modelName": "@cf/meta/llama-3.1-8b-instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.cloudflare.com/client/v4/accounts/acct0000/ai/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "CLOUDFLARE_API_KEY"
+      ],
+      "urlEnv": [
+        "CLOUDFLARE_ACCOUNT_ID"
+      ],
+      "standIn": {
+        "CLOUDFLARE_ACCOUNT_ID": "acct0000"
+      },
+      "needs": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_KEY"
+      ]
+    },
+    {
+      "slug": "snowflake-cortex",
+      "id": "snowflake-cortex",
+      "name": "Snowflake Cortex",
+      "kind": "hosted",
+      "model": "snowflake-cortex:openai-gpt-5",
+      "modelName": "openai-gpt-5",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://myorg-myacct.snowflakecomputing.com/api/v2/cortex/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "SNOWFLAKE_CORTEX_PAT"
+      ],
+      "urlEnv": [
+        "SNOWFLAKE_ACCOUNT"
+      ],
+      "standIn": {
+        "SNOWFLAKE_ACCOUNT": "myorg-myacct"
+      },
+      "needs": [
+        "SNOWFLAKE_ACCOUNT",
+        "SNOWFLAKE_CORTEX_PAT"
+      ]
+    },
+    {
+      "slug": "amazon-nova",
+      "id": "nova",
+      "name": "Amazon Nova",
+      "kind": "hosted",
+      "model": "nova:nova-2-lite-v1",
+      "modelName": "nova-2-lite-v1",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.nova.amazon.com/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "NOVA_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "NOVA_API_KEY"
+      ]
+    },
+    {
+      "slug": "ai21",
+      "id": "ai21",
+      "name": "AI21 Labs (Jamba)",
+      "kind": "hosted",
+      "model": "ai21:jamba-mini",
+      "modelName": "jamba-mini",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.ai21.com/studio/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "AI21_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "AI21_API_KEY"
+      ]
+    },
+    {
+      "slug": "crusoe",
+      "id": "crusoe",
+      "name": "Crusoe Managed Inference",
+      "kind": "hosted",
+      "model": "crusoe:meta-llama/Llama-3.3-70B-Instruct",
+      "modelName": "meta-llama/Llama-3.3-70B-Instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.inference.crusoecloud.com/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "CRUSOE_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "CRUSOE_API_KEY"
+      ]
+    },
+    {
+      "slug": "digitalocean-gradient",
+      "id": "digitalocean",
+      "name": "DigitalOcean Gradient AI",
+      "kind": "hosted",
+      "model": "digitalocean:llama3.3-70b-instruct",
+      "modelName": "llama3.3-70b-instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://inference.do-ai.run/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "DIGITALOCEAN_ACCESS_TOKEN"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "DIGITALOCEAN_ACCESS_TOKEN"
+      ]
+    },
+    {
+      "slug": "sarvam",
+      "id": "sarvam",
+      "name": "Sarvam AI",
+      "kind": "hosted",
+      "model": "sarvam:sarvam-105b",
+      "modelName": "sarvam-105b",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.sarvam.ai/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "SARVAM_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "SARVAM_API_KEY"
+      ]
+    },
+    {
+      "slug": "modelscope",
+      "id": "modelscope",
+      "name": "ModelScope",
+      "kind": "hosted",
+      "model": "modelscope:Qwen/Qwen3-32B",
+      "modelName": "Qwen/Qwen3-32B",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api-inference.modelscope.cn/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "MODELSCOPE_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "MODELSCOPE_API_KEY"
+      ]
+    },
+    {
+      "slug": "minimax",
+      "id": "minimax",
+      "name": "MiniMax",
+      "kind": "hosted",
+      "model": "minimax:MiniMax-M2.7",
+      "modelName": "MiniMax-M2.7",
+      "protocol": "anthropic",
+      "expectedUrl": "https://api.minimax.io/anthropic/v1/messages",
+      "header": "x-api-key",
+      "keyEnv": [
+        "MINIMAX_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "MINIMAX_API_KEY"
+      ]
+    },
+    {
+      "slug": "volcengine-ark",
+      "id": "volcengine",
+      "name": "Volcengine Ark (Doubao)",
+      "kind": "hosted",
+      "model": "volcengine:doubao-seed-1-6-250615",
+      "modelName": "doubao-seed-1-6-250615",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "ARK_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "ARK_API_KEY"
+      ]
+    },
+    {
+      "slug": "siliconflow",
+      "id": "siliconflow",
+      "name": "SiliconFlow",
+      "kind": "hosted",
+      "model": "siliconflow:Qwen/Qwen3-32B",
+      "modelName": "Qwen/Qwen3-32B",
+      "protocol": "openai-compatible",
+      "expectedUrl": "https://api.siliconflow.com/v1/chat/completions",
+      "header": "authorization",
+      "keyEnv": [
+        "SILICONFLOW_API_KEY"
+      ],
+      "urlEnv": [],
+      "standIn": {},
+      "needs": [
+        "SILICONFLOW_API_KEY"
+      ]
+    },
+    {
+      "slug": "vllm",
+      "id": "vllm",
+      "name": "vLLM",
+      "kind": "local",
+      "model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "modelName": "Qwen/Qwen2.5-0.5B-Instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "http://127.0.0.1:8000/v1/chat/completions",
+      "header": null,
+      "keyEnv": [],
+      "urlEnv": [
+        "VLLM_BASE_URL"
+      ],
+      "standIn": {},
+      "baseUrl": "http://127.0.0.1:8000/v1",
+      "needs": [
+        "VLLM_BASE_URL"
+      ]
+    },
+    {
+      "slug": "llama-cpp",
+      "id": "llama-cpp",
+      "name": "llama.cpp server",
+      "kind": "local",
+      "model": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+      "modelName": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+      "protocol": "openai-compatible",
+      "expectedUrl": "http://127.0.0.1:8080/v1/chat/completions",
+      "header": null,
+      "keyEnv": [],
+      "urlEnv": [
+        "LLAMA_CPP_BASE_URL"
+      ],
+      "standIn": {},
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "needs": [
+        "LLAMA_CPP_BASE_URL"
+      ]
+    },
+    {
+      "slug": "lm-studio",
+      "id": "lmstudio",
+      "name": "LM Studio",
+      "kind": "local",
+      "model": "qwen2.5-7b-instruct",
+      "modelName": "qwen2.5-7b-instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "http://127.0.0.1:1234/v1/chat/completions",
+      "header": null,
+      "keyEnv": [],
+      "urlEnv": [
+        "LMSTUDIO_BASE_URL"
+      ],
+      "standIn": {},
+      "baseUrl": "http://127.0.0.1:1234/v1",
+      "needs": [
+        "LMSTUDIO_BASE_URL"
+      ]
+    },
+    {
+      "slug": "localai",
+      "id": "localai",
+      "name": "LocalAI",
+      "kind": "local",
+      "model": "qwen3-0.6b",
+      "modelName": "qwen3-0.6b",
+      "protocol": "openai-compatible",
+      "expectedUrl": "http://127.0.0.1:8080/v1/chat/completions",
+      "header": null,
+      "keyEnv": [],
+      "urlEnv": [
+        "LOCALAI_BASE_URL"
+      ],
+      "standIn": {},
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "needs": [
+        "LOCALAI_BASE_URL"
+      ]
+    },
+    {
+      "slug": "tgi",
+      "id": "tgi",
+      "name": "Hugging Face TGI",
+      "kind": "local",
+      "model": "tgi",
+      "modelName": "tgi",
+      "protocol": "openai-compatible",
+      "expectedUrl": "http://127.0.0.1:8080/v1/chat/completions",
+      "header": null,
+      "keyEnv": [],
+      "urlEnv": [
+        "TGI_BASE_URL"
+      ],
+      "standIn": {},
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "needs": [
+        "TGI_BASE_URL"
+      ]
+    },
+    {
+      "slug": "xinference",
+      "id": "xinference",
+      "name": "Xinference",
+      "kind": "local",
+      "model": "qwen2.5-instruct",
+      "modelName": "qwen2.5-instruct",
+      "protocol": "openai-compatible",
+      "expectedUrl": "http://127.0.0.1:9997/v1/chat/completions",
+      "header": null,
+      "keyEnv": [],
+      "urlEnv": [
+        "XINFERENCE_BASE_URL"
+      ],
+      "standIn": {},
+      "baseUrl": "http://127.0.0.1:9997/v1",
+      "needs": [
+        "XINFERENCE_BASE_URL"
+      ]
+    }
+  ]
+}

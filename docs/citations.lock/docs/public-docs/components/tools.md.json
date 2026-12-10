@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/components/tools.md": {
+      "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
+      "packages/core/src/framework.ts:5406-5418": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
+      "packages/core/src/mcp.ts:4064-4107": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "7e971f682b9e" }],
+      "packages/core/src/openapi.ts:2065-2089": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
+      "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
+      "packages/core/src/runtime.ts:7007-7034": [{ "text": "finalizationPending = true;", "sha": "3084c3bcf2a8" }],
+      "packages/core/src/runtime.ts:7036-7076": [{ "text": "completionAuditActive,", "sha": "7617b233daa6" }],
+      "packages/core/src/runtime.ts:7082-7091": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
+      "packages/core/src/runtime.ts:7096-7139": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7140-7187": [{ "text": "content: JSON.stringify(result.content)", "sha": "8bbf1c9f56ca" }],
+      "packages/core/src/runtime.ts:7418-7430": [{ "text": "// reading a schema error about fields it did send.", "sha": "aff3326e8995" }],
+      "packages/core/src/runtime.ts:7510-7555": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "672c92deac46" }],
+      "packages/core/src/runtime.ts:7641-7678": [{ "text": "}", "sha": "a800e70079b3" }],
+      "packages/core/src/runtime.ts:7684-7728": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "eb681f0e552f" }],
+      "packages/core/src/runtime.ts:8126-8160": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "21645f5505f1" }],
+      "packages/core/src/runtime.ts:8216-8225": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
+      "packages/core/src/tools.ts:634-654": [{ "text": "if (tool && this.options.validateInput) {", "sha": "e5e2dd808748" }],
+      "packages/core/src/tools.ts:941-946": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
+    }
+  }
+}

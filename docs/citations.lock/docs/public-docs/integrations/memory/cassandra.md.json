@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/cassandra.md": {
+      "examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54": [{ "text": "test(", "sha": "12321d92bbb7" }],
+      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/runtime.ts:10291-10292": [{ "text": "scope: record.scope,", "sha": "c6efeaa131b1" }],
+      "packages/core/src/runtime.ts:9206-9281": [{ "text": "// Reset run-level turn trackers so the fresh attempt starts clean.", "sha": "2dd22f054838" }],
+      "packages/memory/src/backends/memory-cassandra-client.ts:134-177": [{ "text": "/** A refused handshake leaves a connection no statement can use. Reject what is pending with the", "sha": "d54dcec6cb22" }],
+      "packages/memory/src/backends/memory-cassandra-client.ts:23-38": [{ "text": "* What this deliberately is: enough of protocol v4 to run the driver's statement set (DDL,", "sha": "22c77a796bb8" }],
+      "packages/memory/src/backends/memory-cassandra-client.ts:29-37": [{ "text": "* Stated limits, decided rather than discovered: no PREPARE (unprepared QUERY only — the all-text", "sha": "5a75857e3059" }],
+      "packages/memory/src/backends/memory-cassandra-client.ts:48-68": [{ "text": "export interface CassandraClientOptions {", "sha": "47affade73f8" }],
+      "packages/memory/src/backends/memory-cassandra-frames.ts:262-264": [{ "text": "export type CqlResult =", "sha": "69ac5fbc2d29" }],
+      "packages/memory/src/backends/memory-cassandra.docker.test.ts:196-212": [{ "text": "describe.skipIf(!authReady)(\"CassandraMemoryStore with PasswordAuthenticator (real daemon)\", () => {", "sha": "fbbee4c138b0" }],
+      "packages/memory/src/backends/memory-cassandra.docker.test.ts:75-179": [{ "text": "describe.skipIf(!live)(\"CassandraMemoryStore conformance (real daemon)\", () => {", "sha": "8bbe847b41f5" }],
+      "packages/memory/src/backends/memory-cassandra.ts:107": [{ "text": "const KEYSPACE_GRAMMAR = /^[a-z_][a-z0-9_]{0,47}$/i;", "sha": "ffb3b7dba781" }],
+      "packages/memory/src/backends/memory-cassandra.ts:126-152": [{ "text": "private constructor(client: CassandraCqlClient, private readonly options: CassandraStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "9b89c2f0ad43" }],
+      "packages/memory/src/backends/memory-cassandra.ts:154-177": [{ "text": "static async open(options: CassandraStoreOptions = {}): Promise<CassandraMemoryStore> {", "sha": "6fa060de7cc5" }],
+      "packages/memory/src/backends/memory-cassandra.ts:219-221": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-cassandra.ts:227-238": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "caad0303e2d9" }],
+      "packages/memory/src/backends/memory-cassandra.ts:245-271": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "305ce5d4bed1" }],
+      "packages/memory/src/backends/memory-cassandra.ts:275-293": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "f3daba298756" }],
+      "packages/memory/src/backends/memory-cassandra.ts:295-298": [{ "text": "private async loadAll(): Promise<MemoryRecord[]> {", "sha": "0fdaad05eb2c" }],
+      "packages/memory/src/backends/memory-cassandra.ts:295-320": [{ "text": "private async loadAll(): Promise<MemoryRecord[]> {", "sha": "bfa338a81274" }],
+      "packages/memory/src/backends/memory-cassandra.ts:324-363": [{ "text": "async indexVectors(): Promise<number> {", "sha": "ee977c867bbe" }],
+      "packages/memory/src/backends/memory-cassandra.ts:369-413": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "f23f2bf21611" }],
+      "packages/memory/src/backends/memory-cassandra.ts:48-76": [{ "text": "* ## Schema (fixed tables in an injectable keyspace; tenancy by a bound `prefix` column)", "sha": "1c23abc4017d" }],
+      "packages/memory/src/backends/memory-cassandra.ts:78-102": [{ "text": "export interface CassandraStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "667679c9392e" }],
+      "packages/memory/src/stores/memory.ts:10919-10927": [{ "text": "} else {", "sha": "e8a3e7275104" }],
+      "packages/memory/src/stores/memory.ts:274-283": [{ "text": "/**", "sha": "d8bbc2f1fe56" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }],
+      "packages/memory/src/stores/memory.ts:6071-6077": [{ "text": "const lines: string[] = [];", "sha": "e570706533d4" }],
+      "packages/memory/src/types.ts:1056-1060": [{ "text": "/**", "sha": "90d7a8be5f1a" }],
+      "packages/memory/src/types.ts:1097-1101": [{ "text": "/**", "sha": "7ae365dc9d02" }, { "text": "/**", "sha": "7ae365dc9d02" }],
+      "scripts/memory-live/run-sql-stores.sh:144-199": [{ "text": "page_server() { # page_server <store> <password> <limit flags...>: run the page's `docker run` command", "sha": "6a2b36b89c57" }],
+      "scripts/memory-live/run-sql-stores.sh:273-292": [{ "text": "run_cassandra() {", "sha": "06ae5b4ebe3f" }]
+    }
+  }
+}

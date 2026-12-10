@@ -1,0 +1,31 @@
+// The ports' effect: rejected messages are not sent, "summarize" messages arrive as one chunk,
+// admitted ones word for word; maxChunks caps how many older messages are kept at all.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { withReplay } from "@omega/core/testing";
+import { HISTORY, main } from "./relevance-ports.ts";
+import { answer } from "./replies.ts";
+
+test("the relevance judge and chunker shape the older part of the request", async () => {
+  const exchanges = [answer("01", "It launches on 12 May."), answer("02", "I do not know.")];
+  const { requests } = await withReplay({ exchanges }, main);
+  const anchor = "Read the report page by page, then summarise it.\n\n[ANCHOR:GOAL] What do we know about the launch?";
+
+  // Default maxChunks (12): the weather turns are dropped, the budget turns become one chunk, and
+  // the launch date is sent word for word; the last 2 messages (keepRecent) are never judged.
+  assert.equal(
+    requests[0]!.view.system,
+    `${anchor}\n\n[CHUNK coversIds=msg-0,msg-1] ${HISTORY[0]!.content} ${HISTORY[1]!.content}`
+  );
+  assert.deepEqual(requests[0]!.view.messages.map((m) => m.text), [
+    "The launch is on 12 May.",
+    "Noted the launch date.",
+    "What do we know about the launch?"
+  ]);
+  // maxChunks 1: only the first older message the judge keeps survives, oldest first.
+  assert.equal(requests[1]!.view.system, `${anchor}\n\n[CHUNK coversIds=msg-0] ${HISTORY[0]!.content}`);
+  assert.deepEqual(requests[1]!.view.messages.map((m) => m.text), [
+    "Noted the launch date.",
+    "What do we know about the launch?"
+  ]);
+});

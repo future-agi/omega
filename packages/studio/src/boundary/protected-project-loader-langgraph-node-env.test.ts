@@ -1,0 +1,62 @@
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { discoverStudioProject } from "../project/manifest.js";
+import { createProtectedProjectLoaderForTest, stopProtectedProjectBridges } from "./protected-project-loader.js";
+
+vi.mock("./private-runtime-bridge.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./private-runtime-bridge.js")>(),
+  lifecycleFor: () => ({
+    assertLive: () => undefined,
+    assertDrained: () => undefined,
+    afterAwait: (_ticket: unknown, _states: unknown, pending: Promise<unknown>) => pending,
+    view: () => ({ generationId: 1 }),
+    ticketRequest: () => "langgraph-node-env-test"
+  }),
+  protectedImportsFor: () => ({ callProject: (_ticket: unknown, action: () => unknown) => action(), importFile: async () => { throw new Error("Expected the Node bridge to import the module"); } })
+}));
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each([1, 2])("passes inline values and shell overrides to %i selected Node LangGraph children at import", async (count) => {
+  vi.stubEnv("OMEGA_DEPLOY_NAME", "");
+  vi.stubEnv("OMEGA_BRIDGE_ENV_PASSTHROUGH", undefined);
+  vi.stubEnv("STUDIO_GRAPH_INLINE", undefined);
+  vi.stubEnv("STUDIO_GRAPH_OVERRIDE", "synthetic-shell-value");
+  vi.stubEnv("STUDIO_GRAPH_UNDECLARED", "synthetic-unlisted-value");
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), "studio-langgraph-node-env-")));
+  const env = { STUDIO_GRAPH_INLINE: "synthetic-inline-value", STUDIO_GRAPH_OVERRIDE: "synthetic-placeholder" };
+  const graphs = Object.fromEntries(Array.from({ length: count }, (_, i) => [`graph${i}`, `./graph${i}.mjs:graph`]));
+  try {
+    await writeFile(path.join(root, "langgraph.json"), JSON.stringify({ graphs, env }));
+    for (const name of Object.keys(graphs)) {
+      // The selected module records its import environment before the runtime looks up the export.
+      // This isolates the handoff from LangGraph SDK installation and graph execution.
+      await writeFile(path.join(root, `${name}.mjs`), `
+        import { writeFileSync } from 'node:fs';
+        writeFileSync(${JSON.stringify(`${name}-env.json`)}, JSON.stringify({
+          inline: process.env.STUDIO_GRAPH_INLINE,
+          override: process.env.STUDIO_GRAPH_OVERRIDE,
+          unrelated: process.env.STUDIO_GRAPH_UNDECLARED ?? null
+        }));
+      `);
+    }
+    const loader = createProtectedProjectLoaderForTest({} as never, { ...process.env });
+    const beforeImport = vi.fn(async (_values: readonly string[], _exact?: readonly string[]) => undefined);
+    const { project } = await loader.load({} as never, discoverStudioProject(root), { beforeImport });
+    expect(project.entries.map(({ id, loadError }) => [id, loadError?.code]))
+      .toEqual(Object.keys(graphs).map((id) => [id, "export_not_found"]));
+    const masked = expect.arrayContaining([...Object.values(env), "synthetic-shell-value"]);
+    expect(beforeImport).toHaveBeenCalledWith(masked, masked);
+    for (const name of Object.keys(graphs)) {
+      expect(JSON.parse(await readFile(path.join(root, `${name}-env.json`), "utf8"))).toEqual({
+        inline: env.STUDIO_GRAPH_INLINE, override: "synthetic-shell-value", unrelated: null
+      });
+    }
+    expect(process.env["STUDIO_GRAPH_INLINE"]).toBeUndefined();
+  } finally {
+    await stopProtectedProjectBridges({} as never, {} as never);
+    await rm(root, { recursive: true, force: true });
+  }
+});

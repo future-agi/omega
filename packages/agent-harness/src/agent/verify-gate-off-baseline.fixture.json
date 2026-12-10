@@ -1,0 +1,717 @@
+{
+  "requests": [
+    {
+      "agent": {
+        "id": "harness-lean",
+        "name": "Omega Harness Agent",
+        "instructions": "You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format.",
+        "model": "gate-default-script",
+        "tools": [
+          "file_write",
+          "shell"
+        ],
+        "sandbox": {
+          "mode": "none"
+        }
+      },
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format."
+        },
+        {
+          "role": "user",
+          "content": "Write answer.txt."
+        }
+      ],
+      "tools": [
+        {
+          "name": "file_write",
+          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "string",
+                "enum": [
+                  "utf8",
+                  "base64"
+                ],
+                "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "annotations": {
+              "title": "Write file",
+              "readOnly": false,
+              "destructive": true,
+              "idempotent": true,
+              "openWorld": false,
+              "risk": "high",
+              "dataClasses": [
+                "workspace",
+                "local-file"
+              ],
+              "approval": {
+                "mode": "never",
+                "reason": "full-access agent: unrestricted file writes"
+              },
+              "permissions": [
+                {
+                  "id": "workspace.read",
+                  "label": "Read workspace files",
+                  "surface": "workspace",
+                  "grants": [
+                    "read"
+                  ],
+                  "scope": "workspace",
+                  "reason": "Inspect files inside the approved workspace.",
+                  "risk": "low",
+                  "duration": "session"
+                },
+                {
+                  "id": "workspace.write",
+                  "label": "Write workspace files",
+                  "surface": "workspace",
+                  "grants": [
+                    "write"
+                  ],
+                  "scope": "workspace",
+                  "reason": "Create or update files inside the approved workspace.",
+                  "risk": "high",
+                  "duration": "per-call"
+                }
+              ],
+              "evidence": {
+                "required": true,
+                "kinds": [
+                  "path",
+                  "content_preview",
+                  "diff",
+                  "permission_decision"
+                ],
+                "maxPreviewChars": 40000
+              },
+              "provenance": {
+                "kind": "local",
+                "source": "@omega/core/personal-tools"
+              },
+              "metadata": {
+                "builtInToolId": "personal.files",
+                "connectorId": "tool.files",
+                "adapter": "core-sandbox",
+                "surfaces": [
+                  "workspace",
+                  "filesystem"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "shell",
+          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "description": "The bash command line to run (evaluated by `bash -lc`)."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory (default the sandbox root)."
+              },
+              "timeoutMs": {
+                "type": "number"
+              },
+              "stdin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "annotations": {
+              "title": "Shell",
+              "destructive": true,
+              "openWorld": true,
+              "risk": "high",
+              "permissions": [
+                {
+                  "id": "shell.exec",
+                  "label": "Run a shell command",
+                  "surface": "terminal",
+                  "grants": [
+                    "execute"
+                  ],
+                  "scope": "sandbox",
+                  "reason": "Execute an arbitrary command line.",
+                  "risk": "high",
+                  "duration": "per-call"
+                },
+                {
+                  "id": "shell.network",
+                  "label": "Reach the network",
+                  "surface": "network",
+                  "grants": [
+                    "network"
+                  ],
+                  "scope": "network",
+                  "reason": "A command line may make network requests.",
+                  "risk": "high",
+                  "duration": "per-call"
+                },
+                {
+                  "id": "shell.fswrite",
+                  "label": "Write files",
+                  "surface": "filesystem",
+                  "grants": [
+                    "write"
+                  ],
+                  "scope": "sandbox",
+                  "reason": "A command line may create or modify files.",
+                  "risk": "high",
+                  "duration": "per-call"
+                }
+              ],
+              "approval": {
+                "mode": "never",
+                "reason": "full-access agent: unrestricted shell"
+              }
+            }
+          }
+        }
+      ],
+      "modalities": [
+        "text"
+      ]
+    },
+    {
+      "agent": {
+        "id": "harness-lean",
+        "name": "Omega Harness Agent",
+        "instructions": "You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format.",
+        "model": "gate-default-script",
+        "tools": [
+          "file_write",
+          "shell"
+        ],
+        "sandbox": {
+          "mode": "none"
+        }
+      },
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format."
+        },
+        {
+          "role": "user",
+          "content": "Write answer.txt."
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "write-1",
+              "name": "file_write",
+              "arguments": {
+                "path": "answer.txt",
+                "content": "42\n"
+              }
+            }
+          ],
+          "metadata": {
+            "omegaMemoryAtMs": 0
+          }
+        },
+        {
+          "role": "tool",
+          "name": "file_write",
+          "toolCallId": "write-1",
+          "content": "{\"path\":\"answer.txt\",\"bytes\":3,\"evidence\":{\"path\":\"answer.txt\"}}"
+        }
+      ],
+      "tools": [
+        {
+          "name": "file_write",
+          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "string",
+                "enum": [
+                  "utf8",
+                  "base64"
+                ],
+                "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "annotations": {
+              "title": "Write file",
+              "readOnly": false,
+              "destructive": true,
+              "idempotent": true,
+              "openWorld": false,
+              "risk": "high",
+              "dataClasses": [
+                "workspace",
+                "local-file"
+              ],
+              "approval": {
+                "mode": "never",
+                "reason": "full-access agent: unrestricted file writes"
+              },
+              "permissions": [
+                {
+                  "id": "workspace.read",
+                  "label": "Read workspace files",
+                  "surface": "workspace",
+                  "grants": [
+                    "read"
+                  ],
+                  "scope": "workspace",
+                  "reason": "Inspect files inside the approved workspace.",
+                  "risk": "low",
+                  "duration": "session"
+                },
+                {
+                  "id": "workspace.write",
+                  "label": "Write workspace files",
+                  "surface": "workspace",
+                  "grants": [
+                    "write"
+                  ],
+                  "scope": "workspace",
+                  "reason": "Create or update files inside the approved workspace.",
+                  "risk": "high",
+                  "duration": "per-call"
+                }
+              ],
+              "evidence": {
+                "required": true,
+                "kinds": [
+                  "path",
+                  "content_preview",
+                  "diff",
+                  "permission_decision"
+                ],
+                "maxPreviewChars": 40000
+              },
+              "provenance": {
+                "kind": "local",
+                "source": "@omega/core/personal-tools"
+              },
+              "metadata": {
+                "builtInToolId": "personal.files",
+                "connectorId": "tool.files",
+                "adapter": "core-sandbox",
+                "surfaces": [
+                  "workspace",
+                  "filesystem"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "shell",
+          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "description": "The bash command line to run (evaluated by `bash -lc`)."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory (default the sandbox root)."
+              },
+              "timeoutMs": {
+                "type": "number"
+              },
+              "stdin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "annotations": {
+              "title": "Shell",
+              "destructive": true,
+              "openWorld": true,
+              "risk": "high",
+              "permissions": [
+                {
+                  "id": "shell.exec",
+                  "label": "Run a shell command",
+                  "surface": "terminal",
+                  "grants": [
+                    "execute"
+                  ],
+                  "scope": "sandbox",
+                  "reason": "Execute an arbitrary command line.",
+                  "risk": "high",
+                  "duration": "per-call"
+                },
+                {
+                  "id": "shell.network",
+                  "label": "Reach the network",
+                  "surface": "network",
+                  "grants": [
+                    "network"
+                  ],
+                  "scope": "network",
+                  "reason": "A command line may make network requests.",
+                  "risk": "high",
+                  "duration": "per-call"
+                },
+                {
+                  "id": "shell.fswrite",
+                  "label": "Write files",
+                  "surface": "filesystem",
+                  "grants": [
+                    "write"
+                  ],
+                  "scope": "sandbox",
+                  "reason": "A command line may create or modify files.",
+                  "risk": "high",
+                  "duration": "per-call"
+                }
+              ],
+              "approval": {
+                "mode": "never",
+                "reason": "full-access agent: unrestricted shell"
+              }
+            }
+          }
+        }
+      ],
+      "modalities": [
+        "text"
+      ]
+    },
+    {
+      "agent": {
+        "id": "harness-lean",
+        "name": "Omega Harness Agent",
+        "instructions": "You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format.",
+        "model": "gate-default-script",
+        "tools": [
+          "file_write",
+          "shell"
+        ],
+        "sandbox": {
+          "mode": "none"
+        }
+      },
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format."
+        },
+        {
+          "role": "user",
+          "content": "Write answer.txt."
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "write-1",
+              "name": "file_write",
+              "arguments": {
+                "path": "answer.txt",
+                "content": "42\n"
+              }
+            }
+          ],
+          "metadata": {
+            "omegaMemoryAtMs": 0
+          }
+        },
+        {
+          "role": "tool",
+          "name": "file_write",
+          "toolCallId": "write-1",
+          "content": "{\"path\":\"answer.txt\",\"bytes\":3,\"evidence\":{\"path\":\"answer.txt\"}}"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "shell-1",
+              "name": "shell",
+              "arguments": {
+                "command": "ls"
+              }
+            }
+          ],
+          "metadata": {
+            "omegaMemoryAtMs": 0
+          }
+        },
+        {
+          "role": "tool",
+          "name": "shell",
+          "toolCallId": "shell-1",
+          "content": "{\"exitCode\":0,\"timedOut\":false,\"stdout\":\"answer.txt\\npackage.json\\n\",\"stderr\":\"\",\"evidence\":{\"commandLine\":[\"bash\",\"-lc\",\"ls\"]}}"
+        }
+      ],
+      "tools": [
+        {
+          "name": "file_write",
+          "description": "Write a file inside the active sandbox. `content` is UTF-8 text by default. For a binary file (PNG, JPEG, PDF, XLSX, ZIP), set encoding to \"base64\" and send the file's bytes as standard base64 (at most 16 MiB decoded).",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "string",
+                "enum": [
+                  "utf8",
+                  "base64"
+                ],
+                "description": "\"utf8\" (default) writes content as text; \"base64\" writes the bytes it encodes."
+              }
+            },
+            "required": [
+              "path",
+              "content"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "annotations": {
+              "title": "Write file",
+              "readOnly": false,
+              "destructive": true,
+              "idempotent": true,
+              "openWorld": false,
+              "risk": "high",
+              "dataClasses": [
+                "workspace",
+                "local-file"
+              ],
+              "approval": {
+                "mode": "never",
+                "reason": "full-access agent: unrestricted file writes"
+              },
+              "permissions": [
+                {
+                  "id": "workspace.read",
+                  "label": "Read workspace files",
+                  "surface": "workspace",
+                  "grants": [
+                    "read"
+                  ],
+                  "scope": "workspace",
+                  "reason": "Inspect files inside the approved workspace.",
+                  "risk": "low",
+                  "duration": "session"
+                },
+                {
+                  "id": "workspace.write",
+                  "label": "Write workspace files",
+                  "surface": "workspace",
+                  "grants": [
+                    "write"
+                  ],
+                  "scope": "workspace",
+                  "reason": "Create or update files inside the approved workspace.",
+                  "risk": "high",
+                  "duration": "per-call"
+                }
+              ],
+              "evidence": {
+                "required": true,
+                "kinds": [
+                  "path",
+                  "content_preview",
+                  "diff",
+                  "permission_decision"
+                ],
+                "maxPreviewChars": 40000
+              },
+              "provenance": {
+                "kind": "local",
+                "source": "@omega/core/personal-tools"
+              },
+              "metadata": {
+                "builtInToolId": "personal.files",
+                "connectorId": "tool.files",
+                "adapter": "core-sandbox",
+                "surfaces": [
+                  "workspace",
+                  "filesystem"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "shell",
+          "description": "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "description": "The bash command line to run (evaluated by `bash -lc`)."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory (default the sandbox root)."
+              },
+              "timeoutMs": {
+                "type": "number"
+              },
+              "stdin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "annotations": {
+              "title": "Shell",
+              "destructive": true,
+              "openWorld": true,
+              "risk": "high",
+              "permissions": [
+                {
+                  "id": "shell.exec",
+                  "label": "Run a shell command",
+                  "surface": "terminal",
+                  "grants": [
+                    "execute"
+                  ],
+                  "scope": "sandbox",
+                  "reason": "Execute an arbitrary command line.",
+                  "risk": "high",
+                  "duration": "per-call"
+                },
+                {
+                  "id": "shell.network",
+                  "label": "Reach the network",
+                  "surface": "network",
+                  "grants": [
+                    "network"
+                  ],
+                  "scope": "network",
+                  "reason": "A command line may make network requests.",
+                  "risk": "high",
+                  "duration": "per-call"
+                },
+                {
+                  "id": "shell.fswrite",
+                  "label": "Write files",
+                  "surface": "filesystem",
+                  "grants": [
+                    "write"
+                  ],
+                  "scope": "sandbox",
+                  "reason": "A command line may create or modify files.",
+                  "risk": "high",
+                  "duration": "per-call"
+                }
+              ],
+              "approval": {
+                "mode": "never",
+                "reason": "full-access agent: unrestricted shell"
+              }
+            }
+          }
+        }
+      ],
+      "modalities": [
+        "text"
+      ]
+    }
+  ],
+  "transcript": [
+    "system:You are Omega, a rigorous autonomous agent. Solve the given task END-TO-END using your tools: inspect before acting, verify every claim by execution or direct observation, and state the final answer plainly. Never claim success you have not verified. When the task asks for a specific output format, produce exactly that format.",
+    "user:Write answer.txt.",
+    "assistant:",
+    "tool:{\"path\":\"answer.txt\",\"bytes\":3,\"evidence\":{\"path\":\"answer.txt\"}}",
+    "assistant:",
+    "tool:{\"exitCode\":0,\"timedOut\":false,\"stdout\":\"answer.txt\\npackage.json\\n\",\"stderr\":\"\",\"evidence\":{\"commandLine\":[\"bash\",\"-lc\",\"ls\"]}}"
+  ],
+  "traceKinds": [
+    "run.started",
+    "agent.contract.evaluated",
+    "run.checkpointed",
+    "model.requested",
+    "model.responded",
+    "tool.started",
+    "tool.finished",
+    "model.requested",
+    "model.responded",
+    "tool.started",
+    "tool.finished",
+    "model.requested",
+    "model.responded",
+    "run.finished"
+  ],
+  "resultKeys": [
+    "artifacts",
+    "endedAtMs",
+    "executionCompositionAttestation",
+    "output",
+    "startedAtMs",
+    "status",
+    "surfaceParityAttestation",
+    "taskId",
+    "toolCalls",
+    "toolFailures",
+    "toolsUsed",
+    "transcriptRef",
+    "turns"
+  ]
+}

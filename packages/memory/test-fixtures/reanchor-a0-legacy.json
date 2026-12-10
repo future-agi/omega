@@ -1,0 +1,112 @@
+{
+  "about": "A log and a head written by the release with plain erased digests and a clear priorHead in its re-anchor (store key: 32 bytes of 0x07, synthetic). Value: synthetic Ana, Bo.",
+  "recorded": {
+    "version": "sha256-v2",
+    "hashes": [
+      "8400edcc9ce7f731e42f4d72840c5402873cf36f6dc673dfa6cbee0e883b66ca",
+      "9f5f54e8331a951b6fed7d69ae4f783392ff8296bca4d1b3498ed0b152fcd5be",
+      "be222f53772b6e9b50257d71b5d8632cea41fde4540a88ad21275524a6259572"
+    ],
+    "head": "be222f53772b6e9b50257d71b5d8632cea41fde4540a88ad21275524a6259572"
+  },
+  "operations": [
+    {
+      "id": "memop_e4f8a0cc-9ecd-4099-9371-0fd227fea2d4",
+      "kind": "record.put",
+      "createdAt": "2026-11-24T08:15:10.737Z",
+      "memoryId": "mem_5c9b2317-7f4f-4cf8-b806-a7c4835dc363",
+      "after": {
+        "id": "mem_5c9b2317-7f4f-4cf8-b806-a7c4835dc363",
+        "kind": "semantic",
+        "scope": "workspace",
+        "workspaceId": "w",
+        "content": "Ana likes tea",
+        "tags": [
+          "Ana"
+        ],
+        "importance": 0.5,
+        "createdAt": "2026-11-24T08:15:10.638Z",
+        "updatedAt": "2026-11-24T08:15:10.638Z",
+        "metadata": {
+          "omegaRetentionClass": "operational"
+        }
+      }
+    },
+    {
+      "id": "memop_f8de8a34-3b5d-4f86-ad44-cb7581c8c4c1",
+      "kind": "record.put",
+      "createdAt": "2026-11-24T08:15:10.827Z",
+      "memoryId": "mem_8066c94b-ff95-4346-a2a2-f2e25235b6a4",
+      "metadata": {
+        "redacted": true,
+        "afterSha256": "d7edb20747d6e58fb52640afa07fd3dced4a87799572d5068c150e00d08e1ca7"
+      }
+    },
+    {
+      "id": "memop_2012366f-72c3-4f26-a977-91734f56e78f",
+      "kind": "snapshot.create",
+      "createdAt": "2026-11-24T08:15:10.836Z",
+      "after": {
+        "id": "memv_7ac4cad6",
+        "fingerprint": "7ac4cad6",
+        "generatedAt": "2026-11-24T08:15:10.834Z",
+        "records": [
+          {
+            "kind": "record",
+            "id": "mem_5c9b2317-7f4f-4cf8-b806-a7c4835dc363",
+            "updatedAt": "2026-11-24T08:15:10.638Z",
+            "fingerprint": "0de1a20a",
+            "metadata": {
+              "scope": "workspace",
+              "kind": "semantic",
+              "tags": [
+                "Ana"
+              ]
+            }
+          },
+          {
+            "id": "mem_8066c94b-ff95-4346-a2a2-f2e25235b6a4",
+            "redacted": true
+          }
+        ],
+        "blocks": [],
+        "operationsThrough": "memop_f8de8a34-3b5d-4f86-ad44-cb7581c8c4c1",
+        "stats": {
+          "records": 2,
+          "blocks": 0,
+          "operations": 2
+        }
+      },
+      "metadata": {
+        "erasedRecordIds": [
+          "mem_8066c94b-ff95-4346-a2a2-f2e25235b6a4"
+        ]
+      }
+    },
+    {
+      "id": "memop_431800e5-7d64-44ce-b622-e7603c4f2bdb",
+      "kind": "record.delete",
+      "createdAt": "2026-11-24T08:15:10.848Z",
+      "memoryId": "mem_8066c94b-ff95-4346-a2a2-f2e25235b6a4",
+      "metadata": {
+        "redacted": true,
+        "beforeSha256": "d7edb20747d6e58fb52640afa07fd3dced4a87799572d5068c150e00d08e1ca7"
+      }
+    },
+    {
+      "id": "memop_628e0863-fa7d-49f1-822c-4719309033ec",
+      "kind": "record.delete",
+      "createdAt": "2026-11-24T08:15:10.858Z",
+      "metadata": {
+        "op": "chain_reanchor",
+        "reason": "erase",
+        "count": 1,
+        "lastRewritten": 2,
+        "priorHead": "8bb313113124f2e805f6dfeef1fa48a8f6c8393dc381d14a82f46a1ad63c18e4",
+        "newHead": "cf52fc35d670ed0ed633fbc0c63e712bbff60877599798519a7fd206f98d8dc2",
+        "mac": "ef44c134a1d95e36fd277a18c57dbfb3277eaab8845896b9dcccf897b174eed0",
+        "macKey": "store"
+      }
+    }
+  ]
+}

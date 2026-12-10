@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/tools/browser-sessions.md": {
+      "packages/browser-tools-provider/src/browser-tab-manager.ts:5-18": [{ "text": "* It maintains an ORDERED list of every page in the context — including popups / new windows the page itself", "sha": "69680f388861" }],
+      "packages/browser-tools-provider/src/cdp-takeover.ts:6-21": [{ "text": "* Over one `page.context().newCDPSession(page)` it exposes three capabilities, all headless-capable:", "sha": "5ceb9b991b7f" }],
+      "packages/browser-tools-provider/src/human-browsing-profile.ts:117-251": [{ "text": "export function detectBrowserChallenge(observation: {", "sha": "86f610e88bb5" }],
+      "packages/browser-tools-provider/src/navigation-repetition.ts:54-109": [{ "text": "export class BrowserNavigationRepetitionTracker {", "sha": "be4c4eeb81d1" }],
+      "packages/browser-tools-provider/src/semantic-progress.ts:25-47": [{ "text": "export class BrowserSemanticProgressTracker {", "sha": "e46517918637" }],
+      "packages/browser-tools-provider/src/session-provider.ts:1085-1108": [{ "text": "async recordNavigate(sessionId: string, url: string, options: { title?: string; reason?: string; dialog?: BrowserNativeDialog } = {}): Promise<BrowserNavigation> {", "sha": "da2a59e0b7bf" }],
+      "packages/browser-tools-provider/src/session-provider.ts:434-484": [{ "text": "export interface PlaywrightBrowserSessionProviderOptions {", "sha": "7e2d2f986026" }],
+      "packages/browser-tools-provider/src/session-provider.ts:729": [{ "text": "export class PlaywrightBrowserSessionProvider implements BrowserSessionProvider {", "sha": "cbdd35e2ce66" }],
+      "packages/core/src/harness-os/agent-browser/conformance.ts:46-55": [{ "text": "export interface RunBrowserSessionConformanceOptions {", "sha": "5306af8b0fb1" }],
+      "packages/core/src/harness-os/agent-browser/conformance.ts:62-230": [{ "text": "export async function runBrowserSessionConformance(", "sha": "61ba17e36a86" }],
+      "packages/core/src/harness-os/agent-browser/content-screen.ts:33-38": [{ "text": "export type BrowserContentClass =", "sha": "84c52665ea9d" }],
+      "packages/core/src/harness-os/agent-browser/governance.ts:57-151": [{ "text": "export interface BrowserGovernanceConfig {", "sha": "e3c4b742090e" }],
+      "packages/core/src/harness-os/agent-browser/governance.ts:57-72": [{ "text": "export interface BrowserGovernanceConfig {", "sha": "a36ead75a948" }],
+      "packages/core/src/harness-os/agent-browser/human-action-log.ts:122-243": [{ "text": "export class HumanActionLog {", "sha": "e21b642586fd" }],
+      "packages/core/src/harness-os/agent-browser/in-memory-provider.ts:81": [{ "text": "export class InMemoryBrowserSessionProvider implements BrowserSessionProvider {", "sha": "17f8e5f86dd0" }],
+      "packages/core/src/harness-os/agent-browser/login-detect.ts:86-102": [{ "text": "export function detectLoginWall(input: LoginWallInput): LoginWallResult {", "sha": "4afc5bca551f" }],
+      "packages/core/src/harness-os/agent-browser/provider.ts:127-163": [{ "text": "export interface BrowserSessionProvider {", "sha": "b9bb21a48350" }],
+      "packages/core/src/harness-os/agent-browser/provider.ts:174-188": [{ "text": "/** Options for {@link InMemoryBrowserSessionProvider}. */", "sha": "3732af9dff59" }],
+      "packages/core/src/harness-os/agent-browser/state-store.ts:88-118": [{ "text": "export interface AgentBrowserJsonlStateStoreOptions {", "sha": "f3b8e23ea5ca" }],
+      "packages/core/src/harness-os/agent-browser/state-store.ts:96-110": [{ "text": "export function createAgentBrowserJsonlStateStore(", "sha": "9eb3f89e0781" }]
+    }
+  }
+}

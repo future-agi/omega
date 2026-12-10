@@ -1,0 +1,168 @@
+{
+  "schema": {
+    "version": 1,
+    "case": "Each case has a unique id; files, dirs and symlinks default to empty arrays. max_bytes and max_files are optional numeric bundler limits.",
+    "paths": "Tree paths are relative POSIX paths with no empty, dot or dot-dot components. Symlink targets are passed verbatim and resolved relative to the link's parent by the OS.",
+    "files": "Each file has path, exactly one of text (UTF-8) or base64 (standard padded Base64), and optional executable (default false). All fixture secret-like files contain only fixture-not-a-secret.",
+    "construction": "In a fresh empty root, create dirs recursively in listed order; then files in listed order, creating parents and chmod to 0755 if executable, otherwise 0644; then symlinks in listed order, creating parents. Never follow fixture links while constructing the tree. No duplicate or conflicting paths.",
+    "vectors": "Successful vectors contain files and excluded in JS traversal order, contentSha256, sha256 and tarBase64. Errors replace every occurrence of the temporary root with <root>."
+  },
+  "cases": [
+    {
+      "id": "nested-binary-empty-executable",
+      "dirs": ["empty", "src/deep/empty"],
+      "files": [
+        {"path": "src/deep/data.bin", "base64": "AAECA/7/"},
+        {"path": "README.txt", "text": "fixture project\n"},
+        {"path": "src/main.py", "text": "print('café')\n"},
+        {"path": "bin/run", "text": "#!/bin/sh\necho fixture\n", "executable": true},
+        {"path": "empty.txt", "text": ""}
+      ]
+    },
+    {
+      "id": "every-exclusion-and-nested-directories",
+      "files": [
+        {"path": "main.py", "text": "fixture\n"},
+        {"path": ".DS_Store", "text": "fixture-not-a-secret"},
+        {"path": "Thumbs.db", "text": "fixture-not-a-secret"},
+        {"path": ".env", "text": "fixture-not-a-secret"},
+        {"path": ".env.", "text": "fixture-not-a-secret"},
+        {"path": ".env.local", "text": "fixture-not-a-secret"},
+        {"path": ".env.example", "text": "fixture-not-a-secret"},
+        {"path": ".env.example.backup", "text": "fixture-not-a-secret"},
+        {"path": ".ENV", "text": "fixture-not-a-secret"},
+        {"path": ".npmrc", "text": "fixture-not-a-secret"},
+        {"path": ".netrc", "text": "fixture-not-a-secret"},
+        {"path": ".pypirc", "text": "fixture-not-a-secret"},
+        {"path": "id_rsa", "text": "fixture-not-a-secret"},
+        {"path": "id_ecdsa", "text": "fixture-not-a-secret"},
+        {"path": "id_ed25519", "text": "fixture-not-a-secret"},
+        {"path": "id_rsa.pub", "text": "fixture-not-a-secret"},
+        {"path": "cert.pem", "text": "fixture-not-a-secret"},
+        {"path": "cert.PEM", "text": "fixture-not-a-secret"},
+        {"path": "cert.key", "text": "fixture-not-a-secret"},
+        {"path": "cert.p12", "text": "fixture-not-a-secret"},
+        {"path": "cert.pfx", "text": "fixture-not-a-secret"},
+        {"path": "cert.jks", "text": "fixture-not-a-secret"},
+        {"path": "cert.keystore", "text": "fixture-not-a-secret"},
+        {"path": "cert.pem.txt", "text": "fixture-not-a-secret"},
+        {"path": "cert.pem\n", "text": "fixture-not-a-secret"},
+        {"path": "cert.Key", "text": "fixture-not-a-secret"},
+        {"path": "cert.keyſtore", "text": "fixture-not-a-secret"},
+        {"path": ".omega/state.txt", "text": "fixture-not-a-secret"},
+        {"path": "node_modules/dependency/index.js", "text": "fixture-not-a-secret"},
+        {"path": ".git/config.txt", "text": "fixture-not-a-secret"},
+        {"path": ".hg/store.txt", "text": "fixture-not-a-secret"},
+        {"path": ".svn/state.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/.omega/state.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/node_modules/dependency/index.js", "text": "fixture-not-a-secret"},
+        {"path": "src/.git/config.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/.hg/store.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/.svn/state.txt", "text": "fixture-not-a-secret"},
+        {"path": "src/.env.local", "text": "fixture-not-a-secret"},
+        {"path": "src/.env.example", "text": "fixture-not-a-secret"},
+        {"path": "src/main.py", "text": "fixture\n"}
+      ],
+      "symlinks": [{"path": ".omega/ignored-link", "target": "missing"}]
+    },
+    {
+      "id": "utf16-order-combining-and-astral",
+      "files": [
+        {"path": "０.txt", "text": "fullwidth"},
+        {"path": ".txt", "text": "private-use"},
+        {"path": "😀.txt", "text": "astral"},
+        {"path": "é.txt", "text": "composed"},
+        {"path": "é.txt", "text": "combining"},
+        {"path": "src/０.txt", "text": "nested-fullwidth"},
+        {"path": "src/😀.txt", "text": "nested-astral"}
+      ]
+    },
+    {
+      "id": "first-fitting-prefix-split",
+      "files": [
+        {"path": "prefix-01234567890123456789012345678901234567890123456789/nested-0123456789012345678901234567890123456789/leaf.txt", "text": "split fixture\n"}
+      ]
+    },
+    {
+      "id": "unsplittable-long-file-name",
+      "files": [
+        {"path": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789.txt", "text": "too long for the tar name field"}
+      ]
+    },
+    {
+      "id": "file-and-directory-name-kinds",
+      "files": [
+        {"path": ".git", "text": "fixture-not-a-secret"},
+        {"path": ".env/main.py", "text": "fixture-not-a-secret"},
+        {"path": "folder/node_modules", "text": "ordinary file"},
+        {"path": "folder/.omega", "text": "ordinary file"},
+        {"path": "cert.PEM/main.py", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "symlink-to-file-refused",
+      "files": [{"path": "real.txt", "text": "fixture"}],
+      "symlinks": [{"path": "link.txt", "target": "real.txt"}]
+    },
+    {
+      "id": "symlink-directory-refused-before-exclusion",
+      "dirs": ["real"],
+      "files": [{"path": "real/main.py", "text": "fixture"}],
+      "symlinks": [{"path": ".omega", "target": "real"}]
+    },
+    {
+      "id": "broken-secret-symlink-refused",
+      "symlinks": [{"path": ".env", "target": "missing"}]
+    },
+    {"id": "empty-project"},
+    {"id": "only-empty-directories", "dirs": ["one/two", "three"]},
+    {
+      "id": "only-excluded-files",
+      "files": [
+        {"path": ".env", "text": "fixture-not-a-secret"},
+        {"path": "node_modules/ignored.txt", "text": "fixture-not-a-secret"}
+      ]
+    },
+    {
+      "id": "max-files-exceeded",
+      "max_files": 1,
+      "files": [
+        {"path": ".env", "text": "fixture-not-a-secret"},
+        {"path": "a.txt", "text": "a"},
+        {"path": "b.txt", "text": "b"}
+      ]
+    },
+    {
+      "id": "max-bytes-exceeded",
+      "max_bytes": 2,
+      "files": [
+        {"path": ".env", "text": "fixture-not-a-secret"},
+        {"path": "a.txt", "text": "é"},
+        {"path": "b.txt", "text": "b"}
+      ]
+    },
+    {
+      "id": "byte-limit-before-file-limit",
+      "max_bytes": 0,
+      "max_files": 0,
+      "files": [{"path": "a.txt", "text": "a"}]
+    },
+    {
+      "id": "limits-equal-and-exclusions-not-counted",
+      "max_bytes": 3,
+      "max_files": 2,
+      "files": [
+        {"path": ".env", "text": "fixture-not-a-secret"},
+        {"path": ".omega/state.txt", "text": "fixture-not-a-secret"},
+        {"path": "a.txt", "text": "é"},
+        {"path": "b.txt", "text": "b"}
+      ]
+    },
+    {
+      "id": "zero-byte-file-at-zero-byte-limit",
+      "max_bytes": 0,
+      "max_files": 1,
+      "files": [{"path": "empty.txt", "text": "", "executable": true}]
+    }
+  ]
+}

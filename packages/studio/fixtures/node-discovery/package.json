@@ -1,0 +1,11 @@
+{
+  "name": "authored-mastra-node-discovery-fixture",
+  "private": true,
+  "type": "module",
+  "description": "Authored no-manifest discovery fixture using real Mastra and a native model-only simulation.",
+  "engines": { "node": ">=22.18.0" },
+  "dependencies": {
+    "@mastra/core": "1.83.0",
+    "zod": "4.6.7"
+  }
+}

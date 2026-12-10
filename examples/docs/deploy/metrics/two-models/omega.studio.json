@@ -1,0 +1,6 @@
+{
+  "entries": [
+    { "id": "triage", "kind": "workflow", "module": "./entries/two-models.ts", "export": "triage" },
+    { "id": "summarize", "kind": "workflow", "module": "./entries/two-models.ts", "export": "summarize" }
+  ]
+}

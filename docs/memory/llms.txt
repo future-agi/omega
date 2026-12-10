@@ -1,0 +1,137 @@
+# Omega Memory Layer
+
+> Persistent, multi-tenant, governed memory for AI agents — 30 store backends, four retrieval legs, deterministic extraction, hash-chained audit trails, and verifiable erasure.
+
+## Quick facts
+
+- Language: TypeScript (Node.js 22+)
+- Package: `@omega/core` (private, install from source)
+- License: Apache-2.0
+- Backends: 30 (conformance kit on 2026-10-13: 20 PASS on a real server, engine or package, Pinecone on its emulator, 9 hosted on fakes only)
+- Retrieval legs: keyword/entity, embedding (cosine), graph association, BM25
+- Default embedder: Vertex `text-embedding-004`
+- Recorded comparison: LoCoMo, n=1527, one judge, 2026-08-04 at `3902c3e8`: J-score 0.7243 for Omega, 0.7889 for Mem0 OSS 2.0.15 `ANSWER_SDK`, and 0.7725 for cognee 1.4.0 `RAG_COMPLETION`; Omega trailed both. See docs/programs/memory-eval/VERDICT.md and docs/programs/memory-eval/FIELD2-2026-08-04.md.
+
+## Install
+
+```sh
+git clone https://github.com/future-agi/omega.git
+cd omega && corepack enable && pnpm install --frozen-lockfile
+pnpm --filter @omega/core... build
+```
+
+## Core API
+
+```ts
+import { InMemoryMemoryStore, createMemoryRecord, verifiablyDeleteMemory } from "@omega/core";
+
+const store = new InMemoryMemoryStore({ lexical: true });
+
+// Store. Keep what put returns: the store owns the id.
+const stored = await store.put(createMemoryRecord({
+  content: "Alice prefers dark mode",
+  scope: "user", ownerId: "alice",
+  tags: [],
+  importance: 0.5
+}));
+
+// Recall
+const results = await store.search({
+  text: "What does Alice like?",
+  scopes: ["user"], ownerId: "alice",
+  limit: 5
+});
+
+// Erase: deletes the record, scrubs the operation log, re-reads the store, returns a receipt.
+// Assert receipt.found first; an id that matches nothing also reads verified: true.
+const receipt = await verifiablyDeleteMemory(store, stored.id);
+```
+
+`store.delete(id, { redactContent: true })` on its own is NOT an erasure: it keeps the content out of
+the delete op, but the record's earlier `record.put` op still holds it (docs/memory/13-api-reference.md).
+
+## Key interfaces
+
+- `MemoryStore` — the universal store interface (put, search, list, delete)
+- `MemoryRecord` — a governed memory object with scope, provenance, metadata
+- `MemoryQuery` — query with scope isolation, limit, strategy selection
+- `MemorySearchResult` — ranked result with score breakdown per leg
+- `createMemoryRecord(opts)` — factory with defaults and id generation
+- `createVertexEmbedder()` — Vertex text-embedding-004 embedder
+- `createMemoryWriteGate(opts)` — screens a candidate `{ scope, content: { text } }` you pass it; it never writes, and `MemoryStore.put()` does not call it
+- `verifiablyDeleteMemory(store, id)` — erasure with a receipt (`found`, `auditContentResidual`, `verified`, SHA-256 `contentSha256`)
+- `createMemoryAcl()` — filesystem-style ACLs over a scope tree
+- `exportPortableMemoryBundleFromStore(store, opts)` — sealed export of every record in the store (no scope filter)
+- `verifyPortableMemoryBundle(bundle)` — offline integrity verification
+
+## Backends (all implement MemoryStore)
+
+Embedded: InMemoryMemoryStore, FileMemoryStore, SqliteVectorMemoryStore, LanceDBMemoryStore, FAISSMemoryStore
+Relational: PgVectorMemoryStore, MySQLMemoryStore, CassandraMemoryStore, SupabaseMemoryStore
+Document: MongoDBMemoryStore, ElasticsearchMemoryStore, OpenSearchMemoryStore
+Vector SaaS: PineconeMemoryStore, QdrantMemoryStore, ChromaMemoryStore, WeaviateMemoryStore, MilvusMemoryStore, TurbopufferMemoryStore, UpstashMemoryStore, AzureAISearchMemoryStore, DatabricksVectorSearchMemoryStore, VertexAIVectorSearchMemoryStore, S3VectorsMemoryStore, MochowMemoryStore
+Graph: Neo4jMemoryStore, FalkorDBMemoryStore, MemgraphMemoryStore, KuzuMemoryStore, NeptuneMemoryStore, NeptuneAnalyticsMemoryStore
+Cache: RedisMemoryStore
+
+## Scope isolation (multi-tenant)
+
+Every record carries a `scope` string plus typed identity fields. Queries never cross scope boundaries.
+Scope values: global, org, workspace, agent, user, session — identity fields: ownerId, orgId, workspaceId, sessionId, agentId.
+Missing scope field = EXCLUDE (fail-closed), not INCLUDE.
+BM25 corpus statistics are per-tenant. Graph traversal is admission-gated.
+
+## Security features
+
+- Write-path secret scan: 11 deterministic detectors (AWS keys, GCP keys, GitHub tokens, Slack tokens, OpenAI keys, PEM private keys, JWTs, basic-auth URLs, emails, phone numbers, credit cards)
+- Which writes are screened: only the governed event log screens by itself (`harness.os.memory.append`, and `ctx.memory` in an agent process). `MemoryStore.put()`, `omega memory put`, an agent's automatic conversation writes, a tool's `context.remember` and ingestion store content as given unless you call `createMemoryWriteGate().screen()` first (docs/memory/21-security.md §21.4)
+- Memory poisoning defence: instruction injection, tool exfiltration, self-elevation heuristics
+- Verifiable erasure: `verifiablyDeleteMemory` deletes the record, scrubs its operation-log entries and re-reads the store; the receipt carries a SHA-256 of the erased content. It stops at the store: snapshots, exported bundles, backups and the governed event log keep their copies
+- Audit trail: 2 hash chains (the event log, SHA-256; the review receipt chain) plus the record store's operation log, which is NOT hash-chained as written (memoryOperationChain computes a chain over it) and holds SHA-256 digests in its `beforeSha256`/`afterSha256` fields once redacted
+- Filesystem-style ACLs: per-node grants, fail-closed on unknown nodes
+- Portable sealed export: hash-chained bundles, offline-verifiable, recall probes. The bundle carries the store's whole operation log, so a deleted record's put/delete travel without the record; the verifier accepts them when the record's last logged operation is `record.delete`, and still reports `operation_orphan` for a record dropped with its history kept (docs/memory/19-cookbook.md §19.13)
+
+## Governance
+
+- Event-log truth tiers: `unverified` and `durable`; promotion requires a valid PromotionDecision. These are classification labels, not storage guarantees.
+- Contradiction detection: both sides preserved, flagged, human resolution required
+- Provenance: every record carries actor, session, timestamp
+- Explain: per-recall score decomposition + named gate for withheld records
+
+## Documentation (23 pages, 16,000+ lines)
+
+- docs/memory/00-quickstart.md — install, store, recall, switch backends
+- docs/memory/01-model.md — data model, scope, graph, decay, contradiction
+- docs/memory/02-mechanisms.md — ranking law, retrieval legs, extraction
+- docs/memory/03-using-it.md — API surface with runnable examples
+- docs/memory/04-governance.md — tenancy, ACLs, provenance, authority
+- docs/memory/05-evaluation.md — benchmarks, harness, results
+- docs/memory/06-comparison.md — dated memory evaluation notes
+- docs/memory/07-boundaries.md — what this layer does NOT do
+- docs/memory/08-ingestion-connectors.md — CSV, HTML, PDF ingestion
+- docs/memory/09-extraction-cascade.md — entity/relation extraction
+- docs/memory/10-graph-selection.md — associative recall tuning
+- docs/memory/11-extending.md — extension seams and custom backends
+- docs/memory/12-operations.md — production operations, backup, sizing
+- docs/memory/13-api-reference.md — complete API from .d.ts
+- docs/memory/14-doc-integrity.md — citation checker
+- docs/memory/15-human-memory.md — cognitive science (ACT-R, Ebbinghaus)
+- docs/memory/16-backends.md — all 30 backends with config and evidence
+- docs/memory/17-migration.md — migrating from Mem0, cognee, LangChain
+- docs/memory/18-architecture.md — module inventory, design decisions
+- docs/memory/19-cookbook.md — 20 practical recipes
+- docs/memory/20-integrations.md — framework integrations (10 frameworks)
+- docs/memory/21-security.md — threat model, compliance mapping
+
+## Code locations
+
+- packages/memory/src/stores/memory.ts — record store, ranking law, admission law
+- packages/memory/src/event-log/ — event log, hash chain, truth tiers
+- packages/memory/src/guards/ — write-path security
+- packages/memory/src/service/ — ACLs, scope tree
+- packages/memory/src/graph/ — semantic graph projection
+- packages/memory/src/lexical/ — BM25 index
+- packages/memory/src/extract/ — extraction cascade
+- packages/memory/src/ingest/ — document ingestion
+- packages/memory/src/mgmt/ — consolidation, retention, export
+- packages/memory/src/memory-portability.ts — sealed portable bundles
+- packages/memory/src/memory-explain.ts — audit/explain surface

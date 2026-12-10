@@ -1,0 +1,82 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "shop-browser-assistant",
+  "title": "A shopping assistant on a leash",
+  "tagline": "A browser agent finds the cheapest lamp in stock on a local shop, and is refused when it tries another site.",
+  "kind": "agent",
+  "cover": { "emoji": "🛍️", "from": "pink", "to": "yellow" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": [
+    "browser",
+    "allow-list",
+    "playwright",
+    "governed"
+  ],
+  "difficulty": "advanced",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "scripted",
+    "live": [
+      {
+        "model": "openai:gpt-4o-mini",
+        "keys": [
+          "OPENAI_API_KEY"
+        ]
+      },
+      {
+        "model": "anthropic:claude-sonnet-4-6",
+        "keys": [
+          "ANTHROPIC_API_KEY"
+        ]
+      },
+      {
+        "model": "vertex:gemini-3.5-flash",
+        "keys": [
+          "OMEGA_VERTEX_CREDS"
+        ]
+      }
+    ],
+    "maxCalls": 8
+  },
+  "keys": [
+    {
+      "name": "OPENAI_API_KEY",
+      "why": "The model behind the agent, on OpenAI.",
+      "get": "https://platform.openai.com/api-keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "why": "The model behind the agent, on Anthropic.",
+      "get": "https://console.anthropic.com/settings/keys",
+      "for": "live",
+      "secret": true
+    },
+    {
+      "name": "OMEGA_VERTEX_CREDS",
+      "why": "The model behind the agent, on Vertex AI.",
+      "get": "https://cloud.google.com/vertex-ai/docs/start/cloud-environment",
+      "for": "live",
+      "secret": true
+    }
+  ],
+  "requires": {
+    "playwright": true,
+    "node": ">=22.13"
+  },
+  "run": {
+    "keyless": [
+      "node",
+      "--import",
+      "tsx",
+      "main.ts"
+    ]
+  },
+  "test": "main.test.ts",
+  "demo": {
+    "cast": "demo.cast"
+  }
+}

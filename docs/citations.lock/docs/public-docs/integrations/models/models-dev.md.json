@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/models-dev.md": {
+      "packages/core/scripts/gen-models-dev-providers.mjs:1-76": [{ "text": "#!/usr/bin/env node", "sha": "6944dd2f2a33" }],
+      "packages/core/src/model-registry/models-dev-protocol.ts:103-122": [{ "text": "/** Classify one models.dev entry: protocol from its package, base URL and variables from its fields. */", "sha": "e4fdc61ba727" }],
+      "packages/core/src/model-registry/models-dev-protocol.ts:55-76": [{ "text": "/**", "sha": "a08920c53aa0" }],
+      "packages/core/src/model-registry/models-dev-protocol.ts:89-101": [{ "text": "/** Omega's base URL for an entry, or why there is none. */", "sha": "3178922d79bf" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:103-137": [{ "text": "/**", "sha": "3fde10258f75" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:14-19": [{ "text": "/**", "sha": "b1ab9de350d9" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:21-27": [{ "text": "/**", "sha": "ad845b45d4a2" }],
+      "packages/core/src/model-registry/models-dev-routes.ts:76-101": [{ "text": "/** Omega's own chat-completions endpoint for a catalog id: same provider id, or a provider whose catalog id it is. */", "sha": "13de448a0862" }],
+      "packages/core/src/models.ts:7041-7055": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
+      "packages/core/src/models.ts:9776-9831": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
+      "packages/core/src/models.ts:9851-9859": [{ "text": "if (typeof error?.message === \"string\") {", "sha": "28ec8928e6f7" }]
+    }
+  }
+}

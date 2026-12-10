@@ -1,0 +1,56 @@
+{
+ "schema": "omega-g1-dev-task/v1",
+ "id": "dev-lighthouse-log-tokens",
+ "description": "Made-up lighthouse watch log whose failure feedback carries an identifier-shaped logbook entry made at run time; the scripted proposer echoes it, so the block keeps it (counted on stderr, never filtered).",
+ "madeUp": "Made-up content only: no task, policy, tool definition, database or dialogue of any published benchmark.",
+ "dialogue": [
+  {
+   "role": "user",
+   "content": "Made-up keeper. Please close the night watch in the lamp-room logbook."
+  },
+  {
+   "role": "assistant",
+   "content": "The watch is closed: the lens was cleaned and the shutters were checked."
+  }
+ ],
+ "checks": [
+  {
+   "when": {
+    "blockHas": [
+     "lamp hours"
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action record_lamp_hours: done"
+   ]
+  },
+  {
+   "when": {
+    "seeds": [
+     8
+    ]
+   },
+   "recorded": "pass",
+   "feedback": [
+    "expected action record_lamp_hours: done"
+   ]
+  },
+  {
+   "when": {},
+   "recorded": "fail",
+   "feedback": [
+    "expected action record_lamp_hours: NOT done",
+    "logbook entry {entry} has no lamp hours"
+   ]
+  }
+ ],
+ "scriptedReplies": {
+  "failures": [
+   {
+    "echoFirstIdentifierLike": "ADD: Record the lamp hours in logbook entry {entry} before the watch ends."
+   }
+  ]
+ },
+ "logbookEntries": true
+}

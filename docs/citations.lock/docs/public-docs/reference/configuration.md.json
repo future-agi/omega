@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/configuration.md": {
+      "packages/agent-server/src/serve/thread-ttl.ts:82-140": [{ "text": "export function serveThreadTtl(options: {", "sha": "da387c31a9dd" }],
+      "packages/studio/src/routes/threads.ts:266-285": [{ "text": "// Automatic cleanup checks current links and states under the same write lock as every deletion, with no awaits.", "sha": "8682a6d575ac" }],
+      "packages/studio/src/routes/threads.ts:344-346": [{ "text": "const remove = (): StudioThreadDeleted => {", "sha": "82720a0790fa" }],
+      "packages/studio/src/routes/threads.ts:368-369": [{ "text": "try {", "sha": "846c8d1adf1d" }]
+    }
+  }
+}

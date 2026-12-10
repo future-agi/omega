@@ -1,0 +1,13 @@
+{
+  "about": "Inputs for the deployment create request and Idempotency-Key golden vectors. deployment-vectors.mjs turns them into deployment-vectors.json with the built JavaScript deploymentRequest and deploymentIdempotencyKey.",
+  "cases": [
+    { "id": "minimal", "name": "fixture", "archive": "bundle-one", "contentSha256": "0000000000000000000000000000000000000000000000000000000000000001", "env": {}, "secretRefs": [], "studio": false },
+    { "id": "env-and-secrets", "name": "orders-agent", "archive": "bundle-two", "contentSha256": "1111111111111111111111111111111111111111111111111111111111111111", "env": { "MODE": "prod", "API": "x", "API_KEY": "y", "A_B": "z" }, "secretRefs": ["ZETA", "alpha", "Alpha", "alpha"], "studio": true },
+    { "id": "escaped-values", "name": "text-agent", "archive": "bundle-three", "contentSha256": "2222222222222222222222222222222222222222222222222222222222222222", "env": { "QUOTE": "say \"hi\"", "SLASH": "a\\b/c", "CONTROL": "tab\tline\nbell\u0007", "UNICODE": "café 中 🚀" }, "secretRefs": [], "studio": false },
+    { "id": "image", "name": "image-agent", "archive": "bundle-four", "contentSha256": "3333333333333333333333333333333333333333333333333333333333333333", "env": { "PORT": "8080" }, "secretRefs": ["TOKEN"], "studio": true, "image": "registry.example.test/team/bridge:1.0@sha256:4444444444444444444444444444444444444444444444444444444444444444" },
+    { "id": "empty-value", "name": "e", "archive": "bundle-five", "contentSha256": "5555555555555555555555555555555555555555555555555555555555555555", "env": { "EMPTY": "" }, "secretRefs": ["S1", "S1"], "studio": false },
+    { "id": "region", "name": "fixture", "archive": "bundle-one", "contentSha256": "0000000000000000000000000000000000000000000000000000000000000001", "env": {}, "secretRefs": [], "studio": false, "region": "eu" },
+    { "id": "image-region", "name": "image-agent", "archive": "bundle-four", "contentSha256": "3333333333333333333333333333333333333333333333333333333333333333", "env": { "PORT": "8080" }, "secretRefs": ["TOKEN"], "studio": true, "image": "registry.example.test/team/bridge:1.0@sha256:4444444444444444444444444444444444444444444444444444444444444444", "region": "us" },
+    { "id": "same-inputs-different-archive", "name": "fixture", "archive": "another-archive-same-content", "contentSha256": "0000000000000000000000000000000000000000000000000000000000000001", "env": {}, "secretRefs": [], "studio": false }
+  ]
+}

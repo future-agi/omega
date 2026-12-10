@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/help/get-help.md": {
+      ".github/ISSUE_TEMPLATE/bug_report.yml:1-60": [{ "text": "name: Bug report", "sha": "b88b4ced9f59" }],
+      ".github/ISSUE_TEMPLATE/config.yml:1-11": [{ "text": "blank_issues_enabled: false", "sha": "b983d6aa31b2" }],
+      "packages/cli/src/doctor/checks.ts:74-307": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "d86a1663a47d" }],
+      "packages/cli/src/doctor/doctor-command.ts:154-162": [{ "text": "return { results: withInitFindings(results, workspaceRoot), chatConfigPath };", "sha": "ca4fb5ec9654" }],
+      "packages/cli/src/doctor/doctor-command.ts:191-248": [{ "text": "if (unknown === undefined) return undefined;", "sha": "c47c406b2dc7" }],
+      "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "44a739be63f9" }]
+    }
+  }
+}

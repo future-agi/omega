@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
+      "packages/core/src/contexts.ts:249": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
+      "packages/core/src/runtime.ts:10227-10230": [{ "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }],
+      "packages/core/src/runtime.ts:9268-9281": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9302-9317": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/runtime.ts:9377-9379": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
+      "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
+      "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],
+      "packages/memory/src/ingest/connector-pdf.ts:1310": [{ "text": "\"Reading order follows the page tree and the content stream, which is the producer's order, \" +", "sha": "2e70fe072f96" }],
+      "packages/memory/src/ingest/connector-registry.ts:40-42": [{ "text": "export function defaultMemoryConnectors(options?: { readonly includeOoxml?: boolean }): MemorySourceConnector[] {", "sha": "80d2aba68330" }],
+      "packages/memory/src/ingest/connector-registry.ts:45-64": [{ "text": "", "sha": "dbdc1feb3dda" }],
+      "packages/memory/src/ingest/connector-tabular.ts:157": [{ "text": "const tableName = options.tableName ?? sourceStemOf(source) ?? \"table\";", "sha": "eee85c00e960" }],
+      "packages/memory/src/ingest/connector-tabular.ts:179-191": [{ "text": "segments.push({", "sha": "2c84272e2580" }],
+      "packages/memory/src/ingest/connector-tabular.ts:183-187": [{ "text": "unit: {", "sha": "f7ecca5b98c0" }],
+      "packages/memory/src/ingest/html-sanitize.ts:36-40": [{ "text": "/** Elements whose CONTENT is never document text: code the browser executes or draws. */", "sha": "174f9ccf36fc" }],
+      "packages/memory/src/ingest/pipeline.ts:183-195": [{ "text": "for (const field of [\"sourceUri\", \"channel\", \"actor\"] as const) {", "sha": "d03a9261bcbc" }],
+      "packages/memory/src/ingest/pipeline.ts:311-318": [{ "text": "const value: unknown = Object.getOwnPropertyDescriptor(record, key)!.value;", "sha": "30c3a40cd8e4" }],
+      "packages/memory/src/ingest/pipeline.ts:434-455": [{ "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }, { "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }],
+      "packages/memory/src/ingest/pipeline.ts:460-497": [{ "text": "if (seen.has(key)) continue;", "sha": "f138b6025021" }],
+      "packages/memory/src/stores/memory.ts:12955-12960": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:5700": [{ "text": "const grouped = memorySessionGroupedContextEnabled(options), packForms = contextPackForms(options, grouped);", "sha": "f880b27ef47e" }],
+      "packages/memory/src/stores/memory.ts:5902": [{ "text": "const budgetFirst = activeBudget !== undefined;", "sha": "e6e4cc836669" }]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "manifest": "omega-plugin/v1",
+  "id": "acme.files",
+  "name": "Project files",
+  "version": "1.0.0",
+  "description": "Read-only access to one folder, through the official MCP filesystem server.",
+  "publisher": "Acme",
+  "engines": { "omega": ">=0.0.1" },
+  "config": [
+    {
+      "name": "FILES_ROOT",
+      "description": "The only folder the server may read.",
+      "required": true,
+      "secret": false
+    }
+  ],
+  "contributes": {
+    "mcpServers": [
+      {
+        "name": "files",
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-filesystem@2026.8.31", "${config:FILES_ROOT}"],
+        "tools": ["list_directory", "read_text_file"]
+      }
+    ]
+  }
+}

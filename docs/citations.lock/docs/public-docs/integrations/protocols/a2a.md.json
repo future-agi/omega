@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/protocols/a2a.md": {
+      "packages/agent-server/src/serve/mounts/a2a.ts:296-300": [{ "text": "(method === \"GET\" || method === \"HEAD\") && pathname === \"/.well-known/jwks.json\";", "sha": "d6c096eae47b" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:704": [{ "text": "const route = /^\\/a2a\\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:(\\/\\.well-known\\/agent-card\\.json)|(\\/v1(?:\\/.*)?))?$/.exec(c.pathname);", "sha": "b8d680996d4c" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:802-822": [{ "text": "const { entry, preset } = await resolve();", "sha": "bf487be2e827" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:958-969": [{ "text": "if ([\"GetExtendedAgentCard\", \"agent/getAuthenticatedExtendedCard\"].includes(request.method)) {", "sha": "23fde8980a52" }],
+      "packages/cli/src/a2a-command.ts:467-485": [{ "text": "// --header and --request-header are for the agent's endpoint: the card fetch gets them only when", "sha": "a2fa11a324a4" }],
+      "packages/cli/src/serve-command.ts:1-2": [{ "text": "// `omega serve`: the production agent server for a Studio project (packages/agent-server). The flag table", "sha": "bf07d8f53bca" }],
+      "packages/core/src/a2a-client.ts:1508-1544": [{ "text": "throw a2aError(response.ok ? \"A2A v1 invalid JSON response.\" : \"A2A v1 HTTP error.\");", "sha": "a6fadf5b44af" }],
+      "packages/core/src/a2a-client.ts:1546-1584": [{ "text": "if (ttl !== undefined && (!Number.isFinite(ttl) || ttl < 0)) throw a2aError(\"A2A v1 invalid card cache TTL.\");", "sha": "2912f9f8b745" }],
+      "packages/core/src/a2a-client.ts:1730-1761": [{ "text": "}", "sha": "72a7c06ebcad" }],
+      "packages/core/src/a2a-client.ts:1831-1839": [{ "text": "...(input.params ?? {})", "sha": "5890739ea1e2" }],
+      "packages/core/src/a2a-client.ts:1841-1918": [{ "text": "};", "sha": "7bd705d767b1" }],
+      "packages/core/src/a2a-client.ts:2131-2146": [{ "text": "const details = error === undefined ? undefined : ownField(error, \"details\");", "sha": "4e2f43576d2a" }],
+      "packages/core/src/a2a-client.ts:2666-2740": [{ "text": "const rotation = policy.trustProviderRotationPolicy !== undefined", "sha": "f1879c72a29c" }],
+      "packages/core/src/a2a-client.ts:3144-3248": [{ "text": "try {", "sha": "a4ea0f58a525" }],
+      "packages/core/src/a2a-client.ts:3416-3420": [{ "text": "const token = config?.token;", "sha": "d56d17394ccb" }],
+      "packages/core/src/a2a-client.ts:4803-4828": [{ "text": "if (value === null || typeof value !== \"object\") {", "sha": "ca012dc0185e" }],
+      "packages/core/src/a2a-client.ts:58-69": [{ "text": "export type A2AJsonRpcMethod =", "sha": "316773d0787a" }],
+      "packages/core/src/a2a-client.ts:679-693": [{ "text": "readonly authPolicy?: A2AAuthPolicyReport;", "sha": "c2713d885772" }],
+      "packages/core/src/a2a-client.ts:912-1545": [{ "text": "export class A2AHttpClient {", "sha": "b4a7cb328f16" }],
+      "packages/core/src/a2a-client.ts:927-985": [{ "text": "return this.options.timeoutMs ?? A2A_DEFAULT_TIMEOUT_MS;", "sha": "33ecc1678e7b" }],
+      "packages/core/src/a2a-signature-keys.ts:13-154": [{ "text": "export const A2A_AGENT_CARD_SIGNATURE_ALGORITHMS: readonly string[] = [\"HS256\", \"RS256\", \"PS256\", \"ES256\"];", "sha": "ed67237bbe45" }],
+      "packages/core/src/remote-a2a-agent.ts:128": [{ "text": "configuration: { returnImmediately: false, acceptedOutputModes: [\"text/plain\", \"application/json\"] }", "sha": "51ad2173ca8e" }],
+      "packages/core/src/remote-a2a-agent.ts:192-229": [{ "text": "/** At most this many parts go in one message, as the Omega A2A endpoint accepts. */", "sha": "1b640a5f47a2" }],
+      "packages/core/src/remote-a2a-agent.ts:271-318": [{ "text": "/** Image, audio and video by the media type's type; an SVG (which can load URLs) and anything else is a file. */", "sha": "a34212d1685e" }]
+    }
+  }
+}

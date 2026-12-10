@@ -1,0 +1,10 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): exactly one defect, a composite action step that uses a mutable third-party ref.
+# Only the self-test seeds reference it, so GitHub never runs it. Every other rule of the workflow
+# policy and zizmor holds here, so a tool that reports anything else fails the self-test.
+name: seed-composite-mutable-uses
+description: A composite action whose step names a tag instead of a commit.
+runs:
+  using: composite
+  steps:
+    - name: Seed
+      uses: omega-security-seed/never-published-action@v1

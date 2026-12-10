@@ -1,0 +1,179 @@
+{
+  "x-omega-fragment": "loops",
+  "paths": {},
+  "schemas": {
+    "StudioLoopDeclaration": {
+      "type": "object",
+      "properties": {
+        "until": {
+          "$ref": "#/components/schemas/StudioGraphCondition"
+        },
+        "maxPasses": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "until",
+        "maxPasses"
+      ],
+      "additionalProperties": false
+    },
+    "StudioLoopSummary": {
+      "type": "object",
+      "properties": {
+        "edgeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maxPasses": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pass": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "exited"
+          ]
+        },
+        "exit": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "enum": [
+                "until_met",
+                "max_passes"
+              ]
+            },
+            "pass": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "superstep": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "reason",
+            "pass",
+            "superstep"
+          ],
+          "additionalProperties": false
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "edgeId",
+        "source",
+        "target",
+        "maxPasses",
+        "pass",
+        "status",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunStopReason": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "finished",
+            "step_limit",
+            "failed",
+            "waiting",
+            "cancelled"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stepLimit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "loops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioLoopSummary"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "message",
+        "loops"
+      ],
+      "additionalProperties": false
+    },
+    "StudioForkLoopPlan": {
+      "type": "object",
+      "properties": {
+        "edgeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maxPasses": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pass": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "running",
+            "exited"
+          ]
+        },
+        "remainingPasses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "edgeId",
+        "source",
+        "target",
+        "maxPasses",
+        "pass",
+        "status",
+        "remainingPasses",
+        "message"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

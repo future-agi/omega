@@ -1,0 +1,2 @@
+/notifications off turn-complete
+/notifications command node notify-hook.ts notifications.log

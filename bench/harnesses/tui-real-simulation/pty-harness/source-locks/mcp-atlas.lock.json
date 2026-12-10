@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "mcp-atlas",
+    "dataset": "ScaleAI/MCP-Atlas",
+    "revision": "b5bcde2236c0b8772020e13dea4e481241e78677",
+    "config": "default",
+    "rowsApi": "https://datasets-server.huggingface.co/rows",
+    "pageSize": 100,
+    "splits": {
+      "train": {
+        "records": 500,
+        "parquetPath": "MCP-Atlas.parquet",
+        "parquetSha256": "2d7bc052f14cbcb3b8294293481053f7111d256f9c9deaa96f3ff632d19958d0"
+      }
+    },
+    "heldOut": {
+      "records": 500,
+      "enumerable": false,
+      "status": "private validation set; task ids, prompts, and claims were never released",
+      "evidence": "https://scale.com/blog/open-sourcing-mcp-atlas (1,000 expert tasks total; 500 public, 500 held out for leaderboard integrity)"
+    },
+    "harness": {
+      "repository": "https://github.com/scaleapi/mcp-atlas.git",
+      "commit": "d01e9b590e931f877bc01565ab57d191603561f6",
+      "checkout": "research/repos/mcp-atlas",
+      "officialScorer": "services/scoring/score_claims.py",
+      "officialJudgeModelDefault": "gemini/gemini-3.1-pro-preview",
+      "sandboxImage": "ghcr.io/scaleapi/mcp-atlas:1.2.6",
+      "sandboxImageDigest": "sha256:62f5c3f208bee0790b3399f73203b622c434cd54a0adf946961cfbd81c196289"
+    },
+    "runtime": "mcp-atlas-sandbox-runtime/v1",
+    "grading": "BLOCKED for deterministic local grading: the only official checker is LLM-as-judge claim coverage (score_claims.py maps fulfilled=1.0 / partially_fulfilled=0.5 / not_fulfilled=0.0 per GTFA claim and averages against 0.50/0.75 pass thresholds; default judge gemini/gemini-3.1-pro-preview). The reference TRAJECTORY column is documented as post-evaluation diagnostics, never scoring. evaluateMcpAtlasTask therefore fails closed with reason judge-only; no unofficial substitute grader is used.",
+    "license": "CC-BY-4.0",
+    "paper": "https://arxiv.org/abs/2602.00933",
+    "notes": "Scale AI MCP-Atlas: 36 real MCP servers / 220 tools; single-turn natural-language prompts requiring 3-6 cross-server tool calls with controlled tool exposure (ENABLED_TOOLS). The official sandbox is one docker image containing every server (20 keyless, 11 API-key, 5 API-key + data setup per data_exports/README.md). Parquet sha256 equals the Hugging Face LFS oid at the pinned revision; the sandbox image digest is the ghcr.io manifest-list digest for tag 1.2.6."
+  }
+}

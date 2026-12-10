@@ -1,0 +1,9 @@
+.pager{display:flex;gap:12px;margin-top:1.4em;padding-top:1.4em;border-top:1px solid var(--border)}
+.pager a{flex:1;min-width:0;overflow-wrap:anywhere;padding:12px 15px;border:1px solid var(--border);border-radius:10px;
+  color:var(--fg);box-shadow:var(--shadow)}
+.pager a:hover{border-color:var(--accent);text-decoration:none}
+.pager .dir{display:block;font-size:12px;color:var(--fg-soft);margin-bottom:2px}
+.pager .next{text-align:right}
+footer.foot{margin-top:2.5em;padding-top:1.2em;border-top:1px solid var(--border);
+  color:var(--fg-soft);font-size:13px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer.foot .links{display:flex;gap:16px;flex-wrap:wrap}

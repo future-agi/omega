@@ -1,0 +1,60 @@
+import { ownField } from "./own-fields.js";
+import type { RuntimeMiddleware } from "./runtime-middleware.js";
+import type { JsonObject, Message, ToolCall } from "./types.js";
+
+/**
+ * Trace-side edits of tool-call arguments, keyed by the middleware object that owns them.
+ * Internal: trace details only; the transcript and what the model is sent are not touched.
+ */
+const editors = new WeakMap<RuntimeMiddleware, (args: JsonObject) => JsonObject>();
+
+/** Registers `edit` as the trace-side edit of `middleware` when it is defined, and returns `middleware`. */
+export function withTraceToolArgumentEdit(
+  middleware: RuntimeMiddleware,
+  edit: ((args: JsonObject) => JsonObject) | undefined
+): RuntimeMiddleware {
+  if (edit !== undefined) editors.set(middleware, edit);
+  return middleware;
+}
+
+function registeredEdits(middleware: readonly RuntimeMiddleware[]): Array<(args: JsonObject) => JsonObject> {
+  const edits: Array<(args: JsonObject) => JsonObject> = [];
+  for (const item of middleware) {
+    const edit = editors.get(item);
+    if (edit !== undefined) edits.push(edit);
+  }
+  return edits;
+}
+
+// The history is re-traced every turn; an edited call is computed once per original call object and edit list.
+const editedCalls = new WeakMap<ToolCall, { edits: readonly unknown[]; call: ToolCall }>();
+
+function editCall(edits: ReadonlyArray<(args: JsonObject) => JsonObject>, call: ToolCall): ToolCall {
+  const cached = editedCalls.get(call);
+  if (cached !== undefined && cached.edits.length === edits.length && cached.edits.every((edit, index) => edit === edits[index])) return cached.call;
+  const original = ownField(call, "arguments");
+  let args = original;
+  if (args !== undefined) for (const edit of edits) args = edit(args);
+  const edited = args === original || args === undefined ? call : { ...call, arguments: args };
+  editedCalls.set(call, { edits, call: edited });
+  return edited;
+}
+
+/** The tool calls as trace details record them: every registered edit applied, in list order, to each call's arguments. */
+export function traceToolCalls(middleware: readonly RuntimeMiddleware[], calls: readonly ToolCall[]): ToolCall[] {
+  const edits = registeredEdits(middleware);
+  if (edits.length === 0) return [...calls];
+  return calls.map((call) => editCall(edits, call));
+}
+
+/** The messages as trace details record them: assistant tool calls pass through {@link traceToolCalls}. */
+export function traceMessages(middleware: readonly RuntimeMiddleware[], messages: readonly Message[]): Message[] {
+  const edits = registeredEdits(middleware);
+  if (edits.length === 0) return [...messages];
+  return messages.map((message) => {
+    if (ownField(message, "role") !== "assistant") return message;
+    const calls = ownField(message, "toolCalls");
+    if (calls === undefined || calls.length === 0) return message;
+    return { ...message, role: "assistant" as const, toolCalls: calls.map((call) => editCall(edits, call)) };
+  });
+}

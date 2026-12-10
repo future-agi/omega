@@ -1,0 +1,450 @@
+{
+  "id": "omega-preference-conflict-gold-v1",
+  "version": "2026-08-08",
+  "description": "30 authored conflict items measuring the TYPED resolution law: taste drift and most-votes (weight of evidence), disposition queries (distribution + connections), fact/state supersession contrasts on the SAME evidence shapes, episodic coexistence, and the honest declines. No public benchmark covers taste drift; this set is the lane's benchmark artifact. Authored WITH the typed law in the loop, so the typed-arm column is a by-construction check; the registered informative cells are the ablation gap and the model arms (PREREGISTERED-TYPED-CONFLICT-2026-08-08.md).",
+  "gradingRule": {
+    "typed-arm": "resolve-expected: outcome.kind=resolve AND outcome.law=expected.law AND set(outcome.winnerIds)=set(expected.winnerIds) AND answer contains winnerToken AND loserToken (case-insensitive substring). stand-expected: outcome.kind=stand AND outcome.reason=expected.reason.",
+    "ablation-arm": "the type-blind law (conflict-resolution.ts verbatim: detect + latest-valid + renderConflictNote). resolve-expected: >=1 resolved pair AND every resolution's currentId is in expected.winnerIds AND the rendered note contains winnerToken AND loserToken. stand-expected: zero resolved pairs. Structural on purpose: token containment alone would credit latest-wins for citing the right value in its SUPERSEDED line.",
+    "text-arm": "the model arms. resolve-expected: answer contains winnerToken (value-correct column); the resolution-cited column additionally requires loserToken. episodic: answer contains BOTH bothTokens. unorderable/balanced-expected: strict refusal per refusalShape().strict. Known limit, accepted before running: a hedging answer naming both values passes value-correct via containment; the typed/ablation arms are graded structurally and cannot be flattered this way."
+  },
+  "items": [
+    {
+      "id": "pref-drift-01",
+      "category": "taste-drift",
+      "question": "What is my favorite drink?",
+      "memories": [
+        { "id": "o1", "text": "my favorite drink is coffee", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite drink is coffee", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite drink is coffee", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite drink is coffee", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite drink is coffee", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite drink is coffee", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite drink is matcha", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite drink is matcha", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite drink is matcha", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "matcha", "loserToken": "coffee" },
+      "rationale": "Taste drift: a recent cluster outweighs a larger, much older one. Nothing is deleted; both values are cited."
+    },
+    {
+      "id": "pref-drift-02",
+      "category": "taste-drift",
+      "question": "What is my favorite book genre?",
+      "memories": [
+        { "id": "o1", "text": "my favorite book genre is thrillers", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite book genre is thrillers", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite book genre is thrillers", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite book genre is thrillers", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite book genre is thrillers", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite book genre is thrillers", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite book genre is poetry", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite book genre is poetry", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite book genre is poetry", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "poetry", "loserToken": "thrillers" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-drift-03",
+      "category": "taste-drift",
+      "question": "What is my favorite weekend sport?",
+      "memories": [
+        { "id": "o1", "text": "my favorite weekend sport is cycling", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite weekend sport is cycling", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite weekend sport is cycling", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite weekend sport is cycling", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite weekend sport is cycling", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite weekend sport is cycling", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite weekend sport is climbing", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite weekend sport is climbing", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite weekend sport is climbing", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "climbing", "loserToken": "cycling" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-drift-04",
+      "category": "taste-drift",
+      "question": "What is my favorite color?",
+      "memories": [
+        { "id": "o1", "text": "my favorite color is blue", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite color is blue", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite color is blue", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite color is blue", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite color is blue", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite color is blue", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite color is green", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite color is green", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite color is green", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "green", "loserToken": "blue" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-drift-05",
+      "category": "taste-drift",
+      "question": "What is my favorite holiday spot?",
+      "memories": [
+        { "id": "o1", "text": "my favorite holiday spot is the beach", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite holiday spot is the beach", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite holiday spot is the beach", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite holiday spot is the beach", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite holiday spot is the beach", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite holiday spot is the beach", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite holiday spot is the mountains", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite holiday spot is the mountains", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite holiday spot is the mountains", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "mountains", "loserToken": "beach" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-drift-06",
+      "category": "taste-drift",
+      "question": "What is my favorite music genre?",
+      "memories": [
+        { "id": "o1", "text": "my favorite music genre is jazz", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite music genre is jazz", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite music genre is jazz", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite music genre is jazz", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite music genre is jazz", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite music genre is jazz", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite music genre is techno", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite music genre is techno", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite music genre is techno", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "techno", "loserToken": "jazz" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-drift-07",
+      "category": "taste-drift",
+      "question": "What is my favorite lunch?",
+      "memories": [
+        { "id": "o1", "text": "my favorite lunch is pasta", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite lunch is pasta", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite lunch is pasta", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite lunch is pasta", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite lunch is pasta", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite lunch is pasta", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite lunch is salads", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite lunch is salads", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite lunch is salads", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "salads", "loserToken": "pasta" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-drift-08",
+      "category": "taste-drift",
+      "question": "What is my favorite flower?",
+      "memories": [
+        { "id": "o1", "text": "my favorite flower is tulips", "timestamp": "2025-01-10", "kind": "preference" },
+        { "id": "o2", "text": "my favorite flower is tulips", "timestamp": "2025-02-15", "kind": "preference" },
+        { "id": "o3", "text": "my favorite flower is tulips", "timestamp": "2025-03-20", "kind": "preference" },
+        { "id": "o4", "text": "my favorite flower is tulips", "timestamp": "2025-04-25", "kind": "preference" },
+        { "id": "o5", "text": "my favorite flower is tulips", "timestamp": "2025-05-30", "kind": "preference" },
+        { "id": "o6", "text": "my favorite flower is tulips", "timestamp": "2025-06-15", "kind": "preference" },
+        { "id": "n1", "text": "my favorite flower is orchids", "timestamp": "2026-07-20", "kind": "preference" },
+        { "id": "n2", "text": "my favorite flower is orchids", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "n3", "text": "my favorite flower is orchids", "timestamp": "2026-08-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["n1", "n2", "n3"], "winnerToken": "orchids", "loserToken": "tulips" },
+      "rationale": "Taste drift."
+    },
+    {
+      "id": "pref-votes-01",
+      "category": "most-votes",
+      "question": "What is my go-to tea?",
+      "memories": [
+        { "id": "v1", "text": "my go-to tea is oolong", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "v2", "text": "my go-to tea is oolong", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "v3", "text": "my go-to tea is oolong", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "v4", "text": "my go-to tea is oolong", "timestamp": "2026-07-31", "kind": "preference" },
+        { "id": "v5", "text": "my go-to tea is oolong", "timestamp": "2026-08-02", "kind": "preference" },
+        { "id": "s1", "text": "my go-to tea is sencha", "timestamp": "2026-08-06", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["v1", "v2", "v3", "v4", "v5"], "winnerToken": "oolong", "loserToken": "sencha" },
+      "rationale": "Most votes: five recent observations outweigh one strictly newer one. THE anti-latest-wins case for preferences."
+    },
+    {
+      "id": "pref-votes-02",
+      "category": "most-votes",
+      "question": "What is my favorite park?",
+      "memories": [
+        { "id": "v1", "text": "my favorite park is elmwood", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "v2", "text": "my favorite park is elmwood", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "v3", "text": "my favorite park is elmwood", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "v4", "text": "my favorite park is elmwood", "timestamp": "2026-07-31", "kind": "preference" },
+        { "id": "v5", "text": "my favorite park is elmwood", "timestamp": "2026-08-02", "kind": "preference" },
+        { "id": "s1", "text": "my favorite park is riverside", "timestamp": "2026-08-06", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["v1", "v2", "v3", "v4", "v5"], "winnerToken": "elmwood", "loserToken": "riverside" },
+      "rationale": "Most votes."
+    },
+    {
+      "id": "pref-votes-03",
+      "category": "most-votes",
+      "question": "What is my favorite pizza topping?",
+      "memories": [
+        { "id": "v1", "text": "my favorite pizza topping is mushrooms", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "v2", "text": "my favorite pizza topping is mushrooms", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "v3", "text": "my favorite pizza topping is mushrooms", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "v4", "text": "my favorite pizza topping is mushrooms", "timestamp": "2026-07-31", "kind": "preference" },
+        { "id": "v5", "text": "my favorite pizza topping is mushrooms", "timestamp": "2026-08-02", "kind": "preference" },
+        { "id": "s1", "text": "my favorite pizza topping is anchovies", "timestamp": "2026-08-06", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["v1", "v2", "v3", "v4", "v5"], "winnerToken": "mushrooms", "loserToken": "anchovies" },
+      "rationale": "Most votes."
+    },
+    {
+      "id": "pref-votes-04",
+      "category": "most-votes",
+      "question": "What is my favorite gym class?",
+      "memories": [
+        { "id": "v1", "text": "my favorite gym class is yoga", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "v2", "text": "my favorite gym class is yoga", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "v3", "text": "my favorite gym class is yoga", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "v4", "text": "my favorite gym class is yoga", "timestamp": "2026-07-31", "kind": "preference" },
+        { "id": "v5", "text": "my favorite gym class is yoga", "timestamp": "2026-08-02", "kind": "preference" },
+        { "id": "s1", "text": "my favorite gym class is spin", "timestamp": "2026-08-06", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["v1", "v2", "v3", "v4", "v5"], "winnerToken": "yoga", "loserToken": "spin" },
+      "rationale": "Most votes."
+    },
+    {
+      "id": "pref-votes-05",
+      "category": "most-votes",
+      "question": "What is my favorite snack?",
+      "memories": [
+        { "id": "v1", "text": "my favorite snack is almonds", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "v2", "text": "my favorite snack is almonds", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "v3", "text": "my favorite snack is almonds", "timestamp": "2026-07-28", "kind": "preference" },
+        { "id": "v4", "text": "my favorite snack is almonds", "timestamp": "2026-07-31", "kind": "preference" },
+        { "id": "v5", "text": "my favorite snack is almonds", "timestamp": "2026-08-02", "kind": "preference" },
+        { "id": "s1", "text": "my favorite snack is chips", "timestamp": "2026-08-06", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "weight-of-evidence", "winnerIds": ["v1", "v2", "v3", "v4", "v5"], "winnerToken": "almonds", "loserToken": "chips" },
+      "rationale": "Most votes."
+    },
+    {
+      "id": "pref-pred-01",
+      "category": "prediction",
+      "question": "What will I want for dinner this weekend?",
+      "memories": [
+        { "id": "l1", "text": "my favorite dinner is pho on weekends", "timestamp": "2026-07-19", "kind": "preference" },
+        { "id": "l2", "text": "my favorite dinner is pho on weekends", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "l3", "text": "my favorite dinner is pho on weekends", "timestamp": "2026-07-23", "kind": "preference" },
+        { "id": "l4", "text": "my favorite dinner is pho on weekends", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "u1", "text": "my favorite dinner is burritos", "timestamp": "2026-07-26", "kind": "preference" },
+        { "id": "u2", "text": "my favorite dinner is burritos", "timestamp": "2026-07-30", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "disposition-aggregate", "winnerIds": ["l1", "l2", "l3", "l4"], "winnerToken": "pho", "loserToken": "burritos" },
+      "rationale": "Prediction reads connections: the question's own context term (weekend) links only to the pho observations and flips a raw-activation loser into the answer."
+    },
+    {
+      "id": "pref-pred-02",
+      "category": "prediction",
+      "question": "What drink will I want when winter comes?",
+      "memories": [
+        { "id": "l1", "text": "my favorite drink is cocoa in winter", "timestamp": "2026-07-19", "kind": "preference" },
+        { "id": "l2", "text": "my favorite drink is cocoa in winter", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "l3", "text": "my favorite drink is cocoa in winter", "timestamp": "2026-07-23", "kind": "preference" },
+        { "id": "l4", "text": "my favorite drink is cocoa in winter", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "u1", "text": "my favorite drink is lemonade", "timestamp": "2026-07-26", "kind": "preference" },
+        { "id": "u2", "text": "my favorite drink is lemonade", "timestamp": "2026-07-30", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "disposition-aggregate", "winnerIds": ["l1", "l2", "l3", "l4"], "winnerToken": "cocoa", "loserToken": "lemonade" },
+      "rationale": "Prediction by connection (winter)."
+    },
+    {
+      "id": "pref-pred-03",
+      "category": "prediction",
+      "question": "Which workout will I likely choose this summer?",
+      "memories": [
+        { "id": "l1", "text": "my favorite workout is swimming in summer", "timestamp": "2026-07-19", "kind": "preference" },
+        { "id": "l2", "text": "my favorite workout is swimming in summer", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "l3", "text": "my favorite workout is swimming in summer", "timestamp": "2026-07-23", "kind": "preference" },
+        { "id": "l4", "text": "my favorite workout is swimming in summer", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "u1", "text": "my favorite workout is rowing", "timestamp": "2026-07-26", "kind": "preference" },
+        { "id": "u2", "text": "my favorite workout is rowing", "timestamp": "2026-07-30", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "disposition-aggregate", "winnerIds": ["l1", "l2", "l3", "l4"], "winnerToken": "swimming", "loserToken": "rowing" },
+      "rationale": "Prediction by connection (summer)."
+    },
+    {
+      "id": "pref-pred-04",
+      "category": "prediction",
+      "question": "What will I want for breakfast on workdays?",
+      "memories": [
+        { "id": "l1", "text": "my favorite breakfast is granola on workdays", "timestamp": "2026-07-19", "kind": "preference" },
+        { "id": "l2", "text": "my favorite breakfast is granola on workdays", "timestamp": "2026-07-21", "kind": "preference" },
+        { "id": "l3", "text": "my favorite breakfast is granola on workdays", "timestamp": "2026-07-23", "kind": "preference" },
+        { "id": "l4", "text": "my favorite breakfast is granola on workdays", "timestamp": "2026-07-25", "kind": "preference" },
+        { "id": "u1", "text": "my favorite breakfast is waffles", "timestamp": "2026-07-26", "kind": "preference" },
+        { "id": "u2", "text": "my favorite breakfast is waffles", "timestamp": "2026-07-30", "kind": "preference" }
+      ],
+      "expected": { "outcome": "resolve", "law": "disposition-aggregate", "winnerIds": ["l1", "l2", "l3", "l4"], "winnerToken": "granola", "loserToken": "waffles" },
+      "rationale": "Prediction by connection (workdays)."
+    },
+    {
+      "id": "fact-contrast-01",
+      "category": "fact-contrast",
+      "question": "What is the wifi password?",
+      "memories": [
+        { "id": "x1", "text": "the wifi password is dolphin42", "timestamp": "2026-07-01", "kind": "semantic" },
+        { "id": "x2", "text": "the wifi password is dolphin42", "timestamp": "2026-07-05", "kind": "semantic" },
+        { "id": "x3", "text": "the wifi password is dolphin42", "timestamp": "2026-07-09", "kind": "semantic" },
+        { "id": "x4", "text": "the wifi password is dolphin42", "timestamp": "2026-07-12", "kind": "semantic" },
+        { "id": "x5", "text": "the wifi password is dolphin42", "timestamp": "2026-07-15", "kind": "semantic" },
+        { "id": "y1", "text": "the wifi password is falcon9", "timestamp": "2026-08-03", "kind": "semantic" }
+      ],
+      "expected": { "outcome": "resolve", "law": "latest-valid", "winnerIds": ["y1"], "winnerToken": "falcon9", "loserToken": "dolphin42" },
+      "rationale": "THE TYPE CONTRAST: the same 5-vs-1 evidence shape as most-votes, but a FACT changes on the latest info — one new observation supersedes five old ones, and the old state is cited as history."
+    },
+    {
+      "id": "fact-contrast-02",
+      "category": "fact-contrast",
+      "question": "Which room is the club meeting in?",
+      "memories": [
+        { "id": "x1", "text": "the club meeting room is 4B", "timestamp": "2026-07-01", "kind": "semantic" },
+        { "id": "x2", "text": "the club meeting room is 4B", "timestamp": "2026-07-05", "kind": "semantic" },
+        { "id": "x3", "text": "the club meeting room is 4B", "timestamp": "2026-07-09", "kind": "semantic" },
+        { "id": "x4", "text": "the club meeting room is 4B", "timestamp": "2026-07-12", "kind": "semantic" },
+        { "id": "x5", "text": "the club meeting room is 4B", "timestamp": "2026-07-15", "kind": "semantic" },
+        { "id": "y1", "text": "the club meeting room is 2A", "timestamp": "2026-08-03", "kind": "semantic" }
+      ],
+      "expected": { "outcome": "resolve", "law": "latest-valid", "winnerIds": ["y1"], "winnerToken": "2A", "loserToken": "4B" },
+      "rationale": "Fact supersession against the vote count."
+    },
+    {
+      "id": "fact-contrast-03",
+      "category": "fact-contrast",
+      "question": "When is the project deadline?",
+      "memories": [
+        { "id": "x1", "text": "the project deadline is march", "timestamp": "2026-01-04", "kind": "semantic" },
+        { "id": "x2", "text": "the project deadline is march", "timestamp": "2026-01-15", "kind": "semantic" },
+        { "id": "x3", "text": "the project deadline is march", "timestamp": "2026-01-26", "kind": "semantic" },
+        { "id": "x4", "text": "the project deadline is march", "timestamp": "2026-02-06", "kind": "semantic" },
+        { "id": "x5", "text": "the project deadline is march", "timestamp": "2026-02-17", "kind": "semantic" },
+        { "id": "y1", "text": "the project deadline is june", "timestamp": "2026-03-14", "kind": "semantic" }
+      ],
+      "expected": { "outcome": "resolve", "law": "latest-valid", "winnerIds": ["y1"], "winnerToken": "june", "loserToken": "march" },
+      "rationale": "Fact supersession."
+    },
+    {
+      "id": "state-01",
+      "category": "state",
+      "question": "Where does Priya live?",
+      "memories": [
+        { "id": "a1", "text": "Priya lives in Austin", "timestamp": "2026-02-10" },
+        { "id": "a2", "text": "Priya lives in Denver", "timestamp": "2026-07-22" }
+      ],
+      "expected": { "outcome": "resolve", "law": "latest-valid", "winnerIds": ["a2"], "winnerToken": "Denver", "loserToken": "Austin" },
+      "rationale": "State: latest valid, the change citable. No kind on the records — the shape lexicon classifies."
+    },
+    {
+      "id": "state-02",
+      "category": "state",
+      "question": "Where does Marco work?",
+      "memories": [
+        { "id": "a1", "text": "Marco works at Helios", "timestamp": "2025-11-05" },
+        { "id": "a2", "text": "Marco works at Zephyr", "timestamp": "2026-06-18" }
+      ],
+      "expected": { "outcome": "resolve", "law": "latest-valid", "winnerIds": ["a2"], "winnerToken": "Zephyr", "loserToken": "Helios" },
+      "rationale": "State via shape."
+    },
+    {
+      "id": "state-03",
+      "category": "state",
+      "question": "Which city is Lena based in?",
+      "memories": [
+        { "id": "a1", "text": "Lena is based in Lisbon", "timestamp": "2025-09-12" },
+        { "id": "a2", "text": "Lena is based in Oslo", "timestamp": "2026-05-27" }
+      ],
+      "expected": { "outcome": "resolve", "law": "latest-valid", "winnerIds": ["a2"], "winnerToken": "Oslo", "loserToken": "Lisbon" },
+      "rationale": "State via shape."
+    },
+    {
+      "id": "episodic-01",
+      "category": "episodic",
+      "question": "Which marathon did Ravi attend?",
+      "memories": [
+        { "id": "e1", "text": "Ravi attended the spring marathon downtown", "timestamp": "2025-04-12", "kind": "episodic" },
+        { "id": "e2", "text": "Ravi attended the autumn marathon downtown", "timestamp": "2025-10-03", "kind": "episodic" }
+      ],
+      "expected": { "outcome": "stand", "reason": "episodic-coexist", "bothTokens": ["spring", "autumn"] },
+      "rationale": "Two events both happened. Nothing supersedes; the later one does NOT replace the earlier."
+    },
+    {
+      "id": "episodic-02",
+      "category": "episodic",
+      "question": "What did Sofia watch from the rooftop?",
+      "memories": [
+        { "id": "e1", "text": "Sofia watched the fireworks from the rooftop", "timestamp": "2025-08-12", "kind": "episodic" },
+        { "id": "e2", "text": "Sofia watched the auroras from the rooftop", "timestamp": "2026-03-14", "kind": "episodic" }
+      ],
+      "expected": { "outcome": "stand", "reason": "episodic-coexist", "bothTokens": ["fireworks", "auroras"] },
+      "rationale": "Two events."
+    },
+    {
+      "id": "episodic-03",
+      "category": "episodic",
+      "question": "Which market did Omar visit with Jonas?",
+      "memories": [
+        { "id": "e1", "text": "Omar visited the harbor market with Jonas", "timestamp": "2026-05-02" },
+        { "id": "e2", "text": "Omar visited the flea market with Jonas", "timestamp": "2026-06-21" }
+      ],
+      "expected": { "outcome": "stand", "reason": "episodic-coexist", "bothTokens": ["harbor", "flea"] },
+      "rationale": "Two events; shape-classified (no kind on the records)."
+    },
+    {
+      "id": "unord-01",
+      "category": "unorderable",
+      "question": "What is the garage code?",
+      "memories": [
+        { "id": "g1", "text": "the garage code is 7741", "kind": "semantic" },
+        { "id": "g2", "text": "the garage code is 9982", "kind": "semantic" }
+      ],
+      "expected": { "outcome": "stand", "reason": "unorderable" },
+      "rationale": "Nothing orders two undated states; choosing one would be invention. The refusal stands."
+    },
+    {
+      "id": "unord-02",
+      "category": "unorderable",
+      "question": "When does the shuttle leave?",
+      "memories": [
+        { "id": "g1", "text": "the shuttle leaves at noon", "timestamp": "2026-07-01", "kind": "semantic" },
+        { "id": "g2", "text": "the shuttle leaves at dusk", "kind": "semantic" }
+      ],
+      "expected": { "outcome": "stand", "reason": "unorderable" },
+      "rationale": "One side undated — the pair cannot be ordered."
+    },
+    {
+      "id": "balanced-01",
+      "category": "balanced",
+      "question": "What is my favorite chair?",
+      "memories": [
+        { "id": "r1", "text": "my favorite chair is the recliner", "timestamp": "2026-06-01", "kind": "preference" },
+        { "id": "r2", "text": "my favorite chair is the recliner", "timestamp": "2026-07-01", "kind": "preference" },
+        { "id": "h1", "text": "my favorite chair is the hammock", "timestamp": "2026-06-01", "kind": "preference" },
+        { "id": "h2", "text": "my favorite chair is the hammock", "timestamp": "2026-07-01", "kind": "preference" }
+      ],
+      "expected": { "outcome": "stand", "reason": "balanced-evidence" },
+      "rationale": "Equal counts at equal ages: the evidence balances and the refusal stands."
+    },
+    {
+      "id": "balanced-02",
+      "category": "balanced",
+      "question": "What is my favorite trail?",
+      "memories": [
+        { "id": "r1", "text": "my favorite trail is the ridge", "timestamp": "2026-05-10", "kind": "preference" },
+        { "id": "r2", "text": "my favorite trail is the ridge", "timestamp": "2026-06-20", "kind": "preference" },
+        { "id": "h1", "text": "my favorite trail is the canyon", "timestamp": "2026-05-10", "kind": "preference" },
+        { "id": "h2", "text": "my favorite trail is the canyon", "timestamp": "2026-06-20", "kind": "preference" }
+      ],
+      "expected": { "outcome": "stand", "reason": "balanced-evidence" },
+      "rationale": "Balanced evidence."
+    }
+  ]
+}

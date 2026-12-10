@@ -1,0 +1,136 @@
+/**
+ * Negative-only learning: when a provider rejects a request in a way we COULD have predicted, that
+ * rejection is free training data. A classified 400 writes a `probe` constraint, so the outage that
+ * cost us a night becomes tomorrow's `temperature: no`.
+ *
+ * Guardrails, because a learned constraint is self-inflicted permanent pessimism if you get it wrong:
+ *   - negative only; nothing here can ever produce a `yes`
+ *   - recognised patterns ONLY; an unclassified 400 teaches nothing and is a bug report for this file
+ *   - scoped to (endpoint, model, capability); never provider-wide
+ *   - expiring: {@link isObservationExpired} after 30 days, or when the catalog entry changes
+ */
+import type { ModelCapabilityKey } from "./capabilities.js";
+import type { ModelCapabilityObservation } from "./descriptors.js";
+import { endpointRefKey } from "./model-ref.js";
+
+/** Re-probe a learned constraint after this long — a vendor that fixes their API is not punished forever. */
+export const PROBE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface RejectionPattern {
+  readonly capability: ModelCapabilityKey;
+  readonly statuses: readonly number[];
+  readonly test: RegExp;
+  readonly note: string;
+}
+
+/**
+ * Each pattern below corresponds to a real observed rejection. `test` runs against the lowercased
+ * response body; nothing matches on a substring so loose that an unrelated error is misclassified.
+ */
+const PATTERNS: readonly RejectionPattern[] = [
+  {
+    capability: "temperature",
+    statuses: [400, 422],
+    test: /(unsupported|unrecognized|invalid|unknown)[^"]{0,40}\btemperature\b|\btemperature\b[^"]{0,40}(not supported|unsupported)/,
+    note: 'provider rejected the request naming "temperature"'
+  },
+  {
+    capability: "nonStreaming",
+    statuses: [400, 422],
+    test: /stream must be set to true|streaming is required|only streaming/,
+    note: 'provider replied {"detail":"Stream must be set to true"}'
+  },
+  {
+    capability: "toolChoiceNone",
+    statuses: [400, 422],
+    test: /tool_choice|toolchoice/,
+    note: 'provider rejected the request naming "tool_choice"'
+  },
+  {
+    capability: "honorsMaxOutputTokens",
+    statuses: [400, 422],
+    test: /(unsupported|unrecognized|invalid|unknown)[^"]{0,40}(max_output_tokens|max_tokens|max_completion_tokens)/,
+    note: 'provider rejected the request naming a max output token field'
+  },
+  {
+    capability: "serverSidePersistence",
+    statuses: [400, 422],
+    test: /\bstore\b[^"]{0,40}(must be set to false|not supported|unsupported)|(unsupported|invalid)[^"]{0,20}\bstore\b/,
+    note: 'provider rejected the request naming "store"'
+  },
+  {
+    capability: "structuredOutput",
+    statuses: [400, 422],
+    test: /response_format|json_schema/,
+    note: 'provider rejected the request naming a structured-output field'
+  },
+  {
+    capability: "toolCalling",
+    statuses: [400, 422],
+    test: /(does not support|unsupported)[^"]{0,30}(tools|function calling)|\btools\b[^"]{0,30}not supported/,
+    note: "provider rejected the request naming tool/function calling"
+  }
+];
+
+export interface ClassifyRejectionInput {
+  readonly status: number;
+  readonly body: string;
+  readonly providerId: string;
+  readonly endpointId: string;
+  readonly modelId: string;
+  readonly observedAt: string;
+}
+
+export type RejectionClassification =
+  | { readonly kind: "capability"; readonly observation: ModelCapabilityObservation }
+  /** A previously-catalogued id that 404s is retired, not incapable. */
+  | { readonly kind: "model_retired"; readonly modelId: string }
+  /** Not a recognised shape. Report it as a plain transport error; teach nothing. */
+  | { readonly kind: "unclassified" };
+
+/**
+ * Map a provider rejection to a learnable constraint. Returns `unclassified` for anything not
+ * explicitly recognised — silence is the correct output when we do not actually know.
+ */
+export function classifyProviderRejection(input: ClassifyRejectionInput): RejectionClassification {
+  if (input.status === 404) {
+    return { kind: "model_retired", modelId: input.modelId };
+  }
+  const body = input.body.toLowerCase();
+  for (const pattern of PATTERNS) {
+    if (!pattern.statuses.includes(input.status)) continue;
+    if (!pattern.test.test(body)) continue;
+    return {
+      kind: "capability",
+      observation: {
+        endpointRef: endpointRefKey(input.providerId, input.endpointId),
+        modelId: input.modelId,
+        capability: pattern.capability,
+        value: "no",
+        observedAt: input.observedAt,
+        note: `${pattern.note} (HTTP ${input.status}, observed ${input.observedAt})`
+      }
+    };
+  }
+  return { kind: "unclassified" };
+}
+
+/** True when a learned constraint has aged out and must be re-probed rather than trusted. */
+export function isObservationExpired(
+  observation: ModelCapabilityObservation,
+  now: number,
+  ttlMs: number = PROBE_TTL_MS
+): boolean {
+  const observedAt = Date.parse(observation.observedAt);
+  if (!Number.isFinite(observedAt)) return true;
+  return now - observedAt > ttlMs;
+}
+
+/** Drop expired observations. Callers apply this before layering them into a registry. */
+export function liveObservations(
+  observations: readonly ModelCapabilityObservation[],
+  now: number,
+  ttlMs: number = PROBE_TTL_MS
+): readonly ModelCapabilityObservation[] {
+  return observations.filter((observation) => !isObservationExpired(observation, now, ttlMs));
+}

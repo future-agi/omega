@@ -1,0 +1,15 @@
+▌ you
+  Run the focused test.
+
+▌ omega
+  ✓ Shell · python -m py… (1.0s)
+
+  {
+    "exitCode": 0,
+    "evidence": {
+      "commandLine": ["bash", "-c", "python -m pytest tests/test_behavior.py"]
+    }
+  }
+
+▌ omega
+  The focused test passed.

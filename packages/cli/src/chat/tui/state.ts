@@ -1,0 +1,252 @@
+/**
+ * The Ink chat app's state + reducer. Pure and testable (no Ink, no React) — the React app holds this
+ * via useReducer and feeds it the controller's events through `applyTuiEvent`. Keeping the reducer pure
+ * means the whole app's data behavior is verifiable without rendering.
+ */
+import type {
+  TuiApprovalRequest,
+  TuiMessage,
+  TuiModelOption,
+  TuiStatus,
+  TuiThinking,
+  TuiTool,
+  TuiToolCard
+} from "./types.js";
+import type { SocietyTree } from "../../society/contract.js";
+import { deriveTuiToolState } from "./tool-result-status.js";
+
+export interface TuiAppState {
+  readonly messages: readonly TuiMessage[];
+  /** Live assistant text streaming for the current turn (empty when not streaming). */
+  readonly streaming: string;
+  readonly thinking?: TuiThinking | undefined;
+  readonly tools: readonly TuiTool[];
+  /** Settled tools waiting for a text/turn boundary, where read-only bursts can be coalesced. */
+  readonly toolRun: readonly TuiToolCard[];
+  readonly status: TuiStatus;
+  /** Pending approvals in arrival order; resolution is always correlated by id. */
+  readonly approvals: readonly TuiApprovalRequest[];
+  readonly modelOptions: readonly TuiModelOption[];
+  readonly showModelPicker: boolean;
+  readonly showCommandPalette: boolean;
+  readonly onboarding: boolean;
+  /** Live society org tree for the in-flight society turn (undefined when no society turn is running). */
+  readonly societyTree?: SocietyTree | undefined;
+  /**
+   * Count of GENUINE turn/command completions (status frames carrying `settledTurn: true`), plus the
+   * one startup-ready frame (`sessionReady: true`) that ends the "starting" busy period. The App's
+   * queue drain keys on this — never on a bare busy edge, which also fires on interrupt (Esc and
+   * Ctrl-C hold the queue) and on a slash command finishing while a model turn is still streaming.
+   */
+  readonly turnsSettled: number;
+  readonly exited: boolean;
+}
+
+export function initialTuiState(status: TuiStatus, onboarding = false): TuiAppState {
+  return {
+    messages: [],
+    streaming: "",
+    tools: [],
+    toolRun: [],
+    status,
+    approvals: [],
+    modelOptions: [],
+    showModelPicker: false,
+    showCommandPalette: false,
+    onboarding,
+    turnsSettled: 0,
+    exited: false
+  };
+}
+
+export type TuiEvent =
+  | { readonly type: "message"; readonly message: TuiMessage }
+  | { readonly type: "loadTranscript"; readonly messages: readonly TuiMessage[] }
+  | { readonly type: "streamDelta"; readonly text: string }
+  | { readonly type: "streamEnd" }
+  | { readonly type: "tool"; readonly tool: TuiTool }
+  | { readonly type: "thinking"; readonly thinking: TuiThinking }
+  | { readonly type: "status"; readonly status: Partial<TuiStatus> }
+  | { readonly type: "approval"; readonly request: TuiApprovalRequest }
+  | { readonly type: "approvalResolved"; readonly id: string }
+  | { readonly type: "modelOptions"; readonly options: readonly TuiModelOption[] }
+  | { readonly type: "societyTree"; readonly tree: SocietyTree | undefined }
+  | { readonly type: "showModelPicker"; readonly show: boolean }
+  | { readonly type: "showCommandPalette"; readonly show: boolean }
+  | { readonly type: "onboarding"; readonly show: boolean }
+  | { readonly type: "localEcho"; readonly text: string }
+  | { readonly type: "system"; readonly text: string }
+  | { readonly type: "clear" }
+  | { readonly type: "exit" };
+
+let messageSeq = 0;
+function nextId(prefix: string): string {
+  messageSeq += 1;
+  return `${prefix}-${messageSeq}`;
+}
+
+function toolCardFromEvent(tool: TuiTool): TuiToolCard {
+  return {
+    name: tool.name,
+    state: tool.state,
+    ...(tool.detail !== undefined ? { detail: tool.detail } : {}),
+    ...(tool.output !== undefined ? { output: tool.output } : {}),
+    ...(tool.raw !== undefined ? { raw: tool.raw } : {}),
+    ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
+    ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {})
+  };
+}
+
+const EXPLORATION_TOOL_OPERATION = /(?:^|[_.:-])(?:fetch|find|get|grep|inspect|list|lookup|navigate|open|query|read|recall|screenshot|search)(?:[_.:-]|$)/;
+const ACTION_TOOL_OPERATION = /(?:^|[_.:-])(?:add|apply|approve|cancel|click|commit|copy|create|delete|disable|dispatch|edit|enable|exec|forget|merge|move|patch|post|push|rebook|remember|remove|rename|reprovision|run|schedule|send|set|shell|spawn|start|stop|submit|tap|toggle|type|update|upload|write)(?:[_.:-]|$)/;
+const STATUS_TOOL = /(?:^|[_.:-])(?:society|workflow|organism|memory|tooling|framework|harness|component|realtime|safety|reality|process)_status$/;
+
+type SettledTool = Pick<TuiToolCard, "name" | "state" | "output">;
+
+function hasDiffOutput(tool: SettledTool): boolean {
+  const out = tool.output ?? "";
+  return out.startsWith("---") || out.startsWith("diff ") || out.includes("\n@@ ") || out.includes("@@ -");
+}
+
+function isCoalescibleTool(tool: SettledTool): boolean {
+  if (tool.state !== "ok") return false;
+  const normalizedName = tool.name.trim().toLowerCase();
+  if (hasDiffOutput(tool) || STATUS_TOOL.test(normalizedName)) return false;
+  return !ACTION_TOOL_OPERATION.test(normalizedName) && EXPLORATION_TOOL_OPERATION.test(normalizedName);
+}
+
+const TOOL_RUN_COALESCE_MIN = 3;
+
+function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolRun"> {
+  if (state.toolRun.length === 0) return { messages: state.messages, toolRun: [] };
+
+  const messages = [...state.messages];
+  let explorationRun: TuiToolCard[] = [];
+  const flushExplorationRun = (): void => {
+    if (explorationRun.length >= TOOL_RUN_COALESCE_MIN) {
+      messages.push({ id: nextId("toolgroup"), role: "tool", text: "", toolGroup: explorationRun });
+    } else {
+      messages.push(...explorationRun.map((tool) => ({ id: nextId("tool"), role: "tool" as const, text: tool.detail ?? "", tool })));
+    }
+    explorationRun = [];
+  };
+
+  for (const tool of state.toolRun) {
+    if (isCoalescibleTool(tool)) {
+      explorationRun.push(tool);
+      continue;
+    }
+    flushExplorationRun();
+    messages.push({ id: nextId("tool"), role: "tool", text: tool.detail ?? "", tool });
+  }
+  flushExplorationRun();
+  return { messages, toolRun: [] };
+}
+
+export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState {
+  switch (event.type) {
+    case "message": {
+      const flushed = flushToolRun(state);
+      // A notice must never erase the answer the operator is reading: only an assistant message (the
+      // text that replaces the stream) or an explicit `discard` clears the live buffer.
+      const disposition = event.message.liveStream ?? (event.message.role === "assistant" ? "discard" : "keep");
+      if (disposition === "keep") {
+        return { ...state, messages: [...flushed.messages, event.message], toolRun: [] };
+      }
+      const folded: readonly TuiMessage[] = disposition === "fold" && state.streaming.trim().length > 0
+        ? [{ id: nextId("a"), role: "assistant", text: state.streaming }]
+        : [];
+      return { ...state, messages: [...flushed.messages, ...folded, event.message], toolRun: [], streaming: "", thinking: undefined };
+    }
+    case "loadTranscript":
+      // Replace the transcript wholesale (resume reload, SE1b). Caller bumps the Static reset key.
+      return { ...state, messages: [...event.messages], toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
+    case "streamDelta":
+      return { ...state, streaming: state.streaming + event.text };
+    case "streamEnd": {
+      // The society tree is turn-scoped progress (like tools) — clear it when the turn settles; the final
+      // answer has already folded into the assistant message.
+      const flushed = flushToolRun(state);
+      if (state.streaming.length === 0) {
+        return { ...state, messages: flushed.messages, toolRun: [], tools: [], societyTree: undefined, ...(state.thinking !== undefined ? { thinking: undefined } : {}) };
+      }
+      const finalized: TuiMessage = { id: nextId("a"), role: "assistant", text: state.streaming };
+      return {
+        ...state,
+        messages: [...flushed.messages, finalized],
+        toolRun: [],
+        streaming: "",
+        tools: [],
+        thinking: undefined,
+        societyTree: undefined
+      };
+    }
+    case "tool": {
+      const effectiveState = deriveTuiToolState(event.tool);
+      const eventTool = effectiveState === event.tool.state ? event.tool : { ...event.tool, state: effectiveState };
+      const idx = state.tools.findIndex((t) => t.id === eventTool.id);
+      const tools = idx >= 0
+        ? state.tools.map((t) => (t.id === eventTool.id ? eventTool : t))
+        : [...state.tools, eventTool];
+      if (eventTool.state === "ok" || eventTool.state === "failed") {
+        const remaining = tools.filter((t) => t.id !== eventTool.id);
+        const card = toolCardFromEvent(eventTool);
+        if (eventTool.state === "ok" && !hasDiffOutput(eventTool) && !STATUS_TOOL.test(eventTool.name.trim().toLowerCase())) {
+          return { ...state, tools: remaining, toolRun: [...state.toolRun, card] };
+        }
+        const flushed = flushToolRun(state);
+        const standalone: TuiMessage = { id: `tool-${eventTool.id}-${eventTool.state}`, role: "tool", text: eventTool.detail ?? "", tool: card };
+        return { ...state, tools: remaining, toolRun: [], messages: [...flushed.messages, standalone] };
+      }
+      return { ...state, tools };
+    }
+    case "thinking":
+      return { ...state, thinking: event.thinking };
+    case "status": {
+      // A settle frame BUMPS the completion counter (the drain trigger) instead of parking a sticky
+      // flag in `status` — later partial frames must not read as fresh completions.
+      const { settledTurn, sessionReady, ...statusPatch } = event.status;
+      return {
+        ...state,
+        status: { ...state.status, ...statusPatch },
+        ...(settledTurn === true || sessionReady === true ? { turnsSettled: state.turnsSettled + 1 } : {})
+      };
+    }
+    case "approval": {
+      const index = state.approvals.findIndex((request) => request.id === event.request.id);
+      const approvals = index < 0
+        ? [...state.approvals, event.request]
+        : state.approvals.map((request, requestIndex) => requestIndex === index ? event.request : request);
+      return { ...state, approvals };
+    }
+    case "approvalResolved": {
+      const index = state.approvals.findIndex((request) => request.id === event.id);
+      if (index < 0) return state;
+      return { ...state, approvals: state.approvals.filter((request) => request.id !== event.id) };
+    }
+    case "modelOptions":
+      return { ...state, modelOptions: event.options };
+    case "societyTree":
+      return { ...state, societyTree: event.tree };
+    case "showModelPicker":
+      return { ...state, showModelPicker: event.show };
+    case "showCommandPalette":
+      return { ...state, showCommandPalette: event.show };
+    case "onboarding":
+      return { ...state, onboarding: event.show };
+    case "localEcho": {
+      const flushed = flushToolRun(state);
+      return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("u"), role: "user", text: event.text }] };
+    }
+    case "system": {
+      const flushed = flushToolRun(state);
+      return { ...state, toolRun: [], messages: [...flushed.messages, { id: nextId("s"), role: "system", text: event.text }] };
+    }
+    case "clear":
+      return { ...state, messages: [], toolRun: [], streaming: "", tools: [], thinking: undefined, societyTree: undefined };
+    case "exit":
+      return { ...state, exited: true };
+    default:
+      return state;
+  }
+}

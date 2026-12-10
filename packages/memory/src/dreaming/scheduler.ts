@@ -1,0 +1,465 @@
+/**
+ * DreamScheduler — cron AND idle-time scheduling for Omega Memory Dreaming,
+ * with single-flight execution guard and persisted schedule config.
+ */
+
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { nowIso } from "../internal/id.js";
+import type { DreamingEngine } from "./engine.js";
+import {
+  DEFAULT_DREAM_CRON,
+  DEFAULT_DREAM_IDLE_AFTER_MS,
+  DEFAULT_DREAM_MAX_COST_USD,
+  DEFAULT_DREAM_MAX_TOKENS,
+  DreamingError,
+  OMEGA_MEMORY_DREAMING_PROTOCOL,
+  type DreamCycleOptions,
+  type DreamReceipt,
+  type DreamScheduleConfig,
+  type DreamStatus
+} from "./types.js";
+
+// ---------------------------------------------------------------------------
+// Zero-dependency deterministic 5-field UTC cron parser & next-run calculator
+// ---------------------------------------------------------------------------
+
+const CRON_ALIASES: Readonly<Record<string, string>> = {
+  "@hourly": "0 * * * *",
+  "@daily": "0 0 * * *",
+  "@midnight": "0 0 * * *",
+  "@nightly": "0 3 * * *",
+  "@weekly": "0 0 * * 0"
+};
+
+interface ParsedCron {
+  readonly minutes: ReadonlySet<number>;
+  readonly hours: ReadonlySet<number>;
+  readonly daysOfMonth: ReadonlySet<number>;
+  readonly months: ReadonlySet<number>;
+  readonly daysOfWeek: ReadonlySet<number>;
+}
+
+function parseCronField(field: string, min: number, max: number, fieldName: string): Set<number> {
+  const result = new Set<number>();
+  const parts = field.split(",");
+  for (const rawPart of parts) {
+    const part = rawPart.trim();
+    if (part.length === 0) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", `Empty item in cron ${fieldName} field.`);
+    }
+    const [rangeSpec, stepSpec] = part.split("/");
+    if (part.split("/").length > 2) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", `Invalid cron step syntax in ${fieldName}: "${part}".`);
+    }
+    const step = stepSpec === undefined ? 1 : Number(stepSpec);
+    if (!Number.isInteger(step) || step <= 0) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", `Invalid cron step in ${fieldName}: "${part}".`);
+    }
+    let start: number;
+    let end: number;
+    if (rangeSpec === "*") {
+      start = min;
+      end = max;
+    } else if (rangeSpec!.includes("-")) {
+      const bounds = rangeSpec!.split("-");
+      if (bounds.length !== 2) {
+        throw new DreamingError("DREAM_INVALID_SCHEDULE", `Invalid cron range in ${fieldName}: "${part}".`);
+      }
+      start = Number(bounds[0]);
+      end = Number(bounds[1]);
+    } else {
+      start = Number(rangeSpec);
+      end = stepSpec === undefined ? start : max;
+    }
+    // Normalize Sunday 7 -> 0 for day-of-week.
+    if (fieldName === "day-of-week") {
+      if (start === 7) start = 0;
+      if (end === 7) end = 0;
+    }
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < min || end > max || start > end) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", `Out-of-range cron value in ${fieldName}: "${part}".`);
+    }
+    for (let value = start; value <= end; value += step) {
+      result.add(value);
+    }
+  }
+  if (result.size === 0) {
+    throw new DreamingError("DREAM_INVALID_SCHEDULE", `Cron ${fieldName} field matched no values.`);
+  }
+  return result;
+}
+
+/** Parse and validate a 5-field UTC cron expression (or standard alias). */
+export function parseCronExpression(expr: string): ParsedCron {
+  const trimmed = expr.trim();
+  const normalized = CRON_ALIASES[trimmed.toLowerCase()] ?? trimmed;
+  const fields = normalized.split(/\s+/);
+  if (fields.length !== 5) {
+    throw new DreamingError(
+      "DREAM_INVALID_SCHEDULE",
+      `Invalid cron expression "${expr}": expected 5 fields (minute hour day-of-month month day-of-week).`
+    );
+  }
+  return {
+    minutes: parseCronField(fields[0]!, 0, 59, "minute"),
+    hours: parseCronField(fields[1]!, 0, 23, "hour"),
+    daysOfMonth: parseCronField(fields[2]!, 1, 31, "day-of-month"),
+    months: parseCronField(fields[3]!, 1, 12, "month"),
+    daysOfWeek: parseCronField(fields[4]!, 0, 6, "day-of-week")
+  };
+}
+
+/** Compute the next UTC ISO-8601 instant strictly after `fromIso` matching `expr`. */
+export function nextCronRunAt(expr: string, fromIso: string): string {
+  const parsed = parseCronExpression(expr);
+  const fromMs = Date.parse(fromIso);
+  if (Number.isNaN(fromMs)) {
+    throw new DreamingError("DREAM_INVALID_SCHEDULE", `Invalid reference timestamp "${fromIso}".`);
+  }
+  // Start at the next whole minute strictly after fromMs.
+  const cursor = new Date(Math.floor(fromMs / 60_000) * 60_000 + 60_000);
+  // Bounded search across up to 366 days (527,040 minutes).
+  const maxSteps = 366 * 24 * 60;
+  for (let i = 0; i < maxSteps; i += 1) {
+    const month = cursor.getUTCMonth() + 1;
+    if (!parsed.months.has(month)) {
+      cursor.setUTCMonth(cursor.getUTCMonth() + 1, 1);
+      cursor.setUTCHours(0, 0, 0, 0);
+      continue;
+    }
+    const dom = cursor.getUTCDate();
+    const dow = cursor.getUTCDay();
+    if (!parsed.daysOfMonth.has(dom) || !parsed.daysOfWeek.has(dow)) {
+      cursor.setUTCDate(dom + 1);
+      cursor.setUTCHours(0, 0, 0, 0);
+      continue;
+    }
+    const hour = cursor.getUTCHours();
+    if (!parsed.hours.has(hour)) {
+      cursor.setUTCHours(hour + 1, 0, 0, 0);
+      continue;
+    }
+    const minute = cursor.getUTCMinutes();
+    if (parsed.minutes.has(minute)) {
+      return cursor.toISOString();
+    }
+    cursor.setUTCMinutes(minute + 1, 0, 0);
+  }
+  throw new DreamingError("DREAM_INVALID_SCHEDULE", `Cron expression "${expr}" has no occurrence within 366 days.`);
+}
+
+/** Parse a human duration (e.g. "30m", "2h", "45s", "1800000") into milliseconds. */
+export function parseDreamDurationMs(raw: string | number): number {
+  if (typeof raw === "number") {
+    if (!Number.isFinite(raw) || raw < 0) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", "idleAfterMs must be a non-negative finite number.");
+    }
+    return Math.floor(raw);
+  }
+  const trimmed = raw.trim().toLowerCase();
+  const match = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?$/.exec(trimmed);
+  if (!match) {
+    throw new DreamingError(
+      "DREAM_INVALID_SCHEDULE",
+      `Invalid duration "${raw}": expected e.g. 30m, 2h, 45s, or milliseconds.`
+    );
+  }
+  const value = Number(match[1]);
+  const unit = match[2] ?? "ms";
+  const mult =
+    unit === "ms" ? 1 : unit === "s" ? 1000 : unit === "m" ? 60_000 : unit === "h" ? 3_600_000 : 86_400_000;
+  return Math.floor(value * mult);
+}
+
+// ---------------------------------------------------------------------------
+// DreamScheduler
+// ---------------------------------------------------------------------------
+
+export interface DreamSchedulerOptions {
+  readonly engine: DreamingEngine;
+  /** Optional path to persist schedule config JSON. */
+  readonly configPath?: string;
+  /** Initial schedule config (overridden if configPath exists on loadConfig). */
+  readonly initialConfig?: Partial<Omit<DreamScheduleConfig, "protocol" | "updatedAt">>;
+  /** Poll cadence in ms when `start()` is active. Default: 60_000 (1 minute). */
+  readonly pollIntervalMs?: number;
+  /** Clock for deterministic testing. */
+  readonly now?: () => string;
+  /** Optional default run options passed to the engine on scheduled ticks. */
+  readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
+}
+
+export interface DreamSchedulePatch {
+  readonly enabled?: boolean;
+  readonly cron?: string;
+  readonly idleAfterMs?: number;
+  readonly maxCostUsd?: number;
+  readonly maxTokens?: number;
+  readonly dryRun?: boolean;
+}
+
+export type DreamTickResult =
+  | { readonly triggered: true; readonly reason: "cron" | "idle"; readonly receipt: DreamReceipt }
+  | { readonly triggered: false; readonly reason: "disabled" | "not_due" | "locked" };
+
+/**
+ * Coordinates scheduled (cron + idle-time) dreaming runs with single-flight protection
+ * and persisted schedule config.
+ */
+export class DreamScheduler {
+  readonly engine: DreamingEngine;
+  readonly configPath?: string;
+  private readonly pollIntervalMs: number;
+  private readonly clock: () => string;
+  private readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
+
+  private config: DreamScheduleConfig;
+  private lastActivityMs: number;
+  private lastScheduledRunMs: number | undefined;
+  private nextCronMs: number | undefined;
+  private inflight: Promise<DreamReceipt> | undefined;
+  private timer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(options: DreamSchedulerOptions) {
+    this.engine = options.engine;
+    if (options.configPath !== undefined) {
+      this.configPath = path.resolve(options.configPath);
+    } else if (options.engine.storeFilePath !== undefined) {
+      this.configPath = `${options.engine.storeFilePath}.dream-schedule.json`;
+    } else if (options.engine.stateDir !== undefined) {
+      this.configPath = path.join(options.engine.stateDir, "memory-dream-schedule.json");
+    }
+    this.pollIntervalMs = options.pollIntervalMs ?? 60_000;
+    this.clock = options.now ?? nowIso;
+    if (options.runOptions !== undefined) {
+      this.runOptions = options.runOptions;
+    }
+
+    const initial = options.initialConfig ?? {};
+    const cron = initial.cron ?? DEFAULT_DREAM_CRON;
+    parseCronExpression(cron);
+    const nowStr = this.clock();
+    this.lastActivityMs = Date.parse(nowStr);
+    this.config = {
+      protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+      enabled: initial.enabled ?? false,
+      cron,
+      idleAfterMs: initial.idleAfterMs ?? DEFAULT_DREAM_IDLE_AFTER_MS,
+      maxCostUsd: initial.maxCostUsd ?? DEFAULT_DREAM_MAX_COST_USD,
+      maxTokens: initial.maxTokens ?? DEFAULT_DREAM_MAX_TOKENS,
+      ...(initial.dryRun !== undefined ? { dryRun: initial.dryRun } : {}),
+      updatedAt: nowStr
+    };
+    this.recomputeNextCron(nowStr);
+  }
+
+  /** Load persisted schedule config from disk if `configPath` exists. */
+  async loadConfig(): Promise<DreamScheduleConfig> {
+    if (this.configPath === undefined) return this.config;
+    try {
+      const raw = await readFile(this.configPath, "utf8");
+      const parsed = JSON.parse(raw) as Partial<DreamScheduleConfig>;
+      if (typeof parsed.cron === "string") parseCronExpression(parsed.cron);
+      this.config = {
+        protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+        enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : this.config.enabled,
+        cron: typeof parsed.cron === "string" ? parsed.cron : this.config.cron,
+        idleAfterMs:
+          typeof parsed.idleAfterMs === "number" && Number.isFinite(parsed.idleAfterMs) && parsed.idleAfterMs >= 0
+            ? parsed.idleAfterMs
+            : this.config.idleAfterMs,
+        maxCostUsd:
+          typeof parsed.maxCostUsd === "number" && Number.isFinite(parsed.maxCostUsd) && parsed.maxCostUsd >= 0
+            ? parsed.maxCostUsd
+            : this.config.maxCostUsd,
+        maxTokens:
+          typeof parsed.maxTokens === "number" && Number.isFinite(parsed.maxTokens) && parsed.maxTokens >= 0
+            ? parsed.maxTokens
+            : this.config.maxTokens,
+        ...(typeof parsed.dryRun === "boolean" ? { dryRun: parsed.dryRun } : {}),
+        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : this.clock()
+      };
+      this.recomputeNextCron(this.clock());
+      return this.config;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (code === "ENOENT") return this.config;
+      throw error;
+    }
+  }
+
+  /** Persist current schedule config atomically to `configPath`. */
+  async saveConfig(): Promise<void> {
+    if (this.configPath === undefined) return;
+    await mkdir(path.dirname(this.configPath), { recursive: true });
+    const tmpPath = `${this.configPath}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(this.config, null, 2), { encoding: "utf8", mode: 0o600 });
+    await rename(tmpPath, this.configPath);
+  }
+
+  /** Update schedule fields, validate cron & caps, and persist atomically. */
+  async configure(patch: DreamSchedulePatch): Promise<DreamScheduleConfig> {
+    const cron = patch.cron ?? this.config.cron;
+    parseCronExpression(cron);
+    const idleAfterMs = patch.idleAfterMs ?? this.config.idleAfterMs;
+    if (!Number.isFinite(idleAfterMs) || idleAfterMs < 0) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", "idleAfterMs must be a non-negative finite number.");
+    }
+    const maxCostUsd = patch.maxCostUsd ?? this.config.maxCostUsd;
+    if (!Number.isFinite(maxCostUsd) || maxCostUsd < 0) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", "maxCostUsd must be a non-negative finite number.");
+    }
+    const maxTokens = patch.maxTokens ?? this.config.maxTokens;
+    if (!Number.isFinite(maxTokens) || maxTokens < 0) {
+      throw new DreamingError("DREAM_INVALID_SCHEDULE", "maxTokens must be a non-negative finite number.");
+    }
+
+    const updatedAt = this.clock();
+    this.config = {
+      protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+      enabled: patch.enabled ?? this.config.enabled,
+      cron,
+      idleAfterMs,
+      maxCostUsd,
+      maxTokens,
+      ...(patch.dryRun !== undefined
+        ? { dryRun: patch.dryRun }
+        : this.config.dryRun !== undefined
+          ? { dryRun: this.config.dryRun }
+          : {}),
+      updatedAt
+    };
+    this.recomputeNextCron(updatedAt);
+    await this.saveConfig();
+    return this.config;
+  }
+
+  /** Return the current schedule config. */
+  getConfig(): DreamScheduleConfig {
+    return this.config;
+  }
+
+  /** Record memory/agent activity to reset the idle-time trigger window. */
+  recordActivity(atIso?: string): void {
+    const ms = Date.parse(atIso ?? this.clock());
+    if (Number.isFinite(ms)) {
+      this.lastActivityMs = ms;
+    }
+  }
+
+  /** Whether the idle-time trigger is currently satisfied at `nowIsoValue`. */
+  isIdleDue(nowIsoValue?: string): boolean {
+    if (!this.config.enabled || this.config.idleAfterMs <= 0) return false;
+    const nowMs = Date.parse(nowIsoValue ?? this.clock());
+    if (!Number.isFinite(nowMs)) return false;
+    const idleFor = nowMs - this.lastActivityMs;
+    if (idleFor < this.config.idleAfterMs) return false;
+    // Prevent re-firing continuously while still idle: wait until new activity or another full idleAfterMs cooldown.
+    if (this.lastScheduledRunMs !== undefined && this.lastScheduledRunMs >= this.lastActivityMs) {
+      return nowMs - this.lastScheduledRunMs >= this.config.idleAfterMs;
+    }
+    return true;
+  }
+
+  /** Evaluate cron & idle triggers at `nowIsoValue` and run a single-flight dream cycle if due. */
+  async checkAndRun(nowIsoValue?: string): Promise<DreamTickResult> {
+    if (!this.config.enabled) {
+      return { triggered: false, reason: "disabled" };
+    }
+    if (this.inflight !== undefined || this.engine.activeDreamId() !== undefined) {
+      return { triggered: false, reason: "locked" };
+    }
+
+    const currentIso = nowIsoValue ?? this.clock();
+    const nowMs = Date.parse(currentIso);
+    if (!Number.isFinite(nowMs)) {
+      return { triggered: false, reason: "not_due" };
+    }
+
+    let triggerReason: "cron" | "idle" | undefined;
+    if (this.nextCronMs !== undefined && nowMs >= this.nextCronMs) {
+      triggerReason = "cron";
+    } else if (this.isIdleDue(currentIso)) {
+      triggerReason = "idle";
+    }
+    if (triggerReason === undefined) {
+      return { triggered: false, reason: "not_due" };
+    }
+
+    const promise = this.engine.runDreamCycle({
+      ...this.runOptions,
+      trigger: triggerReason,
+      maxCostUsd: this.config.maxCostUsd,
+      maxTokens: this.config.maxTokens,
+      ...(this.config.dryRun !== undefined ? { dryRun: this.config.dryRun } : {}),
+      now: () => currentIso
+    });
+    this.inflight = promise;
+    try {
+      const receipt = await promise;
+      this.lastScheduledRunMs = nowMs;
+      if (triggerReason === "cron") {
+        this.recomputeNextCron(currentIso);
+      }
+      return { triggered: true, reason: triggerReason, receipt };
+    } finally {
+      this.inflight = undefined;
+    }
+  }
+
+  /** Start background polling timer (unref'd so CLI/process exits cleanly). */
+  start(): void {
+    if (this.timer !== undefined) return;
+    this.timer = setInterval(() => {
+      void this.checkAndRun().catch(() => {
+        // Scheduled ticks never crash the host process.
+      });
+    }, this.pollIntervalMs);
+    if (typeof this.timer.unref === "function") {
+      this.timer.unref();
+    }
+  }
+
+  /** Stop background polling timer. */
+  stop(): void {
+    if (this.timer !== undefined) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+  }
+
+  /** Return full schedule & last-dream status snapshot. */
+  async status(nowIsoValue?: string): Promise<DreamStatus> {
+    const currentIso = nowIsoValue ?? this.clock();
+    const nowMs = Date.parse(currentIso);
+    const activeDreamId = this.engine.activeDreamId();
+    const history = await this.engine.history({ limit: 50, includeUndo: false });
+    const latest = history[0];
+    const idleForMs = Number.isFinite(nowMs) ? Math.max(0, nowMs - this.lastActivityMs) : undefined;
+
+    return {
+      protocol: OMEGA_MEMORY_DREAMING_PROTOCOL,
+      running: this.inflight !== undefined || activeDreamId !== undefined,
+      ...(activeDreamId !== undefined ? { activeDreamId } : {}),
+      schedule: this.config,
+      ...(this.config.enabled && this.nextCronMs !== undefined
+        ? { nextCronRunAt: new Date(this.nextCronMs).toISOString() }
+        : {}),
+      lastActivityAt: new Date(this.lastActivityMs).toISOString(),
+      ...(idleForMs !== undefined ? { idleForMs } : {}),
+      idleDue: this.isIdleDue(currentIso),
+      totalDreams: history.length,
+      ...(latest !== undefined ? { lastReceipt: latest } : {})
+    };
+  }
+
+  private recomputeNextCron(fromIso: string): void {
+    try {
+      const next = nextCronRunAt(this.config.cron, fromIso);
+      this.nextCronMs = Date.parse(next);
+    } catch {
+      this.nextCronMs = undefined;
+    }
+  }
+}

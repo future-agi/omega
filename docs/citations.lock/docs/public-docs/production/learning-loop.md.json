@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/production/learning-loop.md": {
+      "packages/bench/src/weak-task-feeder.ts:63-88": [{ "text": "export async function feedWeakTaskOutcomesToLearning(", "sha": "5f514f74c7ba" }],
+      "packages/core/src/adaptation-promotion-gate.ts:67-137": [{ "text": "export function createOmegaAdaptationPromotionGate(", "sha": "d5143c0c5f99" }],
+      "packages/core/src/adaptation-selector.ts:146-261": [{ "text": "export function selectOmegaAdaptationMode(", "sha": "7f6701462883" }],
+      "packages/core/src/benchmark-learning-bridge.ts:67-103": [{ "text": "export function benchmarkOutcomeToLearningExperience(", "sha": "4a64314e8012" }],
+      "packages/core/src/causal-attribution.ts:505-537": [{ "text": "export function proposeRollback(input: ProposeRollbackInput): OmegaRollbackProposal {", "sha": "f2311a5e0c04" }],
+      "packages/core/src/learning-dataset.ts:93-106": [{ "text": "export function weakTaskDatasetRowFromLearningExperience(", "sha": "b7dcb26c3234" }],
+      "packages/core/src/learning-genealogy.ts:236-421": [{ "text": "export function buildLearningGenealogy(input: BuildLearningGenealogyInput): OmegaLearningGenealogy {", "sha": "d448f71fb573" }],
+      "packages/core/src/learning.ts:7012-7020": [{ "text": "function isPromotionBlocked(metadata?: JsonObject): boolean {", "sha": "15a737eeb718" }],
+      "packages/core/src/lifelong-retention.ts:184-330": [{ "text": "export function computeLifelongRetention(", "sha": "d766ce31bee6" }],
+      "packages/core/src/lifelong-retention.ts:232-251": [{ "text": "// --- Regressions detected by the replay gate in this cycle ---", "sha": "f13ee190ba51" }],
+      "packages/core/src/negative-learning-store.ts:130-182": [{ "text": "export function negativeLearningKey(input: OmegaNegativeLearningKeyInput): string {", "sha": "007f3264de99" }],
+      "packages/core/src/negative-learning-store.ts:162-182": [{ "text": "export function negativeLearningRecordFromReceipt(", "sha": "989c1421892e" }],
+      "packages/core/src/negative-learning-store.ts:246-341": [{ "text": "export class InMemoryOmegaNegativeLearningStore implements OmegaNegativeLearningStore {", "sha": "5a160b15cbe0" }],
+      "packages/core/src/negative-learning-store.ts:272-341": [{ "text": "export class FileOmegaNegativeLearningStore implements OmegaNegativeLearningStore {", "sha": "bc6649ec91db" }],
+      "packages/core/src/self-improvement-ledger.ts:111-118": [{ "text": "export function developmentStage(metric: number, improvements: number): DevelopmentStage {", "sha": "65d10a6c5978" }],
+      "packages/core/src/self-improvement-ledger.ts:138-289": [{ "text": "export class SelfImprovementLedger {", "sha": "a8d0240807b0" }],
+      "packages/core/src/self-learning-loop.ts:1187-1224": [{ "text": "function selectAdaptationModeFromCohort(", "sha": "a3ad10fa1de3" }],
+      "packages/core/src/self-learning-loop.ts:610-1009": [{ "text": "export async function runOmegaSelfLearningLoop(", "sha": "97e4fc045a6a" }],
+      "packages/core/src/self-learning-loop.ts:613-619": [{ "text": "const baseModel = input.baseModel;", "sha": "31e1bb524b6a" }],
+      "packages/core/src/self-learning-loop.ts:675-706": [{ "text": "// 3b) negative-learning skip (loop step 8): if this exact (cohort, base model) was already", "sha": "2ea192e02f5c" }],
+      "packages/core/src/self-learning-loop.ts:848-872": [{ "text": "// 7b) DELAYED-REPLAY anti-forgetting gate (opt-in via `replaySet` + `replayEvaluate`).", "sha": "34c9565036e2" }],
+      "packages/core/src/self-learning-loop.ts:869-872": [{ "text": "// The final outcome: if the replay gate ran and rejected, override \"promoted\" -> \"rejected\".", "sha": "0c8ae70dc379" }],
+      "packages/core/src/self-learning-replay-gate.ts:140-182": [{ "text": "export function assembleReplaySet(input: AssembleReplaySetInput): OmegaReplayFixture[] {", "sha": "bb2751de6b33" }],
+      "packages/core/src/self-learning-replay-gate.ts:282-426": [{ "text": "export function runOmegaSelfLearningReplayGate(", "sha": "822547c2d158" }],
+      "packages/core/src/self-learning-replay-gate.ts:49-51": [{ "text": "export type OmegaReplayEvaluator = (", "sha": "7dfdac5e85d6" }],
+      "packages/core/src/skill-adapter.ts:122-176": [{ "text": "export async function buildSkillAdapter(input: BuildSkillAdapterInput): Promise<OmegaSkillAdapterResult> {", "sha": "d8d7e1d5a83f" }],
+      "packages/core/src/skill-trajectory-pipeline.ts:195-324": [{ "text": "* oracle-insufficient receipt. Fail-closed: no receipts ⇒ not verified (we never mine unverified work).", "sha": "859f5c0d5ca1" }],
+      "packages/core/src/skill-trajectory-pipeline.ts:245-313": [{ "text": "const version = opts.version ?? \"1.0.0\";", "sha": "2d686accc4ef" }],
+      "packages/core/src/trainer.ts:205-354": [{ "text": "export class OpenAiFineTuneTrainer implements OmegaTrainer {", "sha": "133b689af1b1" }],
+      "packages/core/src/trainer.ts:272-289": [{ "text": "private async uploadTrainingFile(jsonl: string): Promise<string> {", "sha": "aa18539e9bac" }],
+      "packages/core/src/trainer.ts:342-353": [{ "text": "private async readJson<T>(response: OmegaFetchLikeResponse, step: string): Promise<T> {", "sha": "e5d62814209d" }],
+      "packages/core/src/trainer.ts:87-119": [{ "text": "export class EchoOmegaTrainer implements OmegaTrainer {", "sha": "8ba6f2d80ae9" }],
+      "packages/core/src/workflow-dispatch-policy-receipts.ts:177-209": [{ "text": "export function workflowDispatchPolicyPromotionReceiptToMemoryRecordInput(", "sha": "3d1350392c27" }],
+      "packages/core/src/workflow-dispatch-policy-receipts.ts:61-105": [{ "text": "export function createWorkflowDispatchPolicyPromotionReceipt(", "sha": "e307ad05dcd4" }]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "include": [
+    "_readiness"
+  ],
+  "subcommands": {
+    "chat": "Run the coding worker once on a task in a sandbox and record the run.",
+    "continue": "Continue the latest coding session with a new task.",
+    "repl": "Work with the coding worker turn by turn, reading turns from standard input.",
+    "status": "Show the current coding session, its mailbox and whether it is ready.",
+    "brief": "Write a handoff brief of the current coding session.",
+    "answer-supervisor-ask": "Answer the worker's oldest open question to its supervisor.",
+    "proof": "Write a readiness proof for the latest coding session.",
+    "eval": "Score the latest or a named coding session.",
+    "mailbox-run": "Claim tasks from a mailbox, run the coding worker on each and acknowledge them.",
+    "daemon": "Keep a coding worker attached to a mailbox and run tasks as they arrive."
+  },
+  "subcommandFlags": {
+    "chat": {
+      "--out": "Write the run record to this file."
+    },
+    "brief": {
+      "--out": "Write the brief to this file."
+    },
+    "proof": {
+      "--out": "Write the proof to this file."
+    }
+  },
+  "flags": {
+    "--sandbox-root": {
+      "summary": "The directory the worker reads and writes.",
+      "default": "."
+    },
+    "--save-case-file": "Also save the brief as a case file in the delegated-work store.",
+    "--profile": "A terminal profile that sets the worker's tools and limits.",
+    "--task": "The task for the worker.",
+    "--trace-out": "Write the trace events to this file.",
+    "--max-idle-polls": "Stop after this many polls in a row find nothing to do.",
+    "--poll-ms": {
+      "summary": "How often to poll the mailbox, in milliseconds.",
+      "default": "1000"
+    },
+    "--to": {
+      "summary": "The mailbox participant the worker claims tasks as.",
+      "default": "omega-code-worker"
+    },
+    "--mailbox-session-id": "Score the session of this mailbox."
+  },
+  "arguments": {
+    "mailboxSessionId": "The mailbox session's id."
+  }
+}

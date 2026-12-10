@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/cli/datasets.md": {
+      "packages/cli/src/datasets-command.ts:115-137": [{ "text": "out(`${DATASETS_COMMAND_USAGE.join(\"\\n\")}\\n${ROWS_HELP}\\n${DATASETS_IMPORT_HELP}\\nUse --server and --token-file together. With neither flag, use OMEGA_DATASETS_SERVER and OMEGA_DATASETS_TOKEN_FILE together, or leave both unset to use the active profile. The profile token is used only with the profile server. Timeout defaults to 30 s. Get shows at most 50 rows; export writes every row as JSONL, or with --format csv as CSV (id, input.<key> and expected.<key> columns, at most 1000; a cell starting with = + - @ tab or CR gets a leading ', so -5 is written as '-5). CSV is for spreadsheets; re-import with JSONL. With --format langsmith each row is a {inputs, outputs, split, metadata} line that LangSmith's client.create_examples uploads as-is. Inputs and outputs are each decided per file: the stored objects are written unchanged when every row's value is an object, not all with one and the same key, and for outputs none is {}; otherwise every row is wrapped as {input: value} or {output: value}, and no expected output is null. datasets import --format langsmith reads each row's input, expected output and split back as stored (with --keep-input-object a wrapped input stays {input: value}; the row id, source and createdAt in metadata.omega are not carried); the split is written as stored, and LangSmith treats base as its default split, so the import maps it to no split.\\n`); return 0;", "sha": "d8bd2197571e" }],
+      "packages/cli/src/datasets-command.ts:184-196": [{ "text": "return 0;", "sha": "899442f16482" }],
+      "packages/cli/src/datasets-command.ts:348-414": [{ "text": "if (verb === \"add\") requireValue(options.has(\"--input\"), \"datasets rows add needs --input <json|@file>.\");", "sha": "72c06dafb420" }],
+      "packages/cli/src/datasets-import.ts:389": [{ "text": "requireValue(inputKeys.length > 0, \"A CSV import needs --input-keys <a,b>: the columns that form each row's input.\");", "sha": "fa61638486d8" }],
+      "packages/cli/src/datasets-import.ts:500": [{ "text": "const skipped = replayed > 0 ? `; ${replayed} already imported in the last 24 h ${replayed === 1 ? \"was\" : \"were\"} skipped` : \"\";", "sha": "889842ff8a41" }]
+    }
+  }
+}

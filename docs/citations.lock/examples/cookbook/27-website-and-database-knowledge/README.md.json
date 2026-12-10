@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/27-website-and-database-knowledge/README.md": {
+      "packages/core/src/contexts.ts:213-253": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
+      "packages/core/src/runtime.ts:10291-10294": [{ "text": "scope: record.scope,", "sha": "a3afeea86509" }],
+      "packages/core/src/runtime.ts:9264-9317": [{ "text": "turn,", "sha": "f17967176139" }],
+      "packages/memory/src/ingest/connector-crawl.ts:103-107": [{ "text": "/**", "sha": "c8aff34b8b3c" }],
+      "packages/memory/src/ingest/connector-crawl.ts:115-117": [{ "text": "export const DEFAULT_CRAWL_MAX_PAGES = 50;", "sha": "1c9480fe82a4" }],
+      "packages/memory/src/ingest/connector-crawl.ts:17-22": [{ "text": "* ## What it does NOT do, said plainly", "sha": "a7f9a4cba783" }],
+      "packages/memory/src/ingest/connector-crawl.ts:186-283": [{ "text": "export async function crawlSite(options: MemoryCrawlOptions): Promise<{ pages: CrawledPage[]; log: CrawlLog }> {", "sha": "e5087572c882" }],
+      "packages/memory/src/ingest/connector-crawl.ts:197": [{ "text": "const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));", "sha": "7f3694dbb48c" }],
+      "packages/memory/src/ingest/connector-crawl.ts:265-281": [{ "text": "let response: MemoryCrawlResponse;", "sha": "9d37a5cd299c" }],
+      "packages/memory/src/ingest/connector-crawl.ts:430-438": [{ "text": "/**", "sha": "f5964e0b04fd" }],
+      "packages/memory/src/ingest/connector-crawl.ts:60-64": [{ "text": "export interface MemoryCrawlOptions extends CrawlScope {", "sha": "61d76451058b" }],
+      "packages/memory/src/ingest/connector-database.ts:118-133": [{ "text": "/**", "sha": "1391d5f70522" }],
+      "packages/memory/src/ingest/connector-database.ts:246-290": [{ "text": "const excluded = new Set((spec.excludeColumns ?? []).map((name) => name.toLowerCase()));", "sha": "15dbfd90e151" }],
+      "packages/memory/src/ingest/crawl-boilerplate.ts:152-156": [{ "text": "const required = Math.max(minPages, Math.ceil(threshold * pages.length));", "sha": "063766461bf3" }],
+      "packages/memory/src/ingest/crawl-boilerplate.ts:80-82": [{ "text": "export const DEFAULT_BOILERPLATE_MIN_PAGES = 3;", "sha": "ddb06eff8262" }],
+      "packages/memory/src/ingest/crawl-policy.ts:244-262": [{ "text": "export function inCrawlScope(url: string, scope: CrawlScope, seedHosts: readonly string[]): boolean {", "sha": "429380cd80b9" }],
+      "packages/memory/src/ingest/html-sanitize.ts:40": [{ "text": "const CHROME_ELEMENTS = new Set([\"nav\", \"footer\", \"aside\", \"form\", \"menu\", \"dialog\", \"select\", \"datalist\"]);", "sha": "6d5833e4c51b" }],
+      "packages/memory/src/ingest/pipeline.ts:313-320": [{ "text": "if (value === null || typeof value !== \"object\") continue;", "sha": "0c61275beb29" }],
+      "packages/memory/src/ingest/pipeline.ts:451-490": [{ "text": "await previous;", "sha": "047e73f7564a" }],
+      "packages/memory/src/ingest/puller-database.ts:105": [{ "text": "export function nodeSqliteClient(db: NodeSqliteLike, database = \"sqlite\"): MemoryDatabaseClient {", "sha": "44a366fa8a42" }],
+      "packages/memory/src/ingest/puller-database.ts:47-82": [{ "text": "export function databasePuller(options: MemoryDatabasePullOptions): MemorySourcePuller {", "sha": "1e887f344bfc" }],
+      "packages/memory/src/ingest/source-pull.ts:128": [{ "text": "export const DEFAULT_FEED_MAX_DOCUMENTS = 500;", "sha": "41e31bc7b12e" }],
+      "packages/memory/src/ingest/source-pull.ts:175-178": [{ "text": "/** `<feedId>::<key>` — the document id a pulled source lands under. */", "sha": "e4747cb9ed05" }],
+      "packages/memory/src/ingest/source-pull.ts:185-202": [{ "text": "export async function ingestMemoryFeed(", "sha": "eeabffe68d55" }],
+      "packages/memory/src/ingest/source-pull.ts:218-278": [{ "text": "for await (const pulled of puller.pull()) {", "sha": "16487dea1aae" }],
+      "packages/memory/src/ingest/source-pull.ts:273-283": [{ "text": "} catch (error) {", "sha": "d89518af5f78" }],
+      "packages/memory/src/ingest/source-pull.ts:280-292": [{ "text": "if (truncated) {", "sha": "d032fb4f6a7b" }],
+      "packages/memory/src/stores/memory.ts:4744-4753": [{ "text": "// multi-tenant: the entry also names the global records restored (S4b, ruling 58(a))", "sha": "2549be4dda41" }]
+    }
+  }
+}

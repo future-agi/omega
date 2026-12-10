@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "self-improvement-fixture",
+  "title": "Self-improvement benchmark fixture",
+  "summary": "Static inputs and documentation for benchmark import and release-gate plumbing.",
+  "kind": "deterministic-fixture",
+  "status": "fixture",
+  "owners": ["benchmarking", "release-runtime"],
+  "entrypoints": [
+    "experiments/self-improvement-fixture/README.md",
+    "examples/self-improvement-benchmark/README.md",
+    "packages/bench/src/self-improvement.ts",
+    "packages/cli/src/self-improvement-bench-command.test.ts"
+  ],
+  "evidence": [],
+  "outputPolicy": {
+    "tracked": false,
+    "root": ".omega/experiments/self-improvement-fixture"
+  }
+}

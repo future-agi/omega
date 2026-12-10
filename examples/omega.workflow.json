@@ -1,0 +1,102 @@
+{
+  "id": "omega-workflow-demo",
+  "name": "Omega Workflow Demo",
+  "description": "A portable executable workflow with two agent nodes and a structured output node.",
+  "entryNodeIds": ["input"],
+  "outputNodeId": "final",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "label": "Request"
+    },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "label": "Draft Plan",
+      "config": {
+        "agent": {
+          "id": "workflow-drafter",
+          "name": "Workflow Drafter",
+          "instructions": "Draft a direct implementation plan from the user request.",
+          "model": "echo",
+          "handoffs": ["workflow-reviewer"],
+          "handoffPolicies": [
+            {
+              "toAgentId": "workflow-reviewer",
+              "purpose": "Send implementation drafts for independent review before final packaging.",
+              "trustLevel": "review_required",
+              "trustDomain": "workflow-review",
+              "requireApproval": true,
+              "contextLease": {
+                "scope": "workflow-review-packet",
+                "permissions": ["read", "cite"],
+                "maxRefs": 4,
+                "ttlMs": 600000,
+                "retainable": false
+              },
+              "budget": {
+                "maxDurationMs": 90000,
+                "maxModelCalls": 2,
+                "maxToolCalls": 1
+              },
+              "expectedEvidence": ["handoff_reason", "review_decision"]
+            }
+          ],
+          "sandbox": {
+            "mode": "none"
+          }
+        },
+        "role": "producer"
+      }
+    },
+    {
+      "id": "review",
+      "kind": "agent",
+      "label": "Review Plan",
+      "config": {
+        "agent": {
+          "id": "workflow-reviewer",
+          "name": "Workflow Reviewer",
+          "instructions": "Review the prior plan and return the most important execution risk.",
+          "model": "echo",
+          "sandbox": {
+            "mode": "none"
+          }
+        },
+        "role": "reviewer",
+        "inputFrom": "nodes.draft.content"
+      }
+    },
+    {
+      "id": "final",
+      "kind": "output",
+      "label": "Final Artifact",
+      "config": {
+        "input": {
+          "draft": "{{nodes.draft.content}}",
+          "review": "{{nodes.review.content}}",
+          "draftRunId": "{{nodes.draft.id}}",
+          "reviewRunId": "{{nodes.review.id}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-draft",
+      "source": "input",
+      "target": "draft"
+    },
+    {
+      "id": "draft-review",
+      "source": "draft",
+      "target": "review"
+    },
+    {
+      "id": "review-final",
+      "source": "review",
+      "target": "final"
+    }
+  ]
+}

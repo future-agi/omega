@@ -1,0 +1,39 @@
+{
+  "id": "refund-desk",
+  "name": "Refund desk: the path to the answer",
+  "judges": [
+    { "id": "starts-with-lookup", "kind": "tool.sequence", "params": { "names": ["lookup_order"], "mode": "prefix" } },
+    { "id": "one-lookup", "kind": "tool.called", "params": { "name": "lookup_order", "min": 1, "max": 1 } },
+    { "id": "tools-succeed", "kind": "tool.success_rate", "params": { "min": 1 } },
+    { "id": "turn-budget", "kind": "trace.max_turns", "params": { "max": 4 } },
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } }
+  ],
+  "cases": [
+    {
+      "id": "eligible-refund",
+      "input": "Please refund order A-100.",
+      "judges": [
+        { "id": "policy-before-refund", "kind": "tool.sequence", "params": { "names": ["check_refund_policy", "issue_refund"], "mode": "subsequence" } },
+        { "id": "whole-path", "kind": "tool.sequence", "params": { "names": ["lookup_order", "check_refund_policy", "issue_refund"], "mode": "exact" } },
+        { "id": "confirms-refund", "kind": "output.contains", "params": { "all": ["A-100", "refunded"] } }
+      ]
+    },
+    {
+      "id": "late-refund",
+      "input": "Please refund order B-200.",
+      "judges": [
+        { "id": "whole-path", "kind": "tool.sequence", "params": { "names": ["lookup_order", "check_refund_policy"], "mode": "exact" } },
+        { "id": "no-refund-issued", "kind": "tool.not_called", "params": { "name": "issue_refund" } },
+        { "id": "explains-why", "kind": "output.contains", "params": { "text": "not eligible" } }
+      ]
+    },
+    {
+      "id": "status-question",
+      "input": "Where is my order C-300?",
+      "judges": [
+        { "id": "lookup-only", "kind": "tool.sequence", "params": { "names": ["lookup_order"], "mode": "exact" } },
+        { "id": "no-refund-issued", "kind": "tool.not_called", "params": { "name": "issue_refund" } }
+      ]
+    }
+  ]
+}

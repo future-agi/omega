@@ -1,0 +1,15 @@
+import type { ResolvedEventTime } from "./relative-time.js";
+
+/**
+ * A prefix for an explicitly opted-in memory line, after its source stamp.
+ * Keep the resolver's values verbatim: month/week/year precision is not a day.
+ * The matched phrase-only control removes arithmetic, not supported phrases.
+ */
+export function renderEventTimeField(
+  resolutions: readonly ResolvedEventTime[],
+  resolution: "annotate" | "phrase-only"
+): string {
+  if (resolutions.length === 0) return "";
+  const values = resolutions.map((item) => resolution === "phrase-only" ? `"${item.phrase}"` : item.resolved);
+  return `event-time: ${values.join("; ")} | `;
+}

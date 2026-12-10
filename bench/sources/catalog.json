@@ -1,0 +1,417 @@
+{
+  "appworld": {
+    "kind": "manual",
+    "note": "Requires official appworld==0.1.3.post1 data install (data version 0.1.0). This catalog does not execute package installers or download separately licensed data.",
+    "source_lock": "source-locks/diverse-agentic.lock.json"
+  },
+  "assistantbench": {
+    "kind": "hf-snapshot",
+    "dataset": "AssistantBench/AssistantBench",
+    "revision": "482cbbc0400f6d048438c4021727f21a10cbff49",
+    "note": "Downloads raw pinned dataset files; existing Omega staging/conversion is still required.",
+    "source_lock": "source-locks/diverse-agentic.lock.json"
+  },
+  "bfcl": {
+    "kind": "git",
+    "url": "https://github.com/ShishirPatil/gorilla.git",
+    "revision": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+    "source_lock": "source-locks/bfcl.lock.json"
+  },
+  "bigcodebench": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/bigcode/bigcodebench/resolve/b74c0d0bf70d2c0bc459be537895cca163007f1a/data/v0.1.4-00000-of-00001.parquet",
+        "sha256": "d9a4965821c9507ebdfb551c288656b2d5fe553234f5183044333ca8a4018267",
+        "path": "bigcodebench/v0.1.4-00000-of-00001.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/coding-bench.lock.json"
+  },
+  "browsecomp": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://openaipublic.blob.core.windows.net/simple-evals/browse_comp_test_set.csv",
+        "sha256": "7b24471cd5b3eb2a46830a14802b5c029ea62f488ff75a0f88af7923d1454abf",
+        "path": "browsecomp/browse_comp_test_set.csv",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/browsecomp.lock.json"
+  },
+  "evalplus-humanevalplus": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/evalplus/humanevalplus/resolve/d32357cf319e50e9c8d8dab5ea876c72b0fd321b/data/test-00000-of-00001-5973903632b82d40.parquet",
+        "sha256": "4436f5c03d77c17e0cbc57543b90665b5c1266f55a43992a5ed7922cd34a7558",
+        "path": "evalplus-humanevalplus/test-00000-of-00001-5973903632b82d40.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/coding-bench.lock.json"
+  },
+  "evalplus-mbppplus": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/evalplus/mbppplus/resolve/b2d74c91837c3f2a20c1299ae98133cbe7cfa077/data/test-00000-of-00001-d5781c9c51e02795.parquet",
+        "sha256": "dc20030b3788fccf617444edcb34138ef13d7e4fafd17bfcb8c1279dbb12399b",
+        "path": "evalplus-mbppplus/test-00000-of-00001-d5781c9c51e02795.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/coding-bench.lock.json"
+  },
+  "gaia-validation": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/metadata.parquet",
+        "sha256": "d9141bad0081af438d1ee36d188c5197035dc22a01f64e3f2ee17e45469518e9",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/metadata.parquet",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/076c8171-9b3b-49b9-a477-244d2a532826.xlsx",
+        "sha256": "bf519b6a358b21d10525b5d4bc3db4594d194f7a1aed54ae91f3ff0355eb764c",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/076c8171-9b3b-49b9-a477-244d2a532826.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/1f975693-876d-457b-a649-393859e79bf3.mp3",
+        "sha256": "200f767e732b49efef5c05d128903ee4d2c34e66fdce7f5593ac123b2e637673",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/1f975693-876d-457b-a649-393859e79bf3.mp3",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/2b3ef98c-cc05-450b-a719-711aee40ac65.mp3",
+        "sha256": "946a5ea50e3212755b2e3d8149eb90390becbf32cfe5a9686acc0ade79bea62c",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/2b3ef98c-cc05-450b-a719-711aee40ac65.mp3",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/32102e3e-d12a-4209-9163-7b3a104efe5d.xlsx",
+        "sha256": "00eaa56ea180cc40ad8ab7ffcd2c400eb1a466a68231a4de243650f3d32e1840",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/32102e3e-d12a-4209-9163-7b3a104efe5d.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/366e2f2b-8632-4ef2-81eb-bc3877489217.pdf",
+        "sha256": "3436d91663040f778b945de6df35552e5eefd54fecbfec755f599e88b841ac02",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/366e2f2b-8632-4ef2-81eb-bc3877489217.pdf",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/389793a7-ca17-4e82-81cb-2b3a2391b4b9.txt",
+        "sha256": "2a8db9cf414305ea1ee8c90e209d7bbb7a9e97b8c1ec950d2a1ae38166c11586",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/389793a7-ca17-4e82-81cb-2b3a2391b4b9.txt",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/3da89939-209c-4086-8520-7eb734e6b4ef.xlsx",
+        "sha256": "a8e1ba26cfb36b56c3b54969b00e4c43eabb032a7a6ea6365ebd3203641d2248",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/3da89939-209c-4086-8520-7eb734e6b4ef.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/4d0aa727-86b1-406b-9b33-f870dd14a4a5.xlsx",
+        "sha256": "da626bd5d644ac953bd85200d7be897b5f07cc85684959fcba1f93404e823fa7",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/4d0aa727-86b1-406b-9b33-f870dd14a4a5.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/4d51c4bf-4b0e-4f3d-897b-3f6687a7d9f2.xlsx",
+        "sha256": "fd986045e0777b82bd0ea62c3f72fb8a8e9c244c093264de2858e93ae1fc1b7a",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/4d51c4bf-4b0e-4f3d-897b-3f6687a7d9f2.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/54612da3-fd56-4941-80f4-5eb82330de25.xlsx",
+        "sha256": "da626bd5d644ac953bd85200d7be897b5f07cc85684959fcba1f93404e823fa7",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/54612da3-fd56-4941-80f4-5eb82330de25.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/5b2a14e8-6e59-479c-80e3-4696e8980152.jpg",
+        "sha256": "6728cf8514fd71a490af02332076d3befbf11a78c958c14aaf4206db6d0a2744",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/5b2a14e8-6e59-479c-80e3-4696e8980152.jpg",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/5cfb274c-0207-4aa7-9575-6ac0bd95d9b2.xlsx",
+        "sha256": "439ea4a6a10b6121d7f386d84e69e606b073f32a6d82fad639587f98f468cf1f",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/5cfb274c-0207-4aa7-9575-6ac0bd95d9b2.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/6359a0b1-8f7b-499b-9336-840f9ab90688.png",
+        "sha256": "c42314d7d18df99117d4dd4aac0e9c8b240186b77637b4370d7444a2b72828d0",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/6359a0b1-8f7b-499b-9336-840f9ab90688.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/65afbc8a-89ca-4ad5-8d62-355bb401f61d.xlsx",
+        "sha256": "74abca35f28db62b530dbc611b5c8b3162d366d331b216191d682683d98cf617",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/65afbc8a-89ca-4ad5-8d62-355bb401f61d.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/67e8878b-5cef-4375-804e-e6291fdbe78a.pdf",
+        "sha256": "3436d91663040f778b945de6df35552e5eefd54fecbfec755f599e88b841ac02",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/67e8878b-5cef-4375-804e-e6291fdbe78a.pdf",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/7bd855d8-463d-4ed5-93ca-5fe35145f733.xlsx",
+        "sha256": "196b64ea8f72841cb0c4fc972ca82a28e74de926c402bb043305e12e05e012b7",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/7bd855d8-463d-4ed5-93ca-5fe35145f733.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/7cc4acfa-63fd-4acc-a1a1-e8e529e0a97f.xlsx",
+        "sha256": "196b64ea8f72841cb0c4fc972ca82a28e74de926c402bb043305e12e05e012b7",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/7cc4acfa-63fd-4acc-a1a1-e8e529e0a97f.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/7dd30055-0198-452e-8c25-f73dbe27dcb8.pdb",
+        "sha256": "8b15cca1dbf8b53a2bac6127a1d4d62f4889fca8037e9cce739569f258521549",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/7dd30055-0198-452e-8c25-f73dbe27dcb8.pdb",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/8d46b8d6-b38a-47ff-ac74-cda14cf2d19b.csv",
+        "sha256": "e07636bd8af74260099ea2f8678e2eabbf35def579940cc76f67061ee16c06c1",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/8d46b8d6-b38a-47ff-ac74-cda14cf2d19b.csv",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/8f80e01c-1296-4371-9486-bb3d68651a60.png",
+        "sha256": "b237c83fcef478c7fc38ae1ff6b02aca770ad4ccfa2723c95039767932bc6930",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/8f80e01c-1296-4371-9486-bb3d68651a60.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/9318445f-fe6a-4e1b-acbf-c68228c9906a.png",
+        "sha256": "66556e6fcc8f881d57f8a97564932eccae691076e82fa07aaa38c9f94f4c2cf0",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/9318445f-fe6a-4e1b-acbf-c68228c9906a.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/99c9cc74-fdc8-46c6-8f8d-3ce2d3bfeea3.mp3",
+        "sha256": "b218c951c1f888f0bbe6f46c080f57afc7c9348fffc7ba4da35749ff1e2ac40f",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/99c9cc74-fdc8-46c6-8f8d-3ce2d3bfeea3.mp3",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/9b54f9d9-35ee-4a14-b62f-d130ea00317f.zip",
+        "sha256": "63e5b88f7abfcda1b09e3f885d43b772471fcc2ee2852258644c953e9f21f3f8",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/9b54f9d9-35ee-4a14-b62f-d130ea00317f.zip",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/a3fbeb63-0e8c-4a11-bff6-0e3b484c3e9c.pptx",
+        "sha256": "0487ecc2323124b56381e11f47ccc75534ed6c841671b39a0de8b86216213d76",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/a3fbeb63-0e8c-4a11-bff6-0e3b484c3e9c.pptx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/b2c257e0-3ad7-4f05-b8e3-d9da973be36e.jpg",
+        "sha256": "69f31ac292cad53e989e7785a4fc554c0520c53a512c98874563fd2d951d231a",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/b2c257e0-3ad7-4f05-b8e3-d9da973be36e.jpg",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/b7f857e4-d8aa-4387-af2a-0e844df5b9d8.png",
+        "sha256": "9fd0ed25a71bf9ae1d4aa5454bafd3a92276950a977bafb0abe3c45968e04d51",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/b7f857e4-d8aa-4387-af2a-0e844df5b9d8.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/bec74516-02fc-48dc-b202-55e78d0e17cf.jsonld",
+        "sha256": "dcfc1124acabbc80c15ce78360f7e64ac44e41e3c51d0522e54084dbeba320d8",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/bec74516-02fc-48dc-b202-55e78d0e17cf.jsonld",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/bfcd99e1-0690-4b53-a85c-0174a8629083.zip",
+        "sha256": "5bf1a7e3bfa9cb9b65c73803323eb574043297680890a842685430ead3573d36",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/bfcd99e1-0690-4b53-a85c-0174a8629083.zip",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/c526d8d6-5987-4da9-b24c-83466fa172f3.xlsx",
+        "sha256": "41e162f0bfeb2a444933fe6e0ed04b45f6d31bf2eddb4934ad1f8e643fcd005f",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/c526d8d6-5987-4da9-b24c-83466fa172f3.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/cca530fc-4052-43b2-b130-b30968d8aa44.png",
+        "sha256": "daaa417b9746471ec313c3233bb63175908d49de0859b5bce99431392e45efd8",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/cca530fc-4052-43b2-b130-b30968d8aa44.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/cca70ce6-1952-45d2-acd4-80c903b0bc49.png",
+        "sha256": "7025514d2c11ec0bcc04a85b414f922427e5757652e0f232d389387727049851",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/cca70ce6-1952-45d2-acd4-80c903b0bc49.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/cffe0e32-c9a6-4c52-9877-78ceb4aaa9fb.docx",
+        "sha256": "3aff9bb070e1636e5c4d9095fd1fc893bc01a6cff04d3f81d8b534f95419adfc",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/cffe0e32-c9a6-4c52-9877-78ceb4aaa9fb.docx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/d8152ad6-e4d5-4c12-8bb7-8d57dc10c6de.png",
+        "sha256": "6c4a2fe2a98c848b40fee3b77c5f9dcb0cb5734210371ae6e73cfd3c04a47297",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/d8152ad6-e4d5-4c12-8bb7-8d57dc10c6de.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/da52d699-e8d2-4dc5-9191-a2199e0b6a9b.xlsx",
+        "sha256": "2e206df1e29c9039795cec09873c918e5625a89ca0c5d427ea1ed405306df9b0",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/da52d699-e8d2-4dc5-9191-a2199e0b6a9b.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/df6561b2-7ee5-4540-baab-5095f742716a.png",
+        "sha256": "a616e6a1adddb4eb6bd9d54f7bb7b0d6e5e99b024f12388ae2188a1a37f1e378",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/df6561b2-7ee5-4540-baab-5095f742716a.png",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/e9a2c537-8232-4c3f-85b0-b52de6bcba99.pdf",
+        "sha256": "754d88b4edf7ac490263f1bc1987bbb26f84df444d05317e69b5a2874e321dc2",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/e9a2c537-8232-4c3f-85b0-b52de6bcba99.pdf",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/edd4d4f2-1a58-45c4-b038-67337af4e029.xlsx",
+        "sha256": "da626bd5d644ac953bd85200d7be897b5f07cc85684959fcba1f93404e823fa7",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/edd4d4f2-1a58-45c4-b038-67337af4e029.xlsx",
+        "gated": true
+      },
+      {
+        "url": "https://huggingface.co/datasets/gaia-benchmark/GAIA/resolve/682dd723ee1e1697e00360edccf2366dc8418dd9/2023/validation/f918266a-b3e0-4914-865d-4faa564f1aef.py",
+        "sha256": "2f0d982c5335a361b5962e906f61307d27232bdbc9da57372742da3d388379d9",
+        "path": "gaia-validation-682dd723ee1e1697e00360edccf2366dc8418dd9/attachments/f918266a-b3e0-4914-865d-4faa564f1aef.py",
+        "gated": true
+      }
+    ],
+    "source_lock": "source-locks/gaia-validation.lock.json"
+  },
+  "jobbench": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/JobBench/job-bench/resolve/934d4c93542c24926d0957ed6feecd6bbd922c41/tasks.parquet",
+        "sha256": "2f54837a0cdff0b8f8e935120eba186b89fc19af9afafd1d5d61c65b498beac8",
+        "path": "jobbench/tasks.parquet",
+        "gated": false
+      },
+      {
+        "url": "https://huggingface.co/datasets/JobBench/job-bench/resolve/934d4c93542c24926d0957ed6feecd6bbd922c41/easy.parquet",
+        "sha256": "854e2dab66f218e6a63131e21b49c1c1d651f8d0281444e3305052fb819ef661",
+        "path": "jobbench/easy.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/jobbench.lock.json"
+  },
+  "livecodebench": {
+    "kind": "hf-snapshot",
+    "dataset": "livecodebench/code_generation_lite",
+    "revision": "0fe84c3912ea0c4d4a78037083943e8f0c4dd505",
+    "allow_patterns": [
+      "test.jsonl"
+    ],
+    "expected_bytes": 1252609773,
+    "note": "Uses huggingface_hub to validate the content against the pinned Hub revision; about 1.25 GB.",
+    "source_lock": "source-locks/coding-bench.lock.json"
+  },
+  "mcp-atlas": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/ScaleAI/MCP-Atlas/resolve/b5bcde2236c0b8772020e13dea4e481241e78677/MCP-Atlas.parquet",
+        "sha256": "2d7bc052f14cbcb3b8294293481053f7111d256f9c9deaa96f3ff632d19958d0",
+        "path": "mcp-atlas/MCP-Atlas.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/mcp-atlas.lock.json"
+  },
+  "mle-bench": {
+    "kind": "git",
+    "url": "https://github.com/openai/mle-bench.git",
+    "revision": "507f92e1138bb6e40dac5c6ee7a6758e6424bf97",
+    "source_lock": "source-locks/mle-bench.lock.json"
+  },
+  "osworld-verified": {
+    "kind": "git",
+    "url": "https://github.com/xlang-ai/OSWorld.git",
+    "revision": "7a17d3abc86d524420ea4ec96752f84d245fea74",
+    "source_lock": "source-locks/osworld-verified.lock.json"
+  },
+  "spider2": {
+    "kind": "git",
+    "url": "https://github.com/xlang-ai/Spider2.git",
+    "revision": "01a4c67c1e3f6ab9032716b050a927abbb245f65",
+    "source_lock": "source-locks/diverse-agentic.lock.json"
+  },
+  "swe-bench-verified": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified/resolve/c104f840cc67f8b6eec6f759ebc8b2693d585d4a/data/test-00000-of-00001.parquet",
+        "sha256": "a45b1fe4e2f0c8390b2b2938ac83e92ed5979000856808f3679c07812e9e6dcd",
+        "path": "swe-bench-verified/test-00000-of-00001.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/swe-bench-verified.lock.json"
+  },
+  "tau2-bench": {
+    "kind": "git",
+    "url": "https://github.com/sierra-research/tau2-bench.git",
+    "revision": "1746a25db265724f6fed2260934bb67f1514fad7",
+    "source_lock": "source-locks/tau2-bench.lock.json",
+    "note": "Official tau2-bench source pinned to the Omega corpus lock; the checkout includes the telecom task data and runtime fixtures. Run Omega's source-integrity checks before a historical campaign."
+  },
+  "terminal-bench-2-1": {
+    "kind": "git",
+    "url": "https://github.com/harbor-framework/terminal-bench-2-1.git",
+    "revision": "7131e4375048a0e408a8fb404b5f499d726b695b",
+    "source_lock": "source-locks/terminal-bench-2-1.lock.json",
+    "note": "Official upstream HEAD observed 2026-09-15; tasks are under tasks/. This is a new download pin, not proof of equality to the older Omega per-task hashes. Run the existing corpus/source-integrity checker before using it for a historical campaign."
+  },
+  "toolathlon": {
+    "kind": "git",
+    "url": "https://github.com/hkust-nlp/Toolathlon.git",
+    "revision": "6bf23fde7383086eb05e27eb1c5b77fe82c4b503",
+    "source_lock": "source-locks/toolathlon.lock.json"
+  },
+  "webvoyager": {
+    "kind": "git",
+    "url": "https://github.com/MinorJerry/WebVoyager.git",
+    "revision": "5a7896738c10bfb8b9edccce6bb0e0411f8ae569",
+    "source_lock": "source-locks/webvoyager.lock.json"
+  },
+  "zclawbench": {
+    "kind": "files",
+    "files": [
+      {
+        "url": "https://huggingface.co/datasets/zai-org/ZClawBench/resolve/1827e7630e3650c27bc0189e099490824a05ce0a/train.parquet",
+        "sha256": "498e7c496f5cc22d706236e91e1c81d217a24148d95a0a2d079c05072aa83e75",
+        "path": "zclawbench/train.parquet",
+        "gated": false
+      }
+    ],
+    "source_lock": "source-locks/zclawbench.lock.json"
+  }
+}

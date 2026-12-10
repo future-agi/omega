@@ -1,0 +1,619 @@
+{
+  "x-omega-fragment": "dev",
+  "paths": {
+    "/studio/v1/deploy": {
+      "get": {
+        "operationId": "getDeploy",
+        "summary": "Read this server's whole-project deployment status without starting work.",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "The current deployment snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeploySnapshot"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host or Origin refused, or project deployment is unavailable on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "startDeploy",
+        "summary": "Explicitly deploy the saved whole project to its operator-configured target; closing the page does not cancel it.",
+        "tags": [
+          "Server"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioDeployRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Deployment accepted, not yet completed; receipted and idempotent when keyed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeploySnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A nonempty JSON body containing only an empty object is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host or Origin refused, or project deployment is unavailable on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A deployment or keyed write is already running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body exceeds 1024 bytes or the server's smaller limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/deploy/token": {
+      "get": {
+        "operationId": "getDeployToken",
+        "summary": "Explicit same-origin read of a newly issued deployment access token for this successful attempt. No issuance or rotation.",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "attempt",
+            "in": "query",
+            "required": false,
+            "description": "Required current successful attempt number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "attemptId",
+            "in": "query",
+            "required": false,
+            "description": "Required non-secret opaque identity from the successful snapshot; never substitute the display counter.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private token; Cache-Control: no-store, Pragma: no-cache; no validators or write receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDeployToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dev-only: wrong origin, unavailable token, or missing/stale/unsuccessful attempt or opaque identity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Under omega serve (deploy_unavailable): a running deployment cannot deploy itself, and omega serve for a project names omega deploy --local-docker; neither holds a token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/dev/stream": {
+      "get": {
+        "operationId": "streamDev",
+        "summary": "The worker's events: `studio.worker.reloading` when a project file changes, `studio.worker.reloaded` once a new worker loaded the project (with every entry's fingerprint), `studio.worker.exited` when it stopped on its own (its runs are interrupted) and `studio.worker.failed` when none runs now (`failure` `load`: a new one could not load the project; `crashes`: workers kept exiting on their own). Recent events are replayed first, then `studio.replayed`; the stream stays open.",
+        "tags": [
+          "Server"
+        ],
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "Replay only events after this id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/studio/v1/runs/{runId}/drift": {
+      "get": {
+        "operationId": "getRunDrift",
+        "summary": "Whether the run ran on the graph its entry declares now (and which nodes changed since), and for each of its checkpoints whether a run could be forked from it: `ok`, `warn` (code changed) or `blocked` (with the reason).",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The run id.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run's drift.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRunDrift"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run has this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioDeployRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "StudioDeployToken": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "StudioDeploySnapshot": {
+      "type": "object",
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "running",
+            "succeeded",
+            "failed"
+          ]
+        },
+        "logs": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "Bundling project",
+              "Building image",
+              "Starting deployment",
+              "Checking health"
+            ]
+          },
+          "description": "The last 200 fixed phase lines."
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(?:https://[^\\s\\\\/?#@\\u0000-\\u001f\\u007f-\\u009f]+(?:/[^\\s\\\\?#@\\u0000-\\u001f\\u007f-\\u009f]*)?|http://(?:127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]+)?/?)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "enum": [
+            "self-hosted"
+          ]
+        }
+      },
+      "required": [
+        "attempt",
+        "version",
+        "state",
+        "logs",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "StudioWorkerInfo": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "enum": [
+            "starting",
+            "ready",
+            "reloading",
+            "failed",
+            "stopped"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "typescript": {
+          "enum": [
+            "strip-types",
+            "tsx",
+            "none"
+          ]
+        },
+        "inspector": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reload": {
+          "enum": [
+            "restart",
+            "defer",
+            "off"
+          ]
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "enum": [
+                "load",
+                "crashes"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "pid",
+        "generation",
+        "state",
+        "startedAt",
+        "typescript",
+        "inspector",
+        "reload",
+        "problem",
+        "failure"
+      ],
+      "additionalProperties": false
+    },
+    "StudioCheckpointDrift": {
+      "type": "object",
+      "properties": {
+        "checkpointId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "forkable": {
+          "enum": [
+            "ok",
+            "warn",
+            "blocked"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "checkpointId",
+        "forkable",
+        "reason",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    "StudioRunDrift": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entryId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "graph": {
+          "enum": [
+            "current",
+            "older",
+            "unknown"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "recorded",
+            "graph"
+          ]
+        },
+        "ranOn": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "current": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changedNodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "removedNodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "addedNodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioCheckpointDrift"
+          }
+        }
+      },
+      "required": [
+        "runId",
+        "entryId",
+        "graph",
+        "basis",
+        "ranOn",
+        "current",
+        "changedNodes",
+        "removedNodes",
+        "addedNodes",
+        "label",
+        "checkpoints"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

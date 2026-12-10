@@ -1,0 +1,35 @@
+{
+  "name": "@omega/managed-client",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Internal and unpublished: the typed HTTP client for a hosted Omega server, used by the managed terminal UI. The platform's public client is the Future AGI SDK.",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
+    "./approval-callback": {
+      "types": "./dist/approval-callback.d.ts",
+      "node": "./dist/approval-callback.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@omega/core": "workspace:*",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

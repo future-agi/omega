@@ -1,0 +1,45 @@
+{
+  "protocol": "omega-delegated-worker-adapter-manifest/v0",
+  "createdAt": "2026-09-01T00:00:00.000Z",
+  "name": "Typo fixer",
+  "runtimeKind": "code_worker",
+  "mode": "single_command",
+  "command": "/bin/sh",
+  "args": [
+    "typo-worker.sh"
+  ],
+  "taskDelivery": "stdin",
+  "subagentRuntime": "shell",
+  "roles": [
+    "implementer"
+  ],
+  "capabilityRefs": [
+    "code_edit",
+    "test_execution",
+    "shell"
+  ],
+  "toolRefs": [],
+  "envVarRefs": [],
+  "secretRefs": [],
+  "supportsStreaming": false,
+  "supportsResume": false,
+  "supportsReview": false,
+  "evidenceContract": {
+    "transcriptPolicy": "redacted_replay_ref",
+    "releaseGate": "delegated_work_ready",
+    "reviewRequired": true,
+    "mergeRequired": true,
+    "restCycleRequired": true,
+    "expectedEvidence": [
+      "omega-delegated-work-session/v0",
+      "omega-delegated-worker-supervisor-pool/v0",
+      "omega-delegated-worker-supervisor-pool-eval/v0"
+    ]
+  },
+  "metadata": {
+    "adapterKit": "@omega/code-worker-adapter",
+    "adapterKitProtocol": "omega-code-worker-adapter-kit/v0"
+  },
+  "adapterId": "typo-fixer",
+  "fingerprint": "5bccf228c2a7ce439f008f887d318880cff300b8ea2e9731e4a15c5c1a6ad330"
+}

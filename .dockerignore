@@ -1,0 +1,27 @@
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+.omega
+design-review
+# Not image inputs: the benchmark corpora, research experiments and shared test fixtures at the
+# repository root. Docker matches these from the context root only, so packages/bench (a workspace
+# package) and package-level fixtures stay in.
+bench/
+experiments/
+fixtures/
+# Test files never reach an image: every package build excludes them (tsconfig `exclude`).
+**/*.test.*
+# Local secrets and state: the Dockerfile copies the whole context into the
+# build stage, whose layers keep it, so these must never reach it.
+# scripts/check-dockerignore.test.mjs holds this list to Docker's matching rules.
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+backup.json
+memory-backup.json
+**/*-backup.json
+**/.omega

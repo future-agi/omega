@@ -1,0 +1,74 @@
+{
+  "$comment": "Where Omega runs, and what CI proves of each claim. A row is `tested` only when every CI job it names exists in .github/workflows with that runner and that Node version; scripts/version-policy/check-support-matrix.mjs checks that, and checks the floors against the packages' engines. `partial` names a job that does not gate merges or covers part of the suite. Everything else is `not tested`: it may work, and nothing in CI shows it. docs/public-docs/reference/supported-environments.md renders this file for users. Adding a Node line or an OS is a minor change once CI tests it; dropping one is a breaking change, made only in a major release.",
+  "schemaVersion": 1,
+  "node": {
+    "floor": "22.18.0",
+    "floorNote": "The libraries declare engines.node >=22.18.0: node:sqlite works without a flag, and Node strips TypeScript types by default from 22.18.",
+    "lines": [
+      {
+        "line": "22",
+        "status": "tested",
+        "nodeEndOfLife": "2027-04-30",
+        "ci": [
+          { "workflow": ".github/workflows/ci.yml", "job": "verify", "runsOn": "ubuntu-24.04", "nodeVersion": "22" },
+          { "workflow": ".github/workflows/ci.yml", "job": "postgres", "runsOn": "ubuntu-24.04", "nodeVersion": "22" },
+          { "workflow": ".github/workflows/ci.yml", "job": "live-containers", "runsOn": "ubuntu-24.04", "nodeVersion": "22" }
+        ]
+      },
+      {
+        "line": "24",
+        "status": "not tested",
+        "nodeEndOfLife": "2028-04-30",
+        "note": "The version-policy workflow's node-lines job runs the version-policy tests and the SDK examples on it without gating merges; the row becomes tested once that job gates."
+      },
+      {
+        "line": "26",
+        "status": "not tested",
+        "nodeEndOfLife": "2029-04-30",
+        "note": "Node 26 becomes an LTS line on 2026-10-28. The node-lines job runs on it as on 24."
+      }
+    ],
+    "unsupported": [
+      { "line": "20", "reason": "Below the 22.18 floor; Node ended Node 20 on 2026-04-30." }
+    ]
+  },
+  "os": [
+    {
+      "os": "Linux",
+      "arch": "x64",
+      "status": "tested",
+      "ci": [
+        { "workflow": ".github/workflows/ci.yml", "job": "verify", "runsOn": "ubuntu-24.04", "nodeVersion": "22" },
+        { "workflow": ".github/workflows/ci.yml", "job": "docker-image", "runsOn": "ubuntu-24.04" }
+      ]
+    },
+    {
+      "os": "Windows",
+      "arch": "x64",
+      "status": "partial",
+      "ci": [
+        { "workflow": ".github/workflows/ci.yml", "job": "subagents-windows", "runsOn": "windows-latest", "nodeVersion": "22", "continueOnError": true }
+      ],
+      "note": "One job runs the core and CLI subagent suites, and it does not gate merges. The rest of Omega is not tested on Windows."
+    },
+    {
+      "os": "macOS",
+      "arch": "arm64",
+      "status": "not tested",
+      "note": "No CI job runs on macOS."
+    },
+    {
+      "os": "Linux",
+      "arch": "arm64",
+      "status": "not tested",
+      "note": "No CI job runs on arm64."
+    }
+  ],
+  "docker": {
+    "status": "tested",
+    "baseImage": "node:22-bookworm-slim",
+    "ci": [
+      { "workflow": ".github/workflows/ci.yml", "job": "docker-image", "runsOn": "ubuntu-24.04" }
+    ]
+  }
+}

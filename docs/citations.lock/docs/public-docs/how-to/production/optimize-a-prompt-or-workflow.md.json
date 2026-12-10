@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/optimize-a-prompt-or-workflow.md": {
+      "packages/cli/src/cli-main.ts:6047-6062": [{ "text": "idlePolls,", "sha": "9d141ab453fd" }],
+      "packages/cli/src/cli-main.ts:6065-6109": [{ "text": "verdict", "sha": "5d7e95b61ef0" }],
+      "packages/cli/src/cli-main.ts:6388-6396": [{ "text": "}", "sha": "d2871e6cd34c" }],
+      "packages/cli/src/cli-main.ts:9355-9357": [{ "text": "return index >= 0 ? args[index + 1] : undefined;", "sha": "73b4736e9377" }],
+      "packages/core/src/optimization.ts:196-201": [{ "text": "const simulationResults: SimulationResult[] = [];", "sha": "54c8ef5ec666" }],
+      "packages/core/src/optimization.ts:201-202": [{ "text": "const score = average([...evalResults.map((result) => result.score), ...simulationResults.map((result) => result.score)]);", "sha": "769047d85fc8" }],
+      "packages/core/src/optimization.ts:328-348": [{ "text": "function normalizeConstraints(constraints: AgentOptimizationConstraints = {}): Required<AgentOptimizationConstraints> {", "sha": "e7767c013ae9" }],
+      "packages/core/src/optimization.ts:350-372": [{ "text": "function constraintViolations(", "sha": "fbbc54786648" }],
+      "packages/core/src/workflow-optimization.ts:1503-1533": [{ "text": "function selectWorkflowCandidate(", "sha": "539625a13f66" }]
+    }
+  }
+}

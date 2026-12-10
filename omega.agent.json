@@ -1,0 +1,28 @@
+{
+  "id": "omega-default",
+  "name": "Omega Default Agent",
+  "instructions": "Use tools when needed, preserve useful context, and learn only from verified outcomes.",
+  "model": "echo",
+  "modalities": ["text", "image", "audio", "video", "file", "event"],
+  "tools": ["remember"],
+  "memory": {
+    "enabled": true,
+    "scopes": ["agent", "session", "user", "workspace"],
+    "kinds": ["semantic", "procedural", "preference"],
+    "topK": 8,
+    "contextBudget": 1200,
+    "writeUserMessages": true,
+    "writeAssistantMessages": true,
+    "tags": ["omega"]
+  },
+  "learning": {
+    "mode": "candidate",
+    "minConfidence": 0.65,
+    "promoteAfter": 2,
+    "scopes": ["agent", "workspace"],
+    "reviewRequiredFor": ["safety", "procedure"]
+  },
+  "sandbox": {
+    "mode": "none"
+  }
+}

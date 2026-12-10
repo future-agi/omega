@@ -1,0 +1,500 @@
+# Organ options
+<!-- page: type=reference status=ready evidence=ci-replay applies-to=sdk,cli -->
+
+Every setting of each organ, where its generated table lives, and each library organ, most with a tested example of its effect. [Organs](organs.md) explains what the organs do, when they run and how they combine.
+
+## When to use
+
+Read this page to look up an option. The use cases, each with a tested example, are on [Organs](organs.md#when-to-use).
+
+## When not to use
+
+[Organs](organs.md#when-not-to-use) names the cases where something else fits better, with a link to each alternative.
+
+## Organs in the turn loop
+
+Each organ below is one field of `OmegaRuntimeOptions`, which `runAgent(agent, input, options)` and `createOmega(options)` accept. The generated fields tables are on the pages linked from each entry; this page says what each setting changes and how the settings meet.
+
+### Context manager: `contextManager`
+
+`new RuntimeContextManager(options)` assembles a bounded working set before every request and reviews every tool turn. Its settings are in [RuntimeContextManagerOptions](context-engineering.md#runtimecontextmanageroptions):
+
+- **The window.** `windowMax` is the token budget the working set must fit. `thresholds` holds five numbers:
+  - `compactAtTokenFraction`: when to compact the transcript;
+  - `consolidateAtEpisodicPressure`: when to distil buffered episodes into lessons;
+  - `stuckRepeatCount`: identical calls in a row that count as stuck;
+  - `stallTurns`: turns without a new successful result that count as a stall;
+  - `maxFreshStarts`: restarts from a brief before the run stops.
+- **The confidence check.** `metacognition` asks a model how confident the run is; build it with `createMetacognitionFromProvider`. It runs only on a turn with a trouble signal, or on every turn with `metacognitionTrigger: "always"`. `engageMinTokens` keeps it off below a transcript size, and `metacognitionTimeoutMs` (6,000) bounds the call.
+- **Other model-backed ports, each optional.** `briefSynthesizer` writes the fresh-start brief (`createBriefSynthesizerFromProvider`). `transcriptSummarizer` writes the compaction summary. `ports` takes a relevance judge and a chunker that choose older messages, and `executorHandles.distiller` distils lessons on a consolidation. Without them the manager makes no model call.
+- **Two tools it can offer.** `admissionGate` (a `ContextAdmissionGate`) cuts a large tool result to its head and tail and offers `omega_expand` to read the rest; [ContextAdmissionGateOptions](context-engineering.md#contextadmissiongateoptions) sets the sizes. `goalStack` shows the open subgoals on every request and offers `omega_subgoal`.
+
+It records `context.assembled`, `context.reviewed`, `context.admitted`, `context.compacted`, `context.consolidated`, `context.fresh_start` and `context.escalated`. `freshStartsUsed` lives on the instance, so build one per run. Example: [Restart a stuck attempt](organs.md#restart-a-stuck-attempt).
+
+In a profile the switch takes `metacognition`, `engageMinTokens`, `windowMax` and `admitToolResults`. Then `buildOrgans` fills the thresholds with 0.7, 1,000,000, 4, 6 and 3. With `admitToolResults`, its admission gate keeps a result of up to 4,000 characters whole, and cuts a longer one to 1,600 from the head and 400 from the tail.
+
+### Curiosity: `curiosity`
+
+`new RuntimeCuriosity({ baseSeed })` tracks which kinds of tool call make progress. After a turn that repeats itself without progress, it adds a `[CURIOSITY]` hint to the next request. `baseSeed` makes its choices repeatable; `learnabilityBand`, `minRewardForHint` and `hypotheses` are in [RuntimeCuriosityOptions](runtime-and-context-options.md#runtimecuriosityoptions). It records `curiosity.observed`, makes no model call, and runs the intrinsic curiosity engine inside it. Example: [How organs run in a turn](organs.md#how-organs-run-in-a-turn).
+
+### Pressure: `pressure`
+
+`new RuntimePressure(options)` reads recent failures, repetition, progress and the share of `maxTurns` used, and names one of five regimes. Three of them add a `[PRESSURE]` hint:
+
+- `freeze-break`: the same action keeps failing, so change the kind of action;
+- `threat-reframe`: the agent is short of what the task needs, so narrow to one sub-goal;
+- `choke-guard`: effort and context are saturated, so compress.
+
+`steady` and `challenge-broaden` add nothing. `recentWindow` and `lowProgressThreshold` are in [RuntimePressureOptions](runtime-and-context-options.md#runtimepressureoptions). It records `pressure.observed` and makes no model call. Example: [How organs run in a turn](organs.md#how-organs-run-in-a-turn).
+
+### Tool skill: `toolSkill`
+
+`new RuntimeToolSkill(options)` records every tool call's outcome by tool and by arguments. Before each request it adds one `[TOOL-SKILL]` line about the most decisive tool. The line is either a caution for a tool that tends to fail, naming the arguments and the fix that worked, or a note that a tool is reliable. `minObservationsForHint` (default 3), `cautionBelowMastery` (0.5) and `confidenceAboveMastery` (0.85) are in [RuntimeToolSkillOptions](runtime-and-context-options.md#runtimetoolskilloptions). [Tool forge and tool memory](tool-forge.md) covers tool skill as part of tool memory, and [Tool forge options](tool-forge-options.md#runtimetoolskilloptions) its engine.
+
+What it learned stays on the instance: pass the same `RuntimeToolSkill` to every run to keep it. It records `tool_skill.recalled` and makes no model call. Example: [Organs in a team](organs-patterns.md#organs-in-a-team).
+
+### Forge hints: `toolForge`
+
+`createEmbodiedToolLoop(tools)` counts failures per tool. At a tool's second failure in a run it proposes a helper tool for that gap, once per gap, as a `[TOOL-FORGE]` hint; nothing is built. It records `tool_forge.proposed` and makes no model call. In a profile the switch is `toolForgeHints`. Example: [How organs run in a turn](organs.md#how-organs-run-in-a-turn). [The tool library](runtime-and-context-options.md#the-tool-library-recommendoptions-proposetoolforgapoptions-and-proposetoolimprovementoptions) covers the proposals, and [Tool forge and tool memory](tool-forge.md) the engine that builds a tool.
+
+### Forge engine: `toolForgeEngine`
+
+`new RuntimeToolForge(options)` adds `forge_tool` to the registry, and `improve_tool` when it can repair (`selfHeal` with `health` and a store).
+
+When the model calls `forge_tool`, the engine writes the tool and its tests, runs the tests, and adopts the tool only if they pass.
+
+The runtime offers the tool from the next turn, and every tool the forge holds from the first request of each later run, and records `tool_forge.adopted`. A forged name another tool holds is not offered and records `tool_forge.name_conflict`. A tool the registry refuses (its `register` throws) is not offered and records `tool_forge.offer_refused`.
+
+What the registry holds is a stand-in that runs the forge's current version, so a repaired tool runs its new body from its next call.
+
+Unless the code writer marks a tool `runtime: "sandbox"`, its tests and the adopted tool run in your process, in a `node:vm` context where code generation from strings is off.
+
+The `forge_tool` control is `risk: "medium"`, below the default approval threshold, so it asks for no approval unless you gate it with `approvalRequired`.
+
+- `codegen` writes the tool with one model call per forge.
+- `diagnose`, when you pass one such as `createDiagnoseFromProvider`, explains a failed round and patches the code with one more call. Without it, the same code is tested again.
+- `maxIterations` (4) bounds the rounds of one forge, and `maxForgesPerRun` (3) counts the forges of one run (the runtime calls `beginRun()` before each).
+
+In a profile the switch takes `maxForgesPerRun`, and `buildOrgans` passes a model-backed `codegen` and `diagnose`. [RuntimeToolForgeOptions](tool-forge-options.md#runtimetoolforgeoptions) has every field, and [Tool forge and tool memory](tool-forge.md) covers saving, versioning and repairing forged tools. Example: [Smallest working example](tool-forge.md#smallest-working-example).
+
+### Foraging: `foraging`
+
+`new RuntimeForaging({ searchPort })` receives an estimate after each turn of how sure the agent is. The runtime's estimate is 0.7 after a turn with new results, 0.2 after a turn that repeats the previous tool calls, and 0.45 otherwise. Below `forageBelowFok` (default 0.4) it searches with the first 400 characters of the last reply, or the goal when the reply has no text, and adds a `[RESEARCH]` hint:
+
+- `maxResults` (5) and `maxForagesPerRun` (3, counted per instance) bound the cost;
+- `relevanceJudge` ranks the results with one model call per result and drops the ones it rejects; without it the results keep the engine's order;
+- `metacognition` replaces the estimate with a model's, one call every turn;
+- `fetchPort` reads the first of the top three results that returns text, and `persist` hands each finding to your store.
+
+The search and the page reads go straight to the ports, so no approval is asked; with a web search port, the query leaves your process. A failed search is skipped. It records `foraging.researched`. `buildOrgans` sets the threshold to 0.35 and picks the search engine from the environment, as the [default web search tool](../integrations/tools/web-search.md#how-the-provider-is-chosen) does: the one `OMEGA_SEARCH_PROVIDER` names, else the first provider whose key is set, else DuckDuckGo. [RuntimeForagingOptions](runtime-and-context-options.md#runtimeforagingoptions) has every field. Example: [How organs run in a turn](organs.md#how-organs-run-in-a-turn).
+
+### Embodiment and embodied curiosity: `embodiment`
+
+`createEmbodimentProfile({ enabled: true, ... })` stores each turn as an episode and recalls relevant lessons before later turns. It composes the embodied memory loop, the embodied learning loop, a dual-process router and the bias guard, and `layeredMemory` gives it a private and a shared memory scope. It records `embodiment.recalled` and `embodiment.remembered`, and makes no model call.
+
+Its `curiosity` setting turns on embodied curiosity. After `stallWindowTurns` (3) turns whose new information stays at or below `noProgressThreshold` (0.1), it adds a `[CREATIVITY]` hint with the subgoal most likely to make progress. It records `embodiment.exploration_proposed`. In a profile the switch is `embodiedCuriosity`, and it needs `embodiment`. [EmbodimentProfileOptions](runtime-and-context-options.md#embodimentprofileoptions) has every field. Example: [How organs run in a turn](organs.md#how-organs-run-in-a-turn).
+
+### Rot detector: `rotDetector`
+
+`createContextRotDetector(options)` inspects each tool result before the next model call:
+
+- `empty_result_consumed` fires on a successful result that is empty, and `shape_mismatch` on one that breaks the tool's `outputSchema`;
+- `interactive: false` (the default) gives `halt_needs_review`, `interactive: true` gives `pause`, and `dispositions` sets one kind's disposition, such as `continue_logged`;
+- `flagEmptyResults: false` turns the empty check off;
+- `kinds` picks the checks, the two above by default. `dangling_reference` flags an argument that no earlier successful result produced, and needs the call's arguments, which the turn loop does not pass. The `plan_divergence` check is reserved and does not fire in any run.
+
+It records `context.rot.detected` and lists each signal on `result.contextRot`. In a profile, `buildOrgans` sets `empty_result_consumed` to `continue_logged`: an empty result is recorded and the run goes on, while a shape mismatch still stops it. [ContextRotDetectorOptions](agents-options.md#contextrotdetectoroptions) has every field. Example: [Stop before planning on bad data](organs.md#stop-before-planning-on-bad-data).
+
+### Completion check: `adversarialVerify`
+
+The check runs on each final answer and takes one of two forms:
+
+- **Your verifier**, `{ verifier, maxRetries, exhaustion }`. `verifier` is any object with `verify`, such as a check of the world or `createModelAdversarialVerifier({ generate })`. `maxRetries` (default 2) bounds the repairs. `exhaustion` is `fail_closed` (throw) or `deliver_refuted`. With `deliver_refuted` the answer comes back with a `refuted` receipt, or an `abstained` one when no check judged it because the verifier's model call failed.
+- **Executed checks**, `{ mode: "executed_spec", ... }`. The runtime builds the verifier from the run's model and sandbox and runs the checks the task states in an isolated attempt. `onError` and `isolationUnavailable` decide what an unavailable check does. Writing the checks costs one model call per run, and a second when `onError` is `block` and the first set is incomplete. A complete set is reused across repair rounds; an incomplete one is written again on the next round.
+
+The runtime option `executedVerifierTaskEligibility(goal, input)` can mark a goal as having nothing to execute, and the run then records an abstention without building the verifier.
+
+It records `model.adversarial_verify.*` events and `result.metadata.adversarialVerification`. In a profile the switch's default mode is `model_skeptic`, a model that tries to refute the answer. It judges only the answers its `eligibility` admits (`"auto"` when unset); an answer it does not judge gets an `abstained` receipt and no skeptic call. It refuses the answer when its own call fails: that costs a repair round, and is recorded as no judgement, not as a flaw it found. [Verification](runtime-and-context-options.md#verification-adversarialverify-and-executedverifiertaskeligibility) has both tables, and [Verification](verification.md) the verifier library behind them. Example: [Smallest working example](organs.md#smallest-working-example).
+
+### Completion check outcomes
+
+These are the failure and receipt rules behind the completion check ([How it behaves under failure](organs.md#how-it-behaves-under-failure)).
+
+- **An answer that is still refuted is delivered with its receipt.** After regular repairs and any continuations, `exhaustion: "deliver_refuted"` returns the answer with a `refuted` receipt. `exhaustion: "fail_closed"` throws `AdversarialVerificationExhaustedError`, as does the default for a verifier of `kind: "executed"`. The profiles' model skeptic refuses an answer when its own call fails (a provider error, a timeout, a refused spend budget, an empty reply), so the run can spend a regular repair.
+- **A run can keep working on a refuted answer.** An injected verifier with `deliver_refuted` allows two continuations after regular repairs by default. Use `continueOnRefutation: { maxContinuations: n }` to set the count or `false` to disable it. `maxRetries: 0` disables continuations unless a count is set explicitly. Each continuation emits `model.adversarial_verify.exhausted` (`resolution: "refuted"`, `delivery: "continued"`) followed by `model.adversarial_verify.continued`. Delivery of a refuted answer uses `delivery: "delivered_refuted"`. A skeptic's refutation or a completion claim contradicted by executed evidence can trigger a continuation. The run needs another turn and model call, and a spend-budget refusal or cancellation ends it with an error. Continuations do not apply to `fail_closed`, executed-spec, abstentions, `repair: "none"` verdicts or finalization turns.
+- **A failed last check is no judgement.** When the last check's call fails as well, `deliver_refuted` returns the answer with an `abstained` receipt naming `verifier_judgement`. It keeps instead the `refuted` receipt an earlier check gave that same answer, if no tool that can change state ran since. `fail_closed` still throws. `createModelAdversarialVerifier` accepts such an answer, receipted `abstained`, unless you set `onError: "block"`.
+- **An unchecked answer says so.** When the verifier could not check and its policy lets the run go on, as with `isolationUnavailable: "abstain"`, the answer is returned with an `abstained` receipt. An executed verifier's acceptance is receipted `verified` only when a decisive executed check passed. It is `abstained` naming `verifier_execution` when the contract extraction or the checks threw under the default `onError: "accept"`, and naming `decisive_check` when only existence or shape checks ran, even with a named deliverable missing. A provider's refusal skips the check and records `declined`.
+- **The verdict is on the result.** When a verifier was active for the run, `result.verificationVerdict` is `verified` (the delivered answer passed), `refuted` (delivered under `deliver_refuted` although the verifier still refuted it) or `unverified` (abstained, including a failed verifier call; declined; deferred to an official grader; or no receipt: a model-call limit, a handoff, or a run that ended before any check). A final answer forced by the turn limit is still checked, so it is `verified` or `refuted`. It is read from the receipt in `metadata.adversarialVerification` and does not change the outcome: a `refuted` answer still completes. The verdict describes the answer before any output-guardrail redaction or replacement. It is absent when no verifier is configured or the run skipped it. The harness task result carries it as `verificationVerdict`, and `agent-harness run` prints one line such as `Verification: refuted — the run's verifier rejected this answer` (`omega-agents run` prints the same line when its run has a verifier; its default profile has none).
+
+### Dual process: `dualProcess`
+
+`{ deriveSignal, fast, slow, verify, policy }` routes each model call. `deriveSignal(messages, turn)` returns the novelty, confidence and risk of the turn; the router picks `fast` or `slow`, and `verify` can send a fast answer to `slow`. Your executors return the model response, so the agent's own provider is not called. It records `model.dual_process.routed`. A block-mode spend budget refuses it. [dualProcess](runtime-and-context-options.md#adaptive-helpers-dualprocess) has every field and a tested example.
+
+### Per-run opt-outs
+
+Three options of one run turn parts of the organs off for that run only:
+
+- `suppressEmbodimentEpisodeWrites` stops embodiment from storing the run's turns; recall still runs.
+- `suppressAdaptiveToolObservations` stops curiosity and tool skill from learning from its tool calls; tool-skill recall still runs.
+- `skipAdversarialVerify` skips the completion check, and the trace records `model.adversarial_verify.skipped`.
+
+Use them for a draft or an unattended pass that shares an app with an interactive one. [Per-run opt-outs](runtime-and-context-options.md#per-run-opt-outs-suppressembodimentepisodewrites-suppressadaptivetoolobservations-and-skipadversarialverify) has their table and an example.
+
+<details><summary>Source</summary>
+
+The options (`packages/core/src/runtime.ts:1901-2094`) and the context manager's ports (`packages/core/src/runtime-context-manager.ts:144-294`). The profile's thresholds, admission gate sizes and foraging threshold (`packages/agent-harness/src/agent/profiles.ts:19-25`, `packages/agent-harness/src/agent/organs.ts:150-220`). The pressure hints (`packages/core/src/war-pressure.ts:42-47`, `packages/core/src/runtime.ts:5063-5071`). Foraging's estimate and query (`packages/core/src/runtime.ts:8952-8960`, `packages/core/src/runtime-foraging.ts:156`), its defaults (`packages/core/src/runtime-foraging.ts:144-152`), the engine's order without a judge and the page reads (`packages/core/src/runtime-foraging.ts:246-251`, `packages/core/src/runtime-foraging.ts:186-194`), its per-turn confidence call and per-result judge (`packages/core/src/runtime-foraging.ts:211-229`, `packages/core/src/runtime-foraging.ts:253-259`) and the search engine choice (`packages/core/src/web-search-providers.ts:657`, `packages/core/src/web-search-providers.ts:727-780`). The forge engine's defaults (`packages/core/src/runtime-tool-forge.ts:102-124`, `packages/core/src/runtime-tool-forge.ts:256-257`) and its rounds (`packages/core/src/tool-forge-loop.ts:452-469`, `packages/core/src/tool-forge-loop.ts:607-619`). Forged code runs in process unless it is marked for a sandbox (`packages/core/src/tool-forge-loop.ts:154-161`, `packages/core/src/forge-compile.ts:28-58`), and `forge_tool`'s risk and the default threshold (`packages/core/src/forge-tool.ts:111-119`, `packages/core/src/runtime.ts:1785-1792`). Tool skill's defaults (`packages/core/src/runtime-tool-skill.ts:64-93`). The rot detector's kinds and dispositions (`packages/core/src/context-rot.ts:31-130`), and the profile's (`packages/agent-harness/src/agent/organs.ts:235-240`). What the embodiment profile composes (`packages/core/src/embodiment-profile.ts:408-445`). The executed checks' one or two writing calls, kept per run once complete (`packages/core/src/spec-grounded-verify.ts:2316-2338`, `packages/core/src/spec-grounded-verify.ts:2916-2948`), with the verifier built once per run (`packages/core/src/runtime.ts:4188-4252`). The eligibility gate (`packages/core/src/runtime.ts:1992-2002`). The per-run opt-outs (`packages/core/src/runtime.ts:1481-1506`, `packages/core/src/runtime.ts:4124`, `packages/core/src/runtime.ts:8907`).
+
+</details>
+
+## Profiles and composition
+
+### Profiles
+
+`@omega/agent-harness` exports four profiles. Each is a `HarnessProfile` whose `organs` field is an `OrganToggles`:
+
+| Profile | Organs on | Completion check |
+| --- | --- | --- |
+| `leanProfile()` | none | none |
+| `alphaParityProfile()`, id `alpha-parity-v1` | context manager with metacognition, curiosity, tool skill, forge hints, pressure, embodiment, embodied curiosity, rot detector | executed checks, three repairs, refuse when no isolated attempt |
+| `fullProfile()` | all eleven, with one forge and two searches per task | model skeptic, one repair |
+| `societyProfile()` | as `fullProfile()`, and a flat society with up to three concurrent subtasks and no peer-review round; every member runs with a fresh full set | model skeptic, one repair |
+
+`ablate(profile, organ)` returns the profile with one organ off and the id `<id>~no-<organ>`. `resolveProfile(id)` builds a profile from `full`, `lean`, `society` or `alpha-parity-v1` with any number of `~no-<organ>` suffixes, and throws on an unknown base or organ. [HarnessProfile](benchmarking-options.md#harnessprofile) has every field.
+
+### `buildOrgans`
+
+`buildOrgans({ organs, provider })` turns the switches into runtime options:
+
+- `provider` is the model every model-calling organ uses: the metacognition gate, the forge's code writer, foraging's relevance judge and the model skeptic;
+- `env` and `fetchImpl` choose foraging's search engine and its HTTP function;
+- `agentIds` names the agent each of those organs runs as, on its requests and in traces;
+- `executedVerificationIsolationPolicy` restates the profile's `isolationUnavailable`, and throws if it contradicts it.
+
+[BuildOrgansOptions](../production/benchmarking-options.md#buildorgansoptions) has the table. Example: [Turn on a tested set](organs.md#turn-on-a-tested-set-profiles).
+
+### Posture
+
+`resolveSurfaceOrganPosture({ args, env, surfaceDefault, surfaceDefaultReason })` decides whether a surface builds the organs at all, `flagship` or `lean`:
+
+- `--organs=lean`, `--organs flagship` or `--lean` in `args` wins, with `source: "flag"`;
+- otherwise `OMEGA_AGENT_LOOP_ORGANS` in `env`, with `source: "env"`. `flagship`, `full`, `1`, `true`, `on` and `yes` build the organs, `lean`, `none`, `0`, `false`, `off` and `no` do not, in upper or lower case; any other value throws;
+- otherwise `surfaceDefault`, with `source: "surface-default"` and your reason.
+
+`surfaceOrganPostureFromWiring({ organs, decidedBy })` reads the posture off wiring a surface was handed, with `source: "observed-wiring"`. The terminal agent and the benchmark agent read the flag and the variable; managed agents report the organs their host built.
+
+### The terminal agent's completion check
+
+Interactive `omega chat` checks effectful turns with a model skeptic. It allows one regular repair by default (`OMEGA_CHAT_VERIFY_RETRIES`: 0–3), then up to two more attempts on refutation. `0` checks once. A still-refuted answer comes with a caveat.
+
+### Surface parity
+
+`createSurfaceParityAttestation({ surface, facts, declaredDivergences })` records the eleven facts that decide whether one surface behaves like another:
+
+- the prompt hash, the tool inventory hash and `maxTurns`;
+- the approval mode, the browser origin policy, and the sandbox's class and restrictions;
+- the organ posture and the verifier;
+- the memory mode and the society mode.
+
+`knownSurfaceFact(value)` states a fact, and `unknownSurfaceFact(reason)` records one the surface cannot supply, with its reason. `declaredDivergences` lists differences from other surfaces that are decisions, each with a `rationale` of at least 20 characters. A managed agent loop hands its attestation to `onSurfaceParityAttestation`.
+
+### Managed agent loops
+
+A managed agent loop takes an `organs(provider)` factory, an `organProfile` that names the set, and a `resolvedRuntimeManifest` that records it in each controller receipt. [Runtime components and attestations](events-and-hooks-options.md#runtime-components-and-attestations) covers them, with an example.
+
+<details><summary>Source</summary>
+
+The profiles, `ablate` and `resolveProfile` (`packages/agent-harness/src/agent/profiles.ts:370-557`); society members run through the same runner, which builds a fresh set per call (`packages/agent-harness/src/agent/create-harness-agent.ts:747-772`, `packages/agent-harness/src/agent/society.ts:1-9`). The chat's verifier (`packages/cli/src/chat/omega-runtime.ts:386-404`) and its interactive policy (`packages/cli/src/chat/interactive-verification.ts:11-19`, `packages/cli/src/chat/interactive-verification.ts:34-38`). `buildOrgans` and its options (`packages/agent-harness/src/agent/organs.ts:61-88`, `packages/agent-harness/src/agent/organs.ts:139-283`). The posture rule and the values it reads (`packages/core/src/surface-organ-posture.ts:96-135`, `packages/core/src/surface-organ-posture.ts:152-169`, `packages/core/src/surface-organ-posture.ts:226-251`). The compared facts and the attestation (`packages/core/src/surface-parity-attestation.ts:72-78`, `packages/core/src/surface-parity-attestation.ts:159-172`, `packages/core/src/surface-parity-attestation.ts:253-273`), and the reason rule (`packages/core/src/surface-parity-attestation.ts:275-312`).
+
+</details>
+
+## Library organs
+
+The library organs take your records and return a decision or a proposal. None of them runs on its own, and the few that write do so only to a sink or ledger you own; each returns a record you can keep, compare or act on.
+
+### Body cycle
+
+`runBodyCycle(state, options)` runs one check over a `BodyCycleState`:
+
+- `entities` go to survival pressure, `knowledgeItems` to entropy and `experienceSignals` to curiosity goals;
+- `thinkSignal` goes to the dual-process router, which calls your `ports.fast` or `ports.slow`;
+- `efficacySignals` go to self-efficacy and `biasRecord` to the bias guard;
+- `teachers` and `peerSuccessTraces`, when present, choose mentorship, imitation or an experiment for the gap.
+
+`options` passes each organ's own settings: `survivalOptions`, `entropyOptions`, `curiosityDetectOptions`, `curiosityGoalOptions`, `dualProcessPolicy`, `efficacyPolicy` and `biasGuardConfig`. Above `explorationEscalationThreshold` (0.6) of innovation pressure, it asks curiosity for twice as many goals. `at` fixes the timestamp. The record says `admitted` or `held`, with each organ's output and a fingerprint.
+
+`withBodyCycle(turnFn, { deriveSignal, heldReason })` wraps a turn. `deriveSignal` builds the state from the turn's arguments, or returns `undefined` to let the turn run unchecked. A held turn does not call `turnFn` at any point, and `heldReason` writes its reason. Example: [Organs outside the loop](organs-patterns.md#organs-outside-the-loop).
+
+### Survival pressure
+
+`assessSurvival(entities, options)` scores each agent, skill or strategy by success rate and cost, and reports the innovation pressure of the population. `selectSurvivors(entities, carryingCapacity, options)` proposes which to keep and which to cull, and `reproduceSurvivor(parent, options)` proposes an offspring that inherits the traits you name. Every result has `applied: false` and a rollback reference:
+
+<!-- include: examples/docs/components/organs/upkeep.ts#L26-L46 -->
+```ts
+export function crew() {
+  const selection = selectSurvivors( // (1)
+    [
+      { id: "researcher-a", kind: "agent", successRate: 0.9, sampleSize: 20 },
+      { id: "researcher-b", kind: "agent", successRate: 0.35, sampleSize: 20 },
+      { id: "researcher-c", kind: "agent", successRate: 0.7, sampleSize: 20 }
+    ],
+    2
+  );
+  const offspring = reproduceSurvivor( // (2)
+    { id: "researcher-a", instructions: "Cite a primary source for every claim." },
+    {
+      parentId: "researcher-a",
+      offspringId: "researcher-a2",
+      generation: 2,
+      inheritedTraits: ["instructions"],
+      inherit: (parent, context) => ({ ...parent, id: context.offspringId })
+    }
+  );
+  return { selection, offspring };
+}
+```
+
+<!-- annotations -->
+1. Keep two of three agents by fitness.
+2. Copy the fittest one, with the traits it passes on.
+
+The settings: `atRiskBelow` (0.4), `thrivingAtOrAbove` (0.75), `costWeight` (0.3), `stalenessMs` with `now`, `minSampleSize` (1), and for selection `cullAtRisk`. A society applies the same selection between waves: see [SocietyRuntimeSurvivalPressureOptions](../orchestration/society-options.md#societyruntimesurvivalpressureoptions).
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/organs/upkeep.ts -->
+```text
+attention: incident, blog-post in 1000 tokens; left out runbook
+crew: keep researcher-a, researcher-c; cull researcher-b (applied: false)
+offspring: researcher-a2 (applied: false)
+organ admission: passing checks promote, registered true; failing checks reject, registered false
+```
+
+### Entropy
+
+`assessKnowledgeDisorder(items, options)` scores each `KnowledgeItem` by how long ago it was validated, its confidence and whether it contradicts another, and reports the population's `maintenanceDebt` and the items most worth rechecking. The settings: `now`, `freshnessHalfLifeMs` (seven days), `stalenessWeight` (0.5), `contradictionPenalty` (0.3) and `topK` (5). The body cycle example uses it through `entropyOptions`.
+
+### Curiosity goals
+
+`detectKnowledgeGaps(signals, options)` finds low-confidence, surprising, novel or unresolved topics in your experience signals, and `generateCuriosityGoals(gaps, options)` turns them into questions ranked by expected learning progress. A topic whose error stays high and flat scores no progress, so it is not chased. The settings: `kinds`, `lowConfidenceThreshold` (0.5), `highSurpriseThreshold` (0.5) and `noveltyThreshold` (0.6); then `minInformationGain` (0.1), `maxGoals` (16), `scoring` and `at`. `curiosityGoalsToWeakTaskSeeds(goals)` turns goals into rows for a learning dataset. The body cycle and the discovery loop use both.
+
+### Self-efficacy
+
+`assessSolvability(signals)` estimates from progress, similar past successes and solvable subgoals whether the task can be solved, and lowers the estimate for zero progress and repeated identical failures. `recommendPersistence(receipt, policy)` turns it into `persist`, `persist-cautiously` or `stop`. The policy: `persistThreshold` (0.4), `stopThreshold` (0.2), `maxAttempts` (10) and `attemptsSpent`. The body cycle example reads its recommendation.
+
+### Bias guard
+
+`createBiasGuard(config).evaluate(record)` flags confirmation, anchoring, availability, sunk-cost and groupthink bias in a `BiasGuardRecord`, scores them, and says whether to hold the record back. The `BiasGuardConfig` table under [EmbodimentProfileOptions](runtime-and-context-options.md#embodimentprofileoptions) has the thresholds. The body cycle holds a turn on it, and the collective knowledge ledger holds a lesson on it.
+
+### Mentorship and social learning
+
+Four functions pass skills from one agent to another:
+
+- `selectTeacher(ability, teachers)` picks the most competent teacher specialised in an ability.
+- `designCurriculum(ability, studentLevel, teacherId, options)` plans lessons from the student's level upward, shaped by `lessonCount` and `frontierBand`.
+- `distillLesson({ demonstration })` turns a teacher's worked demonstration into a skill proposal.
+- `distillFromPeerTrace({ trace, task })` turns a peer's successful trace into one. A failed trace gives nothing, and a `discernmentGate` can refuse a proposal:
+
+<!-- include: examples/docs/components/organs/team-learning.ts#L67-L86 -->
+```ts
+  const skill = distillFromPeerTrace({
+    trace: {
+      peerId: "billing-3",
+      outcome: "passed",
+      steps: [
+        { step: 1, action: "check_purchase_country" },
+        { step: 2, action: "issue_store_credit" }
+      ]
+    },
+    task: { taskId: "gift-card-refund", taskName: "Refund a cross-border gift card" },
+    at: AT
+  });
+  const teacher = selectTeacher("refunds", [
+    { teacherId: "billing-3", specialization: "refunds", competenceScore: 0.9 },
+    { teacherId: "shipping-1", specialization: "shipping", competenceScore: 0.95 }
+  ]);
+  const curriculum = designCurriculum("refunds", 0.2, teacher?.teacherId, {
+    lessonCount: 3,
+    at: AT
+  });
+```
+
+Every proposal has `status: "proposal"` and its source, and is not adopted on its own in any case.
+
+### Collective knowledge
+
+`createCollectiveKnowledgeLedger({ evidenceGate, biasGuard })` keeps one ledger of lessons for a team. `contribute(input)` adds an insight or a mistake with its provenance and the lessons it cites. The same claim twice in one tenant is kept once, and a lesson with a `provenance.tenantId` keeps only citations of that tenant's lessons. Without an `evidenceGate` every lesson stays a proposal. A lesson whose `biasReasoning` the `biasGuard` flags is held as one.
+
+Reading is ranked: `learnFromShared(query, options)` returns endorsed lessons, and `includeProposals`, `limit`, `tenantId` and `retriever` change that. `tenantId` keeps only that tenant's lessons; it is trimmed as `contribute` stores it, and a blank one matches none. The method `citationGraph()` reports how deep lessons build on each other. Example: [Organs outside the loop](organs-patterns.md#organs-outside-the-loop).
+
+### Lifetimes
+
+A `LifeRecord` is one cycle of an agent's work, such as a week or a training round, with its fitness and what it learned. `carryForward(life, gate)` chooses what the next cycle keeps, and `nextLife(lives, carried)` seeds it; `lifetimeImprovement(lives)` reports whether fitness rises. The gate: `promotedOnly` (true), `minFitnessForPositiveKarma` (0), `maxCarriedMemories` and `maxCarriedSkills`. Mistakes are carried in every case:
+
+<!-- include: examples/docs/components/organs/team-learning.ts#L88-L111 -->
+```ts
+  const week = (index: number, fitness: number, karma: LifeKarma): LifeRecord => ({
+    lifeId: `week-${index}`,
+    lifeIndex: index - 1,
+    completedAt: AT,
+    outcome: "promoted",
+    fitnessScore: fitness,
+    evaluatedTaskCount: 40,
+    karma,
+    summary: `support week ${index}`,
+    fingerprint: lifeRecordFingerprint({
+      lifeId: `week-${index}`,
+      lifeIndex: index - 1,
+      outcome: "promoted",
+      fitnessScore: fitness,
+      karma
+    })
+  });
+  const week1 = week(1, 0.62, {
+    consolidatedMemory: [{ capability: "refunds", summary: insight.claim, consolidatedAtLife: 1 }],
+    promotedSkills: [{ skill: "gift-card-refund", promotedAtLife: 1, promotedAtFitness: 0.62 }],
+    archivedMistakes: []
+  });
+  const seed = nextLife([week1], [carryForward(week1)], AT);
+  const week2 = week(2, 0.71, { consolidatedMemory: [], promotedSkills: [], archivedMistakes: [] });
+```
+
+### Imagination, experiment and discovery
+
+`imagine(knowledge, options)` writes conjectures from what you know: combinations of two items, analogies across domains, and counterfactuals that deny a stated assumption. It ranks them by how interesting and testable they are, not how plausible. Then `runExperiment({ goal, variants, evaluator, baseline, baselineMargin })` scores each variant with your evaluator. It proposes to keep the winner only if it beats the baseline by more than the margin. Last, `runDiscoveryLoop(state)` runs the three in order from your experience signals, and does nothing unless `enabled` is `true`:
+
+<!-- include: examples/docs/components/organs/discovery.ts#L38-L58 -->
+```ts
+export async function main() {
+  const current: ExperimentVariant = { id: "current", descriptor: {} };
+  const ideas = imagine(KNOWN, { maxConjectures: 3, at: AT }); // (1)
+  const experiment = await runExperiment({ // (2)
+    goal: "cut checkout p99",
+    variants: ideas.map(conjectureToExperimentVariant),
+    evaluator: measure,
+    baseline: current,
+    baselineMargin: 0.1
+  });
+  const discovery = await runDiscoveryLoop({ // (3)
+    enabled: true,
+    signals: [
+      { topic: "checkout latency", predictionError: 0.5, priorError: 0.8, confidence: 0.4 }
+    ],
+    knowledge: KNOWN,
+    evaluator: measure,
+    baseline: current,
+    at: AT
+  });
+
+```
+
+<!-- annotations -->
+1. Three conjectures from two known facts.
+2. Each conjecture tested against the current behaviour, with a margin of 0.1.
+3. Gap, conjecture and experiment in one call, ending in a proposed next action.
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/organs/discovery.ts -->
+```text
+idea (counterfactual, 0.48): What if it is NOT the case that "payment failures are tr…
+idea (counterfactual, 0.48): What if it is NOT the case that "reads dominate writes"?…
+idea (combination, 0.1291): What if combining "Retries with backoff fix flaky paymen…
+experiment: winner scores 0.82, retain proposal applied: false
+discovery: discovered, next action query, +0.42 over current
+```
+
+[Run an experiment](../how-to/production/run-an-experiment.md) covers `runExperiment` and the `omega experiment` command.
+
+### Relevance
+
+`rankRelevance(query, candidates, options)` scores each candidate from its similarity, reliability, recency and information value, and `selectToInvest(ranked, attentionBudget)` fills a token budget with the best of them:
+
+<!-- include: examples/docs/components/organs/upkeep.ts#L17-L24 -->
+```ts
+export function attention() {
+  const ranked = rankRelevance("checkout latency", [ // (1)
+    { id: "runbook", similarity: 0.9, reliability: 0.9, recencyScore: 0.2, tokenCost: 800 },
+    { id: "incident", similarity: 0.8, reliability: 0.8, recencyScore: 0.95, tokenCost: 400 },
+    { id: "blog-post", similarity: 0.85, reliability: 0.3, recencyScore: 0.9, tokenCost: 600 }
+  ]);
+  return selectToInvest(ranked, 1_000); // (2)
+}
+```
+
+<!-- annotations -->
+1. The runbook matches best but is stale; the blog post is recent but unreliable.
+2. A 1,000-token budget: the incident and the blog post fit, the runbook does not.
+
+The weights are exponents: `similarityWeight` (1), `reliabilityWeight` (1.5) and `recencyWeight` (1), with `informationValueWeight` (0.5) and the defaults `defaultReliability`, `defaultRecencyScore` and `defaultInformationValue` for missing signals. `tieBreakById` orders ties.
+
+### Organ admission
+
+`admitOrgan(spec, deps)` registers a new organ only when every check it declares passes. The checks run through the `execute` port you pass; the promotion ledger records the decision, a promotion or a refusal, with a receipt. A check that fails or times out refuses the organ, and a spec with no checks is refused:
+
+<!-- include: examples/docs/components/organs/upkeep.ts#L48-L63 -->
+```ts
+export async function admission(runCheck: ExecutePort) {
+  const registry = new InMemoryOrganRegistry();
+  const result = await admitOrgan( // (1)
+    {
+      name: "citation_checker",
+      version: "1.0.0",
+      description: "Checks that every claim in an answer cites a source.",
+      capability: "citation checking",
+      implementationRef: "src/citation-checker.ts",
+      producedByAgentId: "forge-agent",
+      checks: [{ id: "unit", command: "node --test citation-checker.test.js" }]
+    },
+    { ledger: createPromotionLedger(() => AT), execute: runCheck, registry, nowIso: () => AT }
+  );
+  return { result, registered: registry.get("citation_checker") !== undefined };
+}
+```
+
+<!-- annotations -->
+1. The organ's own test is its check. `producedByAgentId` must differ from the check harness.
+
+`monitoring` and `retirementRef` in the spec travel with the decision as obligations.
+
+<!-- evidence: unit -->
+### Intrinsic curiosity, embodied learning and the sleep daemon
+
+These three run inside other organs, and only their unit tests exercise them directly:
+
+- `createIntrinsicCuriosityEngine(config)` is the engine `RuntimeCuriosity` runs: it rewards regions where error falls and starves regions that are mastered or unlearnable. `budget.maxExperimentsPerTick` caps its proposals.
+- `createEmbodiedLearningLoop(options)` turns task outcomes into lessons for a sink you pass and drops a lesson that fails its `isRedacted` check. The embodiment profile runs it, and the `EmbodiedLearningLoopOptions` table under [EmbodimentProfileOptions](runtime-and-context-options.md#embodimentprofileoptions) has its fields.
+- `createSleepDaemon(config)` checks on a schedule whether a memory consolidation pass is due and runs it, dry-run unless `applyEnabled` is `true`. [Consolidation and snapshots](../memory/consolidation-and-snapshots.md) covers the consolidation it drives.
+
+<!-- evidence: unit -->
+### Failure memory and the failure-case distiller
+
+Two organs turn failures into lessons. Nothing in the runtime calls them, and only their unit tests exercise them:
+
+- `failureMemoryFromToolResult(result, context)` turns one tool result into a lesson in the shape `EmbodiedMemoryLoop.remember` accepts. A failed call becomes an `AVOID:` lesson with importance 0.9, and a successful one an `OK:` lesson with 0.55, so a failure outlasts a success as memory decays. An empty result, or a call an approval refused, gives no lesson. `lessonsFromToolResults(results, context)` does the same for a list.
+- `distillFailures(outcomes, sink, options)` turns failed benchmark task outcomes into seed lessons and writes them to the `EmbodiedLearningSink` you pass, so the next run starts knowing how earlier runs failed. It does nothing unless `enabled` is `true`. It skips passed tasks, and drops a lesson that `generalize` empties or `isRedacted` rejects. It returns one decision per outcome, and each seed is marked for review, not applied on its own in any case.
+
+<details><summary>Source</summary>
+
+The body cycle and its hook (`packages/core/src/body-cycle.ts:84-160`, `packages/core/src/runtime-body-cycle-hook.ts:150-190`). Survival pressure (`packages/core/src/survival-pressure.ts:49-72`); entropy (`packages/core/src/entropy.ts:106-136`); curiosity goals (`packages/core/src/curiosity.ts:194-210`, `packages/core/src/curiosity.ts:326-348`); self-efficacy (`packages/core/src/efficacy.ts:248-270`); the ledger (`packages/core/src/collective-knowledge.ts:290-396`); lifetimes (`packages/core/src/lifetimes.ts:214-253`); relevance (`packages/core/src/relevance.ts:117-160`); organ admission (`packages/core/src/organ-admission.ts:1-19`). The engines other organs run (`packages/core/src/runtime-curiosity.ts:1-24`, `packages/core/src/embodied-learning-loop.ts:63-90`, `packages/core/src/sleep-daemon.ts:1-30`). Failure memory's importances and the results it skips (`packages/core/src/embodied-failure-memory.ts:62-69`, `packages/core/src/embodied-failure-memory.ts:266-273`, `packages/core/src/embodied-failure-memory.ts:356-369`); the distiller's switches and its drops (`packages/core/src/failure-case-distiller.ts:59-84`, `packages/core/src/failure-case-distiller.ts:126-148`), with the review mark (`packages/core/src/failure-case-distiller.ts:25-27`).
+
+</details>
+
+## Other uses of the word
+
+The code calls three other kinds of component organs:
+
+- `runVerifiedTaskTree` takes `OrganHook` lifecycle hooks that observe, advise or gate each node: see [Verify a task tree](../how-to/multi-agent/verify-a-task-tree.md).
+- The terminal agent's `*_status` tools, such as `memory_status`, are status organs.
+- Four team and tool components, each documented with its feature: `RuntimeSociety` ([Society](../orchestration/society.md)), `evolveSociety` and `SharedMemoryPlane` ([Society options](../orchestration/society-options.md#societylearningruntimeoptions)), and `compose_tool` ([Tool forge](tool-forge.md)).
+
+`speechProvider`, which transcribes audio before the model reads it, is a [runtime option](runtime-and-context-options.md#model-routes-and-voice-input-routepolicystore-and-speechprovider), not an organ.
+
+<details><summary>Source</summary>
+
+The terminal agent's status organs (`packages/cli/src/chat/status-organ-catalog.ts:1-11`, `packages/cli/src/chat/status-organ-catalog.ts:44-46`). The team and tool components the code calls organs (`packages/core/src/runtime-society.ts:34-35`, `packages/core/src/society-evolution.ts:4`, `packages/core/src/shared-memory-plane.ts:6`, `packages/core/src/compose-tool.ts:4`). The speech option (`packages/core/src/runtime.ts:1867-1872`).
+
+</details>
+
+## Related
+
+<!-- cards -->
+- [Organs](organs.md): what each organ does in the loop, and how they combine.
+- [Runtime options](runtime-and-context-options.md): the generated tables for the runtime organs.
+- [Benchmarking](../production/benchmarking.md): the profiles as benchmark arms, and ablation.
+<!-- /cards -->

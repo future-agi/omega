@@ -1,0 +1,16 @@
+{
+  "schema": "langgraph-store-index-corpus/1",
+  "about": "Raw langgraph.json text read verbatim by packages/studio/src/project/foreign-sources.test.ts and sdks/python/omega_bridge/test_langgraph_store_index.py. Keep each config a string: JSON.parse and json.loads must both see its exact spelling.",
+  "cases": [
+    {"id": "dims-2.0", "expect": "admit", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:embed\",\"dims\":2.0,\"fields\":[\"text\"]}}}"},
+    {"id": "dims-2e0", "expect": "admit", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:embed\",\"dims\":2e0,\"fields\":[\"text\"]}}}"},
+    {"id": "dims-1.5", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:embed\",\"dims\":1.5,\"fields\":[\"text\"]}}}"},
+    {"id": "dims-true", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:embed\",\"dims\":true,\"fields\":[\"text\"]}}}"},
+    {"id": "extra-store-key", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:embed\",\"dims\":2,\"fields\":[\"text\"]},\"backend\":\"sqlite\"}}"},
+    {"id": "extra-index-key", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:embed\",\"dims\":2,\"fields\":[\"text\"],\"distance_type\":\"cosine\"}}}"},
+    {"id": "keyword-module", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./async.py:embed\",\"dims\":2,\"fields\":[\"text\"]}}}"},
+    {"id": "keyword-package", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./class/fixture_embed.py:embed\",\"dims\":2,\"fields\":[\"text\"]}}}"},
+    {"id": "keyword-export", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:lambda\",\"dims\":2,\"fields\":[\"text\"]}}}"},
+    {"id": "keyword-constant-export", "expect": "refuse", "config": "{\"graphs\":{\"chosen\":\"./selected.py:agent\"},\"store\":{\"index\":{\"embed\":\"./fixture_embed.py:None\",\"dims\":2,\"fields\":[\"text\"]}}}"}
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "subcommands": {
+    "feedback-from-eval": "Turn the failed cases of an eval run into learning items.",
+    "feedback-from-trace": "Turn the failures in a trace into learning items.",
+    "artifact-plan": "Plan the work a learning item calls for: evals, regression cases, runbooks, checklist gates and skills.",
+    "materialize-plan": "Draft the evals, regression cases and other artifacts of an artifact plan for review.",
+    "queue-reviews": "Queue the drafted changes for review.",
+    "review-list": "List queued reviews.",
+    "review-approve": "Approve a queued review.",
+    "review-reject": "Reject a queued review.",
+    "review-apply": "Apply an approved review to the eval, regression, runbook, checklist, skill or memory stores.",
+    "feedback-from-trace-trend": "Group the failures that repeat across traces into trends, and turn them into learning items with a remediation plan.",
+    "release-checklist-list": "List saved release checklist items.",
+    "runbook-list": "List saved learning runbooks.",
+    "skill-list": "List saved learned skills."
+  },
+  "subcommandFlags": {
+    "artifact-plan": {
+      "--out": "Write the plan to this file.",
+      "--input": "A sample input for the drafted eval cases."
+    },
+    "feedback-from-eval": {
+      "--out": "Write the feedback to this file.",
+      "--limit": "The most failed cases to turn into items."
+    },
+    "materialize-plan": {
+      "--out": "Write the materialization record to this file.",
+      "--kind": "Draft only artifacts of this kind.",
+      "--save-without-review": "Save the evals and regression cases at once instead of drafting them for review."
+    },
+    "feedback-from-trace-trend": {
+      "--trace-id": "A trace in the trace file to read. Repeat it, or separate ids with commas, for more. Without it, every trace in the file.",
+      "--min-occurrences": {
+        "summary": "How many times a failure must repeat to form a trend group.",
+        "default": "2"
+      },
+      "--max-groups": {
+        "summary": "The most trend groups to report.",
+        "default": "12"
+      }
+    },
+    "runbook-list": {
+      "--agent-id": "List only runbooks for this agent."
+    },
+    "skill-list": {
+      "--agent-id": "List only skills for this agent."
+    }
+  },
+  "flags": {
+    "--spec": "The agent spec the feedback is about.",
+    "--store": {
+      "summary": "The learning item store.",
+      "default": ".omega/learning.json"
+    },
+    "--eval-store": "The eval run store, a JSON or SQLite file. `review-apply` saves an approved eval suite here.",
+    "--include-passed-cases": "Also include cases that passed.",
+    "--owner-id": "Who owns the new items, recorded with them.",
+    "--release-id": "The release the items relate to.",
+    "--tag": "A tag for the new items.",
+    "--trace-file": "The trace file to read.",
+    "--related-trace-id": "Another trace that shows the same problem. Repeat it for more.",
+    "--plan-artifacts": "Also plan the follow-up artifacts.",
+    "--materialize": "Also draft the planned artifacts, evals and regression cases included, for review.",
+    "--queue-reviews": "Also queue the drafted changes for review.",
+    "--workflow-id": "The workflow the plan's workflow evals target.",
+    "--include-optional-artifacts": "Also plan optional artifacts, such as skill candidates.",
+    "--regression-store": "The regression pack store. `review-apply` saves an approved regression pack here.",
+    "--item-id": "Draft only the artifacts of this learning item.",
+    "--review-store": {
+      "summary": "The review store.",
+      "default": ".omega/learning-reviews.json"
+    },
+    "--status": "List only reviews with this status.",
+    "--reviewer-id": "Who made the decision, recorded with it.",
+    "--notes": "Notes recorded with the decision.",
+    "--runbook-store": {
+      "summary": "The runbook store.",
+      "default": ".omega/learning-runbooks.json"
+    },
+    "--release-checklist-store": {
+      "summary": "The release checklist store.",
+      "default": ".omega/learning-release-checklist.json"
+    },
+    "--skill-store": {
+      "summary": "The learned skill store.",
+      "default": ".omega/learning-skills.json"
+    },
+    "--workflow-communication-policy-store": "The workflow communication policy store.",
+    "--memory-store": "The memory store to update.",
+    "--applied-by": "Who applied the change, recorded with it.",
+    "--require-skill-gates": "Refuse to activate a learned skill until its permission, eval and rollback evidence is present."
+  },
+  "arguments": {
+    "evalRunId": "The id of a saved eval run.",
+    "traceId": "The trace's id.",
+    "learningItemId": "The learning item's id.",
+    "artifact-plan.json": "An artifact plan that `artifact-plan` wrote.",
+    "materialization.json": "A materialization record that `materialize-plan` wrote.",
+    "reviewId": "The review's id. `omega learning review-list` shows them."
+  }
+}

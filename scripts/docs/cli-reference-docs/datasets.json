@@ -1,0 +1,64 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--timeout": {
+      "summary": "The request timeout in seconds, defaulting to 30.",
+      "default": 30
+    },
+    "--token-file": "Read the bearer token from this file. Use it together with `--server`. Without either flag, OMEGA_DATASETS_SERVER and OMEGA_DATASETS_TOKEN_FILE are used together, or, when both are unset, the active profile's server and token file. A server and a token from different sources are refused."
+  },
+  "arguments": {
+    "name": "The dataset name, using 1-64 letters, digits, underscores or hyphens and starting with a letter or digit."
+  },
+  "subcommandFlags": {
+    "export": {
+      "--out": "Write all dataset rows as JSONL or CSV to this required new file, with private permissions, without replacing an existing destination.",
+      "--format": {
+        "summary": "The export format: jsonl, or csv for spreadsheets (id, input.<key> and expected.<key> columns, at most 1000; a cell starting with = + - @ tab or CR gets a leading ', so -5 is written as '-5). Re-import with JSONL.",
+        "default": "jsonl"
+      }
+    },
+    "import": {
+      "--from": "The file of rows to import, at most 50 MiB and 10000 rows: a .jsonl file of `{\"input\", \"expected\"}` objects (`expected` optional), a .csv file with --input-keys and --expected-keys, or with --format langsmith a LangSmith export as .jsonl or .json.",
+      "--input-keys": "The comma-separated CSV columns that form each row's input object; required for a CSV file and allowed only there.",
+      "--expected-keys": "The comma-separated CSV columns that form each row's expected output object; required for a CSV file, allowed only there, and sharing no column with --input-keys.",
+      "--format": "Read the --from file as a LangSmith dataset export (a .jsonl file of examples or a .json file holding one array); `langsmith` is the only value.",
+      "--keep-input-object": "With --format langsmith, keep each example's whole inputs object as the row's input instead of unwrapping a single key shared by every example.",
+      "--new-import": "Mix a new random id into every row's Idempotency-Key and print it, to send the file again as another import; give that id after --new-import to resume that import."
+    },
+    "rows add": {
+      "--input": "The row's input, as JSON or `@file` (a regular file of at most 1 MiB).",
+      "--expected": "The row's expected output, as JSON or `@file` (a regular file of at most 1 MiB); `null` for none.",
+      "--idempotency-key": "Send this Idempotency-Key instead of a random one, so repeating the request adds the row at most once: 1 to 255 visible ASCII characters, not starting with `p.v1.` or `batch-`."
+    },
+    "rows update": {
+      "--input": "The row's new input, as JSON or `@file` (a regular file of at most 1 MiB).",
+      "--expected": "The row's new expected output, as JSON or `@file` (a regular file of at most 1 MiB); `null` for none."
+    },
+    "rows add-run": {
+      "--node": "The ID of the node in the run whose step becomes the row, 1 to 200 characters without control characters.",
+      "--superstep": "The node's superstep to take, a whole number of at least 0; without it, the node's newest superstep.",
+      "--idempotency-key": "Send this Idempotency-Key instead of a random one, so repeating the request adds the row at most once: 1 to 255 visible ASCII characters, not starting with `p.v1.` or `batch-`."
+    }
+  },
+  "subcommandArguments": {
+    "import": {
+      "id": "The id an earlier --new-import printed (16 hex digits, a dot, 16 hex digits), to resume that import."
+    },
+    "rows add-run": {
+      "runId": "The ID of the run to take the step from, 1 to 200 characters without control characters."
+    },
+    "rows update": {
+      "rowId": "The ID of the row to change: 1 to 128 letters, digits, `_`, `.`, `:` or `-`."
+    },
+    "rows rm": {
+      "rowId": "The ID of the row to remove: 1 to 128 letters, digits, `_`, `.`, `:` or `-`."
+    }
+  },
+  "subcommands": {
+    "rows add": "Add one row with an input and an optional expected output to a dataset.",
+    "rows update": "Change the input, the expected output, or both, of one row.",
+    "rows rm": "Remove one row from a dataset.",
+    "rows add-run": "Add one node step of a run as a row, with the input and output the server takes from that step."
+  }
+}

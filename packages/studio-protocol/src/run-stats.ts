@@ -1,0 +1,69 @@
+// Run stats: fixed-size counts of the runs a caller may see and the server's worker capacity, for a cheap scrape (the
+// `/metrics` mount reads this instead of the whole run list). Never per-run data: no id, thread, entry, prompt, output or error.
+
+import { StudioProtocolError } from "./errors.js";
+import type { StudioRunStatus } from "./run.js";
+
+/** The statuses `StudioRunStats.runs` counts: every run status, so a count is present (0) even when no run has it. */
+export const STUDIO_RUN_STATS_STATUSES: readonly StudioRunStatus[] = ["succeeded", "failed", "refused", "waiting", "running", "paused", "interrupted", "cancelled", "queued"];
+
+/** `GET /studio/v1/runs/stats`. */
+export interface StudioRunStats {
+  /** Retained authorized runs by current status (not lifetime totals). */
+  readonly runs: Readonly<Record<StudioRunStatus, number>>;
+  /** Succeeded, failed, refused or cancelled runs with createdAt <= updatedAt: how many, and the sum of those intervals in seconds. */
+  readonly lifecycle: { readonly count: number; readonly sumSeconds: number };
+  /** `pending` is `runs.queued`, `running` is `runs.running`. */
+  readonly queue: { readonly pending: number; readonly running: number };
+  /** The server's worker capacity; absent when the caller's authorization is filtered to a scope (it is server-wide). */
+  readonly workers?: StudioRunWorkers;
+}
+
+/** Runs executing at once on this server: `max` and `available` are null when the server has no limit. */
+export interface StudioRunWorkers {
+  /** `--max-concurrent-runs`, or null when unlimited. */
+  readonly max: number | null;
+  /** Runs executing or starting now. */
+  readonly active: number;
+  /** `max` minus `active`, at least 0; null when unlimited. */
+  readonly available: number | null;
+}
+
+const bad = (field: string): never => { throw new StudioProtocolError("invalid_request", `Invalid run stats: ${field}`, 502, { field }); };
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const whole = (value: unknown, field: string): number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : bad(field);
+const exactly = (value: Record<string, unknown>, keys: readonly string[], field: string): void => {
+  if (Object.keys(value).length !== keys.length || !keys.every((key) => Object.hasOwn(value, key))) bad(field);
+};
+
+/**
+ * A run status a server may leave out of `runs`: one older than the status counts none, so a missing count reads as 0.
+ * Any other missing key, and any key outside the statuses, is refused as before.
+ */
+const STUDIO_RUN_STATS_ADDED: readonly StudioRunStatus[] = ["refused"];
+
+/**
+ * Reads a stats answer strictly: every count a non-negative whole number, every key present, no other key. The one
+ * exception is a status in `STUDIO_RUN_STATS_ADDED`: an older server sends `runs` without it, and it reads as 0.
+ */
+export function parseStudioRunStats(value: unknown): StudioRunStats {
+  if (!isObject(value)) return bad("$");
+  const { runs: runsIn, lifecycle, queue, workers } = value;
+  if (!isObject(runsIn) || !isObject(lifecycle) || !isObject(queue)) return bad("$");
+  const withWorkers = Object.hasOwn(value, "workers");
+  exactly(value, withWorkers ? ["runs", "lifecycle", "queue", "workers"] : ["runs", "lifecycle", "queue"], "$");
+  exactly(runsIn, STUDIO_RUN_STATS_STATUSES.filter((status) => Object.hasOwn(runsIn, status) || !STUDIO_RUN_STATS_ADDED.includes(status)), "runs");
+  const runs = Object.fromEntries(STUDIO_RUN_STATS_STATUSES.map((status) =>
+    [status, Object.hasOwn(runsIn, status) ? whole(runsIn[status], `runs.${status}`) : 0])) as Record<StudioRunStatus, number>;
+  exactly(lifecycle, ["count", "sumSeconds"], "lifecycle");
+  const sumSeconds = lifecycle.sumSeconds;
+  if (typeof sumSeconds !== "number" || !Number.isFinite(sumSeconds) || sumSeconds < 0) return bad("lifecycle.sumSeconds");
+  exactly(queue, ["pending", "running"], "queue");
+  const base = { runs, lifecycle: { count: whole(lifecycle.count, "lifecycle.count"), sumSeconds },
+    queue: { pending: whole(queue.pending, "queue.pending"), running: whole(queue.running, "queue.running") } };
+  if (!withWorkers) return base;
+  if (!isObject(workers)) return bad("workers");
+  exactly(workers, ["max", "active", "available"], "workers");
+  const limit = (field: "max" | "available"): number | null => workers[field] === null ? null : whole(workers[field], `workers.${field}`);
+  return { ...base, workers: { max: limit("max"), active: whole(workers.active, "workers.active"), available: limit("available") } };
+}

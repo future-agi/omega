@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/60-bench-your-agent/README.md": {
+      "packages/agent-harness/src/agent/contract.ts:109-140": [{ "text": "export interface AgentTaskResult {", "sha": "958e1d411f93" }],
+      "packages/agent-harness/src/agent/contract.ts:245": [{ "text": "export type AgentRunner = (task: AgentTaskInput) => Promise<AgentTaskResult>;", "sha": "2e7fe20b926c" }],
+      "packages/agent-harness/src/agent/contract.ts:61-106": [{ "text": "export interface AgentTaskInput {", "sha": "85ae715440b8" }],
+      "packages/agent-harness/src/agent/provider.ts:37": [{ "text": "export const DEFAULT_MODEL_SPEC = \"vertex:gemini-3.5-flash\";", "sha": "1110747e240e" }],
+      "packages/agent-harness/src/bench/adapters/smoke/adapter.ts:27-102": [{ "text": "const TASKS: readonly SmokeTask[] = [", "sha": "28e18d25b281" }],
+      "packages/agent-harness/src/bench/adapters/tb2/adapter.ts:67": [{ "text": "return options?.datasetPath ?? process.env[\"OMEGA_TB2_DIR\"] ?? DEFAULT_TB2_DIR;", "sha": "284a39d67735" }],
+      "packages/agent-harness/src/bench/failure-patterns.ts:86-197": [{ "text": "* First matching predicate wins — ordered from most-mechanical evidence to the wrong_answer fallback.", "sha": "673b1807a9fd" }],
+      "packages/agent-harness/src/bench/registry.ts:29-70": [{ "text": "export const BENCH_REGISTRY: readonly BenchRegistryEntry[] = [", "sha": "1a6aa8f3ee67" }],
+      "packages/agent-harness/src/bench/report.ts:19-24": [{ "text": "export function writeReport(outDir: string, run: BenchRunResult, scored: ScoredRun, failures: FailurePatternReport): WrittenReport {", "sha": "25a6f2410488" }],
+      "packages/agent-harness/src/bench/runner.ts:134": [{ "text": "const timeoutMs = task.timeoutMs ?? config.timeoutMs ?? DEFAULT_TIMEOUT_MS;", "sha": "3adbc5df9394" }],
+      "packages/agent-harness/src/bench/runner.ts:149-163": [{ "text": "} catch (error) {", "sha": "a3f6a4799af9" }],
+      "packages/agent-harness/src/bench/runner.ts:27": [{ "text": "const DEFAULT_TIMEOUT_MS = 300_000;", "sha": "2e026d58a702" }],
+      "packages/agent-harness/src/bench/runner.ts:43-102": [{ "text": "export async function runBench(", "sha": "49d4361845ff" }],
+      "packages/agent-harness/src/bench/runner.ts:58-63": [{ "text": "// Host requirement pre-check: a bench the host cannot run is a SKIP report, not a zero score.", "sha": "81c4dfd4e51d" }],
+      "packages/agent-harness/src/bench/score.ts:46-84": [{ "text": "export async function scoreRun(run: BenchRunResult): Promise<ScoredRun> {", "sha": "9b0d5f35bcbe" }],
+      "packages/agent-harness/src/cli.ts:285-302": [{ "text": "const run = await runBench(adapter, handle.runTask, config, {", "sha": "60cb829ef432" }],
+      "packages/bench/src/work-agent-evals/metrics.ts:145-190": [{ "text": "// --- metric 4: reliability pass^k -----------------------------------------------------------------", "sha": "7227bae9c5e3" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/core/src/testing/live-model.ts:185-190": [{ "text": "export function liveOrScripted(options: LiveOrScriptedOptions): ScriptedModel | CallBudgetedModel {", "sha": "816392c11e38" }]
+    }
+  }
+}

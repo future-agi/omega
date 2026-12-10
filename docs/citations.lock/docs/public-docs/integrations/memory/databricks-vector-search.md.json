@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/databricks-vector-search.md": {
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:122-153": [{ "text": "export interface DatabricksVectorSearchStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "dc006ae17c76" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:164-170": [{ "text": "export const DATABRICKS_RECORD_COLUMNS = [\"id\", \"seq\", \"scope\", \"record\"] as const;", "sha": "56d2942cb70a" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:231-257": [{ "text": "private constructor(client: DatabricksVectorSearchTransport, private readonly options: DatabricksVectorSearchStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "550c1a4f7db5" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:261-266": [{ "text": "static async open(options: DatabricksVectorSearchStoreOptions): Promise<DatabricksVectorSearchMemoryStore> {", "sha": "e984f4719ee7" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:261-301": [{ "text": "static async open(options: DatabricksVectorSearchStoreOptions): Promise<DatabricksVectorSearchMemoryStore> {", "sha": "fa3e9c09124f" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:305-309": [{ "text": "private placeholder(dimension: number): number[] {", "sha": "b1671d2d661c" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:324-340": [{ "text": "private async scanAll(indexName: string): Promise<Record<string, unknown>[]> {", "sha": "4fa54d51d90a" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:342-349": [{ "text": "private async upsert(indexName: string, rows: readonly Record<string, unknown>[]): Promise<void> {", "sha": "82754c0ae303" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:351-360": [{ "text": "private async deleteData(indexName: string, keys: readonly string[]): Promise<void> {", "sha": "7047691a085c" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:380-382": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:385-398": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "d3af722ee55d" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:405-416": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "63353f7c4142" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:419-459": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "62950ced0a9b" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:44-47": [{ "text": "*  - **`delete-data` is a `DELETE` with REPEATED QUERY PARAMETERS**, not a POST with a body:", "sha": "4f38041eb8d7" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:462-501": [{ "text": "async indexVectors(): Promise<number> {", "sha": "31bfb383d612" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:517-538": [{ "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.vectorsDimension) {", "sha": "afa6e92f3f28" }, { "text": "if (this.mode === \"ann\" && queryEmbedding.length === this.vectorsDimension) {", "sha": "afa6e92f3f28" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:536-554": [{ "text": "} else {", "sha": "46d7f368de0e" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:61-67": [{ "text": "* ## There is no fetch-by-primary-key, so `exact` mode SCANS", "sha": "62cffaf2c351" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:86-93": [{ "text": "export interface DatabricksVectorSearchFetchClientOptions {", "sha": "c29ff501bae1" }],
+      "packages/memory/src/backends/memory-databricks-vector-search.ts:96-119": [{ "text": "export function createDatabricksVectorSearchFetchClient(options: DatabricksVectorSearchFetchClientOptions): DatabricksVectorSearchTransport {", "sha": "c71a6efda49a" }],
+      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }]
+    }
+  }
+}

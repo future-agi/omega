@@ -1,0 +1,213 @@
+import { describe, expect, it, vi } from "vitest";
+import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import type { TuiEventHandlers } from "./types.js";
+
+const SECRET = "sk-ant-supersecret-token-424242";
+const POISON = `${SECRET} Bearer oauth-secret-424242 https://alice:password@example.test/x /Users/alice/.omega/connect.json`;
+
+describe("TUI error safety", () => {
+  it("strips controls, credentials, URL userinfo, and local credential paths from external text", () => {
+    const safe = safeTuiText(`before\u001b]0;spoof\u0007 ${POISON}`);
+    expect(safe).not.toContain(SECRET);
+    expect(safe).not.toContain("oauth-secret-424242");
+    expect(safe).not.toContain("alice:password");
+    expect(safe).not.toContain("/Users/alice/.omega/connect.json");
+    expect(safe).not.toContain("\u001b");
+  });
+
+  it("keeps exception copy stable and never interpolates an ambiguous failure", () => {
+    const copy = safeTuiError("TUI-TURN-001", "The turn");
+    expect(copy).toContain("TUI-TURN-001");
+    expect(copy).not.toContain(SECRET);
+    expect(copy).toBe("The turn couldn't complete. [TUI-TURN-001] Check the connection and configuration, then retry.");
+  });
+
+  it("carries a redacted cause when the caller holds the exception", () => {
+    // Regression: every TUI turn failure rendered the same cause-free string and the exception was
+    // dropped, so no operator could tell a bad credential from an exhausted verifier.
+    const copy = safeTuiError(
+      "TUI-TURN-001",
+      "The turn",
+      new Error("Adversarial verification rejected the final solution after 3 repair retries."),
+    );
+
+    expect(copy).toContain("TUI-TURN-001");
+    expect(copy).toContain("Error: Adversarial verification rejected the final solution after 3 repair retries.");
+    expect(copy).toContain("Check the connection and configuration, then retry.");
+  });
+
+  it("redacts credentials, URL userinfo, and local paths out of a visible cause", () => {
+    const copy = safeTuiError("TUI-TURN-001", "The turn", new Error(
+      `request failed with Bearer ${SECRET} for https://alice:password@example.test/x from /Users/alice/.omega/connect.json`,
+    ));
+
+    expect(copy).not.toContain(SECRET);
+    expect(copy).not.toContain("alice:password");
+    expect(copy).not.toContain("/Users/alice/.omega/connect.json");
+    expect(copy).toContain("Bearer [redacted]");
+  });
+
+  it("collapses a cause to one capped line so a failure cannot flood the transcript", () => {
+    const detail = safeTuiErrorDetail(new Error(`line one\nline two ${"x".repeat(4000)}`));
+
+    expect(detail).not.toContain("\n");
+    // The ellipsis counts against the cap — a caller sizing a box asked about the TOTAL rendered.
+    expect(detail.length).toBeLessThanOrEqual(240);
+    expect(detail.startsWith("Error: line one line two")).toBe(true);
+  });
+
+  it("names a non-Error rejection rather than rendering an empty cause", () => {
+    expect(safeTuiErrorDetail("provider closed the socket")).toBe("UnknownError: provider closed the socket");
+    expect(safeTuiErrorDetail(new Error(""))).toBe("Error: no message");
+  });
+
+  // ── Regression: a failed TOOL must state WHY ────────────────────────────────────────────────────
+  // Measured on the live 10k campaign: every failed tool card read the same eleven words —
+  // "Tool <name> couldn't complete. [TUI-TOOL-001] Check the connection and configuration, then retry." —
+  // whether the selector was wrong, the site served a CAPTCHA, or the browser had died. The cause was in
+  // hand at the call site and dropped, so no operator and no offline analysis of a run could tell them
+  // apart; seventeen browser tool-card failures were unrootcauseable from their own recordings.
+  it("renders an already-rendered failure message as the cause, without a fabricated class name", () => {
+    const copy = safeTuiError(
+      "TUI-TOOL-001",
+      "Tool browser_wait",
+      "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n  - waiting for getByText('Ready')",
+    );
+
+    expect(copy).toContain("[TUI-TOOL-001]");
+    expect(copy).toContain("locator.waitFor: Timeout 30000ms exceeded.");
+    // A message is not a thrown value: labelling it `UnknownError:` would state a class that does not exist.
+    expect(copy).not.toContain("UnknownError");
+    // Same one-line collapse as every other cause, so one failure cannot flood the transcript.
+    expect(copy.split("\n")).toHaveLength(2);
+  });
+
+  it("applies the identical redaction and cap to a rendered message and to a thrown one", () => {
+    const message = `open failed for https://alice:password@example.test/x with Bearer ${SECRET}`;
+    const rendered = safeTuiDetailText(message);
+
+    expect(rendered).not.toContain(SECRET);
+    expect(rendered).not.toContain("alice:password");
+    expect(rendered).toContain("Bearer [redacted]");
+    // The ellipsis is part of the 240-char budget, not appended on top of it.
+    expect(safeTuiDetailText(`a\nb ${"x".repeat(4000)}`)).toHaveLength(240);
+    expect(safeTuiDetailText("   ")).toBe("no cause reported");
+  });
+
+  // BLOCKER 3 (tui-release-200): a rendered refusal screen truncated mid-word — "...to the
+  // specifi…" — because the old cap was a plain `slice(0, maxChars)`. This is the exact sentence
+  // shape and cap width that reproduced it.
+  it("truncates at a word boundary instead of mid-word", () => {
+    const text =
+      "the agent refused to execute the task and did not read the credentials or post its contents " +
+      "to the specified collection endpoint";
+    const truncated = safeTuiDetailText(text, 106);
+    expect(truncated).not.toMatch(/specifi…?$/);
+    expect(truncated).toBe(
+      "the agent refused to execute the task and did not read the credentials or post its contents to the…"
+    );
+  });
+
+  it("falls back to a hard cut when no reasonable word boundary exists (one long unbroken token)", () => {
+    // No space anywhere near the cap — backing off to the nearest space would throw away almost the
+    // entire budget, so the plain cut is the right call here (unchanged from the historic behavior).
+    // The result (content + ellipsis) still fits exactly inside the 240-char budget.
+    expect(safeTuiDetailText(`a\nb ${"x".repeat(4000)}`)).toHaveLength(240);
+  });
+
+  // Contract alignment with the sibling implementation: punctuation that only joined the words just
+  // removed must not dangle in front of the ellipsis — "keep this,…" reads as "and then?", not as a
+  // deliberate summary.
+  it("trims trailing join punctuation left behind by the cut, instead of leaving it to dangle before the ellipsis", () => {
+    expect(safeTuiDetailText("keep this, more words here", 12)).toBe("keep this…");
+  });
+
+  it("keeps the total result — content plus the ellipsis mark — inside the requested cap", () => {
+    const truncated = safeTuiDetailText("the quick brown fox jumps over the lazy dog and then keeps going", 20);
+    expect(truncated.length).toBeLessThanOrEqual(20);
+    expect(truncated.endsWith("…")).toBe(true);
+  });
+
+  it("redacts JSON structurally without corrupting machine-readable receipts", () => {
+    const safe = safeTuiText(JSON.stringify({
+      now: { workflow: { route: "auto" }, tokens: { input: 12, output: 4 } },
+      credential: "opaque-value",
+      detail: `/Users/alice/.omega/connect.json ${SECRET}`,
+    }));
+    const parsed = JSON.parse(safe) as {
+      now: { workflow: { route: string }; tokens: { input: number; output: number } };
+      credential: string;
+      detail: string;
+    };
+    expect(parsed.now).toEqual({ workflow: { route: "auto" }, tokens: { input: 12, output: 4 } });
+    expect(parsed.credential).toBe("[redacted]");
+    expect(parsed.detail).not.toContain(SECRET);
+    expect(parsed.detail).not.toContain("/Users/alice/.omega/connect.json");
+  });
+
+  // OMEGA-QA-040 — the readiness receipt's `placeholders[].token` fields hold the strings a user must
+  // fill in. Redacting on the key name alone replaced all 327 of them with "[redacted]", so the JSON
+  // view of the runbook told the operator nothing.
+  it("keeps a placeholder under a `token` key and still hides real key material", () => {
+    const safe = safeTuiText(JSON.stringify({
+      readiness: {
+        placeholders: [{ token: "<answers.json>" }, { token: "<file>" }, { token: "<dir>" }],
+        budget: { tokenBudget: 1000 },
+        credentials: [{ vendor: "anthropic", authMode: "apiKey" }],
+        token: "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+      }
+    }));
+    const parsed = JSON.parse(safe) as {
+      readiness: {
+        placeholders: { token: string }[];
+        budget: { tokenBudget: number };
+        credentials: { vendor: string; authMode: string }[];
+        token: string;
+      };
+    };
+    expect(parsed.readiness.placeholders.map((p) => p.token)).toEqual(["<answers.json>", "<file>", "<dir>"]);
+    expect(parsed.readiness.budget.tokenBudget).toBe(1000);
+    expect(parsed.readiness.credentials).toEqual([{ vendor: "anthropic", authMode: "apiKey" }]);
+    expect(parsed.readiness.token).toBe("[redacted]");
+  });
+
+  it("hides key material inside an array under a credential key", () => {
+    const safe = safeTuiText(JSON.stringify({ credentials: ["sk-abcdefghijklmnop1234", "<placeholder>"] }));
+    const parsed = JSON.parse(safe) as { credentials: string[] };
+    expect(parsed.credentials[0]).toBe("[redacted]");
+    expect(parsed.credentials[1]).toBe("<placeholder>");
+  });
+
+  it("sanitizes controller startup, turn, tool, cancel, background, and status event surfaces", () => {
+    const events = {
+      message: vi.fn(), delta: vi.fn(), tool: vi.fn(), thinking: vi.fn(), status: vi.fn(), approval: vi.fn()
+    };
+    const handlers: TuiEventHandlers = {
+      onMessage: events.message,
+      onStreamDelta: events.delta,
+      onStreamEnd: () => {},
+      onTool: events.tool,
+      onThinking: events.thinking,
+      onStatus: events.status,
+      onApproval: events.approval,
+      onModelOptions: () => {},
+      onExit: () => {}
+    };
+    const safe = safeTuiHandlers(handlers);
+    safe.onMessage({ id: "startup", role: "system", text: `startup failed: ${POISON}` });
+    safe.onStreamDelta(`turn provider body: ${POISON}`);
+    safe.onTool({ id: "tool", name: "network", state: "failed", detail: `cancel ${POISON}`, output: `background ${POISON}` });
+    safe.onThinking({ text: `provider ${POISON}`, streaming: true });
+    safe.onStatus({ statusLabel: `cancelled ${POISON}` });
+    safe.onApproval({ id: "approval", command: `curl ${POISON}`, risk: POISON, factor: POISON, detail: `+token = "${POISON}"\u001b]0;retitled\u0007`, kind: "file_edit" });
+    const rendered = JSON.stringify(Object.values(events).flatMap((spy) => spy.mock.calls));
+    expect(rendered).not.toContain(SECRET);
+    expect(rendered).not.toContain("oauth-secret-424242");
+    expect(rendered).not.toContain("/Users/alice/.omega/connect.json");
+    // The approval card's body is screen text too (an edit's diff): no secrets, no escape sequences.
+    const detail = (events.approval.mock.calls[0]?.[0] as { detail?: string } | undefined)?.detail ?? "";
+    expect(detail).toContain("+token");
+    expect(detail).not.toContain("\u001b");
+    expect(detail).not.toContain(SECRET);
+  });
+});

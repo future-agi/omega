@@ -1,0 +1,54 @@
+/**
+ * @module harness-os/deliverables/sheet/generator
+ *
+ * The `sheet` deliverable engine — the {@link DeliverableGenerator} the framework registry binds for kind
+ * `"sheet"`. It wires the plugin's parts into the framework contract:
+ *   - `generate({ prompt, options }, { gemini })` → drive the injected Gemini port to a real, formula-computed
+ *     {@link SheetSpec} (see `./spec.ts`), returning `{ title, spec }`.
+ *   - `render(spec, opts)`  → ONE self-contained, sortable, themed HTML table (pure; see `./render.ts`).
+ *   - `export(spec, format)` → `csv` | `xlsx` | `json` | `html` bytes (see `./export.ts`).
+ *
+ * The framework's content-addressed store hashes `{ kind, spec }` to the artifact id, so this engine keeps the
+ * spec deterministic (no timestamps/random) and never mints ids itself — the render + export are pure functions
+ * of that spec, which is the provable, reproducible edge over an opaque spreadsheet export.
+ */
+
+import type { DeliverableGenerator } from "../types.js";
+import { generateSheetSpec } from "./spec.js";
+import { renderSheetHtml, sheetContentHash } from "./render.js";
+import { exportSheet } from "./export.js";
+import type { SheetSpec } from "./types.js";
+
+/** Read the optional generation knobs the chat/route may pass through `options`. */
+function readOptions(options: Record<string, unknown> | undefined): { sheetType?: string; rows?: number } {
+  const out: { sheetType?: string; rows?: number } = {};
+  if (options === undefined) return out;
+  if (typeof options.sheetType === "string" && options.sheetType.trim().length > 0) {
+    out.sheetType = options.sheetType.trim();
+  }
+  const rows = options.rows;
+  if (typeof rows === "number" && Number.isFinite(rows)) out.rows = rows;
+  else if (typeof rows === "string" && rows.trim().length > 0 && Number.isFinite(Number(rows))) out.rows = Number(rows);
+  return out;
+}
+
+/**
+ * The registered sheet engine. Structurally implements the framework's {@link DeliverableGenerator} for the
+ * `SheetSpec` type — hand this object straight to `registry.register(sheetGenerator)`.
+ */
+export const sheetGenerator: DeliverableGenerator<SheetSpec> = {
+  kind: "sheet",
+  async generate(input, deps): Promise<{ title: string; spec: SheetSpec }> {
+    const spec = await generateSheetSpec(deps.gemini, { prompt: input.prompt, ...readOptions(input.options) });
+    return { title: spec.title, spec };
+  },
+  render(spec, opts): string {
+    return renderSheetHtml(spec, opts ?? {});
+  },
+  async export(spec, format): Promise<{ bytes: Uint8Array; mime: string; filename: string }> {
+    return exportSheet(spec, format);
+  }
+};
+
+/** The plugin's content hash of a spec (short, for provenance/logging). The store owns the canonical artifact id. */
+export { sheetContentHash };

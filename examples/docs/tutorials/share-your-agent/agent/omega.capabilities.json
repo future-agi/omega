@@ -1,0 +1,12 @@
+{
+  "protocol": "omega-project-capabilities/v0",
+  "tools": [],
+  "skills": [
+    {
+      "name": "placeholders",
+      "version": "1.0.0",
+      "description": "Keep the {placeholders} of app strings when you translate them.",
+      "instructions": "Keep every {placeholder} exactly as written: never translate it or drop it."
+    }
+  ]
+}

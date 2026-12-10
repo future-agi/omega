@@ -1,0 +1,74 @@
+{
+  "id": "omega-approval-workflow-demo",
+  "name": "Omega Approval Workflow Demo",
+  "description": "A resumable workflow with retry policy and a human approval checkpoint.",
+  "entryNodeIds": ["input"],
+  "outputNodeId": "final",
+  "nodes": [
+    {
+      "id": "input",
+      "kind": "input",
+      "label": "Request"
+    },
+    {
+      "id": "draft",
+      "kind": "agent",
+      "label": "Draft Change",
+      "config": {
+        "retry": {
+          "maxAttempts": 2,
+          "backoffMs": 0
+        },
+        "agent": {
+          "id": "approval-drafter",
+          "name": "Approval Drafter",
+          "instructions": "Draft a concise change plan that can be approved or rejected.",
+          "model": "echo",
+          "sandbox": {
+            "mode": "none"
+          }
+        }
+      }
+    },
+    {
+      "id": "approval",
+      "kind": "approval",
+      "label": "Release Approval",
+      "config": {
+        "approvalId": "release-approval",
+        "reason": "Approve this workflow before release.",
+        "required": true,
+        "inputFrom": "nodes.draft.content"
+      }
+    },
+    {
+      "id": "final",
+      "kind": "output",
+      "label": "Approved Result",
+      "config": {
+        "input": {
+          "draft": "{{nodes.draft.content}}",
+          "approved": "{{nodes.approval.approved}}",
+          "approvalReason": "{{nodes.approval.reason}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "input-draft",
+      "source": "input",
+      "target": "draft"
+    },
+    {
+      "id": "draft-approval",
+      "source": "draft",
+      "target": "approval"
+    },
+    {
+      "id": "approval-final",
+      "source": "approval",
+      "target": "final"
+    }
+  ]
+}

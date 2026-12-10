@@ -1,0 +1,81 @@
+{
+  "schema": "p53-autogen-fixture-provenance/1",
+  "status": "SOURCE_ONLY_NOT_EXECUTED",
+  "floor": "AgentChat 0.7.5 quickstart agent definition (notebook 8cef0320, cell 4), unchanged lines; invocation line omitted",
+  "frozenP3Base": "8cbbd89a63f9a3f156529d18ccbd199c4ed154dc",
+  "upstream": {
+    "project": "Microsoft AutoGen",
+    "repository": "https://github.com/microsoft/autogen",
+    "suppliedSnapshotLabel": "a2bf5394",
+    "fullUpstreamCommit": "a2bf5394aed7a8ab10a1671e52f0d2ad400fd5b8",
+    "sourceUrl": "https://github.com/microsoft/autogen/blob/a2bf5394aed7a8ab10a1671e52f0d2ad400fd5b8/python/docs/src/user-guide/agentchat-user-guide/quickstart.ipynb",
+    "matchingReleaseCommit": "83afbf5857aac683340d4c692194e548b1e8edda",
+    "notebookCellIndex": 4,
+    "modification": "Remove only terminal await main(); concatenate every preceding source element byte-for-byte. No notebook output was read or copied.",
+    "attribution": "Copyright (c) Microsoft Corporation.",
+    "codeLicense": "MIT; verbatim licenses/LICENSE-CODE",
+    "documentationLicense": "CC-BY-4.0; verbatim licenses/LICENSE",
+    "unchangedPythonSha256": "257875b2f304da2e7c982125f58195a0c94f2ab64fb52c592e464a060b66a58d"
+  },
+  "sourceVerification": {
+    "launchGate": "GO agent",
+    "namedInputHashes": "All eleven supplied SHA256 values matched before source use.",
+    "copyComparison": "cmp between supplied inputs/quickstart.py and project/quickstart.py returned zero.",
+    "cellProjection": "jq -j '.cells[4].source | .[0:-1][]' piped to shasum -a 256 returned the unchanged Python SHA256.",
+    "execution": "No local Python, Node, imports, tests, compilation, lint, builds, installs, Docker, cloud or model calls were performed. These are source observations, not runtime PASS."
+  },
+  "inputs": [
+    {
+      "path": "PYTHON-ADAPTER-INTERFACE-r1.md",
+      "sha256": "47b2930b506755507e9a80f5e067cfab22d548d7937a87059b7add0df997c93d"
+    },
+    {
+      "path": "sdks/python/omega_bridge/registry.py",
+      "sha256": "753df4419aef3d655cc9c056c26fd6b37ea3b87e98a838b1940d3582becfe664"
+    },
+    {
+      "path": "sdks/python/omega_bridge/bootstrap.py",
+      "sha256": "e79f6a087ca2bad5f70b661f3593b1b7c42dbcefda23722d820dc523bcef833a"
+    },
+    {
+      "path": "sdks/python/omega_bridge/fixtures/autogen/project/quickstart.py",
+      "sha256": "257875b2f304da2e7c982125f58195a0c94f2ab64fb52c592e464a060b66a58d"
+    },
+    {
+      "path": "quickstart.ipynb",
+      "sha256": "8cef0320576d243629dff856cf41202d3455cfb023e644e25d99f9a2fc9e8e5c"
+    },
+    {
+      "path": "sdks/python/omega_bridge/fixtures/autogen/licenses/LICENSE",
+      "sha256": "7e7170e3cebf88a9f60c7b8421418323c09304da1af4d5e90f4da1dc1c8a2661"
+    },
+    {
+      "path": "sdks/python/omega_bridge/fixtures/autogen/licenses/LICENSE-CODE",
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "path": "assistant-agent.py",
+      "sha256": "c0e578fc34be40f46f8e36a91b53fb27cf5ff454f4efb3f4ea5dc1e32d0048c1"
+    },
+    {
+      "path": "base-chat-agent.py",
+      "sha256": "0c08b01669e7262965bcaabd30fb954eedd1bc82d258afa3731570f18e258f3d"
+    },
+    {
+      "path": "replay-client.py",
+      "sha256": "298ebbebf0d9a30ceccd129016f58f2da2c820a8fb7a86e7442191a1b03d0a92"
+    },
+    {
+      "path": "run-core.sh",
+      "sha256": "1d8189bfc7fffefe9ed6a74a2b05e23d690c7b75ed9e0778bec5cafa8036c98a"
+    }
+  ],
+  "seam": {
+    "replacement": "Only real autogen_ext.models.openai.OpenAIChatCompletionClient constructor symbol",
+    "native": "Actual AssistantAgent, FunctionTool/weather function, message types, component serialization, save/load/reset, registry, AST discovery, installed bootstrap, HTTP server and SSE transport",
+    "observations": "Passive Python profiling of native save_state/load_state/on_reset/get_weather; model-boundary lifecycle audit. No SDK methods or tool functions are replaced.",
+    "model": "Real ChatCompletionClient-compatible Component with serializable model-only config; answers depend only on current native LLM messages. No conversation cache, disk history or response-index replay.",
+    "streaming": "First actual wire message releases a file barrier inside model streaming; timeout fails closed if adapter/server buffers until completion.",
+    "resourceScope": "Used model-client close and owning-loop observables only; not real OpenAI network cleanup, provider cancellation or workbench resource certification."
+  }
+}

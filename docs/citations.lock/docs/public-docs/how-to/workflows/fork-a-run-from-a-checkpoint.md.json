@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/workflows/fork-a-run-from-a-checkpoint.md": {
+      "packages/cli/src/cli-main.ts:5030-5156": [{ "text": "if (!id) {", "sha": "100dbfaf7ff2" }],
+      "packages/cli/src/cli-main.ts:5071": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/workflow-resume-claim.ts:215-244": [{ "text": "/**", "sha": "f1723ab94aa6" }],
+      "packages/core/src/project-capabilities.ts:7-23": [{ "text": "* PROJECT-LOCAL CAPABILITIES: the declarative bridge between a spec and the registries it runs with.", "sha": "7bec5fadd4d8" }],
+      "packages/core/src/workflow-run-lineage.ts:123-177": [{ "text": "* updates that run instead of inserting a second one.", "sha": "580357dc59d6" }],
+      "packages/core/src/workflow-runs.ts:540-575": [{ "text": "* Resolve a stored checkpoint by id. `\"latest\"` selects the current breakpoint pause (even with no", "sha": "07e557ff9443" }],
+      "packages/core/src/workflow-runs.ts:552-555": [{ "text": "if (checkpointId === \"latest\") {", "sha": "e801f3b338e4" }],
+      "packages/core/src/workflow-runs.ts:625-644": [{ "text": "/**", "sha": "0ca91124dc82" }],
+      "packages/core/src/workflow-runs.ts:705-747": [{ "text": "export function workflowRunEvidence(record: WorkflowRunRecord): WorkflowRunEvidence {", "sha": "51ce54799cd2" }],
+      "packages/core/src/workflow-runs.ts:851-863": [{ "text": "const waiting = checkpointWaitingState(checkpoint);", "sha": "0e2f04dfb893" }],
+      "packages/core/src/workflow.ts:1048-1050": [{ "text": "const state: WorkflowExecutionState = {", "sha": "b1ff771acadf" }],
+      "packages/core/src/workflow.ts:4452-4465": [{ "text": "function validateResumeCheckpoint(workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint): void {", "sha": "1c83c18c7005" }],
+      "packages/core/src/workflow.ts:4515-4525": [{ "text": "function nodeOutputsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint, freeze = false): Map<string, JsonValue | ContentPart[]> {", "sha": "f896aaeeb6c0" }, { "text": "function nodeOutputsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint, freeze = false): Map<string, JsonValue | ContentPart[]> {", "sha": "f896aaeeb6c0" }],
+      "packages/core/src/workflow.ts:4574-4637": [{ "text": "function stepsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint): AgentWorkflowStepResult[] {", "sha": "b124902309d6" }],
+      "packages/core/src/workflow.ts:4835-4840": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "8e824aafdb15" }],
+      "packages/core/src/workflow.ts:4859-4867": [{ "text": "/**", "sha": "adbcf53491b7" }]
+    }
+  }
+}

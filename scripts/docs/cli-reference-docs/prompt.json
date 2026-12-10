@@ -1,0 +1,49 @@
+{
+  "include": ["_server"],
+  "subcommands": {
+    "from-spec": "Save the instructions of an agent spec as a prompt version.",
+    "version": "Save a new version of a prompt template.",
+    "list": "List prompt versions.",
+    "get": "Show one prompt version.",
+    "render": "Fill a prompt version's variables and print the result.",
+    "diff": "Show what changed between two prompt versions."
+  },
+  "flags": {
+    "--store": {
+      "summary": "The prompt store.",
+      "default": ".omega/prompts.json"
+    },
+    "--prompt-id": "The prompt's id.",
+    "--spec": "The agent spec to read the instructions from.",
+    "--tag": "A tag for the version, or the tag to list.",
+    "--limit": "The most versions to list.",
+    "--name": "The prompt's name.",
+    "--template": "The prompt template. `{{name}}` marks a variable.",
+    "--variable": "Declare a variable as `name:type:required`, `name:type:optional` or `name:type=default`. Repeat it for more. Variables are found in the template without it.",
+    "--var": "A value for a variable, as `name=value`. Repeat it for more.",
+    "--from": "The version to compare from.",
+    "--to": "The version to compare to.",
+    "--timeout": {
+      "summary": "The request timeout in seconds, a whole number from 1 to 3600, defaulting to 30.",
+      "default": 30
+    },
+    "--token-file": "Read the bearer token from this file; give it with --server, and list, get and diff then read from that server instead of the local store."
+  },
+  "arguments": {
+    "versionId|latest": "The version id, or `latest`."
+  },
+  "subcommandFlags": {
+    "pull": {
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together, or give neither to use the active profile's server and token file.",
+      "--version": "Copy only this version of the prompt, by version ID, instead of every version; it cannot be combined with --tag."
+    },
+    "push": {
+      "--token-file": "Read the bearer token from this file; give it with --server, or set OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE together; push does not use the active profile."
+    }
+  },
+  "subcommandArguments": {
+    "pull": {
+      "promptId": "The ID of the prompt whose versions to copy from the server into the local store."
+    }
+  }
+}

@@ -1,0 +1,1207 @@
+{
+  "about": "What each model route is tested to do. Each assertion names the test that proves it: support.test.ts turns every entry whose file is itself into one test (a data-driven check against the route's own wire format), and fails any entry that names another file without that exact test title. scripts/docs/generators/provider-matrix.mjs renders the provider matrix on docs/public-docs/integrations/models/index.md from these entries, so a matrix cell says yes only when a test asserts it. `wireField` is the request field a capability or option is sent as, for tables that list providers per option.",
+  "routes": [
+    {
+      "id": "openai",
+      "label": "`openai:`",
+      "build": {
+        "prefix": "openai:gpt-4o-mini"
+      },
+      "page": "integrations/models/openai.md"
+    },
+    {
+      "id": "anthropic",
+      "label": "`anthropic:`",
+      "build": {
+        "prefix": "anthropic:claude-sonnet-4-6"
+      },
+      "page": "integrations/models/anthropic.md"
+    },
+    {
+      "id": "claude",
+      "label": "`claude:`",
+      "build": {
+        "prefix": "claude:claude-sonnet-4-6"
+      },
+      "aliasOf": "anthropic",
+      "page": "integrations/models/anthropic.md"
+    },
+    {
+      "id": "google",
+      "label": "`google:`",
+      "build": {
+        "prefix": "google:gemini-3.5-flash"
+      },
+      "page": "integrations/models/google-gemini.md"
+    },
+    {
+      "id": "gemini",
+      "label": "`gemini:`",
+      "build": {
+        "prefix": "gemini:gemini-3.5-flash"
+      },
+      "aliasOf": "google",
+      "page": "integrations/models/google-gemini.md"
+    },
+    {
+      "id": "groq",
+      "label": "`groq:`",
+      "build": {
+        "prefix": "groq:openai/gpt-oss-120b"
+      },
+      "page": "integrations/models/groq.md"
+    },
+    {
+      "id": "openrouter",
+      "label": "`openrouter:`",
+      "build": {
+        "prefix": "openrouter:qwen/qwen3-coder"
+      },
+      "page": "integrations/models/openrouter.md"
+    },
+    {
+      "id": "xai",
+      "label": "`xai:`",
+      "build": {
+        "prefix": "xai:grok-4"
+      },
+      "page": "integrations/models/xai.md"
+    },
+    {
+      "id": "grok",
+      "label": "`grok:`",
+      "build": {
+        "prefix": "grok:grok-4"
+      },
+      "aliasOf": "xai",
+      "page": "integrations/models/xai.md"
+    },
+    {
+      "id": "deepseek",
+      "label": "`deepseek:`",
+      "build": {
+        "prefix": "deepseek:deepseek-chat"
+      },
+      "page": "integrations/models/deepseek.md"
+    },
+    {
+      "id": "mistral",
+      "label": "`mistral:`",
+      "build": {
+        "prefix": "mistral:mistral-large-latest"
+      },
+      "page": "integrations/models/mistral.md"
+    },
+    {
+      "id": "azure",
+      "label": "`azure:`",
+      "build": {
+        "prefix": "azure:my-gpt-4o",
+        "env": {
+          "AZURE_OPENAI_ENDPOINT": "https://my-resource.openai.azure.com"
+        },
+        "keyEnv": "AZURE_OPENAI_API_KEY"
+      },
+      "page": "integrations/models/azure-openai.md"
+    },
+    {
+      "id": "chatCompletionsModel",
+      "label": "`chatCompletionsModel()`",
+      "build": {
+        "factory": "chatCompletionsModel"
+      },
+      "page": "integrations/models/openai-compatible.md"
+    },
+    {
+      "id": "structuredResponsesModel",
+      "label": "`structuredResponsesModel()`",
+      "build": {
+        "factory": "structuredResponsesModel"
+      },
+      "page": "integrations/models/openai-compatible.md"
+    },
+    {
+      "id": "vertex",
+      "label": "`createVertexGeminiProvider()`",
+      "build": {
+        "factory": "createVertexGeminiProvider"
+      },
+      "page": "integrations/models/vertex-ai.md"
+    },
+    {
+      "id": "vertex-native",
+      "label": "`createVertexGeminiStreamingProvider()`",
+      "build": {
+        "factory": "createVertexGeminiStreamingProvider"
+      },
+      "page": "integrations/models/vertex-ai.md"
+    },
+    {
+      "id": "echo",
+      "label": "`echoModel()`",
+      "build": {
+        "factory": "echoModel"
+      },
+      "page": "integrations/models/scripted-and-echo.md"
+    }
+  ],
+  "assertions": [
+    {
+      "route": "openai",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: tool-calls yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: streaming yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: usage yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_output_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: output-cap yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: temperature yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: image-input yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: file-input yes"
+      }
+    },
+    {
+      "route": "openai",
+      "capability": "tool-result-images",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openai: tool-result-images yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: tool-calls yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: streaming yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: usage yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: output-cap yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: temperature yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: image-input yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: file-input yes"
+      }
+    },
+    {
+      "route": "anthropic",
+      "capability": "tool-result-images",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "anthropic: tool-result-images yes"
+      }
+    },
+    {
+      "route": "claude",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "claude: tool-calls yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: tool-calls yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: streaming yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: usage yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: output-cap yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: temperature yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: image-input yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: file-input yes"
+      }
+    },
+    {
+      "route": "google",
+      "capability": "tool-result-images",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "google: tool-result-images yes"
+      }
+    },
+    {
+      "route": "gemini",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "gemini: tool-calls yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: tool-calls yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: streaming yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: usage yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: output-cap yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: temperature yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: image-input yes"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: file-input no"
+      }
+    },
+    {
+      "route": "groq",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "groq: tool-result-images no"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: tool-calls yes"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: streaming yes"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: usage yes"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: output-cap yes"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: temperature yes"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: image-input yes"
+      }
+    },
+    {
+      "route": "openrouter",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: file-input yes"
+      },
+      "note": "a PDF goes out as a file part, { type: \"file\", file: { filename, file_data } }"
+    },
+    {
+      "route": "openrouter",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "openrouter: tool-result-images no"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: tool-calls yes"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: streaming yes"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: usage yes"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: output-cap yes"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: temperature yes"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: image-input yes"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: file-input no"
+      }
+    },
+    {
+      "route": "xai",
+      "capability": "tool-result-images",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "xai: tool-result-images yes"
+      }
+    },
+    {
+      "route": "grok",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "grok: tool-calls yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: tool-calls yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: streaming yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: usage yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: output-cap yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: temperature yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: image-input yes"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: file-input no"
+      }
+    },
+    {
+      "route": "deepseek",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "deepseek: tool-result-images no"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: tool-calls yes"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: streaming yes"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: usage yes"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: output-cap yes"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: temperature yes"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: image-input yes"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: file-input no"
+      }
+    },
+    {
+      "route": "mistral",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "mistral: tool-result-images no"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: tool-calls yes"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: streaming yes"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: usage yes"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_completion_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: output-cap yes"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: temperature yes"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: image-input yes"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: file-input no"
+      }
+    },
+    {
+      "route": "azure",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "azure: tool-result-images no"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: tool-calls yes"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: streaming yes"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: usage yes"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: output-cap yes"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: temperature yes"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: image-input yes"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: file-input no"
+      }
+    },
+    {
+      "route": "chatCompletionsModel",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "note": "opt in with `toolResultImageBridge`",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "chatCompletionsModel: tool-result-images no"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: tool-calls yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: streaming yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: usage yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_output_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: output-cap yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: temperature yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: image-input yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: file-input yes"
+      }
+    },
+    {
+      "route": "structuredResponsesModel",
+      "capability": "tool-result-images",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "structuredResponsesModel: tool-result-images yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: tool-calls yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: streaming yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: usage yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "max_tokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: output-cap yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: temperature yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: image-input yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: file-input yes"
+      }
+    },
+    {
+      "route": "vertex",
+      "capability": "tool-result-images",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex: tool-result-images yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "tool-calls",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: tool-calls yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "streaming",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: streaming yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "usage",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: usage yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "output-cap",
+      "expect": "yes",
+      "wireField": "generationConfig.maxOutputTokens",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: output-cap yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "temperature",
+      "expect": "yes",
+      "wireField": "generationConfig.temperature",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: temperature yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "image-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: image-input yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "file-input",
+      "expect": "yes",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: file-input yes"
+      }
+    },
+    {
+      "route": "vertex-native",
+      "capability": "tool-result-images",
+      "expect": "no",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "vertex-native: tool-result-images no"
+      }
+    },
+    {
+      "route": "echo",
+      "capability": "tool-calls",
+      "expect": "no",
+      "note": "echo never calls a tool",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "echo: tool-calls no"
+      }
+    },
+    {
+      "route": "echo",
+      "capability": "streaming",
+      "expect": "no",
+      "note": "no `stream()`: stream callbacks get the whole answer as one synthetic delta after the call ([streaming](../../components/streaming.md#which-providers-stream))",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "echo: streaming no"
+      }
+    },
+    {
+      "route": "echo",
+      "capability": "usage",
+      "expect": "no",
+      "note": "reports no usage",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "echo: usage no"
+      }
+    },
+    {
+      "route": "echo",
+      "capability": "output-cap",
+      "expect": "yes",
+      "note": "cuts the reply to the cap",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "echo: output-cap yes"
+      }
+    },
+    {
+      "route": "echo",
+      "capability": "image-input",
+      "expect": "no",
+      "note": "text only: refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "echo: image-input no"
+      }
+    },
+    {
+      "route": "echo",
+      "capability": "file-input",
+      "expect": "no",
+      "note": "text only: refused before the call",
+      "test": {
+        "file": "examples/docs/integrations/models/im1/support.test.ts",
+        "title": "echo: file-input no"
+      }
+    }
+  ]
+}

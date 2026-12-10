@@ -1,0 +1,1352 @@
+{
+  "generator": "scripts/docs/generate-cli-reference.mjs",
+  "cli": "packages/cli/dist/index.js",
+  "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
+  "counts": {
+    "families": 83,
+    "publicFamilies": 83,
+    "internalFamilies": 0,
+    "familiesWithAliases": 29,
+    "eeLabelledFamilies": 9,
+    "eeWholeFamilies": 5,
+    "interactiveListedNotRun": 2,
+    "experimentalFamilies": 4,
+    "executedInsteadOfHelp": 0,
+    "familiesWithHelpDefects": 0
+  },
+  "executedInsteadOfHelp": [],
+  "familiesWithHelpDefects": [],
+  "internalFamilies": [],
+  "dispatchedButNotInHelpInternal": [],
+  "inHelpAllButNotDispatched": [],
+  "eeDataProblems": [],
+  "experimentalDataProblems": [],
+  "internalDataProblems": [],
+  "families": [
+    {
+      "family": "agents",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "profiles",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "run",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega run --spec omega.agent.json --input \"do the thing\" [--backend <vendor> [--model <id>]] [--policy release] [--mcp config|--no-mcp] [--model-route-policy-store .omega/model-route-policies.json|--no-route-policy] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--no-learned-skills] [--durable --queued --run-store .omega/runs.json|.omega/runs.sqlite [--retries N [--retry-backoff-ms N]]] [--debug]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "init",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "validate",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "export",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "dev",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega dev [--project <dir|omega.studio.json> | --workflow <module>] [--port <n>] [--no-open] [--new-key] [--tunnel] [--host <loopback>] [--store <path>] [--legacy-store <path>] [--disable-routes <groups>] [--allow-origin <origin>]... [--embed-origin <origin>]... [--token-file <path> [--reclaim-export-lock <generation>]] [--reload <restart|defer|off>] [--inspect[=<port>]] [--debug-port <n> [--wait-for-client]] [--max-concurrent-runs <n>] [--queued-runs-on-restart <resume|cancel>] [--content-lane <local|off>] [--observe-operator-socket <absolute-path> --observe-operator-pid <pid> --observe-attempt-id <64-lowercase-hex> --observe-observer-sha256 <64-lowercase-hex> (non-TTY stdout only)]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "deploy",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega deploy logs --control-plane <url> --token-file <path> --name <name> [--build|--runtime] [--follow] [--json] [--revision <n>] [--after <sequence>] [--tail <n>] [--region <name>] [--since <duration|RFC3339>] [--grep <text>]",
+        "omega deploy metrics --control-plane <url> --token-file <path> --name <name> [--start <RFC3339>] [--end <RFC3339>] [--metrics <csv>] [--json] [--region <name>]",
+        "omega deploy github connect <owner/repo> --control-plane <url> --token-file <path> [--region <name>] --name <name> [--branch <b>] [--path <p>] [--no-previews] [--installation <id>] [--idempotency-key <key>] [--json]",
+        "omega deploy run-limits set --control-plane <url> --token-file <path> --name <name> (--per-replica <n> --queue-depth <n> | --clear) --yes [--idempotency-key <key>] [--json] [--region <name>]",
+        "omega deploy redeploy --control-plane <url> --token-file <path> --name <name> [--revision <n>] --yes [--idempotency-key <key>] [--watch] [--json] [--region <name>]",
+        "omega deploy env set --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] (NAME=value | --env NAME=value | --secret NAME)... --yes [--skip-release-command] [--timeout <seconds>] [--json]",
+        "omega deploy env unset --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] (NAME | --secret NAME)... --yes [--skip-release-command] [--timeout <seconds>] [--json]",
+        "omega deploy env unset --control-plane <url> --token-file <path> --name <name> (NAME | --secret NAME)... --yes [--idempotency-key <key>] [--json] [--region <name>]",
+        "omega deploy scale --control-plane <url> --token-file <path> --name <name> [--min <n>] [--max <n>] [--size <name>] --yes [--idempotency-key <key>] [--json] [--region <name>]",
+        "omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule \"<cron>\" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--project <dir>] [--json]",
+        "omega deploy threads list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--search <text>] [--status <idle|busy|interrupted|error>] [--limit <n>] [--offset <n>]",
+        "omega deploy threads export (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--search <text>] [--status <idle|busy|interrupted|error>] [--limit <n>] [--max <n>] [--out <new file>] [--format jsonl]",
+        "omega deploy threads get <threadId> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]",
+        "omega deploy threads history <threadId> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--limit <n>]",
+        "omega deploy runs list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--thread <threadId>]",
+        "omega deploy runs export (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--thread <threadId>] [--out <new file>] [--format jsonl]",
+        "omega deploy runs get <runId> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]"
+      ],
+      "collapsedUsage": [
+        {
+          "line": "omega deploy (--local-docker | --control-plane <url> --token-file <path>) [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
+    },
+    {
+      "family": "contract",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega contract --spec omega.agent.json [--backend <vendor> [--model <id>]] [--policy development|release|enterprise] [--version-out .omega/contract.json] [--diff-from previous.contract.json] [--policy-file policy.json] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "prompt",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "context",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega context capture --spec omega.agent.json --input \"...\" [--memory-store .omega/memory.json] [--store .omega/contexts.json] [--user-id user] [--org-id org] [--workspace-id ws] [--rendered] [--json]",
+        "omega context list [--store .omega/contexts.json] [--agent-id agent] [--run-id run] [--session-id session] [--workspace-id ws] [--source runtime] [--limit 10] [--json]",
+        "omega context repair-compare --before <contextRecordId> --after <contextRecordId> [--max-estimated-tokens 500] [--max-omitted 0] [--require-same-session] [--json]",
+        "omega context repair-policy-promote <applicationId> [--store .omega/contexts.json] [--application-store .omega/context-repair-policies.json] [--policy-store .omega/context-repair-policy-records.json] [--status accepted|promoted] [--reviewer id] [--json]",
+        "omega context repair-policy-rollback-rehearse --current <policyRecordId> [--rollback <policyRecordId>] [--policy-store .omega/context-repair-policy-records.json] [--json]",
+        "omega context repair-policy-rollback --current <policyRecordId> [--rollback <policyRecordId>] [--execute --approved --approved-by id --approval-id id] [--policy-store .omega/context-repair-policy-records.json] [--json]",
+        "omega context repair-policy-cross-user-opt-in <policyRecordId> --actor <id> --actor-role org_admin --approved [--org-id org] [--approval-id id] [--reason \"why\"] [--revoke] [--policy-store .omega/context-repair-policy-records.json] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "release",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega release create --spec omega.agent.json [--release-server http://127.0.0.1:8787] [--policy development|release|enterprise] [--environment production] [--capture-prompt] [--app-proof-evidence proof.json] [--workflow-room-proof-link room-proof.json] [--workflow-room-proof-repair-execution repair.json] [--require-workflow-room-proof-repair-execution] [--ship-cockpit-route-dispatch ship.dispatch.json] [--require-ship-cockpit-route-dispatch] [--launch-evidence-command-center-proof-receipt evidence-command.receipt.json] [--require-launch-evidence-command-center-ready] [--live-proof-suite live-smoke.suite.json] [--model-provider-smoke model.provider.proof.json] [--require-model-provider-smoke-ready] [--require-model-provider-smoke-challenge] [--model-provider-smoke-max-age-ms 3600000] [--realtime-provider-conformance realtime.provider.json] [--require-realtime-provider-ready] [--robotics-provider-conformance robotics.provider.json] [--require-robotics-provider-ready] [--workflow-runtime-provider-conformance workflow.provider.json] [--require-workflow-runtime-provider-ready] [--agent-orchestration-receipt orchestration.receipt.json] [--require-agent-orchestration-receipt-ready] [--subagent-replay-comparison subagent-replay.comparison.json] [--require-subagent-replay-comparison-no-regression] [--prototype-readiness no-ui-prototype-readiness.json --require-prototype-ready|--require-no-ui-prototype-ready] [--delegated-work-release-evidence proof.release-evidence.json|--delegated-work-artifact receipt.json|--delegated-work-record record.json| --delegated-work-record-id id (--delegated-work-store .omega/delegated-work.json|--delegated-work-server http://127.0.0.1:8787)] [--require-delegated-work-ready] [--shared-memory-lease-learning-proof lease-learning.proof.json] [--require-shared-memory-lease-learning-applied] [--require-app-proof-promotion-delta] [--require-app-proof-promotion-no-regression] [--sdk-conformance-report sdk.report.json] [--require-sdk-conformance] [--framework-check-result framework.check.json] [--deployment-target deployment.json] [--deployment-endpoint https://agent.example/run] [--runtime-adapter adapterId --runtime-adapter-store .omega/runtime-adapters.json] [--eval-result eval.json] [--require-benchmark-evidence] [--require-benchmark-gate-pass] [--simulation-result simulation.json] [--workflow-eval-result workflow.eval.json] [--runtime-session-communication-eval runtime-session.communication.json] [--release-artifact artifact.json] [--optimization-result agent.opt.json] [--workflow-optimization-result workflow.opt.json] [--model-route-policy model-route.policy.json|--model-route-policy-id latest] [--require-model-route-policy] [--workflow-communication-adaptation communication.adapt.json] [--workflow-communication-profile communication.profile.json] [--workflow-communication-policy communication.policy.json|--auto-workflow-communication-policy] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--a2a-trust-dispatch trust.dispatch.json] [--a2a-trust-recovery trust.recovery.json] [--a2a-trust-recovery-rehearsal trust.rehearsal.json] [--a2a-trust-repair-policy trust.policy.json] [--a2a-trust-repair-policy-rollback trust.policy.rollback.json] [--require-a2a-trust-ready] [--require-a2a-trust-recovery-rehearsal] [--require-a2a-trust-recovery-freshness] [--require-a2a-trust-recovery-no-drift] [--json]",
+        "omega release report <releaseId> [--store .omega/releases.json] [--ship-cockpit-target-closure-latency-ms 300] [--learning-owner-id ops] [--include-optional-learning-artifacts] [--materialize-learning] [--queue-learning-reviews] [--out release.scorecard.json] [--json]",
+        "omega release online-evals <releaseId> [--store .omega/releases.json] [--run-store .omega/runs.json|.omega/runs.sqlite] [--min-observations 1] [--min-pass-rate 0.95] [--min-average-score 0.8] [--max-observation-age-ms 3600000] [--tag release-smoke] [--required-tag release-smoke] [--json]",
+        "omega release online-eval-worker [--schedule-id production-online-eval] [--interval-ms 300000] [--worker-run-store .omega/release-online-eval-worker-runs.json] [--store .omega/releases.json] [--run-store .omega/runs.json|.omega/runs.sqlite] [--agent-id agent] [--environment production] [--status ready] [--auto-promote|--gate-promotion] [--promoted-by worker] [--json]",
+        "omega release online-eval-worker-runs [--worker-run-store .omega/release-online-eval-worker-runs.json] [--schedule-id production-online-eval] [--status promoted|promotion_blocked|attention_required] [--limit 25] [--json]",
+        "omega release alerts [--store .omega/releases.json] [--agent-id agent] [--environment production] [--sink console|webhook:https://ops.example] [--alert-kind workflow_room_proof_link_regression] [--min-severity warning|critical] [--cadence hourly] [--dispatch] [--execute] [--dispatch-store .omega/release-alert-dispatches.json] [--out release.alerts.json] [--json]",
+        "omega release a2a-trust-remediation <releaseId> [--recovered-a2a-trust-dispatch trust.dispatch.json] [--execute --approved --approval-id id --approved-by user] [--owner-id user --team-id team --priority urgent] [--record --recovery-store .omega/release-a2a-trust-recoveries.json] [--out trust.recovery.json] [--json]",
+        "omega release a2a-trust-recoveries [--recovery-store .omega/release-a2a-trust-recoveries.json] [--release-id release] [--status ready|blocked|pending_approval|rolled_back] [--owner-id user] [--limit 25] [--json]",
+        "omega release a2a-trust-recovery-rehearse <recoveryId> [--recovery-store .omega/release-a2a-trust-recoveries.json] [--recovered-a2a-trust-dispatch trust.dispatch.json] [--allow-unapproved] [--allow-missing-evidence] [--out trust.rehearsal.json] [--json]",
+        "omega release a2a-trust-recovery-rollback-rehearse <recoveryId> --recovery-rehearsal trust.rehearsal.json [--action-id id] [--allow-missing-rehearsal] [--out trust.rollback-rehearsal.json] [--json]",
+        "omega release a2a-trust-recovery-rollback <recoveryId> --recovery-rehearsal trust.rehearsal.json [--execute --approved --approval-id id --approved-by user] [--action-id id] [--out trust.rollback.json] [--json]",
+        "omega release a2a-trust-repair-policy-plan [--agent-id agent] [--environment production] [--base-policy release] [--min-rollbacks 2] [--out trust.policy-plan.json] [--json]",
+        "omega release a2a-trust-repair-policy-apply --plan trust.policy-plan.json [--execute --approved --approval-id id --approved-by user] [--check] [--out trust.policy.json] [--json]",
+        "omega release a2a-trust-repair-policy-rollback --application trust.policy.json [--execute --approved --approval-id id --approved-by user] [--check] [--out trust.policy.rollback.json] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "deployment",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "framework",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "prototype",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega prototype readiness [--sandbox-root .] [--code-worker-proof .omega/code-worker-proof.json] [--proof-release-evidence .omega/code-worker-proof-release-evidence.json] [--require-no-ui-prototype-ready] [--require-code-worker-repl-session-ready] [--require-code-worker-patch-integration-ready] [--require-code-worker-patch-lifecycle-ready] [--bench-dashboard .omega/bench-dashboard.json] [--benchmark-top5-priority-plan .omega/bench-dashboard.top5-priority-plan.json] [--benchmark-top5-priority-run-next-receipt .omega/bench-dashboard.top5-priority-run-next.receipt.json] [--benchmark-env-file .env] [--benchmark-omega-cli packages/cli/dist/index.js] [--benchmark-score-ladder-run-chain-receipt .omega/bench-score-ladder-run-chain.receipt.json] [--benchmark-score-ladder-cycle-run-receipt .omega/bench-score-ladder-cycle-run.receipt.json] [--benchmark-score-loop-run-next-receipt .omega/bench-score-loop-run-next.receipt.json] [--benchmark-score-loop-run-chain-receipt .omega/bench-score-loop-run-chain.receipt.json] [--benchmark-score-loop-repair-chain-receipt .omega/bench-score-loop-repair-chain.receipt.json] [--benchmark-score-loop-repair-cycle-run-receipt .omega/bench-score-loop-repair-cycle-run.receipt.json] [--benchmark-score-loop-repair-cycle-compare-receipt .omega/bench-score-loop-repair-cycle-compare.receipt.json] [--benchmark-score-loop-cycle-run-receipt .omega/bench-score-loop-cycle-run.receipt.json] [--require-benchmark-ready] [--require-benchmark-leaderboard-ready] [--agent-orchestration-receipt .omega/agent-orchestration.receipt.json] [--require-agent-orchestration-ready] [--dispatch-run-eval .omega/dispatch-run.eval.json] [--require-dispatch-run-eval-ready] [--worker-pool-eval .omega/worker-pool.eval.json] [--require-worker-pool-eval-ready] [--worker-recovery-execution .omega/worker-recovery-execution.json] [--require-worker-recovery-execution-ready] [--require-realtime-speech --speech-provider audio-compatible --speech-base-url url --speech-api-key-env OMEGA_SPEECH_API_KEY] [--speech-provider-conformance .omega/speech-provider-conformance.json] [--require-speech-provider-conformance-ready] [--out .omega/no-ui-prototype-readiness.json] [--release-server http://127.0.0.1:8787] [--release-server-api-key-env OMEGA_RELEASE_API_KEY] [--code-worker-server-api-key-env OMEGA_CODE_WORKER_API_KEY] [--check] [--json]",
+        "omega prototype artifact-plan [--readiness .omega/no-ui-prototype-readiness.json] [--out .omega/no-ui-artifact-plan-summary.json] [--commands-out .omega/no-ui-artifact-plan.commands.sh] [--next-command-out .omega/no-ui-next-command.sh] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "first-run",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run run_or_trace_id|file] [--eval-result result_file] [--simulation-result result_file] [--release release_id|file] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "model",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega model smoke [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--no-challenge] [--out proof.json] [--json]",
+        "omega model smoke-suite [--config live-smoke.json|chat-completions-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--out live-smoke.receipt.json] [--suite-out live-smoke.suite.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--require-live] [--json]",
+        "omega model conformance [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--required-modality text] [--require-live] [--out kit.json] [--report-out report.json] [--release-evidence-out release.json] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json] [--allow-warning-receipt] [--json]",
+        "omega model kit <kit-module> [--export default] [--env-file path] [--out kit.json] [--report-out report.json] [--release-evidence-out release.json] [--proof-out proof.json] [--summary-out summary.json] [--proof-store .omega/proof-receipts.json] [--allow-warning-receipt] [--json]",
+        "omega model route-optimize --trace-file .omega/traces.json [--trace-id trace] [--router-id model-router] [--min-calls 3] [--max-fallback-rate 0.2] [--learned-policy-id policy-id] [--out .omega/model-route-policy.json] [--json]",
+        "omega model route-policy compare-production <policyRecordId> --trace-file .omega/production-traces.json [--min-observed-calls 10] [--max-fallback-rate 0.2] [--out route-policy.compare.json] [--json]",
+        "omega model route-policy drift-worker [policyRecordId] --trace-file .omega/production-traces.json [--worker-run-store .omega/model-route-drift-worker-runs.json] [--dispatch-alerts] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "speech-provider",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega speech-provider check --speech-provider audio-compatible --speech-base-url url [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "trace",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega trace ship --otlp-endpoint <url> [--header-file <path>] [--since <dur|iso>] [--until <dur|iso>] [--status <s>…] [--max-runs <n>] [--batch <n>] [--concurrency <n>] [--dry-run] [--json] [--timeout <s>] [--server <url> --token-file <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "proof",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "portable",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega portable replay --spec portable-replay.json [--server http://127.0.0.1:8787] [--out .omega/portable-replay.json] [--runtime-invocation-store .omega/runtime-adapters.json] [--require-cross-family|--allow-single-family] [--require-proof-receipt-equality|--skip-proof-receipt-equality] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "realtime",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "os",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "runtime-adapter",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega runtime-adapter admit <workflow-provider-kit.json> [--store .omega/runtime-adapters.json] [--proof-store .omega/proof-receipts.json] [--release-evidence-out release.json] [--json]",
+        "omega runtime-adapter list [--store .omega/runtime-adapters.json] [--adapter-id id] [--kind workflow_runtime] [--protocol a2a] [--capability workflow_run] [--json]",
+        "omega runtime-adapter check <manifest.json|adapterId> [--required-capability rollback] [--required-protocol a2a] [--resolved-credential-ref credential:id] [--resolved-secret-ref secret:id] [--required-evidence-ref trace:smoke] [--resolved-evidence-ref trace:smoke] [--rollback-ref rollback:id] [--save] [--json]",
+        "omega runtime-adapter review <adapterId> --status proposed|accepted|rejected|promoted|retired [--reason text] [--evidence-ref trace:id] [--readiness-ref record:id] [--rollback-ref rollback:id] [--json]",
+        "omega runtime-adapter invoke <adapterId> --objective \"...\" [--operation workflow_run] [--input text|--input-file input.txt] [--endpoint https://runtime.example/run] [--resolve-credentials] [--credential-env-prefix OMEGA_] [--credential-provider-url https://secrets.example/resolve] [--allow-unready] [--json]",
+        "omega runtime-adapter invocation-list [--store .omega/runtime-adapters.json] [--adapter-id id] [--invocation-id id] [--operation workflow_run] [--status succeeded] [--json]",
+        "omega runtime-adapter invocation-update <recordId|invocationId> --status running|succeeded|failed [--output text|--output-file output.txt] [--trace-ref trace:id] [--artifact-ref artifact:id] [--json]",
+        "omega runtime-adapter invocation-poll <recordId|invocationId> [--status-endpoint https://runtime.example/status/{invocationId}] [--method GET|POST] [--resolve-credentials] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "runtime-session",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega runtime-session communication-eval <sessionId|recordId> --server http://127.0.0.1:8787 [--communication-profile-file profile.json|--communication-policy latest] [--adapt] [--check] [--proof-record-id id] [--proof-source cli] [--proof-tag tag] [--proof-out proof.json] [--workflow-eval-out workflow.eval.json] [--no-save-proof] [--json]",
+        "omega runtime-session orchestration-receipt <sessionId|recordId> --server http://127.0.0.1:8787 [--plan-file plan.json] [--progress-file progress.json] [--out response.json] [--receipt-out receipt.json] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "worker-runtime",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega worker-runtime admit --contract runtime.json --task \"...\" [--worker-control-answer \"...\"] [--require-control-answer] [--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787] [--adapter-store .omega/delegated-worker-adapters.json] [--session-out session.json] [--eval-out eval.json] [--adapter-out adapter.json] [--out admission.json] [--check] [--json]",
+        "omega worker-runtime admission-save admission.json (--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787) [--adapter-store .omega/delegated-worker-adapters.json] [--json]",
+        "omega worker-runtime admission-list (--admission-store .omega/worker-runtime-admissions.json|--server http://127.0.0.1:8787) [--ready] [--control-ready] [--role implementer] [--capability code_edit] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "code-worker",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega code-worker chat --task \"...\" [--sandbox-root .] [--confine-shell auto|required|off] [--profile terminal-profile.json] [--out run.json] [--trace-out trace.json] [--store .omega/delegated-work.json] [--no-forge-tools] [--forge-tools-in-process] [--forged-tool-store forged-tools.json] [--forge-governed|--no-forge-governed] [--json]",
+        "omega code-worker repl [--sandbox-root .] [--confine-shell auto|required|off] [--repl-out .omega/code-worker-repl-session.json] [--save-repl-record] [--json|--jsonl] < turns.txt",
+        "omega code-worker answer-supervisor-ask <mailboxSessionId> --answer \"...\" [--question-delivery-id delivery] [--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787] [--store .omega/delegated-work.json] [--json]",
+        "omega code-worker proof [--sandbox-root .] [--server http://127.0.0.1:8787|--store .omega/delegated-work.json] [--out .omega/code-worker-proof.json] [--proof-release-evidence-out evidence.json] [--prototype-readiness-out .omega/no-ui-prototype-readiness.json] [--require-no-ui-prototype-ready] [--require-repl-session] [--bench-dashboard .omega/bench-dashboard.json] [--benchmark-top5-priority-plan .omega/bench-dashboard.top5-priority-plan.json] [--benchmark-top5-priority-run-next-receipt .omega/bench-dashboard.top5-priority-run-next.receipt.json] [--benchmark-env-file .env] [--benchmark-omega-cli packages/cli/dist/index.js] [--benchmark-score-ladder-run-chain-receipt .omega/bench-score-ladder-run-chain.receipt.json] [--benchmark-score-ladder-cycle-run-receipt .omega/bench-score-ladder-cycle-run.receipt.json] [--benchmark-score-loop-run-next-receipt .omega/bench-score-loop-run-next.receipt.json] [--benchmark-score-loop-run-chain-receipt .omega/bench-score-loop-run-chain.receipt.json] [--benchmark-score-loop-repair-chain-receipt .omega/bench-score-loop-repair-chain.receipt.json] [--benchmark-score-loop-repair-cycle-run-receipt .omega/bench-score-loop-repair-cycle-run.receipt.json] [--benchmark-score-loop-repair-cycle-compare-receipt .omega/bench-score-loop-repair-cycle-compare.receipt.json] [--benchmark-score-loop-cycle-run-receipt .omega/bench-score-loop-cycle-run.receipt.json] [--require-benchmark-ready] [--require-benchmark-leaderboard-ready] [--agent-orchestration-receipt .omega/agent-orchestration.receipt.json] [--dispatch-run-eval .omega/dispatch-run.eval.json] [--worker-pool-eval .omega/worker-pool.eval.json] [--worker-recovery-execution .omega/worker-recovery-execution.json] [--require-realtime-speech --speech-provider audio-compatible --speech-base-url url --speech-api-key-env OMEGA_SPEECH_API_KEY] [--speech-provider-conformance .omega/speech-provider-conformance.json] [--require-speech-provider-conformance-ready] [--require-patch-integration] [--require-patch-lifecycle] [--learning-out .omega/code-worker-learning.json] [--release-server http://127.0.0.1:8787] [--release-server-api-key-env OMEGA_RELEASE_API_KEY] [--save-proof-record] [--check] [--json]",
+        "omega code-worker eval [latest|recordId] [--sandbox-root .] [--server http://127.0.0.1:8787] [--mailbox-session-id session] [--minimum-score 0.9] [--check] [--json]",
+        "omega code-worker mailbox-run <mailboxSessionId> (--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787) [--to omega-code-worker] [--store .omega/delegated-work.json] [--max-deliveries 1] [--watch --poll-ms 1000 --max-idle-polls 3] [--json]",
+        "omega code-worker daemon <mailboxSessionId> (--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787) [--to omega-code-worker] [--recovery-preflight [--apply-recovery --save-recovery-record]] [--poll-ms 1000 --max-idle-polls 60|--forever] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "workers",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega workers recovery-plan (--sessions .omega/delegated-work.json | --plan plan.json) [--at <iso>|--now <iso>] [--stale-after-ms N] [--plan-id id] [--mailbox-store .omega/agent-mailboxes.json] [--session-store .omega/worker-recovery-sessions.json] [--out plan.json] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "orchestrate",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "audit",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "living-agents",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "skill",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega skill list [--capability-pack-store <path>] [--learning-skill-store <path>] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "experiment",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega experiment start --dataset <name> --workflow <id> [--preset <id>[@<version>] | --no-preset] [--evaluator <name>[@<version>]]... [--name <text>] [--wait] [--idempotency-key <key>] [--server <url> --token-file <path>] [--timeout <s>] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "attribute",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "society",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "gaia",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "chat",
+      "executed": false,
+      "skipped": "interactive (not run)"
+    },
+    {
+      "family": "gateway",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "doctor",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "update",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "login",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "auth",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "account",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "provider",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "setup",
+      "executed": false,
+      "skipped": "interactive (not run)"
+    },
+    {
+      "family": "web",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "agent-mailbox",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega agent-mailbox open --objective \"...\" [--participant main:agent:main --participant worker:agent:worker] [--worker agent:worker] [--max-pending 10] [--allowed-intent delegation ...] [--claim-lease-ms 300000] [--max-attempts 3] [--require-ack|--no-require-ack] [--policy-metadata-json '{...}'] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox send <sessionId> --from agent:main --to agent:worker --intent delegation --content \"...\" [--thread-id work-1] [--store .omega/agent-mailboxes.json] [--json]",
+        "omega agent-mailbox ack <deliveryId> --by agent:worker [--status handled|blocked|failed] [--summary \"...\"] [--evidence-ref ref] [--takeover-reason \"...\"] [--store .omega/agent-mailboxes.json] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "delegated-work",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega delegated-work lease-transition <leaseRecordId|leaseId> --status released|expired|conflict [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--reason \"...\"] [--json]",
+        "omega delegated-work run --command <cli> --task \"...\" [--arg value] [--inherit-env] [--pass-env NAME] [--store .omega/delegated-work.json] [--subagent-session-store .omega/subagent-sessions.json] [--plan-id id] [--work-item-id id] [--proof-ref ref] [--tag tag] [--json]",
+        "omega delegated-work patch-capture --workspace <dir> [--patch-base <ref>] [--no-diff] [--max-diff-bytes N] [--max-files N] [--patch-out file.json] [--no-store] [--store .omega/delegated-work.json] [--json]",
+        "omega delegated-work patch-policy-eval <patchRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--max-files N] [--max-insertions N] [--protected-path pattern] [--check] [--json]",
+        "omega delegated-work patch-release-gate <patchRecordId> [--review-record-id id] [--merge-record-id id] [--rest-record-id id] [--store .omega/delegated-work.json] [--check] [--json]",
+        "omega delegated-work adapter-save <adapter-manifest.json> [--adapter-store .omega/delegated-worker-adapters.json] [--source cli] [--tag tag] [--allow-literal <place>] [--json]",
+        "omega delegated-work adapter-run <adapter-manifest.json>|--adapter-id <id> --task \"...\" [--arg value] [--inherit-env] [--pass-env NAME] [--task-delivery stdin|args|none] [--adapter-store .omega/delegated-worker-adapters.json] [--store .omega/delegated-work.json] [--subagent-session-store .omega/subagent-sessions.json] [--json]",
+        "omega delegated-work code-worker-admit <adapter-manifest.json>|--adapter-id <id> (--task \"...\"|--task-file <path|->) [--inherit-env] [--pass-env NAME] [--allow-literal <place>] [--adapter-store .omega/delegated-worker-adapters.json] [--mailbox-store .omega/agent-mailboxes.json] [--store .omega/delegated-work.json] [--out kit.json] [--json]",
+        "omega delegated-work interactive-session-save <mailboxSessionId> [--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787] [--store .omega/delegated-work.json] [--record-id id] [--json]",
+        "omega delegated-work interactive-session-eval <interactiveSessionRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--eval-record-id id] [--check] [--json]",
+        "omega delegated-work interactive-session-optimize [--eval-record-id id] [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--profile-id id] [--profile-record-id id] [--plan-id id --session-id id --limit N] [--check] [--json]",
+        "omega delegated-work responder-policy-optimization-memory <profileRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--memory-store .omega/memory.json] [--scope agent] [--agent-id id] [--json]",
+        "omega delegated-work runtime-mesh-plan --objective \"...\" --lane agent:impl=implementer --lane agent:reviewer=reviewer [--worker-runtime-admission-auto --worker-runtime-admission-store .omega/worker-runtime-admissions.json] [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--json]",
+        "omega delegated-work runtime-mesh-open <meshRecordId> [--store .omega/delegated-work.json] [--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787] [--json]",
+        "omega delegated-work dispatch-plan mission.dispatch.json [--team-optimization-profile id|--team-optimization-memory latest|--worker-adapter agent:worker=adapterRecordId| --worker-runtime-admission agent:worker=admissionRecordId|--worker-runtime-admission-auto] [--include-quarantined] [--worker-runtime-admission-store .omega/worker-runtime-admissions.json] [--memory-store .omega/memory.json] [--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787] [--store .omega/delegated-work.json] [--session-id mission-session] [--record-id dispatch-record] [--allow-worktree-scope-conflicts] [--json]",
+        "omega delegated-work dispatch-run-eval <dispatchRunRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--minimum-score 1] [--out .omega/dispatch-run.eval.json] [--check] [--json]",
+        "omega delegated-work worker-pool-eval <workerPoolRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--minimum-score 0.9] [--out .omega/worker-pool.eval.json] [--check] [--json]",
+        "omega delegated-work worker-pool-eval-compare --baseline <evalRecordId> --candidate <evalRecordId> [--store .omega/delegated-work.json] [--out .omega/worker-pool.eval.compare.json] [--check] [--require-improvement] [--json]",
+        "omega delegated-work dispatch-run-optimize [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--plan-id id] [--eval-record-id id] [--check] [--json]",
+        "omega delegated-work worker-pool-optimize [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--plan-id id] [--eval-record-id id] [--check] [--json]",
+        "omega delegated-work team-optimization-memory <profileRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--memory-store .omega/memory.json] [--scope agent] [--agent-id id] [--promotion-compare worker-pool.eval.compare.json] [--json]",
+        "omega delegated-work mailbox-run <sessionId> --to agent:worker --command <cli>|--adapter-id <id> [--inherit-env] [--pass-env NAME] [--emit-interactive-turns] [--parse-worker-events] [--worker-event-prefix OMEGA_TURN] [--worker-control-file path --worker-control-answer \"...\"|--worker-control-answer-command <cli> --worker-control-answer-arg arg| --worker-control-responder responder.json|--worker-control-stream-server| --worker-control-poll-server --worker-control-poll-ms 250 --worker-control-poll-timeout-ms 30000] [--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787] [--store .omega/delegated-work.json] [--subagent-session-store .omega/subagent-sessions.json] [--max-deliveries 1] [--watch --poll-ms 1000 --max-idle-polls 3 --idle-timeout-ms 60000] [--json]",
+        "omega delegated-work worker-pool <sessionId> --worker agent:impl --worker agent:reviewer [--inherit-env] [--pass-env NAME] [--team-optimization-profile id|--team-optimization-memory latest] [--include-quarantined] [--worker-runtime-admission agent:impl=admissionRecordId| --worker-runtime-admission-auto --worker-runtime-admission-store .omega/worker-runtime-admissions.json] [--config workers.json] [--adapter-store .omega/delegated-worker-adapters.json] [--mailbox-store .omega/agent-mailboxes.json|--server http://127.0.0.1:8787] [--parallel|--concurrency N] [--max-deliveries-per-worker N] [--retry-failed --max-retries N] [--json]",
+        "omega delegated-work review <sessionRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--reviewer-id id] [--status approved|changes-requested|rejected|needs-review] [--finding \"blocking: issue\"] [--required-change text] [--review-command \"pnpm test\"] [--review-command-status passed|failed|not-run] [--worktree-scope-handoff-eval-record-id id --require-worktree-scope-handoff-eval] [--check] [--json]",
+        "omega delegated-work merge <sessionRecordId> --review-record-id <reviewRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--integrator-id id] [--accepted-artifact-ref ref] [--rejected-artifact-ref ref] [--merge-command \"pnpm test\"] [--merge-command-status passed|failed|not-run] [--worktree-scope-handoff-eval-record-id id --require-worktree-scope-handoff-eval] [--rollback-ref ref] [--follow-up-work-item-id id] [--check] [--json]",
+        "omega delegated-work rest <mergeRecordId> [--store .omega/delegated-work.json|--server http://127.0.0.1:8787] [--session-record-id id] [--review-record-id id] [--archived-transcript-ref ref] [--discovery-ref ref] [--learning-artifact-ref ref] [--memory-ref ref] [--context-pack-ref ref] [--retired-tactic-ref ref] [--next-work-item-id id] [--check] [--json]",
+        "omega delegated-work from-subagent <sessionId> [--subagent-session-store .omega/subagent-sessions.json] [--store .omega/delegated-work.json] [--plan-id id] [--work-item-id id] [--proof-ref ref] [--tag tag] [--json]",
+        "omega delegated-work list [--store .omega/delegated-work.json] [--kind delegated-work-session|dispatch-plan|dispatch-run-receipt|worker-supervisor-pool-receipt|worker-supervisor-pool-eval|interactive-worker-session| interactive-worker-session-eval|responder-policy-optimization-profile|capability-runtime-mesh-plan|dispatch-run-eval|team-optimization-profile| worker-patch-capture|worker-patch-comparison|worker-patch-policy-eval|worktree-lease|worktree-scope-handoff-eval|code-worker-patch-release-gate] [--status succeeded] [--session-id id] [--tag tag] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "learn",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "schema",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega schema sdk-conformance-report --generated-dir sdks/generated --results typescript.results.json --results go.results.json [--quickstart-results <file>] [--result <language:status:count:ref>] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "blueprint",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "capability-packs",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega capability-packs rollback <installId> [--apply] [--workspace .] [--force] [--store .omega/skillpacks/installations.json] [--journal .omega/skillpacks/journal.jsonl] [--reason \"...\"] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "workflow",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega workflow run omega.workflow.json [--input \"do the thing\"] [--input-json '{\"route\":\"fast\"}'] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]",
+        "omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]",
+        "omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]",
+        "omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]",
+        "omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]",
+        "omega workflow communication-policy save [--profile communication.profile.json|--adaptation communication.adapt.json|--workflow-optimization-result workflow.opt.json] [--policy-id team-coordination] [--status accepted] [--store .omega/workflow-communication-policies.json] [--json]",
+        "omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json [--policy-id team-coordination] [--release-id release] [--json]",
+        "omega workflow dispatch-policy-receipt list [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--candidate-id id] [--route validation] [--json]",
+        "omega workflow dispatch-policy-receipt materialize-memory <receiptId> [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--memory-store .omega/memory.json] [--scope agent] [--agent-id id] [--json]",
+        "omega workflow approve <runId> [--approval <approvalId>] [--reject] [--reason \"why\"] [--approver id] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]",
+        "omega workflow resume <runId> [--checkpoint latest|checkpointId] [--value text|--value-json json] [--resume-key key] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]"
+      ],
+      "collapsedUsage": [
+        {
+          "line": "omega workflow communication-policy evolve-protocol --workflow-eval-result workflow.eval.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
+    },
+    {
+      "family": "subagent",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega subagent replay-compare (--baseline <sessionId>|--from <sessionId>) (--candidate <sessionId>|--to <sessionId>) [--store .omega/subagent-sessions.json] [--preview-chars 4000] [--max-duration-regression-ms N] [--max-transcript-byte-growth 65536] [--require-same-profile] [--out comparison.json] [--check] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "a2a",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega a2a auth-profile --card <agent-card-url> [--header Authorization=\"Bearer ...\"] [--card-header X-Registry-Key=...] [--auth-policy inspect|enforce] [--json]",
+        "omega a2a verify-card --card <agent-card-url> --signature-key <kid=public.pem> [--signature-jwks-url <id=https://trust.example/jwks.json>] [--signature-jwks-file <id=trust.jwks.json>] [--signature-trust-provider <id=https://trust.example/jwks.json>] [--signature-secret <kid=value>] [--signature-key-alg <kid=RS256>] [--signature-alg RS256] [--signature-trust-alg RS256] [--signature-trust-kid fx-2027] [--allow-signature-jku] [--allowed-signature-jku-origin https://keys.example.com] [--signature-min-active-keys 2] [--signature-renewal-window-ms 604800000] [--signature-rotation-history .omega/a2a-trust-history.json] [--signature-rotation-alert-plan .omega/a2a-trust-alerts.json] [--signature-rotation-alert-sink file:.omega/a2a-trust-alerts.jsonl] [--signature-rotation-alert-dispatch] [--allowed-signature-alg RS256] [--json]",
+        "omega a2a push verify-payload --payload-file payload.json --task-id <taskId> [--auth-scheme Bearer --auth-credentials token] [--allow-unauthenticated] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "channels",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "personal",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "permissions",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega permissions watch [--server http://127.0.0.1:8787] [--state .omega/personal-process.json] [--server-api-key-env OMEGA_SERVER_API_KEY] [--interactive] [--notify] [--notify-resolved] [--once] [--json]",
+        "omega permissions approve <permissionId> [--permission-store .omega/tool-permissions.json] [--reviewer <id>] [--reason \"why\"] [--expires-at <iso>] [--arguments <json>] [--any-arguments] [--match-keys <k1,k2>] [--match-patterns <json>] [--request-ttl-ms <ms|never>] [--json]",
+        "omega permissions reject <permissionId> [--permission-store .omega/tool-permissions.json] [--reviewer <id>] [--reason \"why\"] [--request-ttl-ms <ms|never>] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "memory",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega memory list [--store .omega/memory.json] [--scope workspace] [--user id] [--project id] [--workspace-id ws] [--org-id org] [--tenancy single-org|multi-tenant] [--provenance] [--json]",
+        "omega memory search --query \"...\" [--scope workspace] [--user id] [--project id] [--org-id org] [--kind semantic] [--limit 8] [--strategy auto|focused|entity|relational|temporal|aggregate|off] [--tenancy single-org|multi-tenant] [--include-quarantined] [--json]",
+        "omega memory delete <memoryId> [--verify|--erase] [--no-cascade] [--reason \"...\"] [--requested-by who] [--receipt-out receipt.json] [--tenancy single-org|multi-tenant] [--json]",
+        "omega memory erase [--user <id>] [--workspace-id <id>] [--sessions a,b] [--org-id <org>] [--store .omega/memory.json] [--receipt-dir .omega/erase-receipts] [--reason \"...\"] [--requested-by who] [--blocks] [--transcripts] [--session-store .omega/chat-sessions.json] [--dry-run] [--verbose] [--verify-receipts] [--json]",
+        "omega memory block create --label \"core\" --content \"...\" --scope user [--namespace personal] [--agent-id agent] [--limit <n>] [--truncate] [--read-only] [--json]",
+        "omega memory snapshot restore --bundle .omega/memory/baseline.json [--replace-operations] [--allow-fingerprint-mismatch] [--allow-org-rehome --actor-user-id <id>] [--json]",
+        "omega memory consolidation receipt apply --receipt <receiptId|receipt.json> --bundle .omega/memory/baseline.json [--rehearsal rehearsal.json] [--mode dry_run|apply] [--json]",
+        "omega memory consolidation rollback apply --receipt <receiptId|receipt.json> --rollback-bundle .omega/memory/baseline.json [--undo-rehearsal undo.json] [--apply-result apply.json] [--mode dry_run|apply] [--approval-ref approval:id] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--json]",
+        "omega memory put --content \"...\" --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note \"...\"] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "mcp",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "plugins",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "hub",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "learning",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega learning feedback-from-eval <evalRunId> --spec omega.agent.json [--eval-store .omega/evals.json|.omega/evals.sqlite] [--store .omega/learning.json] [--include-passed-cases] [--limit 5] [--owner-id user] [--release-id release] [--tag tag] [--out .omega/learning/feedback.json] [--json]",
+        "omega learning feedback-from-trace <traceId> --spec omega.agent.json --trace-file .omega/traces/run.json [--related-trace-id trace] [--store .omega/learning.json] [--plan-artifacts] [--materialize] [--queue-reviews] [--json]",
+        "omega learning feedback-from-trace-trend --spec omega.agent.json --trace-file .omega/traces/run.json [--trace-id trace] [--min-occurrences 2] [--max-groups 12] [--plan-artifacts] [--materialize] [--queue-reviews] [--json]",
+        "omega learning artifact-plan <learningItemId> --spec omega.agent.json [--store .omega/learning.json] [--workflow-id workflow] [--release-id release] [--owner-id user] [--input \"...\"] [--include-optional-artifacts] [--out .omega/learning/artifact-plan.json] [--json]",
+        "omega learning materialize-plan <artifact-plan.json> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--regression-store .omega/regression-packs.json] [--kind agent_eval_case] [--item-id item] [--owner-id user] [--release-id release] [--save-without-review] [--out .omega/learning/materialization.json] [--json]",
+        "omega learning review-apply <reviewId> [--review-store .omega/learning-reviews.json] [--runbook-store .omega/learning-runbooks.json] [--release-checklist-store .omega/learning-release-checklist.json] [--skill-store .omega/learning-skills.json] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--memory-store .omega/memory.json] [--eval-store .omega/evals.json] [--regression-store .omega/regression-packs.json] [--require-skill-gates] [--applied-by user] [--json]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "serve",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega serve [--project <dir|omega.studio.json>] [--host <address>] [--port <n>] [--store <path>] [--token-file <path> [--create-token-file]] [--memory-store <path>] [--no-studio] [--allow-origin <origin>]... [--public-origin <origin>] [--grace-ms <n>] [--context-repair-policy-record-store <path> [--context-store <path>]] [--channels-config <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "worker",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": [
+        {
+          "line": "omega worker [options]",
+          "reason": "two different usage entries of the family's --help have this synopsis"
+        }
+      ]
+    },
+    {
+      "family": "sandbox",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "threads",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega threads create [--thread-id <id>] [--metadata <json> | --metadata-file <path>] [--if-exists <raise|do_nothing>] [--idempotency-key <key>] [--json] --server <url> --token-file <path>"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "crons",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "assistants",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "team",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "prices",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "store",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega store namespaces [--prefix <json array>] [--suffix <json array>] [--max-depth <n>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]",
+        "omega store search --namespace-prefix <json array> [--query <text>] [--filter <json object>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "interrupts",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega interrupts list [--status pending|resolved|withdrawn|all] [--thread <id>] [--run <id>] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "approvals",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega approvals list [--status pending|resolved|withdrawn|expired|all] [--run <id>] [--thread <id>] [--kind tool|interrupt|orchestration-script|studio-decision] [--limit <n>] [--cursor <c>] [--json] [--server <url> --token-file <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "datasets",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega datasets rows add <name> --input <json|@file> [--expected <json|@file>] [--idempotency-key <key>] [--json] [--server <url> --token-file <path>] [--timeout <s>]",
+        "omega datasets rows add-run <name> <runId> --node <nodeId> [--superstep <n>] [--dry-run] [--idempotency-key <key>] [--json] [--server <url> --token-file <path>] [--timeout <s>]",
+        "omega datasets import <name> --from <file.jsonl|file.json|file.csv> [--input-keys <a,b>] [--expected-keys <c,d>] [--format langsmith [--keep-input-object]] [--new-import [<id>]] [--dry-run] [--json] [--server <url> --token-file <path>] [--timeout <s>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "evaluators",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "runs",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega runs search <query> (--server <url> --token-file <path> | --remote) [--limit <n>] [--max-scan <n>] [--concurrency <n>] [--json | --csv | --ids] [--explain] [--timeout <s>]",
+        "omega runs cost [--since <30m|24h|7d|ISO>] [--until <duration|ISO>] [--by entry|day|status] [--entry <id>] [--status <s>] [--top <n>] [--budget <usd>] [--json | --csv] [--max-runs <n>] [--concurrency <n>] [--timeout <s>] [--server <url> --token-file <path> [--project-auth-file <path>]]",
+        "omega runs stats [--since <30m|24h|7d|ISO>] [--until <duration|ISO>] [--by entry|day|status|model] [--entry <id>] [--status <s>] [--json | --csv] [--max-runs <n>] [--concurrency <n>] [--timeout <s>] [--server <url> --token-file <path> [--project-auth-file <path>]] [--max-p50 <s>] [--max-p95 <s>] [--max-p99 <s>] [--max-error-rate <0..1>] [--min-runs <n>]",
+        "omega runs list [--run-store .omega/runs.json|.omega/runs.sqlite] [--status queued|running|paused|waiting_for_input|succeeded|failed|cancelled] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--error] [--limit <n>] [--offset <n>] [--json]",
+        "omega runs export [--run-store <path>] [--status <s>] [--since <ISO date|timestamp>] [--until <ISO date|timestamp>] [--agent <id or name>] [--error] [--limit <n>] [--offset <n>] [--out <file>] [--format jsonl]",
+        "omega runs list --filter '<expr>' [--status <s>] [--limit <n>] [--max-scan <n>] [--concurrency <n>] [--timeout <s>] [--json | --ids] [--server <url> --token-file <path> [--project-auth-file <path>]]",
+        "omega runs create --entry <id> [--input <json> | --input-file <path>] [--after-seconds <int>] [--thread <id>] [--idempotency-key <key>] [--wait [--timeout <s>]] [--json] [--server <url> --token-file <path> [--project-auth-file <path>]]",
+        "omega runs watch [--status <s>…] [--agent <entry id>] [--interval <s>] [--until <s> | --once] [--json] [--fail-on <failed|cancelled|stalled>…] [--stall-after <s>] [--timeout <s>] [--server <url> --token-file <path>]",
+        "omega runs compare <runId> --model <id> [--model <id>…] [--repeat <n>] [--max-steps <n>] [--json] [--show-io] [--timeout <s>] [--idempotency-key-prefix <k>] [--server <url> --token-file <path>]",
+        "omega runs feedback add <runId> --key <key> [--score <number|true|false>] [--value <string|json>] [--comment <text|@file>] [--correction <json|@file>] [--idempotency-key <key>] [--timeout <s>] [--json] [--server <url> --token-file <path>]",
+        "omega runs evaluate <runId> --evaluator <name[@version]> [--evaluator <name[@version]> …] [--idempotency-key <key>] [--timeout <s>] [--json] [--server <url> --token-file <path>]",
+        "omega runs evaluate [--watch] [--backfill <n>] [--sample <rate>] [--seed <int>] [--interval-ms <ms>] [--max-runs <n>] --evaluator <name[@version]> [--evaluator <name[@version]> …] [--timeout <s>] [--json] [--server <url> --token-file <path>]",
+        "omega runs to-dataset <runId> --dataset <name> --node <nodeId> [--superstep <n>] [--dry-run] [--idempotency-key <key>] [--timeout <s>] [--json] [--server <url> --token-file <path>]",
+        "omega runs fork <runId> --checkpoint <id> [--input <json|@file>] [--acknowledge-drift] [--idempotency-key <key>] [--timeout <s>] [--json] [--server <url> --token-file <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "durable-task",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": [
+        {
+          "line": "omega durable-task due-run --spec omega.agent.json --schedule-id nightly-memory --task-id memory-consolidation --cadence daily [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
+    },
+    {
+      "family": "eval",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns 200] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]"
+      ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "simulate",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "optimize",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "bench",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": [
+        {
+          "line": "omega bench official-campaign run --plan plan.json --parity-proof parity.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench official-run --manifest manifest.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench official-resume jobs/<jobName> --manifest manifest.json --receipt-out receipt.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench harbor-repair-proof evidence.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench self-improvement-gate evidence.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench tau-plan --agent-llm model --user-llm model [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench submission-transport --package submission-package.json --materialization materialization.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench dashboard --official-evidence evidence.json --gate-result gate.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop --official-evidence evidence.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench top5-priority-run-next priority-plan.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-ladder-plan score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-ladder-run-chain ladder-plan.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-ladder-cycle-run ladder-plan.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-run-next score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-run-chain score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-repair-chain dispatch-plan.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-repair-cycle-run --repair-chain-receipt receipt.json --score-loop score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-repair-cycle-compare --repair-cycle-run-receipt receipt.json --previous-score-loop before.json --next-score-loop after.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-cycle score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-cycle-run score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench score-loop-dispatch score-loop.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench repair <taskDir> [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench repair-regression <runId> --repair-store .omega/bench-repairs.json --out .omega/regressions/tbench.eval.json [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        },
+        {
+          "line": "omega bench docker-smoke [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
+    },
+    {
+      "family": "completions",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    }
+  ]
+}

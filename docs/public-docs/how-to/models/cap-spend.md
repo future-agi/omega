@@ -1,0 +1,209 @@
+# Cap spend
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/models/hm1/cap-spend/cap-spend.ts evidence=ci-replay applies-to=sdk -->
+
+Put a hard US-dollar cap on a run, so a model call that could take the run past it is refused before it is sent.
+
+## When to use
+
+- **A runaway loop must not run up a bill** ([steps](#steps)).
+- **Each customer or tenant has a budget.** Cap every run you start for them ([Variations](#variations)).
+- **A new model on real traffic** ([first real model](../../get-started/first-real-model.md#3-see-what-the-cap-does)).
+
+<details><summary>Source</summary>
+
+The live test runs the cap on Gemini 3.5 Flash through Vertex AI, which has a built-in price: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/hm1/cap-spend/cap-spend.live.test.ts`. CI does not run it. Recorded: under a 1-cent cap the run answered and spent $0.000491; under $0.000001 it was refused before any call, with `refused (usd): No output token fits the remaining USD budget $0.000001 before physical attempt on vertex:gemini-3.5-flash.`
+
+</details>
+
+## When not to use
+
+- **You only want to know the cost.** Read `result.usage` ([Read token usage](../agents/read-token-usage.md)).
+- **Free local models.** Nothing is billed; limit turns instead ([Limit turns and tool calls](../agents/limit-turns-and-tool-calls.md)).
+
+## Before you start
+
+- A built checkout: [Installation](../../get-started/installation.md).
+- Your vendor's price per million tokens, unless the model has a built-in price ([Limits](#limits)).
+- Every budget option is on [Cost and budgets](../../production/cost-and-budgets.md).
+
+## Steps
+
+<!-- steps -->
+### Price the model
+
+A budget prices each call by the provider's id, which for a `vendor:model` string is the string itself:
+
+<!-- include: examples/docs/how-to/models/hm1/cap-spend/cap-spend.ts#L4-L23 -->
+```ts
+import { InMemoryTraceSink, OmegaSpendBudgetExceededError, runAgent, tool } from "@omega/core";
+
+const lookupOrder = tool({
+  name: "lookup_order",
+  description: "Look up an order by its id.",
+  inputSchema: { orderId: "string" },
+  execute: ({ orderId }: { orderId: string }) => ({ orderId, status: "shipped" })
+});
+
+const orderSupport = {
+  name: "Order support",
+  instructions: "Call lookup_order, then answer in one sentence.",
+  model: "openai:gpt-4o-mini",
+  tools: [lookupOrder]
+};
+
+// Step 1: price the model, under the id the agent names.
+const PRICES = {
+  "openai:gpt-4o-mini": { inputPerMillionUsd: 5, outputPerMillionUsd: 20 } // (1)
+};
+```
+
+<!-- annotations -->
+1. Placeholder rates, not OpenAI's: put in your vendor's. A price above the real one makes the cap stricter, not looser.
+
+### Put the cap on the run
+
+<!-- include: examples/docs/how-to/models/hm1/cap-spend/cap-spend.ts#L25-L33 -->
+```ts
+// Step 2: put the cap on the run, and read what the run spent.
+export async function ask(question: string, maxRunUsd: number) {
+  const result = await runAgent(orderSupport, question, {
+    spendBudget: { maxRunUsd, priceTable: PRICES } // (1)
+  });
+  console.log(`answer: ${result.content}`);
+  console.log(`spent: $${result.usage?.costUsd?.toFixed(6)}`); // (2)
+  return result;
+}
+```
+
+<!-- annotations -->
+1. Before each call, the budget adds the call's worst-case cost to prior spend and either caps output (up to [`reserveOutputTokens`](../../production/cost-and-budgets.md#spendbudget), default 1,024) or refuses the call.
+2. `RunOutput.usage` sums every call and includes `costUsd` under a budget using your `priceTable`.
+
+### Catch the refusal
+
+A refused call is not sent at all, and the run throws `OmegaSpendBudgetExceededError`:
+
+<!-- include: examples/docs/how-to/models/hm1/cap-spend/cap-spend.ts#L35-L44 -->
+```ts
+// Step 3: catch the refusal.
+export async function main(maxRunUsd = 0.01) {
+  try {
+    return await ask("Where is order A-1042?", maxRunUsd);
+  } catch (error) {
+    if (!(error instanceof OmegaSpendBudgetExceededError)) throw error; // (1)
+    console.log(`refused (${error.dimension}): ${error.message}`); // (2)
+    return error;
+  }
+}
+```
+
+<!-- annotations -->
+1. Let every other error through: a vendor outage is not a budget problem.
+2. `dimension` says what ran out: `usd`, `tokens`, or `capability` when the budget cannot bound the call, such as an image on OpenAI. `limit` and `projected` hold the numbers.
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+The runtime wraps the run's provider in a budget ledger when `spendBudget` is set in its default `block` mode (`packages/core/src/runtime.ts:3922-3936`). Before each call the ledger estimates the input, prices it, and either sends the call with an output limit or refuses it (`packages/core/src/spend-budget.ts:775-919`). A price comes from your `priceTable` by the provider's id, or from the built-in table only when you pass none (`packages/core/src/spend-budget.ts:108-140`, `packages/core/src/spend-budget.ts:666-672`, `packages/core/src/spend-budget.ts:1003-1005`). Each settled call carries `costUsd` (`packages/core/src/spend-budget.ts:1415-1429`), and the run adds it up (`packages/core/src/runtime.ts:4029-4040`). The error and its fields: `packages/core/src/spend-budget.ts:1594-1617`. Each call's output allowance is the request's own limit, else `reserveOutputTokens`, else one derived from a valid output limit the provider declares or, without one, 8,192 tokens when the provider declares reasoning support, else 1,024 (`packages/core/src/spend-budget.ts:1467-1498`).
+
+</details>
+
+## Check that it works
+
+This script runs the task twice on recorded OpenAI replies, with no key: under 1 cent, then 0.3 of a cent. Each reply reports 50 input and 10 output tokens.
+
+<!-- verified-by: examples/docs/how-to/models/hm1/cap-spend/check.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/models/hm1/cap-spend/check.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/models/hm1/cap-spend/check.ts -->
+```text
+cap $0.01:
+answer: Order A-1042 has shipped.
+spent: $0.000900
+requests sent: 2, max_output_tokens 372, 283
+cap $0.003:
+refused (usd): No output token fits the remaining USD budget $0.003000 before physical attempt on openai:gpt-4o-mini.
+requests sent: 1, max_output_tokens 22
+```
+
+- **Under 1 cent**, both calls went out, each with an output limit the rest of the cent could pay for, and the run cost $0.0009 at the recorded usage.
+- **Under 0.3 of a cent**, the first call went out with room for 22 output tokens and cost $0.00045. The answering call was refused: its worst-case input plus one output token cost more than was left.
+
+A run can stop well under its cap, so size the cap for the last call's worst case.
+
+## Variations
+
+**A token cap.** `maxRunTokens` caps input plus output tokens the same way. A paid model still needs its price: without one, the first call is refused with `dimension: "capability"`.
+
+<!-- include: examples/docs/how-to/models/hm1/cap-spend/cap-spend.ts#L46-L51 -->
+```ts
+// Variation: a token cap. A paid model still needs its price, or the first call is refused.
+export async function tokenCapped(maxRunTokens: number) {
+  return runAgent(orderSupport, "Where is order A-1042?", {
+    spendBudget: { maxRunTokens, priceTable: PRICES }
+  });
+}
+```
+
+**One cap across many runs.** A `spendBudget` starts again at zero for each run. For a daily or per-customer cap, bind the provider to a ledger with `createSpendBudgetLedger` and `createSpendBudgetedModelProvider`, and give every run that provider: see [Share one budget across runs](../../production/cost-and-budgets.md#share-one-budget-across-runs).
+
+**Warn instead of refuse.** With `mode: "warn"`, a call over the cap is sent anyway:
+
+<!-- include: examples/docs/how-to/models/hm1/cap-spend/cap-spend.ts#L53-L63 -->
+```ts
+// Variation: warn instead of refuse. Every call is sent, and the trace records each warning.
+export async function warnOnly(maxRunUsd: number) {
+  const trace = new InMemoryTraceSink();
+  const result = await runAgent(orderSupport, "Where is order A-1042?", {
+    spendBudget: { maxRunUsd, priceTable: PRICES, mode: "warn" }, // (1)
+    trace
+  });
+  const warned = trace.events.filter((event) => event.kind === "model.spend_budget.warned"); // (2)
+  console.log(`answer: ${result.content} (${warned.length} warnings)`);
+  return { result, warned };
+}
+```
+
+<!-- annotations -->
+1. No output limit is sent, and `usage` carries no `costUsd`.
+2. One event per call over the cap, with `limit`, `projected` and `reason` in its `data`.
+
+**In the terminal chat.** `omega chat --cost-budget-usd <n>` warns; past it [no further society-route or task-tree member starts](../../production/cost-and-budgets.md#costs-in-the-terminal-chat); `delegate_to_society`, `plan_task_tree` and `wide_research` are uncounted, unbound.
+
+<details><summary>Source</summary>
+
+A token-only policy with no price refuses as `capability` (`packages/core/src/spend-budget.ts:1015-1023`). In `warn` mode the decision's status is `warn`, and the runtime traces it and sends the call (`packages/core/src/spend-budget.ts:368-419`, `packages/core/src/spend-budget.ts:454-461`, `packages/core/src/runtime.ts:5414-5431`). Only a `block`-mode budget wraps the provider in the ledger that limits each call's output and prices it (`packages/core/src/runtime.ts:3922-3936`). The ledger and a provider bound to it: `packages/core/src/spend-budget.ts:1043-1109`. The chat's flags and the vendor list prices it prices turns with, `OMEGA_MODEL_LIST_PRICES`: `packages/cli/src/chat/help-text.ts:62-63`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:101-140`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - The prices are yours to keep current. Omega's built-in table covers Gemini 3.5 Flash and the global route of GLM-5, both on Vertex AI; a `priceTable` you pass replaces it. See [Model prices](../../reference/model-prices.md).
+> - Cached tokens cost input unless the price sets `cacheReadPerMillionUsd` and `cacheWritePerMillionUsd`; a hard budget prices unset writes at 1.25x input on a provider that reports `cacheWriteTtl`.
+> - In the default `block` mode, images and PDFs count as upper bounds: an OpenAI image up to 73,800 tokens, an Anthropic image by URL 4,784, an inline Anthropic PDF 10,784 per page. An Anthropic PDF by URL is refused. A tight cap can refuse these requests.
+> - A tool that ran before the refusal is not undone.
+
+<details><summary>Source</summary>
+
+The Responses provider's image bound (`packages/core/src/models.ts:2342-2381`, `packages/core/src/image-token-bound.ts:1-60`). Anthropic's image and PDF bounds (`packages/core/src/models.ts:4489-4515`, `packages/core/src/models.ts:5753-5779`, `packages/core/src/anthropic-media-token-bound.ts:1-89`). Cached tokens at their own rates (`packages/core/src/spend-budget.ts:45-105`).
+
+</details>
+
+## If something goes wrong
+
+- **`Paid model provider openai:gpt-4o-mini has no valid positive price-table entry …`** The `priceTable` has no entry under the provider's id. Key it by the agent's `model` string exactly ([this error](../../help/troubleshooting/running-agents.md#omegaspendbudgetexceedederror-paid-model-provider-openaigpt-4o-mini-has-no-valid-positive-price-table-entry)).
+- **`No output token fits the remaining USD budget … before physical attempt on …`** What is left does not cover the next call's worst-case input plus one output token. Raise `maxRunUsd`, leaving room above what you expect a run to cost. See [Cost and budgets](../../production/cost-and-budgets.md#how-it-behaves-under-failure).
+- **`Model provider <id> does not declare provider-side maxOutputTokens enforcement …`** A provider you wrote needs the declarations a budget checks: see [`ModelProvider`](../../components/models-and-providers-options.md#modelprovider).
+
+## Related
+
+<!-- cards -->
+- [Cost and budgets](../../production/cost-and-budgets.md): every budget option, shared ledgers and route policies.
+- [Read token usage](../agents/read-token-usage.md): add `usage` up across runs.
+- [Cookbook 09](../../../../examples/cookbook/09-budget-capped-agent/README.md): a budget-capped research agent against a local endpoint.
+- [Run your first agent on a real model](../../get-started/first-real-model.md#3-see-what-the-cap-does): the same agent under nine budgets.
+<!-- /cards -->

@@ -1,0 +1,17 @@
+{
+  "id": "self_improvement_benchmark_fixture_agent",
+  "name": "Self-Improvement Benchmark Fixture Agent",
+  "instructions": "Improve on held-out benchmark tasks while preserving public/private data boundaries and release evidence.",
+  "model": "echo",
+  "sandbox": {
+    "mode": "none"
+  },
+  "memory": {
+    "enabled": true,
+    "scopes": ["agent", "workspace"]
+  },
+  "learning": {
+    "mode": "candidate",
+    "reviewRequiredFor": ["benchmark", "safety", "private-data"]
+  }
+}

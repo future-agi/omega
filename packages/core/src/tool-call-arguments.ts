@@ -1,0 +1,29 @@
+// A tool call's arguments as the JSON object a tool takes, read from what the provider returned: one concern,
+// with no import beyond types, so every provider adapter can use it without an import cycle.
+
+import type { JsonObject } from "./types.js";
+
+/**
+ * A tool call's arguments as a JSON object, plus `argumentsError` when the provider sent text that is not
+ * one. An object (Ollama's native API sends one) is kept as it is. Empty or whitespace-only text means no
+ * arguments and is not an error. The runtime answers a call that carries `argumentsError` with a tool error
+ * naming the problem, so the model can re-issue the call; running the tool with `{}` instead used to surface
+ * as a misleading "missing field" denial, or ran the tool on its defaults.
+ */
+export function toolCallArguments(value: unknown): { arguments: JsonObject; argumentsError?: string } {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return { arguments: value as JsonObject };
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    return { arguments: {} };
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { arguments: parsed as JsonObject };
+    }
+    return { arguments: {}, argumentsError: `arguments must be a JSON object, got ${Array.isArray(parsed) ? "an array" : typeof parsed}` };
+  } catch (error) {
+    return { arguments: {}, argumentsError: `arguments are not valid JSON (${(error as Error).message}; ${value.length} characters)` };
+  }
+}

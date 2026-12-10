@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/contributing/build-an-integration.md": {
+      ".github/workflows/ci.yml:82-88": [{ "text": "- name: Verify OSS workspace", "sha": "72f18ac42a41" }],
+      "examples/docs/_fixtures/support.json:2": [{ "text": "\"about\": \"What each model route is tested to do. Each assertion names the test that proves it: support.test.ts turns every entry whose file is itself into one test (a data-driven check against the route's own wire format), and fails any entry that names another file without that exact test title. scripts/docs/generators/provider-matrix.mjs renders the provider matrix on docs/public-docs/integrations/models/index.md from these entries, so a matrix cell says yes only when a test asserts it. `wireField` is the request field a capability or option is sent as, for tables that list providers per option.\",", "sha": "b8a145b7c1a8" }],
+      "examples/docs/tsconfig.json:1-12": [{ "text": "{", "sha": "c08ded219290" }],
+      "packages/cli/src/model-command.ts:627-632": [{ "text": "if (result.status === \"failed\" && !hasFlag(args, \"--allow-failed-receipt\")) {", "sha": "657e5413628c" }],
+      "packages/cli/src/model-command.ts:708-713": [{ "text": "if (result.status === \"failed\" && !hasFlag(args, \"--allow-failed-receipt\")) {", "sha": "1dd976296527" }],
+      "packages/cli/src/speech-provider-command.ts:29-83": [{ "text": "const commandArgs = args.slice(1);", "sha": "db6bd72959fe" }],
+      "packages/core/src/harness-os/agent-browser/conformance.ts:1-12": [{ "text": "/**", "sha": "04241deccdcf" }],
+      "packages/core/src/harness-os/realtime/conformance.ts:1-7": [{ "text": "/**", "sha": "f8910f2c51d8" }],
+      "packages/core/src/harness-os/realtime/vendor-bridge.ts:290-296": [{ "text": "/**", "sha": "ab9dfd24d4cb" }],
+      "packages/core/src/models.ts:7248-7351": [{ "text": "uri: options.uri,", "sha": "4cd59f7b968d" }],
+      "packages/core/src/models.ts:7397-7407": [{ "text": "status,", "sha": "050deebe2075" }],
+      "packages/core/src/transport-conformance.ts:175-209": [{ "text": "export interface ConformanceOptions {", "sha": "3960e6449e91" }],
+      "packages/core/src/transport-conformance.ts:504-521": [{ "text": "const counts = {", "sha": "c17d53be1630" }],
+      "packages/core/src/transport-conformance.ts:65-112": [{ "text": "/**", "sha": "bbbbd44c975c" }],
+      "packages/memory/src/backends/memory-faiss.optdep.test.ts:62": [{ "text": "describe.skipIf(RESOLVED === undefined)(\"FaissMemoryStore conformance (real engine)\", () => {", "sha": "e92bb5c4aab7" }],
+      "packages/memory/src/backends/memory-pinecone.live.test.ts:115-120": [{ "text": "if (!live) {", "sha": "3ba98b8550c2" }],
+      "packages/memory/src/backends/memory-redis.docker.test.ts:156-157": [{ "text": "describe.skipIf(live)(\"RedisMemoryStore conformance (daemon absent)\", () => {", "sha": "d500005d574d" }],
+      "packages/memory/src/memory-optional-dependency.ts:1-40": [{ "text": "/**", "sha": "1f1cf84232a6" }],
+      "packages/memory/src/memory-store-conformance.ts:14-48": [{ "text": "/**", "sha": "0ebc578506e5" }],
+      "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
+      "packages/memory/vitest.config.ts:5": [{ "text": "include: [\"src/**/*.test.ts\"],", "sha": "d7b56327be24" }],
+      "packages/model-provider-adapter/src/cli.ts:78": [{ "text": "const exitCode = result.ready || hasFlag(commandArgs, \"--allow-failed\") ? 0 : 1;", "sha": "ff4039e9018f" }],
+      "scripts/check-product-boundary.mjs:252-278": [{ "text": "for (const [packagePath, workspacePackage] of discovered) {", "sha": "c7ca760a02c5" }],
+      "scripts/check-product-boundary.mjs:371-410": [{ "text": "function isForbiddenPrivatePackageSpecifier(specifier, privatePackageNames) {", "sha": "9c59af530c86" }],
+      "scripts/docs/gates/_page.mjs:57-73": [{ "text": "export const META_KEYS = {", "sha": "fb15a18c0347" }],
+      "scripts/docs/gates/page-meta.mjs:133-142": [{ "text": "function checkEvidence(page, type, report) {", "sha": "2e231922f62b" }],
+      "scripts/docs/gates/page-meta.mjs:42-65": [{ "text": "export const REQUIRED_SECTIONS = {", "sha": "5f6829001861" }],
+      "scripts/docs/run-snippets.mjs:23-27": [{ "text": "*", "sha": "894a62f0f048" }]
+    }
+  }
+}

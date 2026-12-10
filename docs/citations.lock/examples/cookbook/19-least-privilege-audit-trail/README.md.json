@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/19-least-privilege-audit-trail/README.md": {
+      "examples/cookbook/19-least-privilege-audit-trail/index.mjs:205-219": [{ "text": "const key = randomBytes(32); // keep it out of the agent's reach; verification needs the same key", "sha": "0697ffa7ae0b" }],
+      "packages/cli/src/audit-command.ts:34-38": [{ "text": "function formatEntry(entry: OmegaAuditLogEntry): string {", "sha": "d84fb21d009e" }],
+      "packages/cli/src/audit-command.ts:87-88": [{ "text": "const explicitStore = valueAfter(args, \"--store\");", "sha": "7608b5d99ae2" }],
+      "packages/cli/src/audit-command.ts:9-19": [{ "text": "/**", "sha": "a54ab408d63e" }],
+      "packages/core/src/audit-chain-verify.ts:144-186": [{ "text": "function verifyHeight(", "sha": "7cad0e34e82a" }],
+      "packages/core/src/audit-chain-verify.ts:91-118": [{ "text": "function verifyLinkage(entries: readonly OmegaAuditLogEntry[], key?: Buffer): OmegaAuditLogChainBreak | undefined {", "sha": "7144b7fc6212" }],
+      "packages/core/src/audit-log-store.ts:230": [{ "text": "export class FileOmegaAuditLogStore implements OmegaAuditLogStore {", "sha": "7d00f0bd5c4c" }],
+      "packages/core/src/audit-log-store.ts:279-306": [{ "text": "async verifyChain(): Promise<OmegaAuditLogChainVerification> {", "sha": "9ee85c5c2c2a" }],
+      "packages/core/src/audit-log-store.ts:334-357": [{ "text": "/**", "sha": "b2207670ac91" }],
+      "packages/core/src/baseline-bash-tools.ts:237-239": [{ "text": "destructive: true,", "sha": "4d193b77ff4a" }],
+      "packages/core/src/baseline-bash-tools.ts:504": [{ "text": "annotations: withBuiltInToolIdentity(\"edit_file\", {", "sha": "a072c9abdbc7" }],
+      "packages/core/src/harness-os/syscall/capabilities.ts:18-50": [{ "text": "/** The operator / full-trust capability set — holds every capability (maps to `*` on `*`). */", "sha": "e26cfdfe32f6" }],
+      "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
+      "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
+      "packages/core/src/runtime.ts:10860-10893": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/core/src/runtime.ts:7540-7544": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
+      "packages/core/src/runtime.ts:7641": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:7680-7728": [{ "text": "journalStepId: existing.stepId,", "sha": "2543819c7f07" }],
+      "packages/core/src/runtime.ts:9982-9985": [{ "text": "return response;", "sha": "7683db8213e9" }],
+      "packages/core/src/types.ts:1855-1886": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
+    }
+  }
+}

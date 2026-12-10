@@ -1,0 +1,70 @@
+/* The fork takeover (UX spec §4.10): calm stages in the side panel, plain preview lines, one amber line when code changed. */
+.fork-panel { display: flex; flex-direction: column; gap: 14px; }
+.fork-stage { display: flex; flex-direction: column; gap: 8px; }
+.fork-editor .cm-editor { min-height: 120px; }
+.fork-textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.fork-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.fork-line code { font-size: 13px; }
+.fork-check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.fork-reason { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.fork-reason input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+/* A row of actions, and "Step to edit" with its select (the row that holds the switch between the form and JSON too,
+   above the fields where the sticky bar cannot cover it). */
+.fork-actions, .state-form-step { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fork-refusal { margin: 0; font-size: 14px; }
+/* A refusal with its way on (OME-40 step 7: the takeover's Can't fork here, History's Finished point): a notice box set
+   apart from the body text, its link inside it, wrapping at 390. */
+.fork-notice { margin: 0; padding: 10px 12px; border: 1px solid var(--warning-line, var(--warning)); border-radius: var(--radius); background: var(--warning-soft); color: var(--text); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.run-tree-relation { color: var(--muted); font-size: 12px; margin-right: 4px; }
+.lineage-note { font-size: 13px; color: var(--muted); white-space: normal; }
+.lineage-state { margin: 2px 0 0; color: var(--text); overflow-wrap: anywhere; }
+.fork-entry { margin: 8px 0 0; font-size: 13px; }
+/* Rerun from this step (left column editors): the server's plan, then the one primary. */
+.rerun-from-step { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* The map in preview mode (plan-preview.ts, §6.5): ↻ Will run is a dotted primary outline, Won't run is faded with its
+   name struck, the new path's edges are dotted primary and the old path's struck (faded, broken). */
+.map-canvas .map-card[data-plan="will-run"] { outline: 2px dotted var(--primary); outline-offset: 2px; }
+.map-canvas .map-card[data-plan="wont-run"] { opacity: 0.4; }
+.map-canvas .map-card[data-plan="wont-run"] .node-name { text-decoration: line-through; }
+.map-canvas .edge-line[data-plan="added"] { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 2 4; }
+.map-canvas .edge-line[data-plan="removed"] { opacity: 0.4; stroke-dasharray: 8 4; }
+.edge-pill[data-plan="removed"] { text-decoration: line-through; opacity: 0.6; }
+.edited-fields { margin-top: 8px; min-width: 0; color: var(--text); }
+.edited-fields > .diff-value-label { margin: 0 0 4px; font-weight: 600; }
+.state-form { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.state-form-field, .state-form-label { display: grid; gap: 4px; min-width: 0; }
+.state-form-label > span { font-weight: 500; overflow-wrap: anywhere; }
+.state-form-field .input, .state-form-field .select, .state-form-field textarea { width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; }
+.state-form-text { font: inherit; resize: vertical; }
+/* Each box grows with what it holds (a text box wraps long values at word boundaries), up to part of the screen; more
+   scrolls inside it. keep-above-bar.ts keeps the box in focus above the sticky bar. */
+/* The text and number boxes are .text-field (input.css), as the other fields look; a text box grows from its padding. */
+.fork-stage textarea { field-sizing: content; max-height: 40vh; height: auto; padding: 10px; }
+.fork-stage textarea.json-field { min-height: 64px; }
+.fork-stage .state-form-mode { min-height: 44px; }
+/* The actions stay in view at the foot of the drawer while the fields scroll under them. */
+:root { --fork-bar-height: 84px; }
+.drawer-body { scroll-padding-bottom: calc(var(--fork-bar-height) + 16px); }
+.drawer-body :is(input, select, textarea, .cm-editor, .state-form-field, .json-field) { scroll-margin-bottom: calc(var(--fork-bar-height) + 16px); }
+/* A sticky bar stops at its scroll box's padding: 16 px in a drawer and in the phone's Edit state sheet, so it goes down
+   16 px to the box's edge and nothing shows under it, also when the form sits inside a list (Thread state history). */
+.fork-actions-bar { position: sticky; bottom: -16px; z-index: 1; flex-wrap: wrap; padding: 10px 0; background: var(--surface); border-top: 1px solid var(--border); }
+.fork-actions-bar .button { min-height: 44px; }
+@media (max-width: 599px) {
+  :root { --fork-bar-height: 160px; }
+  .fork-stage .select, .fork-stage .button, .fork-stage .text-button, .fork-stage input, .fork-stage textarea { min-height: 44px; }
+  .drawer-head .button { min-height: 44px; }
+}
+.drawer-body > .fork-stage > .fork-actions-bar { margin: 0 -16px -16px; padding: 10px 16px 16px; }
+/* Values the server hid: locked rows under the fields (EditStateDrawer's HiddenValues), each with Replace hidden value. */
+.state-form-hidden { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.state-form-hidden .state-form-label { margin: 0; display: block; }
+.state-form-hidden .text-button { justify-self: start; }
+/* After a fork its confirmation scrolls to the top, below the sticky header (the drawer's or the phone sheet's). */
+:root { --edit-head-height: 61px; }
+.edit-state-forked { scroll-margin-top: var(--edit-head-height); }
+/* The sticky Fork / Continue bar keeps its height clear below what scrolls into view in any host (drawer, History list,
+   phone sheet): the fields, the readable tree's toggles and Edit as JSON. */
+.fork-stage :is(input, select, textarea, .cm-editor, .state-form-field, .json-field, .text-button, details, summary) { scroll-margin-bottom: calc(var(--fork-bar-height) + 16px); }
+/* A fork entry a caller's list refuses (ForkActions.tsx): its controls in the one refused look, the reason once under them. */
+.fork-refused-menu { margin: 4px 10px 8px; max-width: 32ch; }

@@ -1,0 +1,33 @@
+{
+  "$schema": "../../packages/hub/schema/omega.hub.schema.json",
+  "schema": "omega-hub/v1",
+  "id": "cafe-chat-page",
+  "title": "A café chat page",
+  "tagline": "A web page where visitors ask a café's agent about opening hours and today's menu, served by node:http.",
+  "kind": "app",
+  "cover": { "emoji": "☕", "from": "yellow", "to": "red" },
+  "author": { "github": "future-agi", "name": "Future AGI", "kind": "maintainer" },
+  "tags": ["web", "chat", "tools", "starter"],
+  "difficulty": "starter",
+  "license": "Apache-2.0",
+  "added": "2026-10-08",
+  "models": {
+    "keyless": "scripted",
+    "live": [
+      { "model": "openai:gpt-4o-mini", "keys": ["OPENAI_API_KEY"] },
+      { "model": "anthropic:claude-sonnet-4-6", "keys": ["ANTHROPIC_API_KEY"] },
+      { "model": "vertex:gemini-3.5-flash", "keys": ["OMEGA_VERTEX_CREDS"] }
+    ],
+    "maxCalls": 4
+  },
+  "keys": [
+    { "name": "OPENAI_API_KEY", "why": "The café agent's model on OpenAI.", "get": "https://platform.openai.com/api-keys", "for": "live", "secret": true },
+    { "name": "ANTHROPIC_API_KEY", "why": "The café agent's model on Anthropic.", "get": "https://console.anthropic.com/settings/keys", "for": "live", "secret": true },
+    { "name": "OMEGA_VERTEX_CREDS", "why": "Path to a Vertex AI service-account file for Gemini.", "get": "https://cloud.google.com/vertex-ai/docs/start/cloud-environment", "for": "live", "secret": true }
+  ],
+  "requires": { "node": ">=22.13" },
+  "run": { "keyless": ["node", "--import", "tsx", "main.ts"] },
+  "test": "main.test.ts",
+  "demo": { "cast": "demo.cast" },
+  "files": ["main.ts", "server.ts", "agent.ts", "page.html", "main.test.ts"]
+}

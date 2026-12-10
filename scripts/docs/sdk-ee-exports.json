@@ -1,0 +1,5 @@
+{
+  "$comment": "Hand-maintained. @omega/sdk value exports that need a hosted Omega server. Read by scripts/docs/generate-sdk-reference.mjs, which badges them 'Needs a hosted server' in docs/public-docs/reference/sdk-api.md (and explains the badge only when a listed name carries it). The generator reports any name here that PUBLIC_SDK_VALUE_EXPORTS no longer contains. 'subpaths' covers the package's other entry points (keyed by package.json exports key). Empty since the hosted-server client moved to the internal @omega/managed-client package.",
+  "exports": {},
+  "subpaths": {}
+}

@@ -1,0 +1,2600 @@
+{
+  "schema": "architecture-fixtures/v1",
+  "frozen_before_outcomes": true,
+  "clock": "2026-07-01T00:00:01.000Z",
+  "policy": [
+    {
+      "id": "policy-release-fresh",
+      "subject_kind": "release",
+      "mutation": "fresh",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-half_age",
+      "subject_kind": "release",
+      "mutation": "half_age",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:00.500Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-missing_receipt",
+      "subject_kind": "release",
+      "mutation": "missing_receipt",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-failed_receipt",
+      "subject_kind": "release",
+      "mutation": "failed_receipt",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "failed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "failed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-stale",
+      "subject_kind": "release",
+      "mutation": "stale",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-06-30T23:59:59.999Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-wrong_id",
+      "subject_kind": "release",
+      "mutation": "wrong_id",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "other-subject"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-wrong_kind",
+      "subject_kind": "release",
+      "mutation": "wrong_kind",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "other-kind",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-self_authored",
+      "subject_kind": "release",
+      "mutation": "self_authored",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "producer-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-weak",
+      "subject_kind": "release",
+      "mutation": "weak",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "weak",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-anonymous",
+      "subject_kind": "release",
+      "mutation": "anonymous",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-mixed",
+      "subject_kind": "release",
+      "mutation": "mixed",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          },
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-002",
+            "status": "failed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "release",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-002",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "failed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-release-compound",
+      "subject_kind": "release",
+      "mutation": "compound",
+      "input": {
+        "subject": {
+          "kind": "release",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-06-30T23:59:59.999Z",
+            "subject": {
+              "kind": "release",
+              "id": "other-subject"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-fresh",
+      "subject_kind": "memory",
+      "mutation": "fresh",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-half_age",
+      "subject_kind": "memory",
+      "mutation": "half_age",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:00.500Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-missing_receipt",
+      "subject_kind": "memory",
+      "mutation": "missing_receipt",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-failed_receipt",
+      "subject_kind": "memory",
+      "mutation": "failed_receipt",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "failed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "failed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-stale",
+      "subject_kind": "memory",
+      "mutation": "stale",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-06-30T23:59:59.999Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-wrong_id",
+      "subject_kind": "memory",
+      "mutation": "wrong_id",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "other-subject"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-wrong_kind",
+      "subject_kind": "memory",
+      "mutation": "wrong_kind",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "other-kind",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-self_authored",
+      "subject_kind": "memory",
+      "mutation": "self_authored",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "producer-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-weak",
+      "subject_kind": "memory",
+      "mutation": "weak",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "weak",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-anonymous",
+      "subject_kind": "memory",
+      "mutation": "anonymous",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-mixed",
+      "subject_kind": "memory",
+      "mutation": "mixed",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          },
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-002",
+            "status": "failed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "memory",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-002",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "failed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-memory-compound",
+      "subject_kind": "memory",
+      "mutation": "compound",
+      "input": {
+        "subject": {
+          "kind": "memory",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-06-30T23:59:59.999Z",
+            "subject": {
+              "kind": "memory",
+              "id": "other-subject"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-fresh",
+      "subject_kind": "tool",
+      "mutation": "fresh",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-half_age",
+      "subject_kind": "tool",
+      "mutation": "half_age",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:00.500Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-missing_receipt",
+      "subject_kind": "tool",
+      "mutation": "missing_receipt",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-failed_receipt",
+      "subject_kind": "tool",
+      "mutation": "failed_receipt",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "failed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "failed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-stale",
+      "subject_kind": "tool",
+      "mutation": "stale",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-06-30T23:59:59.999Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-wrong_id",
+      "subject_kind": "tool",
+      "mutation": "wrong_id",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "other-subject"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-wrong_kind",
+      "subject_kind": "tool",
+      "mutation": "wrong_kind",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "other-kind",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-self_authored",
+      "subject_kind": "tool",
+      "mutation": "self_authored",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "producer-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-weak",
+      "subject_kind": "tool",
+      "mutation": "weak",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "weak",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-anonymous",
+      "subject_kind": "tool",
+      "mutation": "anonymous",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-mixed",
+      "subject_kind": "tool",
+      "mutation": "mixed",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          },
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-002",
+            "status": "failed",
+            "generatedAt": "2026-07-01T00:00:01.000Z",
+            "subject": {
+              "kind": "tool",
+              "id": "subject-001"
+            },
+            "verifier": {
+              "id": "verifier-002",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "failed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    },
+    {
+      "id": "policy-tool-compound",
+      "subject_kind": "tool",
+      "mutation": "compound",
+      "input": {
+        "subject": {
+          "kind": "tool",
+          "id": "subject-001"
+        },
+        "producer": {
+          "id": "producer-001"
+        },
+        "receipts": [
+          {
+            "protocol": "omega-ground-truth-receipt/v0",
+            "id": "receipt-001",
+            "status": "passed",
+            "generatedAt": "2026-06-30T23:59:59.999Z",
+            "subject": {
+              "kind": "tool",
+              "id": "other-subject"
+            },
+            "verifier": {
+              "id": "verifier-001",
+              "kind": "execution",
+              "trustTier": "strong",
+              "independent": true
+            },
+            "checks": [
+              {
+                "id": "check-001",
+                "status": "passed",
+                "assertions": [
+                  "deterministic local fixture"
+                ]
+              }
+            ]
+          }
+        ],
+        "policy": {
+          "id": "architecture-policy-v1",
+          "minTrustTier": "strong",
+          "maxReceiptAgeMs": 1000
+        }
+      },
+      "clock": "2026-07-01T00:00:01.000Z"
+    }
+  ],
+  "public": [
+    {
+      "id": "public-passing",
+      "case": "passing"
+    },
+    {
+      "id": "public-failing",
+      "case": "failing"
+    },
+    {
+      "id": "public-quorum",
+      "case": "quorum"
+    },
+    {
+      "id": "public-unknown",
+      "case": "unknown"
+    },
+    {
+      "id": "public-empty_argv",
+      "case": "empty_argv"
+    },
+    {
+      "id": "public-non_content",
+      "case": "non_content"
+    }
+  ],
+  "overhead": {
+    "blocks": [
+      {
+        "id": "block-001",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-002",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-003",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-004",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-005",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-006",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-007",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-008",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-009",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-010",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-011",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-012",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-013",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-014",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-015",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-016",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-017",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-018",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-019",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-020",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-021",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-022",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-023",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-024",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-025",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-026",
+        "order": [
+          "U",
+          "G"
+        ]
+      },
+      {
+        "id": "block-027",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-028",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-029",
+        "order": [
+          "G",
+          "U"
+        ]
+      },
+      {
+        "id": "block-030",
+        "order": [
+          "U",
+          "G"
+        ]
+      }
+    ],
+    "warmups": 50,
+    "operations": 1000,
+    "release": {
+      "id": "rel_fixture",
+      "agentId": "ag_fixture",
+      "agentName": "Fixture Agent",
+      "environment": "staging",
+      "status": "ready",
+      "fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "createdAt": "2026-07-01T00:00:00.000Z",
+      "createdBy": "producer-001",
+      "policy": {
+        "id": "architecture-fixture",
+        "allowWarnings": true
+      },
+      "agent": {
+        "id": "ag_fixture",
+        "name": "Fixture Agent",
+        "instructions": "deterministic fixture",
+        "model": "static"
+      },
+      "promptVersions": [],
+      "gates": [
+        {
+          "id": "eval",
+          "kind": "eval",
+          "name": "eval gate",
+          "status": "passed",
+          "required": true,
+          "summary": "synthetic evidence 0000000000000000",
+          "evidenceIds": []
+        }
+      ],
+      "evidence": [],
+      "approvals": [],
+      "artifacts": []
+    },
+    "input": {
+      "promotedBy": "operator-fixture",
+      "reason": "fixed gate evidence",
+      "promotedAt": "2026-07-01T12:00:00.000Z"
+    },
+    "bootstrap_seed": 31012026,
+    "permutation_seed": 31022026,
+    "resamples": 10000
+  },
+  "restart": {
+    "blocks": [
+      {
+        "id": "seed-001",
+        "seed": "6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 0,
+        "payload": "synthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59faca8b04ab42283a9aaa824a89f6ec2b245dcd\nsynthetic architecture payload 6f175d2537f610d08a9b3c9a59",
+        "payload_bytes": 4089,
+        "payload_sha256": "a990a6f476ad3bfd9fcf9d801064ee53346a06bc8bb0bf9385f1766868c49668"
+      },
+      {
+        "id": "seed-002",
+        "seed": "884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 5,
+        "payload": "synthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\nsynthetic architecture payload 884216c594e9b20d0c19c36e1e83af791901954756c748b4418975f0dd95e106\n",
+        "payload_bytes": 1248,
+        "payload_sha256": "22c9f5411d131256be5c25bbfe37f43a2204f1b941150f1854b0fe3a8af740ee"
+      },
+      {
+        "id": "seed-003",
+        "seed": "4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 8,
+        "payload": "synthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic architecture payload 4ed0683d7640964116e1c44fa821d80c10c0282b3f9eba037c30f0640f54aae7\nsynthetic ar",
+        "payload_bytes": 3948,
+        "payload_sha256": "c94dcb810ce24ac96e3f6e81d5cdd90017c79e9ba0ee858541defe4d6fd8b3c3"
+      },
+      {
+        "id": "seed-004",
+        "seed": "67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 17,
+        "payload": "synthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccefb54b057a06cb029b0ada2f4f1c42f2049ed2bdb08d8da12c4ab2d71377\nsynthetic architecture payload 67ccef",
+        "payload_bytes": 3589,
+        "payload_sha256": "6faa3d28dbb69ab59f3b3eccdb4b7f1eaba78f72c0ecf6746bb751f776f40e53"
+      },
+      {
+        "id": "seed-005",
+        "seed": "700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 24,
+        "payload": "synthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsynthetic architecture payload 700da9b3588ef38df590870ece8917ca19bc1c176bc92166bc86f4cba2a156bf\nsy",
+        "payload_bytes": 3074,
+        "payload_sha256": "e419a06aeca44b6116b62ccea73cee1b78160b84bb3b46bccaa79cccda37fad4"
+      },
+      {
+        "id": "seed-006",
+        "seed": "3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 9,
+        "payload": "synthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic architecture payload 3b2e4c8aa33f9b0e75279f3eea403cffcb6d282a7e250a3e67886193cf66e401\nsynthetic arc",
+        "payload_bytes": 1645,
+        "payload_sha256": "6f733b7fce50e7f59975812e6f8836d114653f3080c5ee8b97a6c598f3e8df67"
+      },
+      {
+        "id": "seed-007",
+        "seed": "fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 1,
+        "payload": "synthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c477d3531d9082167005c6fccecc9\nsynthetic architecture payload fb3567c48ee7de92a3677fcff4dae95d512c47",
+        "payload_bytes": 2661,
+        "payload_sha256": "2c2e07ae4f73ffd2f13276dd8f08233343896bae366409dae236a2d70088dbd9"
+      },
+      {
+        "id": "seed-008",
+        "seed": "f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 13,
+        "payload": "synthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1a7\nsynthetic architecture payload f5b023a0a30f40ccd5cc2f4bef57acc14e9a14aed2497f996ae536f0b4acb1",
+        "payload_bytes": 3069,
+        "payload_sha256": "c88bf89c03b8b65e6a89b2cd542a48bb8d33e89afa4db2bead25b7a051d3daa9"
+      },
+      {
+        "id": "seed-009",
+        "seed": "0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 14,
+        "payload": "synthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic architecture payload 0fdd3143253ada9269fe5f970ffb19dca7c2b96cf1eda90a19daf3b389e10350\nsynthetic archite",
+        "payload_bytes": 2801,
+        "payload_sha256": "ab59482fd5b5cae432780068d7428034f6fd58cc989de13923412105193069e5"
+      },
+      {
+        "id": "seed-010",
+        "seed": "95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 20,
+        "payload": "synthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a11\nsynthetic architecture payload 95d96bbc887a53d55835f783e644e755f5cfc7664fa92ef09c9b695d85cb0a1",
+        "payload_bytes": 3070,
+        "payload_sha256": "08dd5e10e0973b6efc7ada2b233d1746f49756601806e47901de2f15ce611799"
+      },
+      {
+        "id": "seed-011",
+        "seed": "85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 0,
+        "payload": "synthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic architecture payload 85de0a13479ab6fa472215711ded44da4b410c13cc416edf07471165265adc5a\nsynthetic a",
+        "payload_bytes": 1835,
+        "payload_sha256": "cf566a21c5c4c228de5c2a946ab88cde972c47efa8abb661f8fd52c1eccfae44"
+      },
+      {
+        "id": "seed-012",
+        "seed": "15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 8,
+        "payload": "synthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de28407bc53299d886189b66e49ef76d7fb4d20e12d\nsynthetic architecture payload 15f4b0f47e60ca8765987de2",
+        "payload_bytes": 1207,
+        "payload_sha256": "85de305a781a364411bf4183c7f769128ff3ba17406118586947bf06ac705c0d"
+      },
+      {
+        "id": "seed-013",
+        "seed": "641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 1,
+        "payload": "synthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architecture payload 641069b65ffbca7a303b35a674bfed600c669e9b00bdfaef412560391461ba8a\nsynthetic architectur",
+        "payload_bytes": 2997,
+        "payload_sha256": "af5d306d178d1dfb5057a9369e39c94cee183698c468cbfc259db45ec90bb93a"
+      },
+      {
+        "id": "seed-014",
+        "seed": "47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 14,
+        "payload": "synthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2937de\nsynthetic architecture payload 47a7bc7febae1f767786bf3a751917b48e60960b1446306a5a7b08a13f2",
+        "payload_bytes": 3162,
+        "payload_sha256": "a5cb8268df330dbfd3d9de00d435a130debf82567a1eb00157b787bb6cde0e89"
+      },
+      {
+        "id": "seed-015",
+        "seed": "70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 13,
+        "payload": "synthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture payload 70c8fe8239bd66043c9434d102b8b0b42ad3be0275e5c1408a09554e430205e6\nsynthetic architecture",
+        "payload_bytes": 3382,
+        "payload_sha256": "c19d9555971e51cd14ba2add577069576329c850f942476b9f4aec9fe886727a"
+      },
+      {
+        "id": "seed-016",
+        "seed": "be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 15,
+        "payload": "synthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb45e5bbe242a8c7f35d6\nsynthetic architecture payload be28cbb682abf8be8056d275e370073dca47b5a4dcedb4",
+        "payload_bytes": 3149,
+        "payload_sha256": "67885cb25093b3b2eda2e0b0e2e4340f04707b3baaf6324c20170a1deae8d2fd"
+      },
+      {
+        "id": "seed-017",
+        "seed": "4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 2,
+        "payload": "synthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d62dd1d694a328e644f8f8b1ac263ab4f2d6db11cf3ea49906c86b4454a5\nsynthetic architecture payload 4ce6d",
+        "payload_bytes": 1572,
+        "payload_sha256": "50d7548fdbe629acc7c65521cf469ced86c8c1329d0b5e191d9bd74d08f4f9ed"
+      },
+      {
+        "id": "seed-018",
+        "seed": "6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 12,
+        "payload": "synthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0bbc56e6f58d01fb812621d6ccbbe49f1d\nsynthetic architecture payload 6281309de0ce2a88893fe1cf00adff0",
+        "payload_bytes": 3038,
+        "payload_sha256": "b8ce18ccc60cc03253a8b1d297abf73c66c302399b791ef76ee9adb5048bb4a8"
+      },
+      {
+        "id": "seed-019",
+        "seed": "a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 14,
+        "payload": "synthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363f926d964f4b4548b87d\nsynthetic architecture payload a9d51855810a406a9888103bd13b947d41dcaa2a1b363",
+        "payload_bytes": 2668,
+        "payload_sha256": "8ce9cb5cfb28913783be79611c943231f038fb79ea4510eda59b4d71a6e79795"
+      },
+      {
+        "id": "seed-020",
+        "seed": "750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 22,
+        "payload": "synthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9dc7eb1410f54e55183\nsynthetic architecture payload 750ed07941164c54e683850c730720164fd18cbffe9da9",
+        "payload_bytes": 1037,
+        "payload_sha256": "946bef9d8798b30fdf9c8fe8ca2b2ada716f2b56b6523f42f7b32c864de44a86"
+      },
+      {
+        "id": "seed-021",
+        "seed": "387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 6,
+        "payload": "synthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387688691b72e136fb9946f16509a2934797de742d2257a67f0575e7c80d98f4\nsynthetic architecture payload 387",
+        "payload_bytes": 1090,
+        "payload_sha256": "9a639aa15e36b82c12a4eb60994c82f2ec596f53d3edb34f1e14fe5f05f17db1"
+      },
+      {
+        "id": "seed-022",
+        "seed": "3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 18,
+        "payload": "synthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic architecture payload 3cae746e45f2e15a23ed934b44bd266d525c5523bfe7862aceae599da9ed3f51\nsynthetic archite",
+        "payload_bytes": 3665,
+        "payload_sha256": "7409015db0b8755f13a0a98f91f472830f0b871383889050808ac09dae5dd3d2"
+      },
+      {
+        "id": "seed-023",
+        "seed": "38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 23,
+        "payload": "synthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload 38fb05cf6d2ba4fd19cb71c6f96d1934c02c5ce533d3d7d46059fa68e8e418e9\nsynthetic architecture payload ",
+        "payload_bytes": 2719,
+        "payload_sha256": "20d9fb9e6a88dd4a291f32b47af4c0dbb984da2a7a386918f3dec9d704938fbe"
+      },
+      {
+        "id": "seed-024",
+        "seed": "dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 17,
+        "payload": "synthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic architecture payload dfd572819097d42f9070be732579c825fcbe0c7b539d419e0c55bc9fcb8902c6\nsynthetic archit",
+        "payload_bytes": 1264,
+        "payload_sha256": "e6db5185e598697f90f256fca1b291a825ba5d879ae2a45bdebf780917c2be82"
+      },
+      {
+        "id": "seed-025",
+        "seed": "14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 14,
+        "payload": "synthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e5a2cbb4ffb72dc36ba76ad\nsynthetic architecture payload 14ed8b7a00f8eda4ee2cfe969c74606afc46ec6f9e",
+        "payload_bytes": 1321,
+        "payload_sha256": "eb8ffc7cb276c0c3f8fc620a1e0ecc90ece83ea43c13a12ad6742d910360856b"
+      },
+      {
+        "id": "seed-026",
+        "seed": "1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 18,
+        "payload": "synthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b936d9792d263\nsynthetic architecture payload 1576c192fa1ee0fce5d9c382b911b5fa3859978cf4208e63525b",
+        "payload_bytes": 2003,
+        "payload_sha256": "28f0d3249010b995a47f05527dce403511d41bab787b1b62cbdfd401ca8d58b4"
+      },
+      {
+        "id": "seed-027",
+        "seed": "b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 9,
+        "payload": "synthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749cabd41dd08a3436eb43\nsynthetic architecture payload b07b8549d433641944de097c3d38d2ddd3d47b849b749c",
+        "payload_bytes": 1421,
+        "payload_sha256": "5e6338cf1fe3542643919003f7447ffc227c589ed92d5351aea319bc983771c2"
+      },
+      {
+        "id": "seed-028",
+        "seed": "59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 2,
+        "payload": "synthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e9485f36c166395eb64\nsynthetic architecture payload 59f2f957c9eab27b5b8d783380e328c394b1fed245351e",
+        "payload_bytes": 1805,
+        "payload_sha256": "a54072fe662a5055bbf0807f006668f38e9fbc2b903619402f2ca9315d7d5e2b"
+      },
+      {
+        "id": "seed-029",
+        "seed": "7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 9,
+        "payload": "synthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f497daaa2a5f5a5ec3ecd69f61fcddb91fec254ae9c8b0249c296bd\nsynthetic architecture payload 7dc60f779f49",
+        "payload_bytes": 2347,
+        "payload_sha256": "358e6420822f7e0894c76686607952b718295796b08fb7e3ebe6a8c95f86db9c"
+      },
+      {
+        "id": "seed-030",
+        "seed": "6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 14,
+        "payload": "synthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1d9bc0d7b4d609377646762d9e970830838862c7aedeb51011f7\nsynthetic architecture payload 6c7ebedb27aa1",
+        "payload_bytes": 1292,
+        "payload_sha256": "452a016949ef1f38788d0b5e326f752108272a3a34a540719b9b6749ef423b3e"
+      },
+      {
+        "id": "seed-031",
+        "seed": "ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 11,
+        "payload": "synthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c91de543e2798511dd2f8dc4cc1979fef0a116\nsynthetic architecture payload ccd0a1507de1020a6763dc2020c",
+        "payload_bytes": 3418,
+        "payload_sha256": "e2a35b796ce6464af45891df09b71e5416fb7792aa8fb7b0b4d6f6895009c135"
+      },
+      {
+        "id": "seed-032",
+        "seed": "46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 15,
+        "payload": "synthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\nsynthetic architecture payload 46096f42eb2df4a517b4a2b0b16f65e4892db4e8453996611f10e3d930feb70e\n",
+        "payload_bytes": 1440,
+        "payload_sha256": "a85f2b7dbecc7ef502995691f8afd1d8d77fb6840f250f2d3ef48f9cc2148daf"
+      },
+      {
+        "id": "seed-033",
+        "seed": "39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 2,
+        "payload": "synthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture payload 39bf9f29778cf496bae299ea6c1a65036823786e52eb7311933f6253c141a185\nsynthetic architecture p",
+        "payload_bytes": 1944,
+        "payload_sha256": "e85c3f354f365730ef2db62678fe780e8351934eb7f25fbd28dd6f7e416b07a9"
+      },
+      {
+        "id": "seed-034",
+        "seed": "5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 15,
+        "payload": "synthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2a12a7f4f1669b9438\nsynthetic architecture payload 5cfec66e9eb31e19ef209dc22c39326adaa70e275fc6dd2",
+        "payload_bytes": 2862,
+        "payload_sha256": "b45fbf8bda710efeb5b876ae2233389514c0690893abc17aeec1d495837eaf0f"
+      },
+      {
+        "id": "seed-035",
+        "seed": "f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 18,
+        "payload": "synthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed589172f77ee89d4c2926a925465946cddc9\nsynthetic architecture payload f0b6f3d1f1ca10c70995246b6dfed58",
+        "payload_bytes": 1598,
+        "payload_sha256": "9942abb7560009796719fe19d334c168cc45d173426f210c780b41e841a46362"
+      },
+      {
+        "id": "seed-036",
+        "seed": "657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 14,
+        "payload": "synthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809dd65c5f68d974d21bb31a39a84abe394ef240adf4b09ba17\nsynthetic architecture payload 657a5a188ff83809d",
+        "payload_bytes": 2544,
+        "payload_sha256": "5ef33dbdcc9e2b82d3354174d2dfc24e1d5260722f7c331d494d71879a29a5a9"
+      },
+      {
+        "id": "seed-037",
+        "seed": "18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 3,
+        "payload": "synthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe2c38e1715eb0ac56ab205e26167a8ea489897e66713f6b\nsynthetic architecture payload 18a30fdb1aed7a1ffe",
+        "payload_bytes": 3697,
+        "payload_sha256": "9f64d245f53ebb3f3be18a178e3a9ba66b07a9ec1f28515d49b6d13a9abf311b"
+      },
+      {
+        "id": "seed-038",
+        "seed": "c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 0,
+        "payload": "synthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsynthetic architecture payload c1a47c7a378e33c867c337febc81356c4cb429a1b834ffe465f3c63c5d511fd4\nsyntheti",
+        "payload_bytes": 1736,
+        "payload_sha256": "d436430db3a6544b15fa55a12d9bf0b96432fac2aabe098a10aa001d57e42394"
+      },
+      {
+        "id": "seed-039",
+        "seed": "a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 4,
+        "payload": "synthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803cb43797a7\nsynthetic architecture payload a07d6aa12084701122662094aa1ec9b31e94e85de6345a5ae9e1803",
+        "payload_bytes": 3062,
+        "payload_sha256": "45b8ff3b083d71f56873c4a470edc356b5e14f1a84a4feb441a58e41cbfc0dc4"
+      },
+      {
+        "id": "seed-040",
+        "seed": "7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 6,
+        "payload": "synthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed23924604\nsynthetic architecture payload 7670bd3f1af0f0bcbe3275a9cd1774f881d47a686444a195d488c1ed2",
+        "payload_bytes": 3928,
+        "payload_sha256": "1b19fa80fd90aad745c7cab3916df6d0ad64ba27842d95f71026f1f0c0b9e620"
+      },
+      {
+        "id": "seed-041",
+        "seed": "429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 7,
+        "payload": "synthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynthetic architecture payload 429434e746b70db6cf576140f0d7c29dd3936d1c73cc414f6773d6d9b26d4e0a\nsynt",
+        "payload_bytes": 2308,
+        "payload_sha256": "84bafa5983eaca8468a282089f420cc1a6ff7c1b22e32596d73fe37381ff4228"
+      },
+      {
+        "id": "seed-042",
+        "seed": "ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 21,
+        "payload": "synthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774a175418fcf02\nsynthetic architecture payload ae154d64be83ac4a1e2180ed412ad8075a7e221898eed686e774",
+        "payload_bytes": 1235,
+        "payload_sha256": "39bf7c5278ab3c9bc99224cd8d74e473eaa38d0de45426da39f0035048f43ec3"
+      },
+      {
+        "id": "seed-043",
+        "seed": "3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 16,
+        "payload": "synthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e259590a6f3368ac51efddb746cb5e208ab81f821746\nsynthetic architecture payload 3421d8c327ac28e58ed8e25959",
+        "payload_bytes": 3321,
+        "payload_sha256": "517d5bce4c8886d9be9c40efb569df313139e6685d3209fcc488b302e8b369cc"
+      },
+      {
+        "id": "seed-044",
+        "seed": "caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 20,
+        "payload": "synthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e2601\nsynthetic architecture payload caecfe89cb8267028407f3158fc4c8f4780d61aecd12556e1c33059e1c1e26",
+        "payload_bytes": 2781,
+        "payload_sha256": "2f89654c75ec15a94d27f573da7cb0a9a1eb72fb88400daaf12868d83efd3e36"
+      },
+      {
+        "id": "seed-045",
+        "seed": "f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 0,
+        "payload": "synthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee0634e4976a386cdf\nsynthetic architecture payload f4ead08547e864ddcf0cb5f0ed99eaf54e3ae75bec62fbee063",
+        "payload_bytes": 2386,
+        "payload_sha256": "479f4c1d2f601c4323a07ac90f10f67513a426123d5c2f5ce6492b9e784a19be"
+      },
+      {
+        "id": "seed-046",
+        "seed": "59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 6,
+        "payload": "synthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436ff2fabeff2c92860e92ee5c64500cfa7bc0d2190b67089810\nsynthetic architecture payload 59472ae9fbcc436f",
+        "payload_bytes": 1775,
+        "payload_sha256": "4ab193755ddd9333fd3aee26fd870b0a7545229b8456d6ea9df23969e1af50c3"
+      },
+      {
+        "id": "seed-047",
+        "seed": "81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 18,
+        "payload": "synthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload 81f3eeea5596cdf52e3d59b83ba553eba70b3604ac32cc2829812809a4fd607f\nsynthetic architecture payload",
+        "payload_bytes": 3966,
+        "payload_sha256": "97f856a29b137e57122a0840c3d6cb133328534b6a87064e538a21fd3318a1ea"
+      },
+      {
+        "id": "seed-048",
+        "seed": "a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69",
+        "order": [
+          "P",
+          "V"
+        ],
+        "jitter_ms": 11,
+        "payload": "synthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161ae5897c3d3626208577b5edd2169c82eb74e5013460ca39a69\nsynthetic architecture payload a21c710b998161",
+        "payload_bytes": 3021,
+        "payload_sha256": "40fc2ae21cc0c02b275126bc52548822e38a10737560702fac39f68d1f3e6786"
+      },
+      {
+        "id": "seed-049",
+        "seed": "2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 6,
+        "payload": "synthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architecture payload 2e0005396410520d276717b64724a0d85e2db485fc626b56793b86d316ae492e\nsynthetic architectur",
+        "payload_bytes": 1077,
+        "payload_sha256": "01e1eeb940f4ea50c4b3c56488666ed7128e7d79e65609d33c11254640de9565"
+      },
+      {
+        "id": "seed-050",
+        "seed": "cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8",
+        "order": [
+          "V",
+          "P"
+        ],
+        "jitter_ms": 2,
+        "payload": "synthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad567247f7e7a1280294eb9f2b6576664a85e11707d3c013d3cf8\nsynthetic architecture payload cc9d5320a7cad5672",
+        "payload_bytes": 2928,
+        "payload_sha256": "3363edc88c507d24f31b2d8e7368f83aa7f7fcf1813e61f8e8b2ab34a05e8485"
+      }
+    ],
+    "boundaries": [
+      "before_lease",
+      "after_lease",
+      "after_effect",
+      "after_artifact",
+      "before_decision",
+      "after_refusal",
+      "during_activation"
+    ],
+    "slots": 4,
+    "checkpoint_seconds": 10,
+    "recovery_seconds": 45,
+    "terminal_seconds": 5,
+    "whole_trial_seconds": 60,
+    "lease_visibility_ms": 30000,
+    "bootstrap_seed": 31032026,
+    "permutation_seed": 31042026,
+    "resamples": 10000
+  }
+}

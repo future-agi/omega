@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/memory/milvus.md": {
+      "docs/programs/memory-eval/INTEGRATIONS-TABLE-2026-08-07.md:40-42": [{ "text": "were bought back by re-runs, never invented. **Milvus was attempted and CUT**: v2.4.15", "sha": "427dd527f4be" }],
+      "packages/memory/src/backends/memory-milvus.docker.test.ts:19-24": [{ "text": "*   docker run -d --name omega-mk-milvus --security-opt seccomp:unconfined \\", "sha": "5c9cf83afd52" }],
+      "packages/memory/src/backends/memory-milvus.ts:101-114": [{ "text": "export interface MilvusFetchClientOptions {", "sha": "b68e8172c02a" }],
+      "packages/memory/src/backends/memory-milvus.ts:110-111": [{ "text": "/** Ignored: the client sends no database name, so every request goes to the server's default database. */", "sha": "2767ee338165" }],
+      "packages/memory/src/backends/memory-milvus.ts:117-150": [{ "text": "export function createMilvusFetchClient(options: MilvusFetchClientOptions = {}): MilvusHttpClient {", "sha": "ebdf38705110" }],
+      "packages/memory/src/backends/memory-milvus.ts:153-176": [{ "text": "export interface MilvusStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "a5b586b2e8ba" }],
+      "packages/memory/src/backends/memory-milvus.ts:180-183": [{ "text": "/** The 2-dim field that exists only because Milvus refuses a collection without a vector. Never", "sha": "faf611707381" }],
+      "packages/memory/src/backends/memory-milvus.ts:227-253": [{ "text": "private constructor(client: MilvusHttpClient, private readonly options: MilvusStoreOptions, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "b1737412e777" }],
+      "packages/memory/src/backends/memory-milvus.ts:256-271": [{ "text": "static async open(options: MilvusStoreOptions = {}): Promise<MilvusMemoryStore> {", "sha": "64b09a3b8f05" }],
+      "packages/memory/src/backends/memory-milvus.ts:275-321": [{ "text": "private async ensureCollection(name: string, fields: readonly Record<string, unknown>[]): Promise<void> {", "sha": "80e40053b2e5" }],
+      "packages/memory/src/backends/memory-milvus.ts:300-321": [{ "text": "private async ensureLoaded(name: string): Promise<void> {", "sha": "4a78de6f427b" }],
+      "packages/memory/src/backends/memory-milvus.ts:334-374": [{ "text": "private async query(collection: string, filter: string, outputFields: readonly string[], limit: number): Promise<MilvusRow[]> {", "sha": "a4b00fd9db46" }],
+      "packages/memory/src/backends/memory-milvus.ts:393-395": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
+      "packages/memory/src/backends/memory-milvus.ts:399-413": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "0d1dc2c18fce" }],
+      "packages/memory/src/backends/memory-milvus.ts:402-405": [{ "text": "const serialised = JSON.stringify(record);", "sha": "eb106f416722" }],
+      "packages/memory/src/backends/memory-milvus.ts:433-476": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "981d12862895" }, { "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "981d12862895" }],
+      "packages/memory/src/backends/memory-milvus.ts:47-50": [{ "text": "* ## Five properties of THIS server, each probed against a live daemon BEFORE the driver asserted it", "sha": "5a8d1afd47fc" }],
+      "packages/memory/src/backends/memory-milvus.ts:47-75": [{ "text": "* ## Five properties of THIS server, each probed against a live daemon BEFORE the driver asserted it", "sha": "e74785ba719b" }],
+      "packages/memory/src/backends/memory-milvus.ts:479-522": [{ "text": "async indexVectors(): Promise<number> {", "sha": "99b8c56f919f" }],
+      "packages/memory/src/backends/memory-milvus.ts:503-506": [{ "text": "const exact = JSON.stringify(result.vector);", "sha": "21318feacf2f" }],
+      "packages/memory/src/backends/memory-milvus.ts:538-577": [{ "text": "async vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined> { const request = memoryVectorSearchRequest(given); // S4c round 2: its record ids and scopes through the one boundary, before the backend", "sha": "9328efd4e9a2" }],
+      "packages/memory/src/backends/memory-milvus.ts:77-91": [{ "text": "* ## Honest limits, stated rather than discovered", "sha": "891dd4e68072" }],
+      "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
+      "packages/memory/src/memory-embedding-default.ts:126-134": [{ "text": "export function resolveStoreEmbedder(requested: MemoryEmbedderRequest): MemoryEmbedder | undefined {", "sha": "361381b14193" }],
+      "packages/memory/src/stores/memory.ts:301-307": [{ "text": "/**", "sha": "c79f193032d8" }]
+    }
+  }
+}

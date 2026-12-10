@@ -1,0 +1,14 @@
+{
+  "subcommandFlags": {
+    "from-spec": {
+      "--spec": "The agent spec to generate the blueprint from.",
+      "--out": "The blueprint file to write."
+    },
+    "compile": {
+      "--out": "The agent spec file to write."
+    }
+  },
+  "arguments": {
+    "omega.blueprint.json": "The blueprint file."
+  }
+}

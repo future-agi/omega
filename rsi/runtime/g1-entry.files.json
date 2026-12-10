@@ -1,0 +1,14 @@
+{
+  "schema": "omega-g1-entry-files/v1",
+  "about": "Every file the G1 entry loads, by repository path. The entry hash is the sha256 of the lines '<sha256 of the file>  <path>\\n', one per file, sorted by path; any change to a listed file is a new entry.",
+  "files": [
+    "rsi/components/g1-generation-loop.mjs",
+    "rsi/components/g1-learned-block.mjs",
+    "rsi/components/genome-evolution.mjs",
+    "rsi/components/honest-scoreboard.mjs",
+    "rsi/components/population-selection.mjs",
+    "rsi/runtime/g1-entry.files.json",
+    "rsi/runtime/g1-entry.mjs",
+    "rsi/runtime/g1-handle-channel.mjs"
+  ]
+}

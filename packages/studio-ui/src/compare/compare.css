@@ -1,0 +1,48 @@
+.lineage-note { min-width: 0; }
+.run-compare { margin-top: 12px; color: var(--text); overflow-wrap: anywhere; }
+.compare-panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.compare-panel-end { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.compare-panel-swap { align-self: flex-start; min-height: 44px; min-width: 44px; }
+.field-diff { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.field-diff-summary { margin: 0; color: var(--text-2); font-size: 13px; }
+.field-diff-row { border-top: 1px solid var(--border); padding: 8px 0 12px; min-width: 0; }
+.field-diff-path { margin: 0 0 8px; overflow-wrap: anywhere; }
+.field-diff-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.field-diff-values > div, .field-diff-row > div { min-width: 0; }
+.field-diff-row p { margin: 0 0 4px; }
+.field-diff .value { margin: 0; padding: 8px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--surface); }
+.field-diff-value[data-changed="true"] { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.field-diff-toggle { align-self: flex-start; min-height: 44px; }
+.field-diff-fold { min-height: 44px; padding: 0 8px; }
+/* A long value shows its first lines, fading out, until Show all. */
+.field-diff-value[data-folded="true"] { max-height: calc(6 * 1lh + 16px); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.field-diff-more { min-height: 44px; }
+@media (max-width: 640px) { .field-diff-values { grid-template-columns: minmax(0, 1fr); } }
+.checkpoint-diff .drawer-head .button { margin-left: auto; }
+.checkpoint-diff .drawer-head .button, .checkpoint-diff .select, .checkpoint-diff .text-button { min-height: 44px; }
+.checkpoint-diff-pickers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.checkpoint-diff-end { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.checkpoint-diff-end legend { padding: 0; font-weight: 500; }
+.checkpoint-diff-pickers label { display: grid; gap: 4px; min-width: 0; }
+.checkpoint-diff-pickers select { width: 100%; min-width: 0; }
+.checkpoint-compare-mode { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.change-words { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.change-words-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; overflow-wrap: anywhere; }
+.change-words-list > li { white-space: pre-line; }
+.change-words-ids > summary { cursor: pointer; color: var(--muted, inherit); }
+.change-words-ids > .change-words-list { margin-top: 6px; }
+/* Both compare dialogs draw Studio's own chevron on their pickers (as the Runs filters do), not the browser's. */
+.checkpoint-diff .select, .checkpoint-compare .select {
+  padding: 0 32px 0 10px; appearance: none; -webkit-appearance: none; background-color: var(--surface); cursor: pointer; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+.checkpoint-diff .select:focus-visible, .checkpoint-compare .select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.compare-writer { overflow-wrap: anywhere; }
+.compare-writer .compare-copy { min-height: 44px; }
+/* On a phone a compare dialog is a full sheet from the top of the screen, over the header, so its title and Close stay in sight. */
+@media (max-width: 599px) {
+  .drawer.checkpoint-diff, .drawer.checkpoint-compare { top: 0; left: 0; right: 0; width: 100vw; z-index: 35; border-left: 0; }
+  /* Each picker gets the sheet's whole width, so a run's name is not cut to a few words. */
+  .drawer.checkpoint-compare .checkpoint-diff-pickers { grid-template-columns: minmax(0, 1fr); }
+}

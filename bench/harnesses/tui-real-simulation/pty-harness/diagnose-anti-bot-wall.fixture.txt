@@ -1,0 +1,20 @@
+▌ you
+  What is the newest iOS version? Verify it on Google Search.
+
+▌ omega
+  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ✓ Browser: open · blocked by anti-bot check · recaptcha · google.com/search  (2.1s)            │
+  │                                                                                                │
+  │ Our systems have detected unusual traffic from your computer network. This page checks         │
+  │ to see if it is really you sending the requests.                                               │
+  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ╭────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ✓ Browser: snapshot · blocked by anti-bot check · recaptcha · {"includeHtml":false}  (1.4s)    │
+  │                                                                                                │
+  │ To continue, please type the characters below.                                                 │
+  ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Google Search is currently blocked by a reCAPTCHA “unusual traffic” page, so I could not
+  independently verify the version from live search results.
+

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/tools/built-in-toolkit-options.md": {
+      "packages/core/src/harness-os/artifact/s3-store.ts:129-183": [{ "text": "async has(ref: ArtifactRef): Promise<boolean> {", "sha": "011f89dccb31" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:187-238": [{ "text": "const bytes = new Uint8Array(await response.arrayBuffer());", "sha": "c2989a9a1656" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:240-265": [{ "text": "private async listObjects(): Promise<ArtifactManifestEntry[]> {", "sha": "a8386800b93e" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:267-286": [{ "text": "private async assertExistingObjectMatches(url: URL, expectedHash: string): Promise<void> {", "sha": "14d144fa15db" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:288-307": [{ "text": "private keyForHash(hash: string): string {", "sha": "d03be658cff5" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:309-336": [{ "text": "private async request(", "sha": "90dd07745b76" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:339-373": [{ "text": "async function readResponseBounded(response: Response, maxBytes: number, artifactId: string): Promise<Uint8Array> {", "sha": "1bc769c149df" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:396-438": [{ "text": "function signS3Request(input: S3SignInput): Record<string, string> {", "sha": "8b2d5f30a840" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:42-71": [{ "text": "export function createS3ArtifactFs(config: ArtifactS3Config): ArtifactFS {", "sha": "4ea7e3a9ec80" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:470-478": [{ "text": "function appendPath(pathname: string, value: string): string {", "sha": "a6b3f37e6798" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:480-483": [{ "text": "function normalizePrefix(prefix: string | undefined): string {", "sha": "16f9ddecabc7" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:485-495": [{ "text": "function hashFromKey(key: string, prefix: string): string | undefined {", "sha": "c6a3bcf4cad4" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:567-573": [{ "text": "async function throwRemote(method: string, url: URL, response: Response): Promise<never> {", "sha": "fe062bb956dc" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:575-586": [{ "text": "function requiredText(value: string | undefined, field: string): string {", "sha": "8695f20274ea" }],
+      "packages/core/src/harness-os/artifact/s3-store.ts:93-127": [{ "text": "async put(content: string | Uint8Array, options: ArtifactPutOptions): Promise<ArtifactRef> {", "sha": "54ee23f61c3d" }],
+      "packages/core/src/harness-os/artifact/store.ts:182-189": [{ "text": "async list(): Promise<readonly ArtifactManifestEntry[]> {", "sha": "8a64fd0d5da0" }],
+      "packages/core/src/harness-os/artifact/store.ts:278-287": [{ "text": "function mergeMetadata(metadata: JsonObject | undefined, label: string | undefined): JsonObject | undefined {", "sha": "7079f1dc9d2e" }],
+      "packages/core/src/harness-os/artifact/store.ts:79-87": [{ "text": "const metadata = mergeMetadata(options.metadata, options.label);", "sha": "7bab0e4a8768" }],
+      "packages/core/src/harness-os/artifact/types.ts:24-46": [{ "text": "/** Configuration for a MinIO/S3-compatible {@link ArtifactFS}. */", "sha": "9c434970d222" }],
+      "packages/core/src/harness-os/artifact/types.ts:48-54": [{ "text": "/** Options for {@link ArtifactFS.put}. `mediaType` maps to the ref's `contentType`. */", "sha": "6350f232122f" }],
+      "packages/core/src/harness-os/contracts/refs.ts:62-77": [{ "text": "export function createArtifactRef(input: ArtifactRefInput): ArtifactRef {", "sha": "3aa79d689251" }],
+      "packages/memory/src/contracts.ts:111-124": [{ "text": "export type ArtifactRefKind =", "sha": "a64b02a0d6a7" }]
+    }
+  }
+}

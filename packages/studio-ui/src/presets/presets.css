@@ -1,0 +1,289 @@
+/* Run presets (W12): a quiet choice in the run and chat bars, a sheet to manage them, and a node's gear.
+   Tokens come from the theme; nothing under 12 px; no filled button (the bar keeps its one primary action). */
+
+.preset-picker { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.preset-select {
+  height: 28px; max-width: 360px; padding: 0 28px 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background-color: var(--surface); color: var(--text); font-size: 13px;
+}
+/* The model picker names the model it will use: its box is as wide as that name (up to 26 rem, or the line), never cut. */
+.model-picker { max-width: 100%; }
+.model-picker .preset-select { max-width: min(100%, 26rem); min-width: 0; text-overflow: ellipsis; }
+.preset-picker .preset-select { flex: 0 0 auto; }
+/* The choice's visible name, then the select; the chip (a phone's one control for it) is drawn only at phone widths. */
+.preset-label { color: var(--text-2); font-size: 13px; white-space: nowrap; flex: none; }
+.preset-chip { display: none; }
+/* Which assistant new runs use (the entry's default), quietly, on one line; the whole sentence is its title. */
+.preset-new-runs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 280px; }
+/* What Make default did, in words that stand out from the quiet hints: the success colour, a tick, the whole sentence. */
+.preset-done { color: var(--success); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.preset-done::before { content: "\2713  "; }
+.run-preset { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+
+/* The sheet (Settings, and Tests, which wears it too) is its head, then a body that takes the rest of its height: the
+   sheet grows with what it shows up to the window less 64 px, and from there the body's right column scrolls inside it
+   (with room under its last line) rather than being cut at the sheet's edge. */
+.preset-sheet {
+  width: min(760px, calc(100% - 32px)); max-height: calc(100vh - 64px); overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+}
+.preset-sheet-head { display: flex; align-items: flex-start; gap: 12px; }
+.preset-sheet-head .icon-button { margin-left: auto; }
+.preset-sheet-head .sheet-title:focus { outline: none; }
+.preset-sheet-body {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; min-height: 0; overflow: hidden;
+}
+.preset-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+.preset-row {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid transparent;
+  border-radius: var(--radius); background: none; cursor: pointer; text-align: left; color: var(--text);
+}
+.preset-row:hover { background: var(--surface-2); }
+.preset-row[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--border); }
+.preset-row-name { font-weight: 600; }
+.preset-row-detail { font-size: 12px; }
+.preset-main { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 0 4px 8px 0;
+  /* A focused field scrolls into view above the sticky Save row (.preset-editor-foot), not under it. */
+  scroll-padding-bottom: 96px; }
+.preset-detail, .preset-editor { display: flex; flex-direction: column; gap: 12px; }
+/* A setting's Save (and what stops it) stays in sight at the bottom of the scrolling column, on the sheet's surface over
+   the fields that scroll under it. It reaches past the column's 8 px bottom room, so nothing shows below it. */
+.preset-editor-foot {
+  position: sticky; bottom: -8px; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px 0 8px;
+  background: var(--surface); border-top: 1px solid var(--border);
+}
+.preset-editor-foot .problem { margin: 0; overflow-wrap: anywhere; }
+.preset-editor-foot .sheet-actions { align-items: center; }
+.preset-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.preset-note { margin: 0; font-size: 13px; }
+.preset-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+/* The settings' one-line fields (the gear's Model and Temperature, a node field, a setting's name and note) are drawn
+   as their Instructions box is (chat.css .chat-field): the theme's surface, border and radius, never the browser's own
+   input fill, which in dark is a mid grey beside the box's dark one. */
+.preset-field .filter {
+  height: 32px; min-width: 0; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+}
+.run-many-inputs {
+  min-width: 0; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); font: inherit; resize: vertical;
+}
+.run-many-inputs:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.preset-json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.preset-tools {
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px;
+}
+.preset-tools legend { padding: 0 4px; color: var(--text-2); }
+.preset-check { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+/* The detail's actions (Edit, Make default, Copy as JSON, Delete) and the delete question's Delete and Keep: each label
+   on one line, the row wrapping between buttons, never inside one. */
+.preset-detail .sheet-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.preset-detail .sheet-actions > *, .preset-confirm-actions > * { white-space: nowrap; }
+.preset-confirm { margin: 0; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.preset-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.preset-confirm-actions .button[data-variant="danger"] { border-color: var(--error); color: var(--error); }
+.preset-versions {
+  list-style: none; margin: 0; padding: 12px 0 0; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border);
+}
+.preset-version-line { display: flex; align-items: center; gap: 10px; font-size: 13px; flex-wrap: wrap; }
+.preset-version-name { font-weight: 600; }
+.preset-active { color: var(--success); font-weight: 600; }
+.preset-diff {
+  list-style: none; margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--radius);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.preset-change { font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; overflow-wrap: anywhere; }
+.preset-change-values { color: var(--text-2); }
+
+.node-gear { display: flex; flex-direction: column; gap: 8px; }
+.node-gear .section-title { display: flex; align-items: center; gap: 6px; }
+
+@media (max-width: 899px) {
+  /* The list above, the chosen one's column under it taking the rest. */
+  .preset-sheet-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .preset-list { flex-direction: row; flex-wrap: wrap; }
+}
+/* An agent with several agents: one group per agent, named as the map names its step (STUDIO-10X §6.11). */
+.preset-agent { margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.preset-agent-name { margin: 0; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--text); }
+.preset-agent-written { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.preset-agent-written:last-of-type { border-bottom: 0; }
+/* Settings for a node (left column): the four settings, one under another; the instructions box grows with its text. */
+.node-settings-form { display: flex; flex-direction: column; gap: 12px; }
+.node-settings-instructions { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.node-settings .sheet-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* A card's change controls under its bottom edge at the left (NodeActions.tsx), clear of the card's border: the top edge holds
+   the marks (left) and the pause-before ring (right), the bottom edge's right the pause-after ring, and edges leave from its
+   middle, so the chips (left of 100 of the card's 240, in the gap's top 30, where the edges still run near the middle) stay
+   clear of them. Each is a 24 px chip drawn inside a 30 px button
+   (graph units), so, like the pause rings, it stays at least 24 × 24 px to hit on screen at the map's 0.85 scale floor (calm
+   rule 10). The rows are 64 apart, so the chips fit between a card and the next. */
+.map-card .node-actions { position: absolute; top: calc(100% + 2px); bottom: auto; left: 4px; display: flex; gap: 0; z-index: 2; }
+.node-action {
+  position: relative; z-index: 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 30px;
+  padding: 0 10px; font: inherit; font-size: 12px; border: 0; border-radius: 9px; background: none; color: var(--text-2); cursor: pointer;
+}
+.node-action + .node-action { margin-left: -2px; }
+.node-action::before {
+  content: ""; position: absolute; inset: 3px; z-index: -1; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface);
+}
+.node-action:hover { color: var(--text); }
+.node-action:hover::before { border-color: var(--primary); }
+.node-action:focus-visible { outline: none; }
+.node-action:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* A refused Code (NodeActions.tsx) in the one refused-control look: greyed, a quiet chip edge, the not-allowed cursor, no hover
+   highlight. Its reason is the card's own last line, inside its border (the map measures the card with it): under the card it would
+   cross the edges leaving the card, which may branch to either side. */
+.node-actions { align-items: flex-start; }
+.node-actions > .refused-control { display: inline-flex; flex-direction: column; align-items: flex-start; }
+.node-actions > .refused-control + .node-action { margin-left: -2px; }
+.node-action:disabled, .node-action:disabled:hover { color: var(--muted); cursor: not-allowed; }
+.node-action:disabled::before, .node-action:disabled:hover::before { border-color: var(--border); }
+.map-card > .node-code-refused { display: block; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+
+/* Find in every agent: a form that wraps, then matching settings; it fits 390 px with no sideways scroll. */
+.preset-search { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.preset-search form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; min-width: 0; }
+.preset-search form > h3, .preset-search form > p { flex-basis: 100%; margin: 0; }
+.preset-search .field { min-width: 0; flex: 1 1 140px; }
+.preset-search input, .preset-search select {
+  box-sizing: border-box; height: 32px; max-width: 100%; min-width: 0; padding: 0 10px; font: inherit; font-size: 13px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background-color: var(--surface); color: var(--text);
+}
+.preset-search form > .button { margin-top: 23px; }
+.preset-search ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.preset-search-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; overflow-wrap: anywhere; }
+.preset-search-pages { display: flex; gap: 8px; }
+
+/* "Ran with <assistant>" in the phone Run settings sheet: plain text size, the assistant's name in the ink colour. */
+.ran-with { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; font-size: 13px; }
+.ran-assistant { color: var(--text); font-weight: 500; white-space: nowrap; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chat-error-cause { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.chat-error-details summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+
+/* Run settings in the chat bar (RunSettingsBar.tsx): one framed group, Assistant, Model and Project side by side, each its label then its
+   control, a rule between them; the group wraps between choices, not inside one. */
+.run-settings-bar { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; }
+.run-settings-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; min-width: 0; padding: 4px 0; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface);
+}
+.run-settings-controls > .preset-picker { padding: 0 12px; flex-wrap: wrap; }
+.run-settings-controls > .preset-picker + .preset-picker { border-left: 1px solid var(--border); }
+.run-settings-controls .preset-label { font-weight: 600; color: var(--text); }
+.run-settings-summary { display: none; }
+.run-settings-sheet-head { display: none; }
+.run-settings-backdrop { display: none; }
+.run-settings-missing { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; }
+
+/* Below 600 px (the chat bar's phone width, chat.css and ChatView.tsx): Run settings are one full-width summary row, the bar's second (the
+   assistant, the model and the project, in words that wrap, never cut); it opens the full controls as a sheet over the bottom of the screen,
+   each control on its own row and a 44 px target, with Done to close. */
+@media (max-width: 599px) {
+  .run-settings-bar { flex-direction: column; align-items: stretch; }
+  .run-settings-summary {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 6px 12px;
+    border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+    text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere;
+  }
+  .run-settings-summary-label { color: var(--text-2); font-size: 12px; }
+  .run-settings-bar:not(.run-settings-open) .run-settings-controls { display: none; }
+  .run-settings-backdrop { display: block; position: fixed; inset: 0; z-index: 29; background: rgb(0 0 0 / 0.35); cursor: pointer; }
+  .run-settings-open .run-settings-controls {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 85vh; overflow: auto; box-sizing: border-box;
+    flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px; padding: 12px 16px 16px; border-radius: 12px 12px 0 0;
+  }
+  .run-settings-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .run-settings-sheet-title { font-weight: 600; font-size: 15px; }
+  .run-settings-controls > .preset-picker { padding: 0; width: 100%; flex-wrap: wrap; }
+  .run-settings-controls > .preset-picker + .preset-picker { border-left: 0; border-top: 1px solid var(--border); padding-top: 12px; }
+  .run-settings-bar :is(button, select, a) { min-height: 44px; box-sizing: border-box; }
+  .run-settings-bar .preset-chip { display: none; }
+  .run-settings-bar :is(.preset-new-runs, .preset-select, .quiet, .preset-label) { white-space: normal; overflow: visible; text-overflow: clip; max-width: 100%; }
+  .run-settings-bar .preset-select { flex: 1 1 100%; width: 100%; }
+}
+
+/* The chat bar takes the height of its wrapped rows (the transcript keeps the rest): the title, the assistant choice and the model
+   choice first, then "Ran with <assistant>" on its own line once a reply is on screen. */
+.chat-workspace > .chat-main.chat-main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.chat-bar { min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+.chat-bar .run-bar-main { flex-wrap: wrap; row-gap: 4px; flex: 1 1 auto; }
+@media (min-width: 600px) { .chat-bar .preset-picker > :is(select, button, span) { white-space: nowrap; } }
+.chat-bar .run-project { flex-basis: 100%; }
+.chat-bar .run-project { margin: 0; font-size: 13px; }
+
+/* Narrow: the agent's title and the assistant choice share the bar's first row (the choice takes the rest of the row); Make default,
+   Assistants and the model choice follow on the next row; none sits under another or runs past the window's
+   edge. The closed conversations strip gives its 48 px back: its button sits at the bar's left edge. */
+@media (max-width: 599px) {
+  .run-bar-main:has(.preset-picker) { flex-wrap: wrap; row-gap: 4px; flex: 1 1 100%; }
+  .run-bar-main > .preset-picker, .run-bar-main > .model-picker, .run-bar-main > .chat-project { display: contents; }
+  /* Each choice takes the row to itself, so the name it shows is never cut by the control's own edge. */
+  .run-bar-main .preset-select[data-testid="preset-picker"] { flex: 1 1 100%; max-width: none; }
+  .preset-select { max-width: 100%; min-width: 0; }
+  .run-bar-main :is(.model-picker, .chat-project) .preset-select { flex: 1 1 100%; max-width: none; }
+  .run-bar-main .problem, .run-bar-main [data-testid="preset-default-done"] { flex-basis: 100%; }
+  .chat-workspace > .rail-closed { position: absolute; top: 0; left: 0; width: 0; padding: 8px 0 0; border: 0; overflow: visible; align-items: flex-start; z-index: 3; }
+  .chat-workspace > .rail-closed > * { margin-left: 8px; }
+  .chat-workspace:has(> .rail-closed) .chat-bar { padding-left: 48px; }
+  /* The sheet's actions stack, full width, each a 44 px target with its label on one line. */
+  .preset-new-row .button, .preset-detail .sheet-actions > *, .preset-confirm-actions > * { width: 100%; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+  .preset-detail .sheet-actions { flex-direction: column; align-items: stretch; gap: 8px; }
+  /* The bar takes the height of its wrapped rows; the transcript keeps the rest. */
+  .chat-main { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .chat-bar { padding-top: 6px; padding-bottom: 6px; }
+  /* A finger needs 44 px: every control of the composer's foot and of the bar's assistant and model choices. */
+  .composer-foot.composer-foot :is(button, select), .composer-bar.composer-bar :is(button, select), .chat-bar.chat-bar :is(button, select), .run-bar-main.run-bar-main :is(button, select) {
+    min-height: 44px; box-sizing: border-box;
+  }
+  .composer-foot :is(button:not(.button), .link-button, .text-button), .chat-bar :is(.link-button, .text-button, .icon-button, .mode-segment),
+  .run-bar-main :is(.link-button, .text-button) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+  /* In the Graph view's composer the assistant choice takes its own row, and Make default and Assistants sit under it on one line each. */
+  .composer-foot .preset-picker { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
+  /* The model choice takes its own row last, so JSON, the project and Run share the first. */
+  .composer-foot .model-picker { order: 1; }
+  .composer-foot .preset-picker .preset-select { flex: 1 1 100%; max-width: 100%; }
+  .preset-picker .preset-select[data-testid="preset-version"] { flex: 1 1 100%; max-width: 100%; }
+  .composer-foot .preset-picker :is(button, .link-button) { white-space: nowrap; }
+  /* The assistant select takes a row of its own under its visible label. */
+  .preset-picker:not(.model-picker):not(.chat-project) > .preset-select[data-testid="preset-picker"] { flex: 1 1 100%; max-width: 100%; min-width: 0; min-height: 44px; }
+  .preset-picker:not(.model-picker):not(.chat-project) > [data-testid="preset-make-default"] { min-height: 44px; min-width: 44px; }
+  /* "New runs use …" takes its own row and wraps, whole. */
+  .preset-new-runs { flex: 1 1 100%; max-width: 100%; min-width: 0; overflow: visible; text-overflow: clip; white-space: normal; }
+}
+
+.preset-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.preset-new-row { flex: none; }
+.chat-bar .preset-picker { flex-wrap: wrap; max-width: 100%; }
+.chat-bar .preset-picker > .quiet { min-width: 0; overflow-wrap: anywhere; }
+
+/* Phone width: a link-style action is a tap target of at least 44 px. */
+@media (max-width: 599px) {
+  .link-button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+/* A refused action stays visible but cannot be used: greyed, no pointer, the reason in its title and description. */
+.link-button:disabled { color: var(--text-2); text-decoration: none; cursor: not-allowed; opacity: 0.7; }
+
+/* A phone: a card's action chip is a 52 graph unit target (44 px at the map's 0.85 floor); its chip is drawn the same size. */
+@media (max-width: 599px) {
+  /* The 52 target reaches 10 up over the card's foot, so the chip drawn in it (14 down) sits 4 under the border, above the edges'
+     turn halfway down the 64 gap. */
+  .map-card .node-actions { top: calc(100% - 10px); bottom: auto; left: -4px; }
+  .map-card .node-actions .node-action { flex: none; min-width: 52px; width: 52px; height: 52px; padding: 0; }
+  .node-action::before { inset: 14px 11px; }
+}
+
+/* A refused assistant write (Keep for this conversation, Save in a node's settings or gear, New agent, Edit, Use vN, Delete):
+   the control and its reason in one column, the reason a line of its own under it (caller-may.ts, RefusedNote.tsx). */
+:is(.preset-picker, .preset-new-row, .preset-version-line, .preset-detail .sheet-actions, .node-settings .sheet-actions, .node-gear .sheet-actions) > .refused-control {
+  display: inline-flex; flex-direction: column; align-items: flex-start; min-width: 0;
+}
+:is(.preset-picker, .preset-new-row, .preset-version-line, .preset-detail .sheet-actions, .node-settings .sheet-actions, .node-gear .sheet-actions) > .refused-control > .refused-line {
+  white-space: normal;
+}
+/* A phone: the detail's actions are full-width rows; a refused one keeps its full-width button with the reason under it. */
+@media (max-width: 599px) {
+  .preset-detail .sheet-actions > .refused-control { align-items: stretch; }
+  .preset-new-row > .refused-control { display: flex; align-items: stretch; }
+  .preset-detail .sheet-actions > .refused-control > button { min-height: 44px; }
+}

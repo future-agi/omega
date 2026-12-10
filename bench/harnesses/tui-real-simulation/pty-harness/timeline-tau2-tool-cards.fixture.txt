@@ -1,0 +1,25 @@
+✓ Risky shell commands and every file deletion always ask before running
+
+▌ you
+  Restore mobile data while roaming.
+
+▌ omega
+  ✓ Telecom User Check Network Status · done
+  ✓ Telecom Carrier Get Customer By Phone {"phone_number":"555-123-2002"} · done
+
+▌ omega
+  ✓ Telecom User Check Network Status · done
+  ✓ Telecom Carrier Get Customer By Phone {"phone_number":"555-123-2002"} · done
+
+▌ you
+  Yes, enable data roaming.
+
+▌ omega
+  ✓ Telecom User Toggle Roaming · done
+
+▌ omega
+  ✓ Telecom User Toggle Roaming · done
+  ✓ Telecom User Run Speed Test · done
+
+▌ omega
+  Everything is done.

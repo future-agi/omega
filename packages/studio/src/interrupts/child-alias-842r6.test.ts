@@ -1,0 +1,68 @@
+import { afterEach, expect, it } from "vitest";
+import { InMemoryWorkflowRunStore, workflowRunApprovalRequests, type AgentWorkflow, type JsonObject } from "@omega/core";
+import { withStudioToken, type StudioRunView } from "@omega/studio-protocol";
+import { startStudioServer, type StudioServerHandle } from "../server.js";
+
+const child: AgentWorkflow = {
+  id: "parallel-reviews", name: "Parallel reviews", outputNodeId: "result",
+  nodes: [
+    { id: "left", kind: "approval", config: { approvalId: "release", inputFrom: "input.left" } },
+    { id: "right", kind: "approval", config: { approvalId: "release", inputFrom: "input.right" } },
+    { id: "result", kind: "output" }
+  ],
+  edges: ["left", "right"].map(source => ({ id: `${source}-result`, source, target: "result", condition: { path: "output.kind", equals: "approval" } }))
+};
+const workflow: AgentWorkflow = {
+  id: "parent-review", name: "Parent review", outputNodeId: "review", edges: [],
+  nodes: [{ id: "review", kind: "workflow", config: { workflow: child as unknown as JsonObject } }]
+};
+
+let server: StudioServerHandle | undefined;
+afterEach(async () => { await server?.close(); server = undefined; });
+
+async function setup() {
+  const store = new InMemoryWorkflowRunStore();
+  server = await startStudioServer({ store, fixture: { workflow } });
+  const post = (path: string, body: unknown) => fetch(`${server!.url}/studio/v1${path}`, withStudioToken(server!.token, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  }));
+  const started = await post("/runs", { input: { left: "document A", right: "document B" } });
+  expect(started.status).toBe(200);
+  const run = await started.json() as StudioRunView;
+  expect(run.status).toBe("waiting");
+  const pending = async () => workflowRunApprovalRequests((await store.get(run.id))!);
+  const gates = await pending();
+  expect(gates).toMatchObject([
+    { approvalId: "review/release", id: expect.stringMatching(/^approval:v1:/), input: "document A" },
+    { approvalId: "review/release", id: expect.stringMatching(/^approval:v1:/), input: "document B" }
+  ]);
+  expect(gates[0]!.id).not.toBe(gates[1]!.id);
+  const resume = (checkpointId: string, workflowApprovals: JsonObject) => post(`/runs/${run.id}/resume`, { checkpointId, metadata: { workflowApprovals } });
+  return { gates, pending, resume };
+}
+
+it("resumes each child by its current bound ID without deciding its sibling", async () => {
+  const { gates: [left, right], pending, resume } = await setup();
+  const approved = await resume(left!.checkpointId, { [left!.id]: true });
+  expect(approved.status, await approved.clone().text()).toBe(200);
+  expect(await approved.json()).toMatchObject({ status: "waiting" });
+  const remaining = await pending();
+  expect(remaining).toMatchObject([{ approvalId: right!.approvalId, input: right!.input }]);
+  const [current] = remaining;
+  const rejected = await resume(current!.checkpointId, { [current!.id]: { approved: false, reason: "Hold document B" } });
+  expect(rejected.status, await rejected.clone().text()).toBe(200);
+  expect(await rejected.json()).toMatchObject({ status: "succeeded", output: { inputs: [
+    { nodeId: "left", approved: true, input: "document A" },
+    { nodeId: "right", approved: false, input: "document B", reason: "Hold document B" }
+  ] } });
+});
+
+it("refuses a shared child alias with both exact IDs in the Studio error", async () => {
+  const { gates, pending, resume } = await setup();
+  const refused = await resume(gates[0]!.checkpointId, { "review/release": true });
+  expect(refused.status).toBe(422);
+  const { error } = await refused.json();
+  expect(error.code).toBe("invalid_decision");
+  for (const { id } of gates) expect(error.message).toContain(id);
+  expect(await pending()).toEqual(gates);
+});

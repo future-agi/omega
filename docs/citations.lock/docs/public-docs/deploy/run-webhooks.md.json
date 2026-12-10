@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/deploy/run-webhooks.md": {
+      "packages/agent-server/src/serve/agent-server.ts:273-281": [{ "text": "// Read once, before anything starts: the secret file is removed and every channel's credentials are held/registered.", "sha": "01f591a0dd17" }],
+      "packages/agent-server/src/serve/agent-server.ts:274": [{ "text": "const runEvents = readServeRunEvents(options.env ?? process.env, { warn: (line) => { process.stderr.write(`${line}\\n`); } });", "sha": "4fdb2c1d9ca8" }],
+      "packages/agent-server/src/serve/agent-server.ts:339-342": [{ "text": "const worker = await StudioWorkerHost.start({", "sha": "d9efc8fbfd5d" }],
+      "packages/agent-server/src/serve/agent-server.ts:382-388": [{ "text": "devStore = await StudioDevStore.open({", "sha": "ae7b65d84cbb" }],
+      "packages/agent-server/src/serve/agent-server.ts:523-524": [{ "text": "const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });", "sha": "4c32ae74ee7f" }],
+      "packages/agent-server/src/serve/agent-server.ts:573-586": [{ "text": "pendingNotices = await sender?.flush(options.runEventsFlushMs ?? DEFAULT_RUN_EVENTS_FLUSH_MS);", "sha": "95ea9d231be6" }],
+      "packages/agent-server/src/serve/run-events/config.ts:105-118": [{ "text": "const notices: StudioRunEventsOptions = { environment, revision, ...(directOrigins === undefined ? {} : { directOrigins }) };", "sha": "901a8b7711cd" }],
+      "packages/agent-server/src/serve/run-events/config.ts:131-144": [{ "text": "function consumeSecretFile(file: string, unlink: (file: string) => void): SecretRead {", "sha": "ea173003565a" }],
+      "packages/agent-server/src/serve/run-events/config.ts:146-195": [{ "text": "/** Validate only after consumption and environment stripping; never expose parse errors or header values. */", "sha": "7e025c8342d8" }],
+      "packages/agent-server/src/serve/run-events/config.ts:197-213": [{ "text": "// Held notices. A wiring that gives the server an events address but no credential it can use (no key id, a secret file", "sha": "bd210586d2f2" }],
+      "packages/agent-server/src/serve/run-events/config.ts:27-34": [{ "text": "function callbackOrigins(value: string | undefined): readonly string[] {", "sha": "3ef3b29d61c8" }],
+      "packages/agent-server/src/serve/run-events/config.ts:74-126": [{ "text": "export function readServeRunEvents(env: NodeJS.ProcessEnv, options: ServeRunEventsReadOptions = {}): ServeRunEvents {", "sha": "15876ca638fd" }, { "text": "export function readServeRunEvents(env: NodeJS.ProcessEnv, options: ServeRunEventsReadOptions = {}): ServeRunEvents {", "sha": "15876ca638fd" }],
+      "packages/agent-server/src/serve/run-events/config.ts:98-109": [{ "text": "if (env.OMEGA_RUN_SOURCE === \"check\") return { state: \"check_run\" };", "sha": "00ad81452a24" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:16-28": [{ "text": "const IN_FLIGHT = 4;", "sha": "499b478ca9f9" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:213-221": [{ "text": "private async deliver(row: StudioRunNoticeRow, deadline: number | undefined): Promise<void> {", "sha": "4927ddae2a32" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:213-248": [{ "text": "private async deliver(row: StudioRunNoticeRow, deadline: number | undefined): Promise<void> {", "sha": "630409856c46" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:213-279": [{ "text": "private async deliver(row: StudioRunNoticeRow, deadline: number | undefined): Promise<void> {", "sha": "f8fc1e8871be" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:231-248": [{ "text": "const auth: Record<string, string> = direct ? (secret === \"\" ? {} : { \"x-omega-signature\": `sha256=${createHmac(\"sha256\", secret).update(row.body, \"utf8\").digest(\"hex\")}` })", "sha": "f2d4b47ea82d" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:260-301": [{ "text": "const now = new Date().toISOString();", "sha": "0b393653c191" }],
+      "packages/agent-server/src/serve/run-events/sender.ts:361-368": [{ "text": "/** Retry-After in seconds or as a date, at most 15 minutes; undefined when absent or unreadable. */", "sha": "6b05ee33af0d" }],
+      "packages/studio-protocol/src/run-notice.ts:120-198": [{ "text": "export function isStudioRunNoticeStatus(status: string): status is StudioRunNoticeStatus {", "sha": "293961b72738" }],
+      "packages/studio-protocol/src/run-notice.ts:129-159": [{ "text": "export function buildStudioRunNotice(facts: StudioRunNoticeFacts): StudioRunNotice {", "sha": "21ac14ba1542" }],
+      "packages/studio-protocol/src/run-notice.ts:129-165": [{ "text": "export function buildStudioRunNotice(facts: StudioRunNoticeFacts): StudioRunNotice {", "sha": "dc4be304dc02" }],
+      "packages/studio-protocol/src/run-notice.ts:191-198": [{ "text": "function noticeError(status: StudioRunNoticeStatus, interruptCode: StudioRunInterruptCode | undefined): StudioRunNoticeError | null {", "sha": "6f9a8df8ea35" }],
+      "packages/studio-protocol/src/thread.ts:430-436": [{ "text": "/**", "sha": "079f7277fda0" }],
+      "packages/studio-protocol/src/thread.ts:436-469": [{ "text": "readonly webhookContext?: StudioWebhookContext | null;", "sha": "6e42bc9e2da6" }],
+      "packages/studio-protocol/src/webhook.ts:11-88": [{ "text": "/** The longest `webhook` address, in characters. */", "sha": "7eab6578a991" }],
+      "packages/studio-protocol/src/webhook.ts:36-88": [{ "text": "const WEBHOOK_SENTENCE = \"webhook must be an https URL of at most 2048 characters, without credentials, spaces or a fragment, or a webhook endpoint id (whep_...).\";", "sha": "1fadc68beff7" }],
+      "packages/studio/src/threads/idempotency.ts:89-125": [{ "text": "/** Without an authorization binding, preserve the original method, path and canonical body hash. */", "sha": "5d7c416ab256" }],
+      "packages/studio/src/threads/run-start.ts:231-247": [{ "text": "const {", "sha": "da2db657d65f" }],
+      "packages/studio/src/threads/run-start.ts:512-536": [{ "text": "", "sha": "f60e235a7563" }],
+      "packages/studio/src/threads/run-start.ts:519-536": [{ "text": "*/", "sha": "f97136b42442" }],
+      "packages/studio/src/threads/run-start.ts:548-559": [{ "text": "", "sha": "c0746f4c9255" }]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/get-started/ways-to-run.md": {
+      "packages/core/src/framework.ts:1829-1834": [{ "text": "}", "sha": "7ebd030ac535" }],
+      "packages/core/src/framework.ts:2843": [{ "text": "*", "sha": "684888c0ebb1" }],
+      "packages/core/src/framework.ts:2941-2961": [{ "text": "* });", "sha": "1e06935a3268" }],
+      "packages/core/src/harness-os/sdk/define-agent-process.ts:82": [{ "text": "* Internal; use `HarnessHandle.defineAgentProcess(definition)` on the handle that", "sha": "32b17ce61520" }],
+      "packages/core/src/harness-os/sdk/types.ts:284-289": [{ "text": "/**", "sha": "4d69d17c7587" }],
+      "packages/core/src/runtime.ts:1686-1694": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/runtime.ts:1775-1784": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
+      "packages/core/src/runtime.ts:2095-2106": [{ "text": "*", "sha": "b91144dfd763" }]
+    }
+  }
+}

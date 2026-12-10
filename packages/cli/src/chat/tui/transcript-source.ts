@@ -1,0 +1,521 @@
+/**
+ * W2-03 — the transcript pager's source + `/copy`/`/raw` logic (pure; one concern: turning the
+ * LIVE Ink transcript plus the DURABLE session record into numbered, searchable, copyable
+ * entries). The Ink shell (`components/TranscriptPager.tsx`) and the App seam render/execute what
+ * this module computes:
+ *
+ *  - `buildTranscriptEntries` — merge: the durable record's user/assistant turns are the exact
+ *    RAW SOURCE (a collapsed `[pasted N lines…]` echo overlays to its full persisted payload);
+ *    live-only cards (tool output, system lines, slash echoes) weave in where they appear; saved
+ *    turns no longer on screen (cleared/older) are prepended — the record outlives the screen.
+ *  - `pagerLines` — flatten entries into display lines; tool cards keep their FULL output here
+ *    (retro-expand: the scrollback card truncates, the pager never does). Raw mode = verbatim,
+ *    unclassified source; default mode classifies lines (heading/code/bullet/quote) for tone.
+ *  - search (`searchMatches`/`stepMatch`) + scroll (`clampTop`/`centerOn`) helpers.
+ *  - `/copy [n]` + `/raw` parsing, copy-target resolution, the OSC-52 escape, the OS clipboard
+ *    bridge command table, and TRUE receipt copy for each delivery outcome.
+ */
+import type { TuiMessage, TuiRole } from "./types.js";
+
+// ---------------------------------------------------------------------------
+// Entries — what `/copy <n>` addresses and the pager numbers.
+// ---------------------------------------------------------------------------
+
+export interface TranscriptEntry {
+  /** 1-based entry number — the `n` in `/copy <n>`, shown on the pager's entry headers. */
+  readonly n: number;
+  readonly role: TuiRole;
+  /** Header label — role, or the tool card's name/state/detail/elapsed summary. */
+  readonly title: string;
+  /** The exact copy source: durable record content where matched, else the live text/output. */
+  readonly rawText: string;
+  /** "record" when the durable session record supplied the raw source; "live" otherwise. */
+  readonly source: "record" | "live";
+}
+
+export interface TranscriptSource {
+  readonly entries: readonly TranscriptEntry[];
+  /** True only when the durable record actually contributed content — header copy keys on it. */
+  readonly durableBacked: boolean;
+}
+
+/** A live user line that is a real TURN echo (not a slash/`!shell` line — those never persist). */
+function isTurnEcho(message: TuiMessage): boolean {
+  return (
+    message.role === "assistant" ||
+    (message.role === "user" && !message.text.startsWith("/") && !message.text.startsWith("!"))
+  );
+}
+
+/** Both standalone cards and group members copy their retained human-readable body. */
+function toolBodySource(tool: TuiMessage["tool"], fallback: string): string {
+  return tool?.output ?? fallback;
+}
+
+/** The tool card's one-line header: `tool ✓ name — detail 2.1s`. */
+function toolTitle(message: TuiMessage): string {
+  if (message.toolGroup !== undefined && message.toolGroup.length > 0) {
+    return `tool ✓ Explored · ${message.toolGroup.length} tools`;
+  }
+  const tool = message.tool;
+  if (tool === undefined) {
+    return "tool";
+  }
+  const glyph = tool.state === "ok" ? "✓" : tool.state === "failed" ? "✗" : "…";
+  const detail =
+    tool.detail !== undefined && tool.detail.length > 0
+      ? ` — ${tool.detail.length > 40 ? `${tool.detail.slice(0, 39)}…` : tool.detail}`
+      : "";
+  const elapsed = tool.elapsedMs !== undefined ? ` ${(tool.elapsedMs / 1000).toFixed(1)}s` : "";
+  return `tool ${glyph} ${tool.name}${detail}${elapsed}`;
+}
+
+/**
+ * Merge the live transcript with the durable record. Alignment runs BACKWARD from the newest
+ * turn: the live view shows the conversation's tail (a `/clear` empties the screen, never the
+ * record), so the record's most recent turns pair with the most recent live turn echoes. On a
+ * role mismatch the overlay stops (stay honest per-entry rather than guess); saved turns with no
+ * live echo left are prepended in record order.
+ */
+export function buildTranscriptEntries(
+  live: readonly TuiMessage[],
+  durable: readonly TuiMessage[] | undefined
+): TranscriptSource {
+  // OME-1102 — a restored `/compact` summary row is part of the record but not a turn: it takes no
+  // part in the turn alignment and is listed under its own label with the stored summary text.
+  const durableRows = (durable ?? []).filter((m) => m.compactionSummary !== undefined || m.role === "user" || m.role === "assistant");
+  const recordTurns = durableRows.filter((m) => m.compactionSummary === undefined);
+  const liveTurnIdx: number[] = [];
+  live.forEach((message, index) => {
+    if (isTurnEcho(message)) {
+      liveTurnIdx.push(index);
+    }
+  });
+  const rawByLiveIdx = new Map<number, string>();
+  let cursor = recordTurns.length - 1;
+  for (let i = liveTurnIdx.length - 1; i >= 0 && cursor >= 0; i -= 1) {
+    const liveMessage = live[liveTurnIdx[i]!]!;
+    if (recordTurns[cursor]!.role !== liveMessage.role) {
+      break; // alignment lost — later entries keep their live text, nothing is guessed
+    }
+    rawByLiveIdx.set(liveTurnIdx[i]!, recordTurns[cursor]!.text);
+    cursor -= 1;
+  }
+  const firstAligned = cursor + 1 < recordTurns.length ? durableRows.indexOf(recordTurns[cursor + 1]!) : durableRows.length;
+  const older = durableRows.slice(0, firstAligned);
+  const olderHasSummary = older.some((message) => message.compactionSummary !== undefined);
+  const entries: TranscriptEntry[] = [];
+  for (const message of older) {
+    const summary = message.compactionSummary;
+    entries.push(summary !== undefined
+      ? { n: entries.length + 1, role: "system", title: summary.label, rawText: summary.text, source: "record" }
+      : { n: entries.length + 1, role: message.role, title: message.role, rawText: message.text, source: "record" });
+  }
+  for (let i = 0; i < live.length; i += 1) {
+    const message = live[i]!;
+    // The record lists the summary row above; its repaint on screen is the same row.
+    if (message.compactionSummary !== undefined && olderHasSummary) continue;
+    if (message.compactionSummary !== undefined) {
+      entries.push({ n: entries.length + 1, role: "system", title: message.compactionSummary.label, rawText: message.compactionSummary.text, source: "live" });
+      continue;
+    }
+    if (message.role === "tool") {
+      entries.push({
+        n: entries.length + 1,
+        role: "tool",
+        title: toolTitle(message),
+        rawText: message.toolGroup !== undefined && message.toolGroup.length > 0
+          ? message.toolGroup
+              .map((tool) => {
+                const header = `${tool.name}${tool.detail !== undefined ? ` ${tool.detail}` : ""}${tool.summary !== undefined ? ` · ${tool.summary}` : ""}`;
+                const body = toolBodySource(tool, "");
+                return body.length > 0 ? `${header}\n${body}` : header;
+              })
+              .join("\n")
+          : toolBodySource(message.tool, message.text),
+        source: "live"
+      });
+      continue;
+    }
+    const raw = rawByLiveIdx.get(i);
+    entries.push({
+      n: entries.length + 1,
+      role: message.role,
+      title: message.role,
+      rawText: raw ?? message.text,
+      source: raw !== undefined ? "record" : "live"
+    });
+  }
+  return {
+    entries,
+    durableBacked: durable !== undefined && (rawByLiveIdx.size > 0 || older.length > 0)
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Display lines — the pager's scroll/search unit.
+// ---------------------------------------------------------------------------
+
+export type PagerLineKind = "header" | "body" | "heading" | "code" | "bullet" | "quote" | "blank";
+
+export interface PagerLine {
+  readonly text: string;
+  readonly kind: PagerLineKind;
+  /** The entry this line belongs to (headers + bodies) — separators have none. */
+  readonly entryN?: number;
+}
+
+/** Classify one markdown line for tone (default mode only — raw mode skips classification). */
+function classifyLine(text: string, inCode: boolean): PagerLineKind {
+  if (text.trim().length === 0) {
+    return "blank";
+  }
+  if (inCode) {
+    return "code";
+  }
+  if (/^#{1,6}\s/.test(text)) {
+    return "heading";
+  }
+  if (/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(text)) {
+    return "bullet";
+  }
+  if (text.startsWith(">")) {
+    return "quote";
+  }
+  return "body";
+}
+
+/**
+ * Flatten entries into display lines: a numbered header per entry, then its FULL body (tool cards
+ * included — the retro-expand promise), a blank separator between entries. `raw` renders every
+ * body line verbatim + unclassified (exact source, no tone styling).
+ */
+export function pagerLines(entries: readonly TranscriptEntry[], raw: boolean): readonly PagerLine[] {
+  const lines: PagerLine[] = [];
+  for (const entry of entries) {
+    if (lines.length > 0) {
+      lines.push({ text: "", kind: "blank" });
+    }
+    lines.push({
+      text: `── ${entry.n} · ${entry.title}${entry.source === "record" ? " · saved" : ""} ──`,
+      kind: "header",
+      entryN: entry.n
+    });
+    let inCode = false;
+    for (const bodyLine of entry.rawText.split("\n")) {
+      if (raw) {
+        lines.push({ text: bodyLine, kind: "body", entryN: entry.n });
+        continue;
+      }
+      const fence = /^\s*(```|~~~)/.test(bodyLine);
+      const kind = fence ? "code" : classifyLine(bodyLine, inCode);
+      if (fence) {
+        inCode = !inCode;
+      }
+      lines.push({ text: bodyLine, kind, entryN: entry.n });
+    }
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// Search + scroll.
+// ---------------------------------------------------------------------------
+
+/** Case-insensitive substring search over display lines → matching line indexes, in order. */
+export function searchMatches(lines: readonly PagerLine[], query: string): readonly number[] {
+  const q = query.trim().toLowerCase();
+  if (q.length === 0) {
+    return [];
+  }
+  const matches: number[] = [];
+  lines.forEach((line, index) => {
+    if (line.text.toLowerCase().includes(q)) {
+      matches.push(index);
+    }
+  });
+  return matches;
+}
+
+/** Step the current match (index INTO `matches`) forward/backward, wrapping at the ends. */
+export function stepMatch(
+  matches: readonly number[],
+  current: number | undefined,
+  direction: 1 | -1
+): number | undefined {
+  if (matches.length === 0) {
+    return undefined;
+  }
+  if (current === undefined || current < 0 || current >= matches.length) {
+    return direction === 1 ? 0 : matches.length - 1;
+  }
+  const next = current + direction;
+  if (next < 0) {
+    return matches.length - 1;
+  }
+  return next >= matches.length ? 0 : next;
+}
+
+/** The first match at/after a display line (wraps to the first match) — where `/` lands. */
+export function firstMatchAtOrAfter(matches: readonly number[], line: number): number | undefined {
+  for (let i = 0; i < matches.length; i += 1) {
+    if (matches[i]! >= line) {
+      return i;
+    }
+  }
+  return matches.length > 0 ? 0 : undefined;
+}
+
+/** Clamp a scroll top so the viewport never runs past either end. */
+export function clampTop(top: number, totalLines: number, viewport: number): number {
+  return Math.max(0, Math.min(top, Math.max(0, totalLines - viewport)));
+}
+
+/** A scroll top that centers `line` in the viewport (clamped). */
+export function centerOn(line: number, totalLines: number, viewport: number): number {
+  return clampTop(line - Math.floor(viewport / 2), totalLines, viewport);
+}
+
+// ---------------------------------------------------------------------------
+// `/copy [n]` + `/raw` — parsing, target resolution, delivery, TRUE receipts.
+// ---------------------------------------------------------------------------
+
+export type TuiPagerCommand =
+  | { readonly kind: "copy"; readonly ordinal?: number; readonly json?: true }
+  | { readonly kind: "copy-invalid"; readonly args: string }
+  | { readonly kind: "raw"; readonly mode: "on" | "off" | "toggle" | "status"; readonly json?: true }
+  | { readonly kind: "raw-invalid"; readonly args: string };
+
+/**
+ * Recognize the TUI-native `/copy [n] [--json]` and `/raw [on|off|status] [--json]` lines (anything
+ * else → undefined). Arguments are parsed, never guessed: `--json` is a receipt flag (it asks to be
+ * TOLD, so a bare `/raw --json` reports and does not flip), and an argument outside the grammar is
+ * `*-invalid`, which the App refuses without touching anything. Every non-on/off argument used to
+ * toggle raw mode, and `/copy --json` — the backend's documented example — got a usage error.
+ */
+export function parsePagerCommand(line: string): TuiPagerCommand | undefined {
+  const trimmed = line.trim();
+  const parts = trimmed.split(/\s+/);
+  const token = parts[0]?.toLowerCase();
+  const configRaw = parseConfigRawAssignment(token, parts.slice(1));
+  if (configRaw !== undefined) {
+    return configRaw;
+  }
+  if (token !== "/raw" && token !== "/copy") {
+    return undefined;
+  }
+  const args = parts.slice(1);
+  const json = args.some((arg) => arg.toLowerCase() === "--json");
+  const values = args.filter((arg) => arg.toLowerCase() !== "--json");
+  const jsonField = json ? { json: true as const } : {};
+  if (token === "/raw") {
+    if (values.length === 0) {
+      return { kind: "raw", mode: json ? "status" : "toggle", ...jsonField };
+    }
+    const arg = values.length === 1 ? values[0]!.toLowerCase() : "";
+    if (arg === "on" || arg === "off" || arg === "status" || arg === "toggle") {
+      return { kind: "raw", mode: arg, ...jsonField };
+    }
+    return { kind: "raw-invalid", args: args.join(" ") };
+  }
+  if (values.length === 0) {
+    return { kind: "copy", ...jsonField };
+  }
+  if (values.length === 1 && /^[1-9]\d*$/.test(values[0]!)) {
+    return { kind: "copy", ordinal: Number(values[0]), ...jsonField };
+  }
+  return { kind: "copy-invalid", args: args.join(" ") };
+}
+
+/**
+ * OT-FIX-TUI-2 — `/config raw=on|off` (and `/settings raw=…`), a single assignment with an on/off word, is
+ * the same switch as `/raw on|off`, so the App runs it through the same handler (it used to refuse with a
+ * usage line while `/config theme=` and `vim=` worked). Any other `/config` line is not a pager command:
+ * undefined, and the slash router answers it (a mixed or malformed display assignment gets its usage hint).
+ */
+function parseConfigRawAssignment(token: string | undefined, args: readonly string[]): TuiPagerCommand | undefined {
+  if (token !== "/config" && token !== "/settings") {
+    return undefined;
+  }
+  const json = args.some((arg) => arg.toLowerCase() === "--json");
+  const values = args.filter((arg) => arg.toLowerCase() !== "--json");
+  const match = values.length === 1 ? /^raw=(.+)$/i.exec(values[0]!) : null;
+  if (match === null) {
+    return undefined;
+  }
+  const word = match[1]!.toLowerCase();
+  const mode = CONFIG_RAW_ON_WORDS.has(word) ? "on" : CONFIG_RAW_OFF_WORDS.has(word) ? "off" : undefined;
+  return mode === undefined ? undefined : { kind: "raw", mode, ...(json ? { json: true as const } : {}) };
+}
+/** The on/off words `/config` takes for a display switch (the slash router's SWITCH_ON_WORDS / SWITCH_OFF_WORDS). */
+const CONFIG_RAW_ON_WORDS: ReadonlySet<string> = new Set(["on", "enable", "enabled", "true", "yes"]);
+const CONFIG_RAW_OFF_WORDS: ReadonlySet<string> = new Set(["off", "disable", "disabled", "false", "no", "none"]);
+
+export type CopyTargetResult =
+  | { readonly ok: true; readonly entry: TranscriptEntry }
+  | { readonly ok: false; readonly reason: string };
+
+/** `n` → that pager entry; bare `/copy` → the newest non-empty assistant reply. */
+export function resolveCopyTarget(
+  entries: readonly TranscriptEntry[],
+  ordinal?: number
+): CopyTargetResult {
+  if (ordinal !== undefined) {
+    const entry = entries[ordinal - 1];
+    if (entry === undefined) {
+      const range = entries.length === 0 ? "the transcript is empty" : `entries run 1–${entries.length}`;
+      return { ok: false, reason: `nothing at entry ${ordinal} — ${range} (Ctrl-T shows the numbers)` };
+    }
+    if (entry.rawText.length === 0) {
+      return { ok: false, reason: `entry ${ordinal} (${entry.title}) is empty — nothing to copy` };
+    }
+    return { ok: true, entry };
+  }
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i]!;
+    if (entry.role === "assistant" && entry.rawText.length > 0) {
+      return { ok: true, entry };
+    }
+  }
+  return { ok: false, reason: "nothing to copy yet — no assistant reply in this transcript" };
+}
+
+/**
+ * The largest text the OSC-52 escape carries reliably (~75k base64 chars is the common
+ * terminal/tmux sequence cap); larger copies rely on the OS clipboard bridge alone.
+ */
+export const OSC52_MAX_TEXT_BYTES = 56000;
+
+/** The OSC-52 set-clipboard escape (SSH/tmux-safe), or undefined when the text is over the cap. */
+export function osc52Sequence(text: string): string | undefined {
+  if (Buffer.byteLength(text, "utf8") > OSC52_MAX_TEXT_BYTES) {
+    return undefined;
+  }
+  return `\u001b]52;c;${Buffer.from(text, "utf8").toString("base64")}\u0007`;
+}
+
+export interface ClipboardWriteCommand {
+  readonly cmd: string;
+  readonly args: readonly string[];
+}
+
+/** The OS clipboard bridges to try (in order) on each platform — stdin carries the text. */
+export function clipboardWriteCommands(platform: NodeJS.Platform): readonly ClipboardWriteCommand[] {
+  if (platform === "darwin") {
+    return [{ cmd: "pbcopy", args: [] }];
+  }
+  if (platform === "win32") {
+    return [{ cmd: "clip", args: [] }];
+  }
+  return [
+    { cmd: "wl-copy", args: [] },
+    { cmd: "xclip", args: ["-selection", "clipboard"] },
+    { cmd: "xsel", args: ["--clipboard", "--input"] }
+  ];
+}
+
+/** How the copy actually landed — the receipt states exactly this, never more. */
+export type CopyDelivery = "clipboard" | "osc52" | "none";
+
+export function copyReceiptLine(entry: TranscriptEntry, delivery: CopyDelivery): string {
+  const what = `entry ${entry.n} (${entry.title} · ${entry.rawText.length} chars${
+    entry.source === "record" ? " · exact saved source" : ""
+  })`;
+  if (delivery === "clipboard") {
+    return `✓ copied ${what} to the clipboard`;
+  }
+  if (delivery === "osc52") {
+    return `↗ sent ${what} via the terminal's OSC-52 escape — no local clipboard bridge found; terminals that support OSC-52 place it on your clipboard`;
+  }
+  return `✗ couldn't copy ${what} — no clipboard bridge (pbcopy/xclip/…) and it exceeds the OSC-52 escape cap (${OSC52_MAX_TEXT_BYTES} bytes)`;
+}
+
+/** `/raw` receipt — scoped to the surface it really changes (the Ctrl-T pager). */
+export function rawModeReceipt(on: boolean): string {
+  return on
+    ? "raw mode ON — the transcript pager (Ctrl-T) now shows exact, unstyled source · /raw again restores formatting"
+    : "raw mode off — the transcript pager (Ctrl-T) styles headings/code again";
+}
+
+/** `/raw status` — what raw mode is right now, with no change made. */
+export function rawModeStatusLine(on: boolean): string {
+  return on
+    ? "raw mode is on: the transcript pager (Ctrl-T) shows exact, unstyled source · /raw off restores formatting"
+    : "raw mode is off: the transcript pager (Ctrl-T) styles headings/code · /raw on shows exact source";
+}
+
+/** `/raw … --json` — the pager's raw state (this screen's own setting), and whether this line changed it. */
+export function rawModeJson(on: boolean, changed: boolean): string {
+  return JSON.stringify({ raw: { on, changed, surface: "transcript-pager", command: "/raw --json" } });
+}
+
+/**
+ * `/copy [n] --json` — the backend's `omega-chat-copy/v0` receipt shape, stating what THIS screen's
+ * copy actually did: which pager entry, and which route carried it (`clipboard` = an OS bridge took
+ * it; `osc52` = the escape was sent, which the terminal may or may not honour; `none` = nothing).
+ */
+export function copyReceiptJson(
+  target: CopyTargetResult,
+  delivery: CopyDelivery | undefined,
+  ordinal: number | undefined
+): string {
+  const command = ordinal === undefined ? "/copy --json" : `/copy ${ordinal} --json`;
+  const targetKind = ordinal === undefined ? "assistant_reply" : "transcript_entry";
+  if (!target.ok) {
+    return JSON.stringify({
+      copy: {
+        protocol: "omega-chat-copy/v0",
+        command,
+        ok: false,
+        status: "empty",
+        target: targetKind,
+        ...(ordinal !== undefined ? { entry: ordinal } : {}),
+        reason: target.reason,
+        copiedToClipboard: false,
+        fallbackReady: false,
+        modelTurn: false
+      }
+    });
+  }
+  const landed = delivery === "clipboard" || delivery === "osc52";
+  return JSON.stringify({
+    copy: {
+      protocol: "omega-chat-copy/v0",
+      command,
+      ok: landed,
+      status: landed ? "copied" : "failed",
+      target: targetKind,
+      entry: target.entry.n,
+      role: target.entry.role,
+      chars: target.entry.rawText.length,
+      ...(delivery !== undefined ? { delivery } : {}),
+      ...(landed ? {} : { reason: "clipboard_unavailable" }),
+      copiedToClipboard: delivery === "clipboard",
+      fallbackReady: false,
+      modelTurn: false
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pager chrome copy (pure so the header/footer claims stay testable + true).
+// ---------------------------------------------------------------------------
+
+export function pagerHeaderLine(source: TranscriptSource, raw: boolean): string {
+  const count = `${source.entries.length} ${source.entries.length === 1 ? "entry" : "entries"}`;
+  const provenance = source.durableBacked
+    ? "from the saved session record"
+    : "live view — nothing in the saved record yet";
+  return `transcript · ${count} · ${provenance}${raw ? " · RAW" : ""}`;
+}
+
+export function pagerPositionLine(top: number, viewport: number, totalLines: number): string {
+  if (totalLines === 0) {
+    return "empty";
+  }
+  return `lines ${top + 1}–${Math.min(totalLines, top + viewport)} of ${totalLines}`;
+}
+
+export function pagerFooterHint(): string {
+  return "j/k scroll · g/G ends · / search · n/N matches · r raw · /copy <n> copies · q close";
+}

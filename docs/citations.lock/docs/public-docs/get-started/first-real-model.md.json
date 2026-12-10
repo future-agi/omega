@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/get-started/first-real-model.md": {
+      "packages/core/src/default-trace-sink.ts:160-193": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "07fe2bc31083" }],
+      "packages/core/src/framework.ts:2950-2954": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
+      "packages/core/src/model-list-prices.ts:107-114": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
+      "packages/core/src/model-spec-routes.ts:33-98": [{ "text": "/** `ollama:<model>`: Ollama's native `/api/chat` on `OLLAMA_HOST` (default `http://localhost:11434`); `OLLAMA_API_KEY` for ollama.com. */", "sha": "afb50183e68a" }],
+      "packages/core/src/models.ts:1117-1119": [{ "text": "}", "sha": "996cc78a4b5b" }],
+      "packages/core/src/models.ts:6807-6817": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
+      "packages/core/src/models.ts:6862-6863": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
+      "packages/core/src/models.ts:7027-7040": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
+      "packages/core/src/models.ts:7079-7084": [{ "text": "", "sha": "bf065fb4c367" }],
+      "packages/core/src/models.ts:740-777": [{ "text": "readonly provider?: {", "sha": "985698a89931" }],
+      "packages/core/src/models.ts:9927-9940": [{ "text": "// A catalog model that reads images gets a tool's screenshot through the user-message bridge.", "sha": "e1ca8c674702" }],
+      "packages/core/src/models.ts:9950-9956": [{ "text": "* Whether {@link createProviderFromModel} routes `vendor:` by hand (`anthropic:`, `claude:` and the", "sha": "68a34cfc4de8" }],
+      "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
+      "packages/core/src/one-key-gateway.ts:902-926": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "c5d1701e8165" }],
+      "packages/core/src/open-router-options.ts:162-380": [{ "text": "export function openRouterBody(baseUrl: string, input: unknown, request?: ModelRequest): JsonObject {", "sha": "7487970b712b" }],
+      "packages/core/src/runtime.ts:1686-1694": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
+      "packages/core/src/spend-budget.ts:107-108": [{ "text": "const BUILT_IN_LIST_PRICES = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);", "sha": "3d443cfb45cc" }],
+      "packages/core/src/vertex-credentials.ts:3-18": [{ "text": "export const VERTEX_CREDENTIAL_ENV_KEYS = [", "sha": "8084985d4df3" }]
+    }
+  }
+}

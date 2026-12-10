@@ -1,0 +1,44 @@
+▌ you
+  Run eighteen distinct shell checks.
+
+▌ omega
+  ⠋ Shell · printf step-01 (0s)
+  ✓ Shell printf step-01 · exit 0 · step-01
+  ⠋ Shell · printf step-02 (0s)
+  ✓ Shell printf step-02 · exit 0 · step-02
+  ⠋ Shell · printf step-03 (0s)
+  ✓ Shell printf step-03 · exit 0 · step-03
+  ⠋ Shell · printf step-04 (0s)
+  ✓ Shell printf step-04 · exit 0 · step-04
+  ⠋ Shell · printf step-05 (0s)
+  ✓ Shell printf step-05 · exit 0 · step-05
+  ⠋ Shell · printf step-06 (0s)
+  ✓ Shell printf step-06 · exit 0 · step-06
+  ⠋ Shell · printf step-07 (0s)
+  ✓ Shell printf step-07 · exit 0 · step-07
+  ⠋ Shell · printf step-08 (0s)
+  ✓ Shell printf step-08 · exit 0 · step-08
+  ⠋ Shell · printf step-09 (0s)
+  ✓ Shell printf step-09 · exit 0 · step-09
+  ⠋ Shell · printf step-10 (0s)
+  ✓ Shell printf step-10 · exit 0 · step-10
+  ⠋ Shell · printf step-11 (0s)
+  ✓ Shell printf step-11 · exit 0 · step-11
+  ⠋ Shell · printf step-12 (0s)
+  ✓ Shell printf step-12 · exit 0 · step-12
+  ⠋ Shell · printf step-13 (0s)
+  ✓ Shell printf step-13 · exit 0 · step-13
+  ⠋ Shell · printf step-14 (0s)
+  ✓ Shell printf step-14 · exit 0 · step-14
+  ⠋ Shell · printf step-15 (0s)
+  ✓ Shell printf step-15 · exit 0 · step-15
+  ⠋ Shell · printf step-16 (0s)
+  ✓ Shell printf step-16 · exit 0 · step-16
+  ⠋ Shell · printf step-17 (0s)
+  ✓ Shell printf step-17 · exit 0 · step-17
+  ⠋ Shell · printf step-18 (0s)
+  ✓ Shell printf step-18 · exit 0 · step-18
+  ✓ Explored 18 shells · (0.9s)
+
+▌ omega
+  18 successful invocations. OMEGA_18_TOOL_TRACE_OK

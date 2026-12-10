@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools==75.8.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omega-client"
+version = "1.0.0"
+description = "Zero-dependency Python 3.10+ synchronous and asyncio client for Omega deployments."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+authors = [
+  { name = "Future AGI", email = "oss@futureagi.com" }
+]
+requires-python = ">=3.10"
+keywords = ["omega", "agents", "future-agi", "ai", "client", "streaming"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Typing :: Typed"
+]
+
+[project.optional-dependencies]
+langgraph = ["langgraph==1.2.22"]
+
+[project.urls]
+Homepage = "https://futureagi.com"
+Repository = "https://github.com/future-agi/omega"
+Documentation = "https://github.com/future-agi/omega/tree/main/sdks/python/omega_client"
+
+[tool.setuptools.package-data]
+omega_client = ["py.typed", "_connector_catalog_data.json.gz"]

@@ -1,0 +1,117 @@
+# Use tools with models without tool calling
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/models/react-text-tools.ts evidence=ci applies-to=sdk -->
+
+Let a model that cannot call tools natively use your tools, by teaching it a text format the runtime turns into tool calls.
+
+## When to use
+
+- **An Ollama, vLLM or TGI model has no tool support.** The server answers with plain text only ([steps](#steps); see also [Use a local model](use-a-local-model.md)).
+- **A model prints a tool call as text** instead of sending a call.
+
+## When not to use
+
+- **The model calls tools natively.** The wrapper passes such a request through untouched when the provider declares `toolCalling` as `yes` (and `onlyWhenNoNativeTools` is left on), so wrapping it adds nothing.
+- **You need streaming.** The wrapper answers through `generate` only.
+
+## Before you start
+
+- A built checkout: [Installation](../../get-started/installation.md).
+- A provider for the model. The check below uses a scripted stand-in and needs no server.
+
+## Steps
+
+<!-- steps -->
+### Wrap the provider
+
+`withTextToolCalling` takes the model's provider and returns one with the same id. The scripted replies stand in for a model that follows the format:
+
+<!-- include: examples/docs/how-to/models/react-text-tools.ts#L24-L27 -->
+```ts
+  const model = withTextToolCalling(scriptedLocalModel([
+    "Thought: I need the price.\nAction: lookup_price\nAction Input: {\"item\": \"widget\"}", // (1)
+    "Thought: I have it.\nFinal Answer: One widget costs $10."
+  ]));
+```
+
+<!-- annotations -->
+1. The model writes `Action` and `Action Input` lines. The wrapper turns them into one tool call.
+
+### Register the wrapped provider and run
+
+The agent names the model and lists its tools as usual:
+
+<!-- include: examples/docs/how-to/models/react-text-tools.ts#L28-L34 -->
+```ts
+  const app = createOmega({
+    providers: [model], // (1)
+    tools: [lookupPrice],
+    agents: [{ id: "pricing", name: "Pricing", instructions: "Use lookup_price, then reply with the price.", model: "local-text-model", tools: ["lookup_price"] }]
+  });
+  const result = await app.run("pricing", "How much is one widget?");
+  console.log(result.content);
+```
+
+<!-- annotations -->
+1. Register the wrapped provider, not the bare one. The runtime runs the tool and sends the result back as an `Observation:` line.
+<!-- /steps -->
+
+## What the model sees
+
+The wrapper prepends a prompt to the system message. It lists each tool's name, description and JSON input schema, then asks for this format:
+
+```text
+Thought: why you need the tool
+Action: the tool name
+Action Input: a JSON object with the tool's arguments
+```
+
+When the model has the answer it writes `Final Answer:`. A tool result comes back as a user message that starts with `Observation:`, cut at `maxObservationChars` with a `[truncated]` marker. A reply that has an `Action` and a `Final Answer` together, names an unknown tool, or has an `Action Input` that is not valid is sent back with a short corrective message, up to `maxParseRetries` times. Then the call fails with a `ReActParseError`.
+
+A request that offers no tool, such as the runtime's tool-free answer after `maxTurns` (`toolChoice: "none"`), gets no prompt and its reply is not parsed: the `Final Answer:` section, or else the reply text, is the answer.
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `promptTemplate` | built-in text | Replaces the prompt. It must hold the `{tools}` and `{tool_names}` slots. |
+| `stopSequences` | `["\nObservation:"]` | Stop sequences sent with each call, placed before the request's (at most four). `[]` sends none. |
+| `maxParseRetries` | `2` | Re-asks after a reply that does not parse, 0 to 5. |
+| `maxObservationChars` | `16000` | The most characters of one tool result sent back. |
+| `onlyWhenNoNativeTools` | `true` | Pass the request through untouched when the provider declares native tool calling. |
+| `includeWriteTools` | `true` | Offer tools annotated `destructive: true`. `false` leaves them out. |
+
+A boolean option that is not `true` or `false` throws a `TypeError` that names the option. Any other value of the wrong type or range throws a `RangeError` that names the option. Inherited fields of the options object are ignored.
+
+## Approval
+
+Every tool you give the agent is offered to the model, including tools annotated `destructive: true`. The wrapper runs no tool itself. A call it returns goes through the runtime's usual approval, policy and budgets, so a destructive tool still asks first. Set `includeWriteTools: false` to keep tools annotated `destructive: true` away from a model that follows the format loosely.
+
+## Check that it works
+
+The test runs the example against the scripted model, with no server:
+
+<!-- verified-by: examples/docs/how-to/models/react-text-tools.test.ts -->
+```bash
+node --import tsx examples/docs/how-to/models/react-text-tools.ts
+```
+
+<!-- output-of: node --import tsx examples/docs/how-to/models/react-text-tools.ts -->
+```text
+One widget costs $10.
+```
+
+## Errors
+
+`ReActParseError` has a `code` and two counts, `length` and `attempts`. The message is fixed text: the model's reply, the tool input and the observations are not in it. The codes are `no_action_or_final`, `both_action_and_final`, `unknown_tool`, `invalid_action_input` and `too_long` (a reply over 64,000 characters).
+
+## If something goes wrong
+
+- **`ReActParseError` with `no_action_or_final`.** The model does not follow the format. Try a larger model, or pass a `promptTemplate` with an example in the model's own style.
+- **The run stops with a tool refusal.** The runtime asked for approval and none was given: see [Require approval](../tools/require-approval.md).
+
+## Related
+
+<!-- cards -->
+- [Use a local model](use-a-local-model.md): point an agent at Ollama, LM Studio or vLLM.
+- [Fall back between models](fall-back-between-models.md): wrap more than one provider.
+<!-- /cards -->

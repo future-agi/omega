@@ -1,0 +1,12 @@
+{
+  "mcpServers": [
+    {
+      "name": "tracker",
+      "command": "node",
+      "args": ["/path/to/tracker-server.ts"],
+      "env": { "TRACKER_FILE": "/path/to/tracker.json" },
+      "trusted": true,
+      "disabledTools": ["close_issue"]
+    }
+  ]
+}

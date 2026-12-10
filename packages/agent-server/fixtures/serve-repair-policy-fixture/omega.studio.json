@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../studio-protocol/openapi/omega.studio.schema.json",
+  "name": "serve-repair-policy-fixture",
+  "entries": [
+    {
+      "id": "advise",
+      "kind": "workflow",
+      "module": "./entries/advise.ts",
+      "export": "workflow",
+      "label": "Advise"
+    }
+  ]
+}

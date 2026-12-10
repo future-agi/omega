@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/protocols/runtime-adapters.md": {
+      "packages/cli/src/family-inventories/runtime-adapter.ts:15-35": [{ "text": "lines: [", "sha": "bdfd263de83e" }],
+      "packages/cli/src/release-command.ts:1739-1744": [{ "text": "const adapterSelectors = valuesAfter(args, \"--runtime-adapter\")", "sha": "605d123d36ee" }],
+      "packages/cli/src/runtime-adapter-command.ts:1124-1150": [{ "text": "function runtimeAdapterCredentialProviderFromArgs(", "sha": "b970b50ace3c" }],
+      "packages/cli/src/runtime-adapter-command.ts:594": [{ "text": "assertRuntimeAdapterDispatchAllowed({", "sha": "7deec7fd9669" }],
+      "packages/cli/src/runtime-adapter-command.ts:594-624": [{ "text": "assertRuntimeAdapterDispatchAllowed({", "sha": "b90d38454dd9" }],
+      "packages/cli/src/runtime-adapter-command.ts:648-669": [{ "text": "if (dispatch.response.blocked === true) {", "sha": "0d797688bbc1" }],
+      "packages/cli/src/runtime-adapter-command.ts:989-1006": [{ "text": "function assertRuntimeAdapterManifestFileDeclares(raw: JsonObject): void {", "sha": "32cc8f5ebc8e" }],
+      "packages/core/src/runtime-adapter-dispatch-guard.ts:90-124": [{ "text": "export function evaluateRuntimeAdapterDispatchAdmission(", "sha": "6605b1e8ed61" }],
+      "packages/core/src/runtime-adapters.ts:1050-1097": [{ "text": "const responseBody = parseRuntimeAdapterBridgeResponseBody(responseText);", "sha": "05531fe95547" }],
+      "packages/core/src/runtime-adapters.ts:1050-1108": [{ "text": "const responseBody = parseRuntimeAdapterBridgeResponseBody(responseText);", "sha": "60aebc0fc507" }],
+      "packages/core/src/runtime-adapters.ts:1109-1147": [{ "text": "} catch (error) {", "sha": "6fa717e55e9e" }],
+      "packages/core/src/runtime-adapters.ts:1154-1157": [{ "text": "const endpoint = runtimeAdapterStatusEndpoint(manifest, invocation, options.endpoint);", "sha": "eae4b7f83c1b" }],
+      "packages/core/src/runtime-adapters.ts:1206-1264": [{ "text": "const responseBody = parseRuntimeAdapterBridgeResponseBody(responseText);", "sha": "982c0cb388ba" }],
+      "packages/core/src/runtime-adapters.ts:1459": [{ "text": "export class FileOmegaRuntimeAdapterRegistry implements OmegaRuntimeAdapterRegistry {", "sha": "71c0206de9e2" }],
+      "packages/core/src/runtime-adapters.ts:2293-2298": [{ "text": "function latestRuntimeAdapterLifecycleRecord(", "sha": "a341249b9a05" }],
+      "packages/core/src/runtime-adapters.ts:2352-2358": [{ "text": "function sortedRuntimeAdapterLifecycleRecords<T extends OmegaRuntimeAdapterLifecycleRecord>(records: readonly T[]): T[] {", "sha": "72e34e4fa3b5" }],
+      "packages/core/src/runtime-adapters.ts:2584-2586": [{ "text": "function isTerminalRuntimeAdapterInvocationStatus(status: OmegaRuntimeAdapterInvocationStatus): boolean {", "sha": "75524311a345" }],
+      "packages/core/src/runtime-adapters.ts:2599-2613": [{ "text": "function runtimeAdapterStatusEndpoint(", "sha": "1745163060d5" }],
+      "packages/core/src/runtime-adapters.ts:2615-2629": [{ "text": "function runtimeAdapterInvocationOutputFromResponseBody(value: JsonValue | undefined): OmegaRuntimeAdapterInvocation[\"output\"] | undefined {", "sha": "a01ca088dae3" }],
+      "packages/core/src/runtime-adapters.ts:2796-2808": [{ "text": "function runtimeAdapterCredentialSecretReference(ref: string): OmegaSecretReference {", "sha": "aadea408fc32" }],
+      "packages/core/src/runtime-adapters.ts:39": [{ "text": "export const OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL = \"omega-runtime-adapter-bridge/v0\" as const;", "sha": "c0f12063bd8c" }],
+      "packages/core/src/runtime-adapters.ts:563-582": [{ "text": "export function assertOmegaRuntimeAdapterManifestEnums(input: {", "sha": "30fa1012d369" }],
+      "packages/core/src/runtime-adapters.ts:584-621": [{ "text": "export function createOmegaRuntimeAdapterManifest(input: CreateOmegaRuntimeAdapterManifestInput): OmegaRuntimeAdapterManifest {", "sha": "fc0e8d3b00d1" }],
+      "packages/core/src/runtime-adapters.ts:73": [{ "text": "export type OmegaRuntimeAdapterInvocationStatus = \"proposed\" | \"accepted\" | \"running\" | \"waiting\" | \"succeeded\" | \"failed\" | \"cancelled\" | \"timed_out\";", "sha": "26399900ef61" }],
+      "packages/core/src/runtime-adapters.ts:941-1147": [{ "text": "export async function dispatchOmegaRuntimeAdapterBridge(", "sha": "3afea77f9694" }],
+      "packages/core/src/runtime-adapters.ts:949-952": [{ "text": "const endpoint = options.endpoint ?? manifest.endpoint;", "sha": "c20bd0ca890d" }],
+      "packages/core/src/runtime-adapters.ts:969-996": [{ "text": "const request = cleanObject({", "sha": "15410befe44e" }],
+      "packages/core/src/runtime-adapters.ts:997-1036": [{ "text": "if (credentials.blocked) {", "sha": "ad41c86e8598" }]
+    }
+  }
+}

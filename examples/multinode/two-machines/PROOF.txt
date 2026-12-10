@@ -1,0 +1,55 @@
+# Two-machine proof, value-free log of the run (rig lanes main-fidep-ki102-a5 and -b5, pair fd0599, 2026-11-20, Core 8aa1a48f)
+# Host A log, then host B log. Timestamps are UTC. No token, address or credential appears.
+
+05:58:23Z [A] ROLE A start (peer is B)
+05:58:27Z [A] EGRESS-CHECK 1.1.1.1:443 denied
+05:58:31Z [A] EGRESS-CHECK 8.8.8.8:53 denied
+05:58:31Z [A] EGRESS-NOTE 169.254.169.254:80 reachable: the GCE metadata server is link-local and outside VPC firewall rules (true of every rig VM; not counted)
+05:58:31Z [A] EGRESS-DENIED-OK outside targets (3)
+05:58:39Z [A] docker images: node:22-bookworm-slim node:22-alpine postgres:16 redis:7-alpine postgres:16-alpine clickhouse/clickhouse-server:25.3-alpine ghcr.io/coollabsio/minio:RELEASE.202
+05:58:39Z [A] postgres up on tcp:7419, control table made
+05:58:40Z [A] node-a READY on 127.0.0.1:8081
+05:58:47Z [A] peer B reported in over the network (its address is not recorded here)
+05:58:51Z [A] EGRESS-CHECK peer:22 denied
+05:58:55Z [A] EGRESS-CHECK peer:7420 denied
+05:58:59Z [A] EGRESS-CHECK peer:8080 denied
+05:58:59Z [A] EGRESS-DENIED-OK peer other ports (3)
+05:59:01Z [A] PASS join: node-b answers healthz across the network (tcp:7419) | after 0s
+05:59:01Z [A] PASS join: both nodes answer /owned (2 nodes, one lease store) | nodes=node-a,node-b
+05:59:07Z [A] PASS dispatch: 24 tasks through the router all answered 200 | 200s=24
+05:59:07Z [A] PASS dispatch: both machines took tenants | node-a=12 node-b=12 two-hop=0
+05:59:09Z [A] PASS dispatch: the nodes' owned sets are disjoint and cover every tenant | a=12 b=12
+05:59:09Z [A] PASS result: a tenant owned by node-b journals 2 entries, readable through node-a on the other machine | entries=2
+05:59:10Z [A] PASS result: a direct write to the non-owner is refused 409 lease_held naming node-b | status=409
+05:59:11Z [A] PASS result: and the reverse (node-b refuses node-a's tenant, naming node-a) | status=409
+05:59:12Z [A] PASS loss: node-b was killed (SIGKILL) on the other machine
+05:59:12Z [A] PASS loss: node-b no longer answers across the network | error=TypeError
+05:59:19Z [A] PASS loss: the dead node's tenant is NOT served at once (a TTL is not a heartbeat) | first answer status=409
+05:59:19Z [A] PASS loss: node-a takes the tenant over after the lease runs out, under a higher fencing token | status=200 after 7s token 1->2
+05:59:19Z [A] PASS loss: the journal kept node-b's pre-crash entries and carries the new write (3 entries) | entries=3
+05:59:22Z [A] PASS recovery: node-b restarted on the other machine
+05:59:22Z [A] PASS recovery: node-b answers across the network again | after 0s
+05:59:22Z [A] PASS recovery: node-b's late write for the tenant it lost is refused (fenced_out or lease_held naming node-a) | status=409 error=fenced_out
+05:59:22Z [A] PASS recovery: node-b takes a new tenant again
+05:59:23Z [A] SUMMARY nodes=2 hosts=2 tasks=30 failures=0
+05:59:23Z [A] client exit 0
+05:59:23Z [A] router stopped exit 0
+05:59:24Z [A] node-a stopped with SIGTERM exit 0
+05:59:25Z [A] ROLE A end egress_denied_failures=0 client_exit=0
+
+05:58:24Z [B] ROLE B start (peer is A)
+05:58:28Z [B] EGRESS-CHECK 1.1.1.1:443 denied
+05:58:32Z [B] EGRESS-CHECK 8.8.8.8:53 denied
+05:58:36Z [B] EGRESS-CHECK <peer>:22 denied
+05:58:40Z [B] EGRESS-CHECK <peer>:7420 denied
+05:58:44Z [B] EGRESS-CHECK <peer>:8080 denied
+05:58:44Z [B] EGRESS-DENIED-OK role=B (5 targets: 2 outside, 3 peer ports; metadata noted separately)
+05:58:44Z [B] PEER-7419 reachable (postgres on A)
+05:58:44Z [B] docker images: node:22-bookworm-slim node:22-alpine postgres:16 redis:7-alpine postgres:16-alpine clickhouse/clickhouse-server:25.3-alpine ghcr.io/coollabsio/minio:RELEASE.202
+05:58:44Z [B] B reaches A's postgres over the network: select 1 ok
+05:58:46Z [B] node-b READY on 0.0.0.0:7419
+05:59:11Z [B] node-b killed with SIGKILL (exit 137)
+05:59:21Z [B] node-b restarted (start 2)
+05:59:23Z [B] control: done
+05:59:24Z [B] node-b stopped with SIGTERM exit 0
+05:59:24Z [B] ROLE B end egress_denied_failures=0

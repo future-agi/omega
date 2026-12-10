@@ -1,0 +1,60 @@
+/**
+ * Local normalization/validation helpers shared by the agent browser builders and
+ * the in-memory provider. Internal to the module: imported directly by siblings and
+ * intentionally NOT re-exported from the barrel.
+ *
+ * @module harness-os/agent-browser/helpers
+ */
+
+import type { JsonObject, JsonValue } from "../../types.js";
+import { AgentBrowserError } from "./errors.js";
+
+export function requiredText(value: string | undefined, field: string): string {
+  const text = value?.trim() ?? "";
+  if (text.length === 0) {
+    throw new AgentBrowserError("invalid_input", `${field} is required.`);
+  }
+  return text;
+}
+
+export function optionalText(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  return text && text.length > 0 ? text : undefined;
+}
+
+export function cleanObject<T extends Record<string, unknown>>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
+}
+
+/** Build a JsonObject, dropping undefined values, so optional fields stay well-typed. */
+export function jsonData(value: Record<string, JsonValue | undefined>): JsonObject {
+  const output: Record<string, JsonValue> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item !== undefined) {
+      output[key] = item;
+    }
+  }
+  return output;
+}
+
+/**
+ * Best-effort host extraction for the risk classifier. Never throws: a malformed
+ * URL yields `undefined`, and the classifier treats "no parseable host" as risky
+ * (fail-closed), so a bad URL cannot slip past the gate.
+ */
+export function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).host.toLowerCase() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The URL scheme (lowercased, without the trailing colon), or undefined if unparseable. */
+export function schemeOf(url: string): string | undefined {
+  try {
+    return new URL(url).protocol.replace(/:$/, "").toLowerCase() || undefined;
+  } catch {
+    return undefined;
+  }
+}

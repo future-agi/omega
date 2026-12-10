@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "examples/cookbook/28-knowledge-graph-extraction/README.md": {
+      "packages/memory/src/extract/admit.ts:10-24": [{ "text": "* ## The three gates", "sha": "9baa6db73a5b" }],
+      "packages/memory/src/extract/admit.ts:136-166": [{ "text": "export function admitProposedTypes(", "sha": "5b511eae106d" }],
+      "packages/memory/src/extract/admit.ts:86-126": [{ "text": "for (const proposal of proposals) {", "sha": "689db45a2ede" }],
+      "packages/memory/src/extract/cascade.ts:133-139": [{ "text": "noteFallback,", "sha": "22a44f3f0211" }],
+      "packages/memory/src/extract/cascade.ts:141-148": [{ "text": "", "sha": "606150de9c46" }],
+      "packages/memory/src/extract/cascade.ts:203-249": [{ "text": "const claim = (", "sha": "c70a0b5be8c5" }],
+      "packages/memory/src/extract/cascade.ts:277-287": [{ "text": "for (const relation of [...legacy.relations, ...relationProposals.value]) {", "sha": "1aa4c9d565d3" }],
+      "packages/memory/src/extract/cascade.ts:296": [{ "text": "modelAcceptedEntities: admitted.accepted + typed.accepted,", "sha": "c9729d58039d" }],
+      "packages/memory/src/extract/cascade.ts:97-101": [{ "text": "const passes = options.passes ?? {};", "sha": "49cb7ae518c7" }],
+      "packages/memory/src/extract/model-passes.ts:61": [{ "text": "export function createModelCascadePasses(options: ModelPassOptions): Required<MemoryExtractionPasses> {", "sha": "6b411e6f9d5c" }],
+      "packages/memory/src/extract/model-stage.ts:150-175": [{ "text": "export function parseExtractionProposal(raw: string): MemoryExtractionProposal {", "sha": "4260bdb7de0f" }],
+      "packages/memory/src/extract/model-stage.ts:33-43": [{ "text": "/** The untrusted text channel into the memory layer. */", "sha": "710b2f5df481" }],
+      "packages/memory/src/extract/model-stage.ts:53-73": [{ "text": "export function createModelExtractionStage(options: ModelExtractionStageOptions): MemoryExtractionModelStage {", "sha": "030a0ad5cc87" }],
+      "packages/memory/src/extract/model-stage.ts:89-144": [{ "text": "export function buildExtractionPrompt(input: ExtractionPromptInput): string {", "sha": "f492966dc183" }],
+      "packages/memory/src/extract/passes.ts:130": [{ "text": "export async function runPass<TInput, TOutput>(", "sha": "3d260cd22d66" }],
+      "packages/memory/src/extract/types.ts:363-371": [{ "text": "export const STAGE_BASE_CONFIDENCE: Readonly<Record<MemoryExtractStage, number>> = {", "sha": "910d8ec906ee" }],
+      "packages/memory/src/graph/graph.ts:117-118": [{ "text": "export function createMemoryGraphIndex(options: MemoryGraphIndexOptions = {}): MemoryGraphIndex {", "sha": "1715da8ac631" }],
+      "packages/memory/src/ingest/pipeline.ts:315-320": [{ "text": "!ownDataFields(value, SPEECH_READ_METADATA)) return true;", "sha": "ae0759864376" }],
+      "packages/memory/src/ingest/pipeline.ts:327-339": [{ "text": "if (key === \"metadata\" && value !== null && typeof value === \"object\") {", "sha": "e1468b1da97f" }],
+      "packages/memory/src/ingest/pipeline.ts:451-514": [{ "text": "await previous;", "sha": "0434a01d8902" }],
+      "packages/memory/src/ingest/pipeline.ts:500-521": [{ "text": "}", "sha": "d7cb2f9864df" }],
+      "packages/memory/src/ingest/pipeline.ts:98": [{ "text": "/** Ontology the extraction cascade types entities against. Defaults to `defaultMemoryOntology()`. */", "sha": "7fb7adab8c3c" }],
+      "packages/memory/src/ontology/default-ontology.ts:252-257": [{ "text": "export function defaultMemoryOntology(): MemoryOntology {", "sha": "b8872a1f3ba0" }],
+      "packages/memory/src/ontology/default-ontology.ts:40": [{ "text": "export const DEFAULT_MEMORY_ONTOLOGY_SPEC: MemoryOntologySpec = {", "sha": "fdc791d8e6ef" }],
+      "packages/memory/src/ontology/ontology.ts:350-351": [{ "text": "const start = Math.max(0, at - ONTOLOGY_CUE_WINDOW);", "sha": "29589a7a2221" }],
+      "packages/memory/src/ontology/types.ts:247": [{ "text": "export const ONTOLOGY_CUE_WINDOW = 64;", "sha": "fd61b7c0a8a3" }]
+    }
+  }
+}

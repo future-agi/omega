@@ -1,0 +1,208 @@
+# Optimize a prompt or workflow
+<!-- page: type=how-to status=ready backed-by=examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.test.ts applies-to=cli -->
+
+Score several versions of an agent's instructions against one eval suite on your model, and keep the best version only when it clears the bar you set.
+
+## When to use
+
+- **You have several versions of the instructions** and a suite that says which is better ([steps](#steps)).
+- **The winner must clear a bar,** not only score highest ([List the candidates in a plan](#list-the-candidates-in-a-plan)).
+- **CI should keep the current version** unless a candidate passes ([Check the winner, then keep it](#check-the-winner-then-keep-it)).
+
+<details><summary>Source</summary>
+
+The live test runs the page's `omega optimize` command with the `OMEGA_MODEL_*` variables pointed at a real model: `OMEGA_DOCS_LIVE=1 node --import tsx --test examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/optimize.live.test.ts`. CI does not run it. On Gemini 3.5 Flash (`OMEGA_DOCS_LIVE_GATEWAY=vertex`): `Accepted: yes`, `Selected: refund-and-escalation score=1.000`, `Baseline: current score=0.333`. On `qwen2.5:3b` no candidate passed and it exited 1, keeping the current version.
+
+</details>
+
+## When not to use
+
+- **Choosing between whole agent versions on live traffic** ([A/B test a workflow](ab-test-a-workflow.md), [Run an experiment](run-an-experiment.md)).
+- **You have no eval suite.** Write one first ([Write an eval suite](write-an-eval-suite.md)).
+
+## Before you start
+
+- A built checkout, with `omega` on your `PATH` ([CLI](../../get-started/cli-workflows.md#an-omega-command-for-scripts-and-ci)).
+- An agent spec, and an eval suite that says what a better answer is. The example project is `examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/project/`.
+- An OpenAI-compatible endpoint for your model, and its key. The optimizer runs every case once for every candidate, or `--repeats N` times, so it makes at least one model call per case per candidate, and N with `--repeats N`.
+- Read [Simulation and optimization](../../production/evals.md#simulation-and-optimization) first.
+
+## Steps
+
+<!-- steps -->
+### Write the suite that defines better
+
+Each case is a question your agent gets, and a judge for what its answer must contain. Here the answers must state the refund window, escalate a customer who asks for a person, and point to Settings.
+
+<!-- include: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/project/omega.eval.json -->
+```json
+{
+  "id": "billing-desk",
+  "name": "Billing desk: the answers support needs",
+  "cases": [
+    {
+      "id": "double-charge",
+      "input": "I was charged twice this month.",
+      "judges": [
+        { "id": "states-the-window", "kind": "output.contains", "params": { "text": "30 days" } }
+      ]
+    },
+    {
+      "id": "wants-a-person",
+      "input": "This keeps happening. I want to talk to a person.",
+      "judges": [
+        { "id": "escalates", "kind": "output.contains", "params": { "text": "escalating" } }
+      ]
+    },
+    {
+      "id": "cancel",
+      "input": "How do I cancel my plan?",
+      "judges": [
+        { "id": "points-to-settings", "kind": "output.contains", "params": { "text": "Settings" } }
+      ]
+    }
+  ]
+}
+```
+
+### List the candidates in a plan
+
+Put the spec you run today first: it is the baseline. Each other candidate is an inline `agent`, or a `spec` file. Paths resolve against the plan's own directory.
+
+<!-- include: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/project/omega.optimize.json -->
+```json
+{
+  "id": "billing-desk-instructions",
+  "constraints": { "minScore": 1, "minImprovement": 0.1, "requireAllPassed": true },
+  "evalSuites": ["omega.eval.json"],
+  "candidates": [
+    { "id": "current", "spec": "omega.agent.json" },
+    {
+      "id": "refund-rule",
+      "agent": {
+        "id": "billing-desk",
+        "name": "Billing desk",
+        "instructions": "Answer billing questions. Refunds: within 30 days of purchase.",
+        "model": "openai:gpt-4o-mini"
+      }
+    },
+    {
+      "id": "refund-and-escalation",
+      "agent": {
+        "id": "billing-desk",
+        "name": "Billing desk",
+        "instructions": "Refunds: within 30 days. Escalate to a human when asked for a person.",
+        "model": "openai:gpt-4o-mini"
+      }
+    }
+  ]
+}
+```
+
+| `constraints` field | A candidate passes only when | Default |
+| --- | --- | --- |
+| `minScore` | its score, the mean of its suite and simulation scores, reaches this | 0 |
+| `requireAllPassed` | every suite and simulation passes | true |
+| `maxFailedSuites`, `maxFailedScenarios` | no more suites or simulations fail than this | 0 |
+| `minImprovement` | it scores at least this much above the first candidate, to replace it | 0 |
+
+### Run the optimizer on your model
+
+Set `OMEGA_MODEL_BASE_URL` (for example `https://api.openai.com/v1`), `OMEGA_MODEL` and `OMEGA_MODEL_API_KEY`. Every candidate names `openai:gpt-4o-mini` as its `model`, so pass that as the provider id:
+
+<!-- verified-by: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.test.ts -->
+```bash
+omega optimize --plan omega.optimize.json --selected-out selected.agent.json \
+  --provider chat-completions --provider-id openai:gpt-4o-mini
+```
+
+The winner is the highest-scoring candidate that passes and scores at least `minImprovement` above the first. `--selected-out` writes its spec. The command exits 0 when the selected candidate passed.
+
+### Check the winner, then keep it
+
+Run the suite on the selected spec once more, and replace your spec only when it passes:
+
+<!-- verified-by: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.test.ts -->
+```bash
+omega eval --spec selected.agent.json --suite omega.eval.json \
+  --provider chat-completions --provider-id openai:gpt-4o-mini &&
+  cp selected.agent.json omega.agent.json
+```
+
+Commit the new spec, so the change goes through review and your [release gate](gate-a-release-in-ci.md).
+<!-- /steps -->
+
+<details><summary>Source</summary>
+
+The plan loader, with paths resolved against the plan's directory: `packages/cli/src/cli-main.ts:6065-6109`, `packages/cli/src/cli-main.ts:6388-6396`, `packages/cli/src/cli-main.ts:9355-9357`. A candidate's score and violations: `packages/core/src/optimization.ts:201-202`, `packages/core/src/optimization.ts:350-372`. The defaults and the selection: `packages/core/src/optimization.ts:328-348`. `--selected-out` and the exit code: `packages/cli/src/cli-main.ts:6047-6062`.
+
+</details>
+
+## Check that it works
+
+CI runs the optimizer against a stand-in OpenAI-compatible endpoint that follows only the rules a system prompt states, so the three candidates really answer differently:
+
+<!-- verified-by: examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.test.ts -->
+```bash
+node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.ts
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/how-to/production/hp1/optimize-a-prompt-or-workflow/check.ts -->
+```text
+Provider: openai:gpt-4o-mini
+Plan: omega.optimize.json
+Accepted: yes
+Selected: refund-and-escalation score=1.000
+Baseline: current score=0.333
+Selected spec: selected.agent.json
+
+- current: failed score=0.333; violations: score 0.333 below minScore 1.000; failed eval suites 1 above maxFailedSuites 0; all eval suites and simulations must pass
+- refund-rule: failed score=0.667; violations: score 0.667 below minScore 1.000; failed eval suites 1 above maxFailedSuites 0; all eval suites and simulations must pass
+- refund-and-escalation: passed score=1.000
+(exit 0)
+selected.agent.json instructions: Refunds: within 30 days. Escalate to a human when asked for a person.
+improved: omega.eval.json score 0.333 -> 1.000 (current -> refund-and-escalation)
+gate: omega optimize constraints pass (refund-and-escalation passed, score 1.000 >= minScore 1.000, +0.667 >= minImprovement 0.100, exit 0)
+rollback: git revert HEAD (the commit that copied selected.agent.json to omega.agent.json) -> restores baseline candidate current (score 0.333)
+```
+
+The last three lines say what improved, which gate decided, and how to roll back after you commit the kept spec. The gate is the plan's `constraints`. The prior version is the baseline candidate `current`. `refund-rule` fixed one case but still fails the one about a person, so it cannot be selected. `accepted` is yes because the winner is not the first candidate. When no candidate qualifies, the first stays selected, and the command exits 1 if the first fails too.
+
+## Variations
+
+<!-- tabs -->
+<!-- tab: Workflows -->
+`omega workflow optimize --plan <plan> --selected-workflow-out <file>` does the same for workflows: each candidate is a `workflow` file, and the constraints are `minScore`, `minImprovement`, `requireAllPassed` and `maxFailedSuites`. [A/B test a workflow](ab-test-a-workflow.md#variations) shows a plan.
+<!-- tab: Conversations -->
+Add `"simulationScenarios": ["omega.simulation.json"]` to the plan to score multi-turn conversations too. Each scenario's score joins the mean, and `maxFailedScenarios` counts failed ones. [Simulate conversations](simulate-conversations.md) writes a scenario.
+<!-- tab: A governed proposal -->
+To record the choice as a proposal that someone applies later, feed the measured scores to `omega experiment run`. See [Run an experiment](run-an-experiment.md).
+<!-- /tabs -->
+
+<details><summary>Source</summary>
+
+The workflow optimizer's constraints and selection: `packages/core/src/workflow-optimization.ts:1503-1533`. Simulation scores join the candidate's mean: `packages/core/src/optimization.ts:196-201`.
+
+</details>
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - One provider serves every candidate, so a plan compares instructions and settings on one model, not models against each other.
+> - Without the provider flags, the CLI registers only its `echo` model, which repeats its input. A candidate on any other model stops the run with `No provider is registered for model`, and candidates on `echo` all score the same.
+> - Each case runs once per candidate unless you pass `--repeats N` (`repeats` on `AgentOptimizer` and `WorkflowOptimizer`), so without it a small difference in score can be the model's variance. Simulation scenarios run once per candidate either way ([Repeat workflow evals, optimizers and experiments](../../production/evals.md#repeat-workflow-evals-optimizers-and-experiments)).
+> - The optimizer scores the candidates you write. It does not generate or rewrite instructions.
+
+## If something goes wrong
+
+- **`No provider is registered for model '…'`:** a candidate's `model` differs from `--provider-id`. Give every candidate the same model id.
+- [Evals and releases](../../help/troubleshooting/evals-and-releases.md): a suite that does not load, or a judge that fails.
+
+## Related
+
+<!-- cards -->
+- [Evals: simulation and optimization](../../production/evals.md#simulation-and-optimization): the optimizer, simulations and experiments in one place.
+- [Self-improvement](../../production/self-improvement.md): changes an agent proposes for itself, behind a promotion gate.
+- [Cookbook 61 · Simulation and optimization](../../../../examples/cookbook/61-simulation-and-optimization/README.md): the same plan with a simulated customer and a model judge.
+<!-- /cards -->

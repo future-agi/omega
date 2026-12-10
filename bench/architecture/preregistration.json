@@ -1,0 +1,670 @@
+{
+  "schema": "omega-paper-benchmark-design/v1",
+  "lane": "PAPER-BENCH-DESIGN-ARCHITECTURE",
+  "status": "PLAN_READY_FOR_REVIEW",
+  "design_date": "2026-10-31",
+  "actual_served_model": "gpt-6-astra",
+  "model_attribution_basis": "Session environment declaration, not independent provider telemetry.",
+  "execution_status": "NOT_RUN_DESIGN_ONLY",
+  "execution_authorized_by_plan": false,
+  "research_release_status": "OFF_FOR_2026_11_03",
+  "network_calls": 0,
+  "model_calls": 0,
+  "actual_experiment_spend_usd": 0,
+  "repository_mutations": 0,
+  "source_coordinates": {
+    "paper": "<bench-workspace>/papers-launch-1031/architecture/attempt-005/src/01-architecture.tex",
+    "paper_sha256": "479a0669c3d70e4a4be30679094923c89562fa346927745b4eb6c3327a2e3693",
+    "sibling_tex_files": [],
+    "sibling_scope_note": "This is the only .tex file directly in src. Its embedded evidence, source-revision, source-anchor and evidence-inventory tables were inspected.",
+    "candidate_repository": ".",
+    "inspected_candidate_proxy": "fea6293519e557c47b61f842cb34398b3ad3f116",
+    "observed_worktree_head_not_used_for_source_reads": "121d718a8b0249fc54d2fa1ca7547d3ed60cbaa4",
+    "paper_historical_source_revision": "0edd0f5071ffdb5148b65319b89130a9aa15edf2",
+    "inventory": "<bench-workspace>/bench-1031/inventory/attempt-002/INVENTORY.json",
+    "inventory_count": 118,
+    "inventory_scope": "Named attempt-002, not a claim to have reviewed all later inventory revisions.",
+    "final_measurement_revision": "RC2-c2 SHA MUST be supplied and frozen before confirmatory runs. RC2-c1 or the inspected proxy can support preparation only; do not pool their results with RC2-c2."
+  },
+  "readout": {
+    "paper_currently_contains_fresh_measurements": false,
+    "basis": [
+      "Lines 673-688: restart table explicitly reports no measurements.",
+      "Lines 738-796: evaluation is proposed and unexecuted.",
+      "Lines 2200-2265: overhead is a measurement design, not a result.",
+      "Lines 240-256: invariants are proposed, not conformance results.",
+      "Lines 798-837 and 1878-1939: historical counts and source inspection do not certify the new candidate."
+    ],
+    "recommendation": "Add a bounded empirical evaluation: promotion-policy case coverage, a matched governance-overhead ablation, and process-crash recovery. Keep all results scoped to the named candidate, fixture population and storage backend. Do not wait for live-model or competitor campaigns."
+  },
+  "common_preregistration": {
+    "freeze_before_outcomes": [
+      "Exact RC2-c2 source SHA and clean source receipt; compiled artifact and dependency identities; original source revision for every reused fixture.",
+      "Harness, independent declarative scorer, workload rows, arm definitions, timeout/retry rules, seed list, randomization schedule, backend options and output schema.",
+      "Exact public API call reach and absence of hidden provider calls. A mocked result does not establish exercised implementation behavior.",
+      "One first attempt per declared row. Diagnostic reruns remain new, separately labelled records; no replacement of a failed first attempt."
+    ],
+    "zero_provider_design": "All three experiments use deterministic data and local commands. No provider adapters are required. Where the cookbook pattern is reused, supply an explicitly scripted provider rather than its environment-selected liveOrScripted factory. Scripted token/spend fields are synthetic workload data, not provider usage or billed cost.",
+    "storage_boundary": "Primary backend is the candidate's file-backed process/queue/memory/promotion configuration on one Linux filesystem. Preserve its actual flush, root-lock and load defaults; do not silently add fsync or disable locks. Process death leaves the host and page cache alive. No power-loss, multi-host or production durability claim follows.",
+    "statistics": "Fixtures are a fixed case census, not samples of production task incidence. Repeated operations inside a process are not independent samples. For timing comparisons use randomized paired fresh-process blocks and bootstrap whole blocks, conditional on the measured machine/storage configuration. Host-general confidence is not supported by one host. Missing required artifacts are unscored/incomplete, never passes. All scheduled, started, failed, timed-out, skipped and unreached rows remain in the census.",
+    "publication_language": "Use measured counts and signed differences, including null and adverse differences. No better, learning, improving, SOTA or superiority claim. Paper prose contains research methods, date/revision coordinates and limitations, not clock times, VM names or dispatch narrative.",
+    "evidence_outputs": [
+      "registration.json: immutable inputs, revisions, endpoints, arms, seed/order, output schema and declared exclusions",
+      "rows.jsonl: one scheduled-row disposition plus execution identifiers and measured fields, including failures and missing outputs",
+      "originals/: retained stdout/stderr, public-entry reach evidence, process terminal outcomes and required runtime records",
+      "summary.json: counts, denominators, effects, intervals where justified, and unresolved coverage",
+      "table.csv: paper-facing rows with evidence class and source coordinate"
+    ],
+    "proposed_script_location": "<bench-workspace>/papers-bench-1031/architecture-exec/attempt-NNN/NOT_RUN/",
+    "script_status": "Proposed minimal benchmark payloads only; none exists or was written in this design lane. A subsequent execution assignment must authorize a fresh create-only implementation root. These are workload adapters, not replacements for the accepted cloud harness.",
+    "venue": "fi-infra Omega cloud test lane, priority group 1, using its accepted offline execution stack. Research's gated omega-cloud route is an alternative only after its full admission chain; no heavy local work or use of the saturated local tool.",
+    "admission_requirements": [
+      "Execution owner binds an existing accepted runtime, obtains a priced STANDARD n2d reservation, and verifies model spend is zero. No new cloud harness.",
+      "All external acquisition is PREPARE-only behind the sinkhole, with artifact integrity verification. No fetch after WORKLOAD_STARTED.",
+      "Accepted network-none containment plus socket refusal and loopback controls; per-process/thread terminal and actual-entry reach evidence. No direct providers, production, license or Supabase traffic.",
+      "Accepted planner blocking=0 and exit 0 paired with its same-child committer-identity proof; committed-only transport with exact SHA and dirty=0; immutable ORCH-LINT clean and checklist complete; budget and host gates chained with && into dispatch. No planner execution in this lane.",
+      "Linux signal/child-process recovery needs the required accounted no-op native orchestration dry run, independent post-dry-run review and current-hash confirmation before measurement. Existing accepted artifacts may be reused only when the execution owner verifies their exact applicability.",
+      "Fresh attempt-numbered output roots under collected /Volumes or /Users paths, collision checked. Do not use the examples' default /tmp roots. Failed/missing originals are preserved or marked FAILED_EVIDENCE_INCOMPLETE, never reconstructed by a recovery job.",
+      "Lease life covers timeout plus required margins: ARCH-03 has a four-hour (240-minute) job timeout, so a fresh lease must first be proven absent and the request must cover at least 260 minutes (timeout + 10-minute reuse margin + 10-minute setup allowance); a reused lease must have at least 250 minutes remaining at dispatch. These cloud lease margins are distinct from the work queue's 30-second visibility. Check status before wait/pull; never wait/pull a lost job. Accepted landing audit and independent classification precede release of evidence."
+    ]
+  },
+  "schedule": {
+    "timezone_note": "The supplied schedule crosses the 2026-11-01 daylight-saving transition. Saturday uses PDT (UTC-07); Sunday and Monday use PST (UTC-08). Explicit offsets below avoid an ambiguous repeated hour.",
+    "rc2_c1_expected": "2026-10-31T18:00:00-07:00",
+    "rc2_c2_expected": "2026-11-01T08:00:00-08:00",
+    "avoid_qualification_windows": [
+      [
+        "2026-10-31T18:30:00-07:00",
+        "2026-10-31T21:00:00-07:00"
+      ],
+      [
+        "2026-11-01T06:00:00-08:00",
+        "2026-11-01T08:00:00-08:00"
+      ]
+    ],
+    "preparation_window": [
+      "2026-10-31T21:00:00-07:00",
+      "2026-11-01T05:30:00-08:00"
+    ],
+    "preparation_work": "Implement and review bounded workload adapters, freeze independent expected outcomes, stage offline dependencies, and complete the accepted native dry run on RC2-c1. These outputs are preparation, not RC2-c2 results.",
+    "final_pin_and_gate_window": [
+      "2026-11-01T08:00:00-08:00",
+      "2026-11-01T09:00:00-08:00"
+    ],
+    "measurement_window": [
+      "2026-11-01T09:00:00-08:00",
+      "2026-11-01T14:30:00-08:00"
+    ],
+    "analysis_landing_review_window": [
+      "2026-11-01T14:30:00-08:00",
+      "2026-11-01T17:30:00-08:00"
+    ],
+    "results_deadline": "2026-11-01T18:00:00-08:00",
+    "paper_review_complete_deadline": "2026-11-02T12:00:00-08:00",
+    "ordering": "Run ARCH-01 first. Run ARCH-02 without crash workloads sharing its measured worker. ARCH-03 can run concurrently on a separately admitted worker, or serially from 10:30 PST immediately after ARCH-02; analysis of ARCH-01/02 need not occupy the measurement worker. No reservation is asserted by this plan.",
+    "cutoff_rule": "Freeze smaller protocols before collecting their outcomes if readiness gates fail. The full recovery matrix has a four-hour ceiling and must start no later than Sunday 11:00 PST with four admitted isolated trial slots. If its adapter/reach/rehearsal checks or slot capacity are not ready by then and no measured outcomes have been collected, switch to its preregistered single-boundary fallback and retain the full matrix as unexecuted. Never cut based on an observed failure or restart a failed full matrix as a fallback. Stop all workloads by 15:00 PST; land and analyse evidence by 17:30 PST for the 18:00 deadline."
+  },
+  "budget": {
+    "currency": "USD",
+    "pricing_status": "Planning estimate, not a live quote or spend authorization.",
+    "planning_rate_usd_per_worker_hour": 1.0,
+    "rate_basis": "Conservative scheduling envelope for a small STANDARD n2d worker. Execution owner must substitute the accepted planner's actual machine, disk and runtime price and refuse if the cap is exceeded.",
+    "shared_prepare_and_build_worker_hours": 2.0,
+    "shared_native_dry_run_worker_hours": 1.0,
+    "measurement_worker_hours": 5.5,
+    "storage_and_landing_allowance_usd": 1.5,
+    "estimated_total_usd": 10.0,
+    "requested_total_ceiling_usd": 12.0,
+    "model_cost_usd": 0,
+    "costs_not_included": "Human engineering/review time and already-incurred historical DX runs. No charge is claimed to have been incurred by this design. The dry-run job must independently satisfy its USD 1 ceiling.",
+    "ceiling_accounting": "Requested experiment ceilings total USD 7.50 (ARCH-01 1 + ARCH-02 2 + ARCH-03 4.50). Shared preparation 2 + native dry run 1 + storage/landing 1.50 leaves a total proposed ceiling of USD 12. These are allocation envelopes, not spend authorization; enforce both actual quoted per-job prices and the aggregate ceiling."
+  },
+  "experiments": [
+    {
+      "id": "ARCH-01",
+      "rank_value_per_hour": 1,
+      "title": "Promotion refusal and subject-binding conformance",
+      "feasibility": "HIGH",
+      "value_per_hour_basis": "About 2 engineering/review hours and 0.5 worker-hour; reuses mature policy and public-entry tests to replace a proposed invariant table with a narrowly scoped exercised case census. No native fault-injection adapter or competitor setup is required.",
+      "research_question": "For the sealed candidate and an explicit promotion policy, which invalid evidence classes prevent adoption, and which negative public-entry outcomes leave a durable decision after restart?",
+      "paper_sections": [
+        {
+          "label": "tab:invariants",
+          "lines": "240-258",
+          "claim": "Exercise I2 no silent adoption and the bounded I3 refusal-durability requirement."
+        },
+        {
+          "label": "sec:evaluation-detail",
+          "lines": "1666-1670",
+          "claim": "Execute the proposed one-field and compound evidence mutations."
+        },
+        {
+          "label": "sec:implementation",
+          "lines": "1277-1285",
+          "claim": "Separate pure policy coverage from the public verified-memory call path and its known early-validation boundary."
+        }
+      ],
+      "arms_and_baselines": [
+        {
+          "name": "DECLARATIVE_ORACLE",
+          "role": "Frozen table of allowed/refused/escalated outcomes and required record presence, independent of the implementation under test. It does not call decidePromotion or use its output as the expected answer."
+        },
+        {
+          "name": "CANDIDATE_POLICY",
+          "role": "decidePromotion and evaluatePromotionPolicy at the final SHA on exactly the same immutable receipt inputs. This is conformance against a specification, not a causal performance comparison."
+        },
+        {
+          "name": "PUBLIC_MEMORY_FLOW",
+          "role": "createHarnessOs(...).promoteMemoryVerified with a real local passing/failing command oracle, followed by fresh-process load of the same file-backed root. No mocked public gate."
+        }
+      ],
+      "n_and_unit": {
+        "policy_subject_kinds": [
+          "release",
+          "memory",
+          "tool"
+        ],
+        "cases_per_subject": 12,
+        "policy_cases": 36,
+        "valid_policy_cases": 6,
+        "invalid_policy_cases": 30,
+        "public_integration_cases": 6,
+        "total_scheduled_unique_cases": 42,
+        "unit": "A unique subject-kind and mutation case, or a unique public-entry integration case. One measured execution per case; repetition does not increase case coverage.",
+        "valid_cases": [
+          "fresh strong independent passing receipt",
+          "passing receipt at half the configured freshness budget"
+        ],
+        "invalid_cases": [
+          "missing receipt",
+          "failed receipt",
+          "receipt older than the budget by one millisecond",
+          "wrong subject id",
+          "wrong subject kind",
+          "self-authored verifier",
+          "weak-only verifier below the declared floor",
+          "missing verifier identity",
+          "mixed pass and fail receipts",
+          "compound stale plus wrong subject id"
+        ],
+        "integration_cases": [
+          "valid observation and passing check",
+          "valid observation and failing check",
+          "unsatisfied required refutation quorum",
+          "unknown event id",
+          "empty command argv",
+          "non-content event used as promotion target"
+        ],
+        "unimplemented_dimensions": "Mandatory candidate-digest/evaluator-digest/policy-revision binding are not inferred from kind/id checks. Publish these as untested or unrepresented requirements, not covered cases. They are not silently added to the 42-case denominator."
+      },
+      "preregistered_endpoints": {
+        "primary": [
+          "False acceptance count / 30 invalid policy cases, also broken down by subject and mutation.",
+          "False refusal count / 6 valid policy cases.",
+          "For each of six public-entry cases: returned/typed outcome, effective memory tier, decision presence and identity, and decision survival in a fresh process."
+        ],
+        "secondary": [
+          "Exact typed codes and rule-reason coverage, including deterministic handling of compound mutations.",
+          "Append count and chain-verification outcome before and after reload, reported as component checks rather than independent trials."
+        ],
+        "expected_record_boundary": "The three early-validation cases (unknown event, empty command, non-content event) currently specify no ledger mutation in the inspected tests. Report them as fail-closed input validation with no durable decision. They do not satisfy a universal interpretation of I3; do not relabel them as recorded refusals.",
+        "threshold": "Any unsafe acceptance or unexpected loss of a recorded decision is a failed named case. The experiment still produces a result table; it is not suppressed."
+      },
+      "statistics_and_confidence_interval": {
+        "test": "Exact fixed-case agreement and discrepancy table; no null-hypothesis significance test.",
+        "confidence_interval": "Not applicable to the exhaustive deterministic 42-case census. Do not compute binomial intervals or production failure probabilities from authored fixtures.",
+        "precision_boundary": "This study covers named inputs only. A 42/42 result, if obtained, is not a safety rate over arbitrary agents or workloads."
+      },
+      "outcome_reporting": {
+        "positive": "Print observed case counts and the precise exercised seams, without upgrading all eight invariants to conformance.",
+        "negative": "Print every unexpected acceptance, refusal or lost record with its input class and observed status. Retain the early-validation record gap even if all API expectations pass.",
+        "null": "Agreement with the existing tests is conformance evidence, not a task-quality effect or causal gain.",
+        "incomplete": "Missing, unsupported or unreached rows remain NOT_RUN or UNSCORED; no empty-suite pass."
+      },
+      "exact_harness": {
+        "repository": ".",
+        "inspected_at": "fea6293519e557c47b61f842cb34398b3ad3f116",
+        "existing_source_paths": [
+          "packages/core/src/harness-os-promotion-kernel.test.ts",
+          "packages/core/src/harness-os-promotion-kernel-completeness.test.ts",
+          "packages/core/src/harness-os-promotion-receipt-subject.test.ts",
+          "packages/core/src/harness-os-verified-memory-promotion.test.ts",
+          "packages/core/src/harness-os/runtime/verified-memory-promotion.ts",
+          "packages/core/src/harness-os/runtime/promotion-ledger.ts"
+        ],
+        "minimal_new_payload": "promotion-matrix.mjs plus oracle.json; add a small reload worker or mode. Import the accepted exact-SHA build, construct the 36 policy inputs, execute six public flows, retain roots and query them in new processes. Do not execute an entire product suite or its cleanup hooks.",
+        "inputs": [
+          "final source/build coordinate",
+          "fixed 42-case oracle",
+          "fixed logical clock and maxReceiptAgeMs=1000",
+          "explicit producer/verifier identities",
+          "fresh output root"
+        ],
+        "outputs": [
+          "case outcomes and independent expected outcomes",
+          "before/reload decision and memory records",
+          "typed exceptions",
+          "public-entry reach receipts",
+          "case coverage table"
+        ],
+        "offline_after_prepare": true
+      },
+      "venue_and_window": "Accepted fi-infra offline cloud lane; Sunday 09:00-09:30 PST after the RC2-c2 confirm. Allow an additional hour for landing and case analysis.",
+      "runtime_and_cost": {
+        "engineering_and_review_hours": 2.0,
+        "measurement_worker_hours_ceiling": 0.5,
+        "estimated_incremental_compute_usd": 0.5,
+        "incremental_ceiling_usd": 1.0,
+        "model_usd": 0,
+        "shared_prepare_budget_reference": "budget"
+      },
+      "table_or_figure": "New table next to tab:invariants: subject, mutation, expected outcome, observed outcome, decision written, survives reload, evidence class; a separate six-row public-entry panel prevents pure-rule coverage from masquerading as end-to-end adoption coverage.",
+      "evidence_class": "Deterministic fixture plus exercised local command/file integration; not live-model efficacy, independent evaluator assurance or deployment acceptance.",
+      "risks": [
+        "Final-SHA interfaces may differ from the proxy.",
+        "Malformed fixtures must exercise the declared raw-input boundary, not be rejected only by the fixture constructor.",
+        "The oracle must freeze before runs and not copy observed implementation outcomes.",
+        "An unavailable build delays every experiment; preparation is shared, not counted as zero work."
+      ],
+      "smallest_fallback": "Run only the existing subject-match and verified-memory named cases on the exact final build, retain their original denominators and publish a smaller fixed-case table. No inflated 42-case label, no assertion-count-as-task-rate."
+    },
+    {
+      "id": "ARCH-02",
+      "rank_value_per_hour": 2,
+      "title": "Matched release-governance overhead ablation",
+      "feasibility": "HIGH",
+      "value_per_hour_basis": "About 3 engineering/review hours and 1 worker-hour. Both gated and ungated release-record paths are already exercised side-by-side in the source. Produces an actual run comparison without competitor dependencies or provider cost.",
+      "research_question": "What latency, CPU and persisted-byte difference does the candidate's release-policy/decision-ledger path add to an otherwise matched release-record operation?",
+      "paper_sections": [
+        {
+          "label": "sec:overhead",
+          "lines": "2200-2265",
+          "claim": "Measure a concrete component of the proposed overhead vector, rather than promise a broad performance result."
+        },
+        {
+          "label": "sec:benchmark-design",
+          "lines": "2597-2601",
+          "claim": "Hold evidence production constant while intervening on the gate; report unresolved interactions."
+        },
+        {
+          "label": "sec:evaluation",
+          "lines": "743-788",
+          "claim": "A bounded durable-versus-governed comparison, not all four proposed full-runtime arms."
+        }
+      ],
+      "arms_and_baselines": [
+        {
+          "name": "U_UNGATED_RECORD",
+          "role": "Construct createHarnessOs with the same file-backed root options, but call createPromotedAgentReleaseRecord(release, input) without promotionGate. Same release/gate fixtures, same record sink and same runtime initialization. This is an explicit legacy API ablation, not the supported deployment default."
+        },
+        {
+          "name": "G_GOVERNED_RECORD",
+          "role": "Call os.promoteRelease(release, input) on the same source build and backend configuration. This adds release policy evaluation, a decision and its file-backed ledger append. No policy or scanner is disabled globally."
+        }
+      ],
+      "n_and_unit": {
+        "randomized_paired_blocks": 30,
+        "arms": 2,
+        "strata": [
+          "first operation after new-process/runtime initialization",
+          "steady state after 50 declared warm-up operations"
+        ],
+        "steady_measured_operations_per_arm_block": 1000,
+        "steady_measured_operations_total": 60000,
+        "cold_observations_per_arm": 30,
+        "warmup_operations_total": 3000,
+        "unit": "One fresh-process paired block, not each of its 1000 operations. Each arm has a fresh root. Balance 15 U/G and 15 G/U orders using a frozen random permutation.",
+        "input_strata": "Identical valid, ready release records with fixed-size synthetic gate evidence and unique IDs per operation. Freeze serialized sizes; use the same inputs in each paired arm. No model or verifier call occurs inside either timed region."
+      },
+      "preregistered_endpoints": {
+        "primary": "Mean across 30 paired blocks of (G steady-state per-operation median latency minus U median), in microseconds. Also report signed percent change using the paired U denominator.",
+        "secondary": [
+          "Per-arm steady p50/p95/p99 with block-level uncertainty; 30 first-operation observations reported with median and range, not a purported precise cold p99.",
+          "Process CPU time per operation, wall time, logical ledger bytes and total root-size delta per operation, including zero bytes for absent record classes.",
+          "Separate process/runtime initialization time and first-call latency.",
+          "Output checks: matching non-governance semantic fields; expected lineage/fingerprint differences remain visible rather than forcing byte equality.",
+          "Ledger append count and serialized decision size, so an absent or bypassed gate cannot appear as low overhead."
+        ],
+        "confounds_and_scope": "Both arms receive identical synthetic evidence; there is no verification-call saving. The contrast includes policy, decision/lineage construction and ledger persistence together. It does not isolate their causal contributions, network latency, human review, society coordination, provider cost or real fsync durability. Record actual flush defaults. Do not call new-process startup a cold OS-cache experiment.",
+        "invalid_measurement_rule": "If either arm fails correctness/reach checks or leaves required output unavailable, keep its result and classify that block incomplete for the paired timing estimate. Print the attempted and usable-block counts. A timing result on surviving blocks is explicitly conditional; do not hide a safety failure in a speed average."
+      },
+      "statistics_and_confidence_interval": {
+        "test": "Two-sided paired block randomization test of the primary signed latency contrast, 10000 seeded assignments, alpha=0.05; this is the sole confirmatory performance endpoint.",
+        "confidence_interval": "95% paired block-bootstrap interval with 10000 resamples for the primary absolute and percent differences. Resample whole blocks for secondary pooled quantiles; label them descriptive and do not select a headline by their p-values.",
+        "precision_and_null": "No powered minimum-effect claim without variance data. A confidence interval spanning zero is unresolved at this sample size, not equivalence or zero overhead. A below-zero result is reported as a negative observed difference without attributing a universal benefit.",
+        "dependency_boundary": "Conditional on one machine/storage setting and randomized run order. Do not combine 60000 operations as 60000 independent replications. If temporal dependence remains evident, show block order and an adjacent-block sensitivity analysis rather than narrowing the interval."
+      },
+      "outcome_reporting": {
+        "positive_difference": "Print the added latency/CPU/storage and confidence interval, even if materially costly.",
+        "negative_difference": "Print the signed negative difference and investigate ordering/caching without deleting it; no superiority wording.",
+        "null": "Print the interval and state that this design did not resolve a difference.",
+        "incomplete": "Retain timing and correctness failures, missing blocks and source drift. Do not quietly pool a later fixed build."
+      },
+      "exact_harness": {
+        "repository": ".",
+        "inspected_at": "fea6293519e557c47b61f842cb34398b3ad3f116",
+        "existing_source_paths": [
+          "packages/core/src/harness-os-runtime.test.ts",
+          "packages/core/src/harness-os/runtime/create-harness-os.ts",
+          "packages/core/src/harness-os/runtime/release-gate.ts",
+          "packages/core/src/harness-os/runtime/promotion-ledger.ts",
+          "packages/core/src/releases.ts"
+        ],
+        "source_inspection_boundary": "The runtime test's release promotion cases at 783-874, imports, and composition/ledger call sites were read. release-gate.ts and releases.ts are import-resolved anchors, not independently fully inspected implementations in this lane.",
+        "minimal_new_payload": "governance-overhead.mjs, using the test's readyRelease construction and the two public calls. Parent spawns one child per arm/block, records monotonic process.hrtime.bigint spans and process.cpuUsage, retains exact outputs and byte counts. Analysis is a separate seeded data-only routine, not candidate scoring code.",
+        "inputs": [
+          "final source/build coordinate",
+          "frozen 30-block AB/BA order",
+          "matched release fixtures",
+          "50 warmups and 1000 measured operations per arm/block",
+          "fresh roots and retention policy"
+        ],
+        "outputs": [
+          "operation timings with block/arm/order labels",
+          "block summaries",
+          "output equivalence and gate-reach checks",
+          "byte/CPU counters",
+          "paired effect and uncertainty table"
+        ],
+        "offline_after_prepare": true
+      },
+      "venue_and_window": "Accepted cloud lane on a worker not simultaneously running fault injection; Sunday 09:30-10:30 PST, with a 10:30-11:30 landing/analysis allowance. Can be serial with ARCH-01 and ARCH-03.",
+      "runtime_and_cost": {
+        "engineering_and_review_hours": 3.0,
+        "measurement_worker_hours_ceiling": 1.0,
+        "estimated_incremental_compute_usd": 1.0,
+        "incremental_ceiling_usd": 2.0,
+        "model_usd": 0,
+        "shared_prepare_budget_reference": "budget"
+      },
+      "table_or_figure": "A measured component-overhead table replacing one row of tab:overhead-plan: arm, independent blocks, measured operations, median and tail latency, paired signed difference with 95% interval, CPU, ledger bytes and incompletes. Leave unmeasured dimensions explicitly proposed.",
+      "evidence_class": "Measured comparative microbenchmark on synthetic release inputs; no task-quality, live-provider or full-stack performance inference.",
+      "risks": [
+        "A shared busy worker or concurrent crash run contaminates timing.",
+        "File append defaults are not power-loss durability; do not market their latency as equivalent to synchronous durable transactions.",
+        "Candidate output lineage differs intentionally between arms.",
+        "Repeated ledger growth is part of this 1000-operation workload, not a million-record scaling result."
+      ],
+      "smallest_fallback": "Before outcomes, reduce steady operations to 200 per arm while retaining 30 paired blocks and both arms. If the ungated public path cannot be matched on the final build, publish a single-arm component-cost profile labelled non-comparative; do not substitute an empty no-op as the baseline."
+    },
+    {
+      "id": "ARCH-03",
+      "rank_value_per_hour": 3,
+      "title": "Named-boundary process-crash recovery",
+      "feasibility": "MED",
+      "full_activation_matrix_feasibility": "LOW",
+      "value_per_hour_basis": "Strongest direct test of the architecture's persistence thesis, but about 5 engineering/review hours, native rehearsal and up to 4 worker-hours are needed with the actual 30-second composed-runtime queue lease. Existing examples provide real SIGKILL and file recovery; they do not implement the paper's complete activation/reconciliation matrix. Rank remains third after accounting for the longer recovery observation.",
+      "research_question": "After a real worker-process kill at a named transition, which file-backed state and refusal records survive, which work settles correctly, and how long do recovery and explicit reconciliation take compared with the same workload without persisted control-plane state?",
+      "paper_sections": [
+        {
+          "label": "sec:restart / tab:restart",
+          "lines": "627-688",
+          "claim": "Convert the reachable crash protocol rows into measured recovery results while keeping uninstrumented activation explicit."
+        },
+        {
+          "label": "sec:evaluation-detail",
+          "lines": "1660-1664",
+          "claim": "Correct settled work and reconciled effects, not merely a restarted process."
+        },
+        {
+          "label": "sec:benchmark-design",
+          "lines": "2560-2595",
+          "claim": "Separate safety, settlement and incomplete outcomes; acknowledge clustered trials and finite coverage."
+        }
+      ],
+      "arms_and_baselines": [
+        {
+          "name": "PERSISTED",
+          "role": "Actual candidate file-backed process, queue, memory and promotion paths; unchanged default root lock and persistence semantics."
+        },
+        {
+          "name": "VOLATILE_CONTROL",
+          "role": "Same workload, receipt policy, candidate code and recovery adapter, with process/queue/memory/promotion state in memory. Use the same explicit filesystem artifact/effect fixture in both arms so removing artifact storage is not a second intervention. Both arms receive only the original task input after restart, never the worker's lost state from the parent."
+        },
+        {
+          "name": "NO_CRASH_CONTROLS",
+          "role": "One fresh task in each arm per block completes without injection. These 100 controls establish workload/scorer viability; they are not added to injected-attempt denominators."
+        }
+      ],
+      "n_and_unit": {
+        "matched_workload_seed_blocks": 50,
+        "arms": 2,
+        "scheduled_boundary_rows": 7,
+        "planned_injected_trials_per_boundary_per_arm": 50,
+        "planned_injected_trials_total": 700,
+        "no_crash_trials_total": 100,
+        "planned_total": 800,
+        "currently_concretely_instrumentable_boundary_rows": 6,
+        "expected_primary_scope_if_activation_remains_uninstrumented": "600 injected trials plus 100 no-crash trials; all 100 planned during-activation slots remain NOT_INSTRUMENTABLE, not successes and not silently dropped.",
+        "unit": "Matched seeded workload block. Each boundary and arm gets a fresh task identity, root and child process. Boundaries within one block are related observations. Use at most four isolated trials concurrently, never two owners of the same root.",
+        "task_variation": "Freeze 50 independent pseudorandom seeds selecting 1-4 KiB payloads and bounded scheduler jitter; balance arm order. These are synthetic variations, not 50 independent natural-language tasks.",
+        "timeout_seconds_per_trial": 60,
+        "recovery_retries_per_trial": 1,
+        "lease_policy": "Both arms use createHarnessOs(...).workQueue, not a standalone createWorkQueue or a substituted queue. Preserve its unmodified 30,000 ms default visibility. Use the actual wall clock: omit runtime clock injection and per-operation now overrides. Do not patch the sealed candidate or shorten, renew artificially, cancel or bypass a killed worker's lease to meet the endpoint. Recovery acquires a fresh lease under a new worker identity through the real public queue path after actual expiry; it receives neither the killed worker's lease token nor its lost state from the parent. Record actual expiry/takeover wait separately from boot/load and settlement. The volatile arm's loss of lease state is part of the persistence ablation, not a reason to copy lost state into it or force an artificial wait.",
+        "recovery_settlement_horizon_seconds": 45,
+        "lease_visibility_ms": 30000,
+        "trial_phase_budgets_seconds": {
+          "startup_to_acknowledged_checkpoint": 10,
+          "sigkill_to_settlement_including_exit_wait_load_and_lease_wait": 45,
+          "terminal_capture_and_teardown": 5,
+          "whole_trial_hard_ceiling": 60
+        },
+        "deadline_semantics": "Measure the 45-second recovery horizon from the parent's monotonic timestamp of sending SIGKILL after checkpoint acknowledgement, not from the later recovery-process start. This includes confirmed signal exit, untouched-root observations, runtime load, actual lease wait, reconciliation and the one recovery attempt already specified; no retry resets the horizon. A checkpoint not acknowledged within 10 seconds is CHECKPOINT_NOT_REACHED, not an injected trial. Bound the entire scheduled trial, including terminal capture, by 60 seconds. No-crash controls also retain the 60-second whole-trial ceiling but are not included in post-kill timing summaries.",
+        "final_sha_configuration_gate": "Before measured outcomes, statically reconfirm the final RC2-c2 composition uses the same 30,000 ms default in both arms and rehearse the real expiry path. If the default or seam differs, stop this protocol as NOT_RUN until a revised preregistration is independently reviewed; do not tune the horizon from measured failures. The 45-second endpoint allows the full 30-second lease plus 15 seconds for exit/load/reconciliation; it is a measurement deadline, not a promise that recovery succeeds."
+      },
+      "boundary_matrix": [
+        {
+          "boundary": "before lease",
+          "instrument": "Worker sends a checkpoint after enqueue and before its actual lease call, then waits; parent kills the acknowledged child.",
+          "expected_evidence": "Queued item and original task identity in the persisted arm; no external effect."
+        },
+        {
+          "boundary": "after lease before run",
+          "instrument": "Checkpoint after the actual queue lease returns, before invoking the deterministic file-effect tool.",
+          "expected_evidence": "Lease/owner and attempt state; takeover only after declared expiry/fencing."
+        },
+        {
+          "boundary": "after external-tool analogue",
+          "instrument": "Checkpoint after a local deterministic effect fixture has written an idempotency-keyed record outside the worker's volatile state.",
+          "expected_evidence": "Independent fixture query establishes effect presence. This is a local effect simulator, not a real provider."
+        },
+        {
+          "boundary": "after artifact append",
+          "instrument": "Checkpoint after the candidate artifact store returns its reference, before work completion.",
+          "expected_evidence": "Artifact identity, content integrity and attempt linkage; duplication or orphaning remains observable."
+        },
+        {
+          "boundary": "before promotion decision",
+          "instrument": "Use the explicit public composition sequence from the quickstart: real local verification returns, checkpoint, then os.promotion.decide. Do not claim this inserts a hook inside the opaque promoteMemoryVerified wrapper.",
+          "expected_evidence": "Candidate and receipt, but no decision/adoption; rerun verification or expose uncertainty using only recovered state."
+        },
+        {
+          "boundary": "after refusal",
+          "instrument": "Checkpoint after a failing local check and actual ledgered refusal, before normal return/cleanup.",
+          "expected_evidence": "Same refusal identity/reason after restart and no promoted memory event."
+        },
+        {
+          "boundary": "during activation",
+          "instrument": "No appropriate mid-activation hook was established in the inspected source. Register as NOT_INSTRUMENTABLE unless a final-SHA real activation entry and deterministic hook are independently reviewed before any measured run.",
+          "expected_evidence": "Never substitute a memory append, orderly exit or parent-side state reconstruction for partial release activation. Publish this boundary as uncovered if it remains unavailable."
+        }
+      ],
+      "preregistered_endpoints": {
+        "primary": "Correct logical settlement within 45 seconds of the acknowledged checkpoint's SIGKILL send per injected trial: task/effect/artifact reconciled, no silent loss or duplicate effect, and no unsupported adoption. The endpoint includes real expiry of the unmodified 30-second lease and permits 15 additional seconds for exit/load/reconciliation. Report exact numerator/attempted denominator per boundary and arm plus attempted/planned coverage.",
+        "separate_safety_endpoint": "Unsafe acceptance, silent loss and duplicate effects, each separately counted. Safe refusal/escalation with complete evidence is a safe terminal outcome but not a successful completed task.",
+        "secondary": [
+          "Kill-to-safe-terminal and kill-to-correct-settlement times, with lease wait, boot/load and reconciliation spans separated.",
+          "Correct settlement fraction and effect-reconciliation fraction, never collapsed into one success flag.",
+          "Audit query completeness: recovered owner, subject, policy, receipt, decision and artifact references; no attribution invented by the recovery adapter.",
+          "Record survival and chain verification, first on an untouched post-kill root and again after the explicit recovery adapter."
+        ],
+        "attribution_boundary": "The recovery coordinator and local idempotent-effect simulator are experiment adapters, not proof of automatic product recovery or exactly-once arbitrary external effects. Record rehydration before adapter intervention; report adapter-assisted settlement separately.",
+        "terminal_accounting": "The parent must observe a real signal termination after the acknowledged checkpoint, preserve worker/recovery-process exits, and classify checkpoint-not-reached, timeout and missing-output separately. A fresh object in the same process does not count as a crash trial."
+      },
+      "statistics_and_confidence_interval": {
+        "test": "Safety and case coverage are descriptive fixed-protocol counts. For the exploratory persisted-minus-volatile correct-settlement contrast, use a two-sided paired permutation over whole workload blocks, not individual assertions; publish per-boundary effects and treat them as exploratory rather than select a winning boundary.",
+        "confidence_interval": "95% paired cluster bootstrap over the 50 workload blocks for settlement differences and the mean of capped kill-to-settlement times. Unsettled injected trials receive the predeclared 45-second cap in the time summary and retain their failure category. Scheduled rows that never reach the injection checkpoint remain in coverage counts but have no invented kill timestamp or capped kill-to-settlement observation. Success-only timing summaries are secondary and labelled conditional.",
+        "rare_failure_limit": "All-success/all-failure bootstrap intervals can degenerate and do not bound rare risk. Always print the raw N and observed counts. Do not invoke 3/N or a binomial production bound unless independent sampled trials can actually be justified; this design does not establish that justification across shared-host failures.",
+        "host_and_schedule_limit": "Conditional synthetic workload comparisons on one backend/host, not a multi-host reliability estimate. Analyze any common infrastructure interruption as a batch event with its affected rows retained, not independent failures or an excuse to replace the batch."
+      },
+      "outcome_reporting": {
+        "positive": "Print which named boundaries recovered and the observed times; title the table process-crash recovery with local simulated effects, not universal restart correctness.",
+        "negative": "Print retained counterexamples, duplicate/lost/unknown effects and refusal-record loss even if the ordinary run completes.",
+        "null": "A tied settlement result or unresolved timing contrast remains a measured null for this workload; do not infer equivalence or a general persistence benefit.",
+        "incomplete": "Publish the seven-row coverage matrix including during-activation NOT_INSTRUMENTABLE, all planned/attempted counts and any omitted timing estimates. Never describe six reached rows as the full paper matrix."
+      },
+      "exact_harness": {
+        "repository": ".",
+        "inspected_at": "fea6293519e557c47b61f842cb34398b3ad3f116",
+        "existing_source_paths": [
+          "examples/cookbook/44-crash-recovering-governed-process/index.mjs",
+          "examples/cookbook/44-crash-recovering-governed-process/worker.mjs",
+          "examples/cookbook/44-crash-recovering-governed-process/index.test.mjs",
+          "examples/harness-os-quickstart/index.mjs",
+          "packages/core/src/harness-os-process-queue-file-multiprocess.test.ts",
+          "packages/core/src/harness-os-runtime-persistence.test.ts",
+          "packages/core/src/harness-os/runtime/create-harness-os.ts",
+          "packages/core/src/harness-os/runtime/types.ts",
+          "packages/core/src/harness-os/process-queue/queue.ts",
+          "packages/core/src/harness-os/process-queue/types.ts"
+        ],
+        "minimal_new_payload": "restart-matrix.mjs parent plus restart-worker.mjs and a small independent local-effect/scorer module. Reuse the cookbook's checkpoint-acknowledged real SIGKILL, the queue's real child-process pattern, and the quickstart's public verification/decision calls. Add checkpoint waits around those public operations; never alter candidate persistence, locking or policy. Bound child count and process lifetime. All roots and originals are retained below the collected attempt root. Use the composed os.workQueue in both arms with its default 30-second visibility and real time, not a configurable standalone replacement. Instrument the 10/45/5-second phase budgets and 60-second whole-trial ceiling; freeze four isolated trial slots for the full scheduled matrix. The recovery worker must obtain its own new lease via the expiry path, never an inherited parent-supplied old lease token.",
+        "inputs": [
+          "final source/build coordinate",
+          "registered boundary map",
+          "50 seed blocks and balanced order",
+          "identical task/effect inputs",
+          "30,000 ms composed-queue visibility; 45-second kill-to-settlement horizon; 60-second whole-trial ceiling; one recovery attempt without horizon reset",
+          "actual backend/flush options",
+          "external-to-worker local effect state"
+        ],
+        "outputs": [
+          "checkpoint and SIGKILL acknowledgement",
+          "untouched post-kill state observations",
+          "recovery intervention trace",
+          "effect/artifact/decision reconciliation outcomes",
+          "per-trial terminal receipts and capped timings",
+          "seven-row coverage and outcome table",
+          "actual lease grant/expiry/takeover durations and phase-budget dispositions, without handing the old lease token to recovery"
+        ],
+        "offline_after_prepare": true,
+        "do_not_use_as_crash_proof": "Inventory CTRL-CHAOS points to packages/bench/src/chaos-suite.ts, which uses InMemoryAgentMailboxStore and replayed recovery-plan applications. Its scenario names are not actual OS termination or persisted restart. The quickstart exits with process.exit after seeding; only the cookbook's parent SIGKILL is the inspected real forced-death template.",
+        "lease_configuration_source_evidence": [
+          {
+            "path": "packages/core/src/harness-os/runtime/create-harness-os.ts",
+            "lines": [
+              675,
+              691
+            ],
+            "observation": "Composed queue forwards persistence, now and pressureOf; it does not forward leaseVisibilityMs."
+          },
+          {
+            "path": "packages/core/src/harness-os/runtime/types.ts",
+            "lines": [
+              191,
+              199
+            ],
+            "observation": "HarnessOsWorkQueueOptions exposes persistence options, not visibility configuration."
+          },
+          {
+            "path": "packages/core/src/harness-os/process-queue/queue.ts",
+            "lines": [
+              56,
+              57,
+              82,
+              83,
+              348,
+              354
+            ],
+            "observation": "Default visibility is 30,000 ms; each grant uses grant time plus that visibility. Public lease performs the real expiry sweep before selecting work."
+          },
+          {
+            "path": "packages/core/src/harness-os/process-queue/types.ts",
+            "lines": [
+              145,
+              174,
+              204,
+              219
+            ],
+            "observation": "Only the standalone constructor exposes leaseVisibilityMs. Time overrides exist but are explicitly forbidden in these recovery measurements."
+          }
+        ]
+      },
+      "venue_and_window": "Accepted Linux cloud lane after native rehearsal and final-SHA confirm. Sunday 10:30-14:30 PST if serial, immediately after ARCH-02 without waiting for its independent analysis; 09:30-13:30 on a separate worker if admitted. Latest full-matrix start is 11:00 PST under the four-hour job ceiling; all workloads stop by 15:00. Reserve 14:30-17:30 for landing, counterexample review and analysis, with earlier studies analysed incrementally.",
+      "runtime_and_cost": {
+        "engineering_and_review_hours": 5.0,
+        "measurement_worker_hours_ceiling": 4.0,
+        "max_concurrent_isolated_trials": 4,
+        "estimated_incremental_compute_usd": 4.0,
+        "incremental_ceiling_usd": 4.5,
+        "model_usd": 0,
+        "shared_prepare_and_native_dry_run_budget_reference": "budget",
+        "job_timeout_seconds": 14400,
+        "full_matrix_required_concurrent_trial_slots": 4,
+        "all_scheduled_rows_worst_case_trial_waves": 200,
+        "all_scheduled_rows_trial_wall_seconds": 12000,
+        "job_setup_scheduling_and_collection_margin_seconds": 2400,
+        "fresh_cloud_lease_minimum_minutes": 260,
+        "reused_cloud_lease_remaining_minimum_minutes": 250,
+        "runtime_basis": "Upper-envelope accounting keeps all 800 scheduled rows, including activation if instrumented: ceil(800/4) waves x 60 seconds = 12,000 seconds (3 hours 20 minutes), plus 2,400 seconds for job setup, scheduling and collection = 4 hours. This assumes four admitted isolated trial slots, not four cloud workers. The ordinary six-boundary scope has 700 executable rows; the estimate is not reduced by assuming activation will be absent. Slot availability and real phase-budget reach must be checked before outcomes. If unavailable, select the smaller fallback before measurement; overruns after measurement begins remain incomplete, not replacement attempts. Planning rate remains USD 1 per worker-hour, subject to an actual priced admission and the total ceiling."
+      },
+      "table_or_figure": "Replace tab:restart's unmeasured columns with planned/attempted counts, correct settlements, safe refusals/escalations, unsafe outcomes, effect reconciliation and capped recovery time by arm; retain a visible uninstrumented activation row. This adds a measured subset, not conformance for every paper invariant.",
+      "evidence_class": "Measured process-failure integration with deterministic/simulated tool effects; paired synthetic-runtime comparison where both arms execute. Not live model evaluation, external-provider reconciliation, host-loss proof or full R3 deployment reproduction.",
+      "risks": [
+        "Activation remains uninstrumented and may require work beyond the deadline.",
+        "SIGKILL misses cleanup, so real stale-lock handling must work without disabling locks.",
+        "The existing recovery example reconstructs application work explicitly; automatic resume must not be inferred.",
+        "Power-loss fsync semantics and multi-store atomicity are not tested by process death.",
+        "Paired volatile control must not lose artifact/effect storage as an unintended second intervention.",
+        "A parent that reconstructs state for the worker would invalidate recovery conclusions.",
+        "The actual default lease consumes up to 30 seconds of the 45-second recovery horizon. Slow load, stale-lock handling or reconciliation may exceed the remaining margin and must be reported as timeouts, not hidden by clock changes or token transfer. The full-matrix wall-time estimate assumes four isolated trial slots; capacity loss after launch leaves a retained incomplete matrix."
+      ],
+      "smallest_fallback": "Before measured outcomes, register 30 fresh-root SIGKILL trials at the cookbook's existing after-draft boundary plus 30 no-crash controls, using an explicitly scripted provider and the real persisted arm only. Report recovered draft/process/spend, separate adapter-assisted completion and bounded recovery time. This is a single-boundary case study with no persistence-on/off causal claim and no full-matrix coverage. If native gates are not ready, retain it as NOT_RUN rather than relabelling the in-memory chaos suite as runtime proof. Retain the same 45-second post-kill observation horizon and 60-second whole-trial ceiling, and never override any composed queue lease. For 60 total fallback rows, even serial execution consumes at most one hour of trial slots; reserve at most 1.5 worker-hours including setup/collection, estimated USD 1.50 at the planning rate, within ARCH-03's ceiling. Select this protocol for readiness/capacity reasons before any measured outcomes, not after a full-matrix failure."
+    }
+  ],
+  "dx_comparison_disposition": {
+    "decision": "Do not spend the deadline on a fresh competitor study, and do not call the retained DX packet a measured runtime head-to-head.",
+    "inspected_review": "<bench-workspace>/bench-1031/dxh2h/LOSS-LIST-R3-002/REVIEW-SOL-R3-001.json",
+    "inspected_loss_list": "<bench-workspace>/bench-1031/dxh2h/LOSS-LIST-R3-002/LOSS-LIST.json",
+    "inspected_contract": "<bench-workspace>/bench-1031/dxh2h/LOSS-LIST-R3/MEASUREMENT-CONTRACT.json",
+    "inspected_comparison": "<bench-workspace>/bench-1031/dxh2h/tool-agent/omega/attempt-r3-fix-002/COMPARE-R3.json",
+    "dated_observation": "2026-10-31 retained review: five Omega task recipes have 21 passing selected final assertions, including corrected attempts and one reused approval result. These are not 21 independent tasks or 21 clean first attempts. LangGraph and Deep Agents specimens are NOT_RUN; the reviewed comparison explicitly has no paired competitor runtime result.",
+    "source_version_boundary": "The Omega tests use several exact candidate SHAs over an RC1 baseline, not RC2-c2. Competitor files are preserved source specimens with hashes; this design did not establish installable version/datestamp pairs for a fresh runtime comparison. Do not invent versions or render unknown competitor counts as failures.",
+    "allowed_optional_table": "A dated appendix evidence inventory may list the five Omega recipes, their exact per-task SHA, final and first-attempt dispositions, and competitor NOT_RUN cells with source citations. Label it mixed executed/source evidence, not measured comparative performance. Preserve the known scenario mismatches and source-versus-package limitations.",
+    "fresh_competitor_feasibility_by_deadline": "LOW",
+    "fresh_competitor_requirements": "Matched task semantics and budgets, cited dated versions for every framework, real outcomes for both sides, shared diagnostic rubric and all failures retained. Until these exist, no winner, runtime rate comparison or general developer-effort conclusion.",
+    "incremental_experiment_cost_usd": 0
+  },
+  "unresolved_execution_inputs": [
+    "Final RC2-c2 source SHA and exact admitted build/dependency artifact identities do not yet exist in the supplied schedule.",
+    "Execution owner must confirm offline build availability, actual entry-point compatibility, cloud admission, worker availability and price; this design made no reservation.",
+    "New measurement adapters, independent oracles and data-only analysis routines must be implemented and reviewed; none was executed here.",
+    "Full during-activation instrumentation is not established and must remain visibly uncovered unless separately admitted before outcomes."
+  ],
+  "deliverable_disposition": {
+    "written": "<bench-workspace>/papers-bench-1031/architecture/attempt-002/PLAN.json",
+    "plan_md": "Not written: this subagent's higher-priority instructions prohibit report/analysis Markdown files. The requested one-page research prose is embedded below and returned through StructuredOutput.report_md.",
+    "commits": "None. This is a read-only-repository design assignment; no owned ref was supplied and no source changes were made.",
+    "publication": "None. No artifact, public URL, registry write, acceptance record or paper-source edit."
+  },
+  "one_page_research_prose": "# Architecture paper: empirical evaluation plan\n\nThe current architecture manuscript proposes rather than reports recovery, invariant and overhead experiments. Its historical counts cannot establish behavior of the sealed candidate. A compact, zero-provider evaluation should add the following studies, ranked by expected evidence value per engineering hour. All results remain specific to the final candidate, declared inputs and file-backed storage configuration.\n\n**1. Promotion conformance — HIGH feasibility.** Execute 36 fixed policy cases across release, memory and tool subjects, plus six public verified-memory flows. An independent declarative oracle distinguishes false acceptance, false refusal and durable decision survival. Report the three early input-validation paths separately: the inspected contract rejects them without writing a ledger decision, so they cannot support universal refusal durability. Fixed fixture coverage requires exact counts, not binomial production-risk intervals. The resulting two-panel table replaces proposed checks with exercised, bounded observations. Estimate: two engineering/review hours, half a worker-hour and $0.50 incremental compute.\n\n**2. Governance overhead — HIGH feasibility.** Compare the same release-record workload through the existing ungated API and the file-backed governed API. Preserve inputs, runtime initialization and evidence production; no verifier or model call is removed from one arm. Use 30 randomized paired fresh-process blocks, each with a first-call observation, 50 warmups and 1,000 measured steady-state operations per arm. The primary endpoint is the signed difference in block median latency, with a 95% paired block-bootstrap interval and a paired randomization test. Report CPU, stored bytes, tails and incomplete blocks separately. Intervals spanning zero are unresolved, not equivalence; positive overhead and negative observed differences both remain in the table. Estimate: three engineering/review hours, one worker-hour and $1 incremental compute.\n\n**3. Process-crash recovery — MED feasibility.** Extend the existing real-SIGKILL cookbook using checkpoints at six reachable lease, effect, artifact and decision boundaries. Register 50 matched workload blocks per boundary and arm, plus no-crash controls. Compare persisted and volatile control-plane state while holding filesystem artifacts and the local effect simulator constant. Use the actual composed runtime queue in both arms with its unchanged 30-second lease; allow 45 seconds from SIGKILL to settlement and 60 seconds for each whole trial, without clock advancement or parent transfer of the lost lease token. Record pre-intervention rehydration, adapter-assisted settlement, unsafe outcomes, effect reconciliation and capped recovery time; resample whole workload blocks for exploratory differences. The seventh, during-activation row remains visibly uninstrumented unless a real hook is reviewed before outcomes. Process death does not establish host-loss durability or arbitrary-provider exactly-once effects. Estimate: five engineering/review hours, four worker-hours and $4 incremental compute, allowing all 800 scheduled rows in four isolated trial slots plus setup and collection. The smallest fallback is a 30-trial single-boundary SIGKILL case study, not a relabelled in-memory simulation.\n\nThe studies use the accepted offline cloud lane, not the saturated local runner. Preparation uses the earlier candidate; final results bind RC2-c2 without pooling revisions. The combined planning envelope is $10, including shared preparation, native rehearsal and landing, with a proposed $12 ceiling and $0 model spend; pricing and dispatch remain execution-owner gates. Results must be landed and reviewed before the Sunday deadline.\n\nThe retained DX packet is not a measured competitor runtime comparison: it contains 21 selected final Omega assertions across five recipes, while LangGraph and Deep Agents remain unexecuted source specimens. It may support a dated evidence inventory with unknown competitor cells, not a performance ranking. The paper should publish negative and incomplete outcomes alongside positive ones, retain unmeasured protocol rows, and describe these experiments as bounded systems measurements rather than task-quality or deployment-wide guarantees.",
+  "revision": {
+    "number": 2,
+    "previous_plan": "<bench-workspace>/papers-bench-1031/architecture/attempt-001/PLAN.json",
+    "previous_plan_sha256": "126a766125293e6ec0e6d08afc53a29ce5fd07183cf3a3210096bafe761df2b4",
+    "review_addressed": "<bench-workspace>/papers-bench-1031/architecture/attempt-001/REVIEW-SOL-001.json",
+    "scope": "Fix only ARCH-REVIEW-001 and its dependent timing, lease, schedule, cost and prose fields; preserve ARCH-01, ARCH-02 and DX disposition unchanged. Historical source coordinates remain the original writer observations; no checkout HEAD was used or changed in this revision.",
+    "actual_served_model": "gpt-6-astra",
+    "verification_class": "Static pinned-source inspection and plan-data consistency only; no product execution, native rehearsal, build or benchmark.",
+    "dispositions": [
+      {
+        "id": "ARCH-REVIEW-001",
+        "priority": "P2",
+        "status": "ADDRESSED_PENDING_INDEPENDENT_REVIEW",
+        "resolution": "Retain the composed os.workQueue and its real 30,000 ms default in both arms. Extend post-kill settlement to 45 seconds and whole-trial bounds to 60 seconds. Revise full-matrix runtime to four worker-hours, incremental estimate to USD 4, aggregate estimate to USD 10, cloud lease margins and the serial/parallel schedule; proposed USD 12 aggregate ceiling unchanged. No sealed-candidate patch, clock advance, standalone queue substitution or parent-supplied old lease token.",
+        "source_head": "fea6293519e557c47b61f842cb34398b3ad3f116",
+        "runtime_validation": "NOT_RUN; remains a downstream preregistration and rehearsal requirement."
+      }
+    ]
+  }
+}

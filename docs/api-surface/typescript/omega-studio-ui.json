@@ -1,0 +1,17 @@
+[
+  {"id":"typescript:omega-studio-ui/index/STUDIO_UI_ASSET_MANIFEST","kind":"variable","signature":"179e6df320454db9","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/STUDIO_UI_ASSET_MANIFEST_PROTOCOL","kind":"variable","signature":"f36b88f0d0de214f","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/STUDIO_UI_ASSET_PREFIX","kind":"variable","signature":"7577363bfbed5a19","doc":"38a53269313d7cdc","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/STUDIO_UI_EMBEDDERS_PLACEHOLDER","kind":"variable","signature":"c44aa06d53a1a0a3","doc":"a4fcaabb8a9aa9e0","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/STUDIO_UI_NONCE_PLACEHOLDER","kind":"variable","signature":"41083278b6609b93","doc":"57771a5aa73ad224","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/STUDIO_UI_SERVE_TOKEN_PLACEHOLDER","kind":"variable","signature":"d38e14235cb5e8df","doc":"a788e94232f3107b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/StudioUiApp","kind":"interface","signature":"910d99ef26872d90","doc":"63e4690e3718f795","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/StudioUiAssetFile","kind":"interface","signature":"884b3f8db709547a","doc":"9c35d57635f23238","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/StudioUiAssetManifest","kind":"interface","signature":"b2542dc54434f70f","doc":"487afcf247b33c88","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/StudioUiPageValues","kind":"interface","signature":"88e892a9b9443ddf","doc":"73a57d02fb89c2da","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/StudioUiServeTokenSource","kind":"type","signature":"7d92aeec963cbf65","doc":"4ead7295fbde7039","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/findStudioUiApp","kind":"function","signature":"63ccfe5c8abf7480","doc":"425117df63017c0e","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/studioUiAppCandidates","kind":"function","signature":"abb5a40f590c3501","doc":"669de9be04492baa","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/studioUiPageHtml","kind":"function","signature":"bb40fbd296c91b50","doc":"85e603ee6cbac72f","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]},
+  {"id":"typescript:omega-studio-ui/index/studioUiServeTokenMeta","kind":"function","signature":"f7b5c332866689f6","doc":"62c60ffa1e55debf","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio-ui"]}
+]

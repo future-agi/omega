@@ -1,0 +1,34 @@
+{
+  "include": ["_server"],
+  "flags": {
+    "--description": "Send this description with the evaluator; it must be at most 500 Unicode code points, and text containing any control, format (such as a zero-width joiner), private-use, unassigned, or line/paragraph separator character is rejected, not truncated.",
+    "--evaluator": "Append judges from the named local evaluators to the suite, separating names with commas; a judge whose ID is already in the suite is skipped even if its content differs, and a judge without an ID is skipped when it matches an existing judge apart from the ID or when a suite judge already uses the evaluator name as its ID.",
+    "--force": "Replace the local evaluator of the same name instead of failing if it already exists.",
+    "--name": "Register the judge under a name of up to 40 characters that starts with a lowercase ASCII letter and contains only lowercase ASCII letters, digits or hyphens.",
+    "--out": "Write the updated suite as JSON to a new file without overwriting an existing file.",
+    "--store": {
+      "summary": "Use this directory as the local evaluator registry.",
+      "default": ".omega/evaluators"
+    },
+    "--timeout": {
+      "summary": "Limit the registry request to this many seconds; fractional values round up to whole milliseconds, and the result must be from 1 to 2,147,483,647 ms.",
+      "default": 30
+    },
+    "--token-file": "Read the bearer token from this file. Use it together with `--server`. Without either flag, OMEGA_EVALUATORS_SERVER and OMEGA_EVALUATORS_TOKEN_FILE are used together, or, when both are unset, the active profile's server and token file. A server and a token from different sources are refused."
+  },
+  "arguments": {
+    "file.json": "Read the judge specification to register from this JSON file of at most 64 KiB.",
+    "suite.json": "Read the input suite from this JSON file, which must contain a nonempty id string and a nonempty cases array."
+  },
+  "subcommandArguments": {
+    "push": {
+      "name": "Upload the local evaluator registered under this name to the Studio server."
+    },
+    "remove": {
+      "name": "Delete the named evaluator from the local registry."
+    },
+    "show": {
+      "name": "Print the judge specification for the named local evaluator."
+    }
+  }
+}

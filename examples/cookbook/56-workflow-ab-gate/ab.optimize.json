@@ -1,0 +1,11 @@
+{
+  "id": "support-reply-ab",
+  "metadata": { "purpose": "Pick the support-reply workflow to ship: production stays unless a candidate scores higher." },
+  "constraints": { "minScore": 1, "requireAllPassed": true, "maxFailedSuites": 0, "minImprovement": 0 },
+  "evalSuites": ["team.eval.json"],
+  "candidates": [
+    { "id": "production", "description": "What ships today: draft, then review.", "workflow": "workflows/production.workflow.json" },
+    { "id": "reworded", "description": "Same shape, reworded drafter instructions.", "workflow": "workflows/reworded.workflow.json" },
+    { "id": "draft-only", "description": "Drops the reviewer to save a model call.", "workflow": "workflows/draft-only.workflow.json" }
+  ]
+}

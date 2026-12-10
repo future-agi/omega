@@ -1,0 +1,1039 @@
+# Agents
+<!-- page: type=core-component status=ready evidence=ci-replay applies-to=sdk,cli -->
+
+An [agent](../reference/glossary.md#agent) is a named set of instructions, a model, and the tools it may call: `agent()` defines one, `runAgent` runs it once, and `createOmega` keeps several in an app. Read this after the [Quickstart](../get-started/quickstart.md).
+
+<!-- glance -->
+- **Import:** `import { agent, createOmega, runAgent } from "@omega/core"` (`@omega/sdk` exports the same three, and `tool`)
+- **Package:** `@omega/core`
+- **Evidence:** tested in CI against fixture responses (wire replay)
+- **Run it:** `pnpm docs:snippets --only components/agents`
+- **Errors:** `Agent contract blocked:`, `OmegaFinalResponseRequiredError` and the rest in [How it behaves under failure](#how-it-behaves-under-failure)
+<!-- /glance -->
+
+For an assembled workspace worker, use [Omega Agents](omega-agents.md). Its [entry-point table](omega-agents.md#which-entry-point-do-i-use) distinguishes `runAgent`, `createOmegaAgent`, the web console, Studio and `omega serve`; these do not accept the same inputs.
+
+## When to use
+
+- **A model answers a request with a few of your functions.** One `agent()` with tools, run once by `runAgent` ([smallest example](#smallest-working-example)).
+- **Several agents share providers, tools and stores.** Keep them in one app ([Run one agent or an app](#run-one-agent-or-an-app)).
+- **A lead agent calls a specialist and uses its result.** Wrap the specialist with `createAgentTool` ([Choose a model for subagents](subagent-model.md)).
+- **A chat over many messages.** Run each message in a session ([Hold a conversation](#hold-a-conversation), [Chatbot with memory](../tutorials/chatbot-with-memory.md)).
+- **An agent your team reviews like config.** Keep the spec in a JSON file ([Keep an agent in a file](#keep-an-agent-in-a-file)).
+- **A run that must stop early.** Cap its tool turns ([Limit turns](#limit-turns)).
+
+<details><summary>Source</summary>
+
+Each linked example has a keyless test in CI that replays recorded vendor replies. The smallest example's agent runs on a real model in `examples/docs/components/agents/agents.live.test.ts`: `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/components/agents/agents.live.test.ts`. CI does not run it. A recorded run on Gemini 3.5 Flash through Vertex AI: the model called `lookup_order` (ok), and answered "Order A-1042 has been shipped and is expected to arrive on October 2."
+
+</details>
+
+## When not to use
+
+- **You need a typed value, not text.** Use `runJson` ([Structured output](structured-output.md)).
+- **The steps are fixed in advance.** A workflow runs them in your order ([Workflows](../orchestration/workflows.md)).
+- **A conversation moves to a specialist, or work runs in a separate program.** Use [handoffs](../orchestration/handoffs-and-teams.md) or an [outside worker](../orchestration/subagents.md).
+- **One model call with no tools.** Call the provider ([Stream without an agent](streaming.md#stream-without-an-agent)).
+
+## Smallest working example
+
+<!-- include: examples/docs/components/agents/smallest-example.ts#L4-L30 -->
+```ts
+import { agent, runAgent, tool } from "@omega/core";
+
+export async function main() {
+  const lookupOrder = tool({
+    name: "lookup_order",
+    description: "Look up an order by its id.",
+    inputSchema: { orderId: "string" },
+    execute: ({ orderId }: { orderId: string }) => ({
+      orderId,
+      status: "shipped",
+      eta: "2 October"
+    })
+  });
+
+  const support = agent({
+    name: "Order support",
+    instructions: "Answer questions about orders. Call lookup_order before you answer.",
+    model: "openai:gpt-4o-mini",
+    tools: [lookupOrder]
+  });
+
+  const result = await runAgent(support, "Where is order A-1042?");
+  console.log(result.content);
+  return result;
+}
+
+if (process.argv[1] === import.meta.filename) await main();
+```
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/agents/smallest-example-output.ts -->
+```text
+Order A-1042 has shipped and should arrive on 2 October.
+```
+
+The `tool()` call defines `lookup_order`: a name and a description the model reads, an input schema, and the code that runs. The `agent()` call turns the options into an agent spec and keeps the tool beside it. Then `runAgent` builds OpenAI's provider from the `openai:` model string, runs the loop, stops when the model answers, and returns the answer with every tool result and the token usage.
+
+## Options
+
+`agent()` takes `DefineAgentOptions` and returns `{ spec, tools, output }`: the [agent spec](../reference/glossary.md#agent-spec), the tool objects you passed, and the structured-output contract. `runAgent(agent, input, options)` and `createOmega(options)` take the runtime options, documented field by field on [Agent options](agents-options.md). Full reference: [`agent`](../reference/sdk-api.md).
+
+<!-- fields: DefineAgentOptions -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `id` | `string` | No | — | Stable agent id. When absent, it is derived from `name`: lowercased, with each run of other characters turned into `-` (`My Helper!` becomes `my-helper`), or `agent` when nothing is left. |
+| `name` | `string` | Yes | — | Human-readable label. Also the source of the default `id`. |
+| `instructions` | `string` | Yes | — | System instructions. When `output` is set, its contract is appended to them. |
+| `model` | `string` | No | `"echo"` | Id of the model provider that serves the agent, for example `"openai:gpt-4o-mini"`. `runAgent` builds the provider from a `vendor:model` id when no `providers` are given; `createOmega` needs the provider registered. |
+| `version` | `string` | No | — | Version label copied to the spec. The runtime does not interpret it. |
+| `description` | `string` | No | — | Free-text description copied to the spec. The runtime does not interpret it. |
+| `modalities` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | Input and output kinds the agent handles, copied to the spec. The runtime treats an absent list as `["text"]`. |
+| `tools` | `OmegaAgentTool[]` \| `"all"` | No | — | The tools this agent may use: tool objects (registered on the app for you), names of tools the app already has, or `"all"` for every registered tool in every run (the spec records `toolAccess: "all"`). Without the key, a run of this agent alone (`runAgent`, an app with one agent) offers every registered tool, and a run next to other agents (an app or workflow run with more than one) offers none. `[]` offers none on every path and refuses any tool call, but keeps its `handoffs` tool and the forge tools. |
+| `skills` | `string[]` | No | — | Names of registered skills, copied to the spec. Each skill's instructions are appended to the system message. When the key is absent, every registered skill is used; `[]` uses none. |
+| `toolConcurrency` | `number` | No | — | How many of this agent's read-only tool calls may run at the same time within one turn, copied to the spec. It overrides the runtime's `toolConcurrency` for this agent. When absent, the runtime's value applies (1 unless you set it). Tools that need approval, tools not annotated `readOnly` and the handoff tool always run one at a time. |
+| `toolUseBehavior` | `AgentSpec["toolUseBehavior"]` | No | — | Select a successful tool result as the final answer without a synthesis call. See `AgentSpec.toolUseBehavior`. |
+| `temperature` | `number` | No | — | Sampling temperature sent on every turn (when the provider supports it), copied to the spec. |
+| `reasoningEffort` | `string` | No | — | Reasoning effort sent on every turn to a provider that takes one (for example `"low"`, `"medium"` or `"high"`), copied to the spec. A run's `modelSettings.reasoningEffort` wins over it, and it wins over the provider's own `reasoningEffort`. On OpenAI's own API the reasoning summary (`reasoning.summary: "auto"`) follows it; `providerDefaults: { reasoningSummary: false }` leaves the summary out. A value that is not a non-empty string throws `TypeError`. |
+| `promptCaching` | `boolean` | No | — | Set false to send no prompt-cache markers on this agent's requests. Otherwise caching follows the route's default (Anthropic Messages: from a conversation's second request unless the route explicitly enables or disables it). |
+| `providerDefaults` | `ProviderDefaultsOptOut` \| `false` | No | — | Opts out of the defaults the provider `runAgent` builds from this agent's model string turns on: `{ serverTools: false, serviceTier: false, promptCacheTtl: false, contextManagement: false, reasoningSummary: false }`, or `false` for all of them. Kept on the returned agent, not copied to the spec. `runAgent`'s own `providerDefaults` takes its place when set, and both are ignored when `providers` or `providerFromModel` is given. For a provider your app registers, set `providerDefaults` on that provider; the agent-level setting applies to providers Omega builds from a model string. |
+| `reliabilityPolicy` | [`OmegaReliabilityPolicy`](agents-options.md#omegareliabilitypolicy) | No | — | What the runtime does when a tool returns an error result (`forgiving` or `fail_fast`, for all tools or per tool), copied to the spec. When absent, every tool is `forgiving`. |
+| `memoryConflictPolicy` | [`MemoryWriteConflictPolicy`](../memory/in-agents-options.md#memorywriteconflictpolicy) | No | — | Conflict gate for this agent's memory writes, copied to the spec. See `AgentSpec.memoryConflictPolicy`. |
+| `handoffs` | `string[]` | No | — | Ids of agents this agent may hand off to, copied to the spec. `app.run` routes a handoff to one of them by default; a run that passes `maxHandoffs: 0` reports it on `result.handoff` instead. |
+| `handoffPolicies` | [`HandoffRoutePolicy[]`](#handoffroutepolicy) | No | — | One policy per handoff route, copied to the spec. `app.run` and workflows enforce `requireApproval`, a `trustLevel` of `review_required` (as an approval when `requireApproval` is not set), `budget`, and the context lease's `maxRefs`, `read` permission and `ttlMs`. |
+| `memory` | [`MemoryPolicy`](../memory/in-agents.md#memorypolicy) \| `"off"` \| `"session"` \| `"workspace"` \| `"personal"` \| `"enterprise"` \| `boolean` | No | — | Memory policy, a preset, or a boolean. `false` and `"off"` disable memory. `"session"` recalls from the `session` and `agent` scopes with `topK` 6. `true` and `"workspace"` use `workspace`, `agent` and `session` with `topK` 8. `"personal"` uses `user`, `agent` and `session` with `topK` 8. `"enterprise"` uses `org`, `workspace`, `agent` and `session` with `topK` 12. Every enabled preset also writes user and assistant turns. |
+| `learning` | [`LearningPolicy`](../production/self-improvement.md#learning-learningpolicy) \| `"off"` \| `"candidate"` \| `"reviewed"` \| `"automatic"` \| `boolean` | No | — | Learning policy, a preset, or a boolean. `false` and `"off"` give `mode: "off"`. `"candidate"` gives `candidate` with `minConfidence` 0.65 and scope `agent`. `true` and `"reviewed"` give `supervised` with `minConfidence` 0.75, `promoteAfter` 3 and scopes `agent` and `workspace`. `"automatic"` gives `automatic` with `minConfidence` 0.8, `promoteAfter` 3 (a lesson is promoted on its third sighting, not its first) and scope `agent`. |
+| `sandbox` | [`SandboxPolicy`](sandbox-options.md#sandboxpolicy) \| `"none"` \| `"local"` \| `"docker"` \| `"remote"` | No | — | Sandbox policy, or a mode string as shorthand for `{ mode }`. When absent, the spec gets `{ mode: "none" }`, on which every file or command operation throws. |
+| `output` | `JsonObject` \| [`OmegaStructuredOutputSpec<unknown>`](structured-output.md#omegastructuredoutputspec) \| `OmegaStandardSchemaV1` | No | — | Structured output contract used by `runJson`: appended to the instructions and validated with the keyword subset listed on `OmegaAppStructuredRunOptions.output`. A Standard Schema that gives its JSON Schema, such as Zod 4.5's, works too. |
+| `guardrails` | [`DefineAgentGuardrail[]`](agents-options.md#defineagentguardrail) | No | — | Declared rules, copied to the spec as `id`, `description` and `severity`. An item with a `check` is enforced when an app runs this agent: registered (`createOmega`, `registerAgent`, `runAgent`), or carried by a workflow, a `defineTeam` graph, an inline step or `options.agents` of `runWorkflow` and `evaluateWorkflow`. Input checks run before the first model call, output checks on the final answer. The check and `stages` stay off the spec, which remains plain JSON: the spec object carries the check by reference, and a copy of it (or a bundle file) carries none. An item without a check enforces nothing (reported `unenforced`; one of severity `block` refuses the run unless `strictGuardrails: false`). Two items with a check under one id throw. See `DefineAgentGuardrail`. |
+| `metadata` | `JsonObject` | No | — | Free-form JSON copied to the spec. When `output` is set, its schema is added here too. |
+| `askPolicy` | [`AgentAskPolicy`](agents-options.md#agentaskpolicy) | No | — | Who may ask this agent with `ask_agent`. Absent: every agent of the same workspace. See `AgentAskPolicy`. |
+| `toolAccess` | `"all"` | No | — | `"all"`: the agent is offered every registered tool in every run, as with `tools: "all"`. It is the `AgentSpec.toolAccess` field, so `agent({ ...spec })` of a spec that has it keeps it. Together with a `tools` list it throws, as the spec is refused. |
+| `deniedTools` | `string[]` | No | — | The `AgentSpec.deniedTools` field: tool names the agent is not offered, which win over `tools` and `toolAccess: "all"`. |
+
+<!-- /fields -->
+
+`DefineAgentOptions.toolUseBehavior` controls whether successful tool output supplies the final answer without a synthesis call; omission or `"run_llm_again"` keeps the ordinary tool/model loop. Choose `"stop_on_first_tool"` or `{ stopAtTools: string[] }` when a tool already returns the answer, or an in-process callback returning `{ isFinalOutput, finalOutput }` for custom selection (`false` continues; final output must be JSON-safe). Selection waits for the turn's sibling calls to settle and uses the first eligible match in call order, excluding failed tools; handoffs take precedence, and output guardrails, verifiers and `runJson` validation still apply, including configured repairs. Malformed configuration rejects the run with `OmegaToolUseBehaviorError` (`invalid_behavior`); callback failures, malformed decisions and non-JSON-safe output fail with `callback_failed`, `invalid_decision` and `invalid_final_output`, respectively.
+
+<details><summary>Source</summary>
+
+`packages/core/src/framework.ts:348-349`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1155-1162`, `packages/core/src/runtime.ts:1128-1238`, `packages/core/src/runtime.ts:2698-2699`, `packages/core/src/runtime.ts:8691-8731`.
+
+</details>
+
+`DefineAgentOptions.promptCaching` is copied to the spec: set `false` to suppress this agent's Anthropic cache markers, including explicit request breakpoints, and stop retaining transient turn hints for caching. Omission or `true` preserves the route's caching policy when the request supplies no explicit breakpoints, normally marking only requests that hold an assistant turn or offer tools (an explicit breakpoint list replaces that policy); `true` here does not force caching on a first request without tools or override a disabled route. Use `false` to avoid cache writes for this agent; non-boolean values fail agent-spec validation.
+
+`DefineAgentOptions.providerDefaults` is unset by default, so the provider `runAgent` builds from a `vendor:model` string keeps the defaults its route turns on, such as Anthropic's server tools, one-hour cache and context management. Set a field to `false` to turn that default off, or `providerDefaults: false` to turn all of them off, when a run must not carry their cost. It stays on the returned agent and is not copied to the spec. `runAgent`'s own `providerDefaults` takes its place for a run, and both are ignored when `providers` or `providerFromModel` is given. For a provider your app registers, set `providerDefaults` on that provider; the agent-level setting applies to providers Omega builds from a model string. Any value other than `false` in a field throws a `TypeError` when the provider is built. [Billed defaults](../get-started/first-real-model.md#billed-defaults) lists each default and its cost.
+
+<details><summary>Source</summary>
+
+Declaration and copy: `packages/core/src/framework.ts:359-363`, `packages/core/src/framework.ts:3222-3237`; readers: `packages/core/src/models.ts:5142-5148`, `packages/core/src/models.ts:5349-5358`, `packages/core/src/models.ts:5097`, `packages/core/src/models.ts:5130-5132`, `packages/core/src/models.ts:7105-7120`, `packages/core/src/runtime.ts:11789-11808`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+
+</details>
+
+`DefineAgentOptions.askPolicy` is copied to the spec and says who may ask this agent with `ask_agent` when an app registers it beside other agents. Absent, every agent in the same workspace may ask it. To restrict access to this agent's memory and tools, set `{ from: "none" }` to refuse every ask or `{ from: ["trip-planner"] }` to admit only the listed agents.
+
+A caller the policy does not admit gets `ask_refused_by_target`, and this agent does not run. Refusal messages use `contact` to name who manages the setting.
+
+The `agent()` function refuses an `askPolicy` that is not an object, including `null`. It does not validate `from` inside the object. A policy object without `from`, or with any other `from` value, admits no one. [Agents asking agents](../how-to/multi-agent/agents-asking-agents.md#who-may-ask) shows it in an app.
+
+### Identity: `id`, `name`, `version`, `description`, `metadata`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/identity.ts#L5-L20 -->
+```ts
+export async function main() {
+  const derived = agent({ name: "Order support!", instructions: "Answer order questions." }); // (1)
+
+  const labelled = agent({
+    id: "support-v2", // (2)
+    name: "Order support",
+    version: "2026-09",
+    description: "Answers order-status questions for the web shop.",
+    metadata: { team: "commerce", ticketQueue: "orders" }, // (3)
+    instructions: "Answer order questions in one sentence.",
+    model: "openai:gpt-4o-mini"
+  });
+  const result = await runAgent(labelled, "Where is order A-1042?");
+
+  return { derivedId: derived.spec.id, spec: labelled.spec, result };
+}
+```
+
+<!-- annotations -->
+1. No `id`: it comes from `name`, lowercased, with each run of other characters turned into `-`. `Order support!` becomes `order-support`, and a name with no letters or digits gives `agent`.
+2. An explicit `id` wins. Runs, traces, handoff routes and agent-scoped memory key on it, so keep it stable across versions.
+3. `metadata` is free-form JSON kept on the spec.
+
+`name` is required and is only a label; `version` and `description` are copied to the spec and read by no part of the run. None of the five reaches the model: the request carries only the instructions and the question. Registering a second agent with the same `id` on one app replaces the first. `version` becomes the default label when you capture the instructions as a [prompt version](prompts.md), and `output` adds its schema to `metadata`.
+
+### `instructions` and `model`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/instructions-and-model.ts#L5-L20 -->
+```ts
+export async function main() {
+  const question = "Where is order A-1042?";
+  const instructions = "Answer order questions in one sentence.";
+
+  const onOpenAI = await runAgent(
+    { name: "Support", instructions, model: "openai:gpt-4o-mini" }, // (1)
+    question
+  );
+  const onAnthropic = await runAgent(
+    { name: "Support", instructions, model: "anthropic:claude-sonnet-4-6" }, // (2)
+    question
+  );
+  const offline = await runAgent({ name: "Support", instructions }, question); // (3)
+
+  return { onOpenAI, onAnthropic, offline };
+}
+```
+
+<!-- annotations -->
+1. A `vendor:model` string: `runAgent` builds that vendor's provider and reads its key variable.
+2. The same agent on Anthropic: only the string changes.
+3. No `model`: the agent runs on `echo`, the built-in offline model, which answers `Echo:` and the question.
+
+`instructions` is the system message of every model call. The runtime appends each skill's instructions and any recalled memory to it, and `agent()` appends the `output` contract. `model` defaults to `"echo"`. In `runAgent`, a `vendor:model` string needs no provider object; `createOmega` needs a provider whose `id` equals the string, or the run stops with `No provider is registered for model '…'` before any call. [Models and providers](models-and-providers.md) lists the vendors and their key variables.
+
+Instructions are fixed for the life of a spec. To change them for one run, pass `runAgent` an agent with other instructions: it builds a new app on every call. Inside an app, rewrite the system message in a provider wrapper ([Middleware and wrappers](middleware-and-wrappers.md#langchain-middleware-in-omega)).
+
+<details><summary>Source</summary>
+
+`runAgent` builds an app from the agent it is given on each call (`packages/core/src/framework.ts:2941-2966`). The system message joins the agent's instructions, the skills' instructions, the recalled context and the agent's learned procedures (`packages/core/src/runtime.ts:10227-10230`).
+
+</details>
+
+### `tools`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/tools.ts#L19-L37 -->
+```ts
+  const instructions = "Answer order questions.";
+  const model = "openai:gpt-4o-mini";
+  const app = createOmega({
+    providers: [createProviderFromModel(model)],
+    tools: [cancelOrder], // (1)
+    agents: [
+      agent({ id: "objects", name: "Objects", instructions, model, tools: [lookupOrder] }), // (2)
+      agent({ id: "names", name: "Names", instructions, model, tools: ["cancel_order"] }), // (3)
+      agent({ id: "every", name: "Every", instructions, model, tools: "all" }), // (4)
+      agent({ id: "none", name: "None", instructions, model, tools: [] }), // (5)
+      agent({ id: "unlisted", name: "Unlisted", instructions, model }) // (6)
+    ]
+  });
+
+  const results = [];
+  for (const id of ["objects", "names", "every", "none", "unlisted"]) {
+    results.push(await app.run(id, "Where is order A-1042?"));
+  }
+  return results;
+```
+
+<!-- annotations -->
+1. Tools registered on the app itself.
+2. Tool objects: offered to this agent, and registered on the app for you.
+3. Names of tools the app already has.
+4. `tools: "all"`: every tool registered on the app is a candidate for an offer, here both.
+5. `tools: []`: no registered tools are offered. A call to one is refused as a failed tool result.
+6. No `tools` key: in an app with more than one agent, the agent gets no registered tools by default. In a single-agent app or `runAgent`, every registered tool is a candidate for an offer.
+
+[Tool availability](tools-options.md#isavailable) can withhold a candidate on each model turn.
+
+A name that no tool on the app carries stops the run before the first model call. An agent with `handoffs` is still offered its handoff tool with `tools: []`. [Tools](tools.md) covers defining a tool and its annotations.
+
+When two agents bring different tool objects under one name, each agent's app runs call the tool that agent brought: `run`, `runJson`, sessions, handoff hops, `evaluate` and `simulate`, on the app or on an `Object.create(app)` view of it. So does a workflow step that names the agent by `agentId`. A workflow whose steps name both agents by `agentId` throws `Tool already registered`, and `app.runtime.run` called directly gets the tool registered first.
+
+`deniedTools` lists tool names the agent is not offered and cannot call, whatever else it lists: function tools, MCP tools and the provider server tools `web_search` and `web_fetch`. A denied name wins over `tools` and over `toolAccess: "all"`, and a name that is neither a registered tool nor a server tool is refused when a run starts. A `tools` allow list governs function tools only; it does not remove provider server tools. Use `deniedTools` or `tools: []` for that. A denied `web_search` or `web_fetch` also turns off a provider's own search: Omega leaves it out of the request, or refuses the run when the model searches on every request. On OpenRouter, a denied `web_search` needs Prevent overrides turned off for the web plugin in the account settings; otherwise those runs fail. On Anthropic's MCP connector (`mcpServers`), `deniedTools` names a connector tool as `server/tool`, or as a plain tool name that a server's `allowedTools` lists or that a server without `allowedTools` may offer. Omega switches the tool off in that server's `mcp_toolset`, refuses the run with `DeniedToolUnavailableError` (reason `mcp_server_not_filterable`) before any request when the provider sends a connector beta other than `mcp-client-2025-11-20` (the earlier `mcp-client-2025-04-04` is one) and the agent has any `deniedTools`, and fails the run when a response holds an `mcp_tool_use` block for a denied tool. In Anthropic batch results, `AnthropicMessageBatches` marks a `succeeded` result errored (`errorType` `provider_override_prevented`, `code` `OMEGA_DENIED_TOOL_UNAVAILABLE`, the tool name) and returns none of its content when its message uses a denied connector or server tool, or a server tool the request did not carry; `create` keeps each request's denied names for this, and `results` reads them from its `requests` option for a batch the client did not create. Constructor-level `extraBody` and other free-form provider options are set by the operator and are outside an agent's `deniedTools`.
+
+On an OpenAI Responses provider's `mcpServers`, `deniedTools` names a remote MCP tool the same way, with the entry's `label` as the server name. Omega leaves the tool out of that entry's `allowed_tools`, makes it ask for approval, and denies its approval request without asking anyone. A response that calls a denied tool fails the run with `DeniedToolUnavailableError` (reason `provider_override_prevented`).
+
+`toolAccess: "all"` is the spec's form of `tools: "all"`, and `agent()` takes it too, so `agent({ ...spec })` of a spec that has it keeps it. With a `tools` list as well, `agent()` throws, as the spec is refused.
+
+### `skills`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/skills.ts#L20-L42 -->
+```ts
+  const model = "openai:gpt-4o-mini";
+  const instructions = "Decide refund requests.";
+  const app = createOmega({
+    providers: [createProviderFromModel(model)],
+    skills, // (1)
+    agents: [
+      agent({
+        id: "refunds",
+        name: "Refunds",
+        instructions,
+        model,
+        skills: ["refund-policy"] // (2)
+      }),
+      agent({ id: "plain", name: "Plain", instructions, model }), // (3)
+      agent({ id: "empty", name: "Empty", instructions, model, skills: [] }) // (4)
+    ]
+  });
+
+  const question = "Can I return a lamp delivered 10 days ago?";
+  const named = await app.run("refunds", question);
+  const unnamed = await app.run("plain", question);
+  const empty = await app.run("empty", question);
+  return { named, unnamed, empty };
+```
+
+<!-- annotations -->
+1. The skills live in a `SkillRegistry` on the app.
+2. The agent names the skills it uses; each one's instructions follow the agent's own.
+3. No `skills` key: every registered skill's instructions are added.
+4. `skills: []`: no skills; only the agent's own instructions are sent.
+
+Name the skills an agent needs whenever the app registers more than one: an agent with no `skills` key receives them all, and `skills: []` receives none, as with `tools`. A named skill the registry lacks stops the run with `No skill is registered for '…'`.
+
+### `handoffs` and `handoffPolicies`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/handoffs.ts#L6-L30 -->
+```ts
+export async function main() {
+  const model = "openai:gpt-4o-mini";
+  const app = createOmega({
+    providers: [createProviderFromModel(model)],
+    agents: [
+      agent({
+        id: "triage",
+        name: "Triage",
+        instructions: "Route each request to the right desk.",
+        model,
+        handoffs: ["billing", "security"], // (1)
+        handoffPolicies: [{ toAgentId: "security", requireApproval: true }] // (2)
+      }),
+      agent({ id: "billing", name: "Billing", instructions: "Resolve billing requests.", model }),
+      agent({ id: "security", name: "Security", instructions: "Handle account security.", model })
+    ]
+  });
+
+  const charged = "I was charged twice.";
+  const reported = await app.run("triage", charged, { maxHandoffs: 0 }); // (3)
+  const routed = await app.run("triage", charged, { maxHandoffs: 1 }); // (4)
+  const takeover = "Someone took over my account.";
+  const blocked = await app.run("triage", takeover, { maxHandoffs: 1 }); // (5)
+  return { reported, routed, blocked };
+}
+```
+
+<!-- annotations -->
+1. The agents this one may hand off to. The model is offered a reserved `omega_handoff` tool whose `agent` argument lists only these ids.
+2. One policy per route. `app.run` acts on `requireApproval` only.
+3. With `maxHandoffs: 0`, a handoff ends the run and is reported on `result.handoff`. Unset, `app.run` routes up to one hop per registered agent.
+4. With `maxHandoffs: 1`, billing runs next with the conversation so far and `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`. `result.metadata.handoffChain` lists both agents.
+5. A route that requires approval is not routed here: `result.metadata.handoffBlocked` says why.
+
+To route it, pass an `approveHandoff` handler: `app.run` asks it and routes the handoff on a yes. [Routes that need approval](../orchestration/handoffs-and-teams-protocols.md#routes-that-need-approval) shows it.
+
+#### HandoffRoutePolicy
+
+A route policy describes one route, from this agent to `toAgentId`. `app.run` reads `requireApproval`, `trustLevel`, `contextMode`, `returnToSource`, `budget` and `contextLease`. A [workflow](../orchestration/workflows.md) reads it all when a node of this agent leads to a node of the target: it waits for an approval when `requireApproval` is set, or when `trustLevel` is `review_required` and `requireApproval` is not set; it limits the target's run by `budget` and `contextLease`; and it records the rest in its trace.
+
+<!-- fields: HandoffRoutePolicy -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toAgentId` | `string` | Yes | — | Target agent id. The policy applies to handoffs to this agent. |
+| `inputSchema` | `JsonObject` | No | — | JSON Schema for the required handoff payload, checked with the tool-input validator's dialect. Advertised per target in the transfer tool's payload description for provider compatibility. Invalid payloads return value-free tool errors before transfer, including workflow routing. |
+| `purpose` | `string` | No | — | Why the route exists. Recorded in trace metadata. |
+| `trustLevel` | `"local"` \| `"trusted"` \| `"review_required"` \| `"external"` | No | — | Declared trust level of the target. Recorded in trace metadata. `review_required` makes the route wait for an approval, as `requireApproval: true` does, unless `requireApproval` is set; the other levels are labels. |
+| `trustDomain` | `string` | No | — | Declared trust domain of the target. Recorded in trace metadata. |
+| `requireApproval` | `boolean` | No | — | When `true`, `app.run` routes this handoff only when its `approveHandoff` run option approves it; otherwise it returns the source agent's output with `metadata.handoffBlocked`. In a workflow (and a team run) the target step waits for an approval under `handoff:<edge id>` in `metadata.workflowApprovals`, as an approval step does; a rejection fails the step. Also recorded as `handoff_route_approval` in the trace. |
+| `contextMode` | `"full"` \| `"last"` \| `"none"` | No | — | Transcript carried by `app.run`: `full` (default) keeps the conversation; `last` keeps only the original request and final assistant content (without tool calls/results); `none` sends only the reason and payload as the task. Does not disable the target's independently configured memory. |
+| `returnToSource` | `boolean` | No | `false` | When `true`, `app.run` runs the source agent again once the target answers without a handoff of its own: the source gets `The <target id> agent answered:` and the answer as its input, with the history this route's `contextMode` selects. When the target lists the source in its own `handoffs`, the target's route to the source sets the `contextMode`, `budget` and `contextLease` of the way back. The return is one more hop of `maxHandoffs` and asks `approveHandoff` nothing; with no hop left, the target's answer ends the run and `metadata.handoffReturn` names the source. Default `false`: the target's answer ends the run. |
+| `contextLease` | [`HandoffRouteContextLeasePolicy`](#handoffroutecontextleasepolicy) | No | — | What context crosses the route: its `maxRefs`, `read` permission and `ttlMs` bind the target's run. |
+| `budget` | [`HandoffRouteBudgetPolicy`](#handoffroutebudgetpolicy) | No | — | Limits for the target's run. Enforced by `app.run` and workflows, and recorded in the workflow trace. |
+| `expectedEvidence` | `string[]` | No | — | Evidence the caller expects back. The workflow runner records it on the delegated task, and uses `runtimeRunId`, `runtimeTraceId` and `workflow.step.finished` when it is absent or empty. The run does not check that the evidence arrives. |
+| `escalationAgentId` | `string` | No | — | Agent to escalate to. Recorded in trace metadata; the runtime does not escalate to it. |
+| `metadata` | `JsonObject` | No | — | Free-form JSON recorded in trace metadata. |
+| `inputFilter` | `(transcript: Message[]) => Message[]` | No | — | Narrows the transcript `app.run` carries across this route, after `contextMode` and the run's `handoffHistory` filter. It returns the transcript the target receives and may only remove entries or shorten an entry's text: the result must be the input's entries in the input's order, each unchanged or with only its text replaced by shorter text. Anything else, or a throw, refuses the handoff with `metadata.handoffBlocked.code` `handoff_input_filter_invalid`. A route held for approval applies it when the hop is held: `metadata.handoffPending` saves the transcript it returns, which `app.resumeHandoff` hands the target, and a filter that refuses leaves no record. It filters the carried transcript only: the request text and the handoff payload pass to the target unchanged. Dropping a tool result without the assistant turn that called the tool leaves a transcript some providers reject; drop both. `app.run` only; a workflow edge does not call it. |
+| `isEnabled` | `(context) => …` | No | — | Decides before each model turn whether the source agent's handoff tool offers this route. Only `true` offers it: `false`, any other value and a throw hide the route, and a handoff tool call that names a hidden route is refused as an unknown target. `app.run` refuses a handoff a model adapter sets directly on its response to a route hidden on that turn, with `metadata.handoffBlocked.code` `handoff_route_disabled`. The context holds ids and counts only. With every route hidden the tool is not offered. |
+| `onHandoff` | `(context: HandoffControlContext) => void \| Promise<void>` | No | — | Runs in `app.run` after the route is approved and its `inputFilter` accepted, before the target starts. A throw refuses the handoff with `metadata.handoffBlocked.code` `handoff_hook_failed`; the source agent's output is returned. For a route held for approval it runs when `app.resumeHandoff` routes the hop, and a throw there returns an output of the source agent that ran nothing, with that `metadata.handoffBlocked`. |
+
+<!-- /fields -->
+
+`HandoffRoutePolicy.inputSchema` makes the handoff payload required and checks it against a JSON Schema before the transfer. It is unset by default, so a handoff to this target may carry an optional payload of at most 16 KiB of JSON. Set it when the target needs structured input, such as an order id. The transfer tool lists the schema for each such target in its payload description, so the model sees the shape it must send. A payload that is missing, or does not match, returns a tool error that names only the kind of problem, such as `required property missing` or `type mismatch`, and asks the model to fix the payload and call `omega_handoff` again. The error does not echo keys, values or schema literals. A schema the runtime cannot read or check gives the error `schema validation could not complete`, and the transfer does not happen. The check also applies when a workflow routes the handoff.
+
+<details><summary>Source</summary>
+
+`packages/core/src/types.ts:1026-1031`, `packages/core/src/runtime.ts:10329`, `packages/core/src/runtime.ts:10355-10360`, `packages/core/src/runtime.ts:10427-10456`.
+
+</details>
+
+`HandoffRoutePolicy.inputFilter`, `isEnabled` and `onHandoff` are unset by default and apply to `app.run`: `inputFilter` returns the transcript the target receives, with entries removed or text shortened; `isEnabled` offers the route in the handoff tool only when it returns `true`; `onHandoff` runs before the target starts. A filter that returns anything else, and an `onHandoff` that throws, refuse the route with `metadata.handoffBlocked.code` set to `handoff_input_filter_invalid` or `handoff_hook_failed`. Change them to narrow what a target sees or to gate a route at run time ([Handoffs and teams](../orchestration/handoffs-and-teams.md#control-a-route)).
+
+`HandoffRoutePolicy.contextMode` limits the conversation carried by `app.run` across this route: the default `"full"` carries non-system history, `"last"` carries the original request and final assistant content without tool calls/results, and `"none"` carries no history and makes the reason and optional payload the new task. Choose a reduced mode when the target should not receive the source's full transcript; it does not disable the target's own memory. The routing reader treats any value other than `"last"` or `"none"` as `"full"`, so an invalid value does not safely narrow context. For tool calls replayed on the same provider route after a full-history handoff, see [provider wire names and collisions](tools-options.md#provider-wire-names-and-collisions).
+
+<details><summary>Source</summary>
+
+`packages/core/src/types.ts:2834-2853`, `packages/core/src/framework.ts:4990-4995`, `packages/core/src/framework.ts:5031-5054`, `packages/core/src/framework.ts:5057-5091`.
+
+</details>
+
+<!-- include: examples/docs/components/agents/options/handoff-route-policy/route-policy.ts#L12-L70 -->
+```ts
+/** The workflow edge a lease or task event belongs to, read from its metadata. */
+export function edgeOf(event: TraceEvent): unknown {
+  const record = (event.data.contextLease ?? event.data.task) as { metadata?: { edgeId?: string } };
+  return record?.metadata?.edgeId;
+}
+
+export async function main(requireApproval = false) {
+  const model = "openai:gpt-4o-mini";
+  const triage = agent({
+    id: "triage",
+    name: "Triage",
+    instructions: "Summarise the request for the security desk.",
+    model,
+    handoffs: ["security"],
+    handoffPolicies: [
+      {
+        toAgentId: "security", // (1)
+        requireApproval,
+        purpose: "Account takeovers go to the security desk.", // (2)
+        trustLevel: "trusted",
+        trustDomain: "support",
+        escalationAgentId: "on-call",
+        metadata: { queue: "sec-1" },
+        contextLease: { // (3)
+          scope: "ticket:T-42",
+          permissions: ["read"],
+          maxRefs: 1,
+          ttlMs: 60_000,
+          retainable: false
+        },
+        budget: { maxModelCalls: 4, maxToolCalls: 2 }, // (4)
+        expectedEvidence: ["incident_id"] // (5)
+      }
+    ]
+  });
+  const security = agent({
+    id: "security",
+    name: "Security",
+    instructions: "Handle account security.",
+    model
+  });
+  const trace = new InMemoryTraceSink();
+  const app = createOmega({
+    providers: [createProviderFromModel(model)],
+    trace,
+    agents: [triage, security]
+  });
+
+  const question = "Someone took over my account.";
+  const team = defineTeam({ name: "Takeover desk", agents: [triage, security], handoff: "previous" });
+  const workflow = await app.runWorkflow(team, question); // (6)
+  const onRoute = (kind: string) =>
+    trace.events.find((event) => event.kind === kind && edgeOf(event) === "agent-1-agent-2"); // (7)
+  const lease = onRoute("agent.context_lease.created")?.data.contextLease;
+  const task = onRoute("agent.task.delegated")?.data.task;
+
+  const viaRun = await app.run("triage", question, { maxHandoffs: 1 }); // (8)
+  return { spec: triage.spec, workflow, lease, task, viaRun };
+}
+```
+
+<!-- annotations -->
+1. `toAgentId` picks the route. The test runs this file with `requireApproval` off and on.
+2. `purpose`, `trustLevel`, `trustDomain`, `escalationAgentId` and `metadata` are copied into the trace as given. `trusted` asks for no approval.
+3. The context lease the workflow records for the route: scope `ticket:T-42`, `read` only, one reference, expiring 60 seconds after it is created. One reference is the trace alone, so the security agent's run reads none of its shared memory blocks, and it is aborted if it runs for 60 seconds.
+4. Limits the security agent's run, and is copied onto the delegated task in the trace.
+5. Replaces the default evidence list on the delegated task.
+6. `defineTeam` runs triage, then security. The trace events for that edge, `agent.context_lease.created` and `agent.task.delegated`, carry the policy.
+7. `defineTeam` names the edge from its first agent to its second `agent-1-agent-2`. The edges from the input and to the output record leases too, so `edgeOf` picks this route's events by the edge id in their metadata.
+8. The same agents through `app.run`: with `requireApproval` off, the handoff is routed, and the route's budget and lease limit the security agent's run. With it on, the workflow in (6) waits at the security node for `handoff:agent-1-agent-2`, and `app.run`, given no `approveHandoff`, refuses the route.
+
+- **`toAgentId`** names the target. When two policies name the same target, the first one is used.
+- **`requireApproval`**: `true` makes `app.run` ask its `approveHandoff` run option, and route only on an approval ([Routes that need approval](../orchestration/handoffs-and-teams-protocols.md#routes-that-need-approval)). Without that option, or on a refusal, it returns the source agent's output with `metadata.handoffBlocked`. A workflow parks the target step as waiting for an approval with id `handoff:<edge id>`, as an approval step does, and adds `approvalRequirements: ["handoff_route_approval"]` to the delegated task in the trace. Approve it with `omega workflow approve <runId> --approval handoff:<edge id>`, or resume with `metadata.workflowApprovals` holding that id ([Workflows](../orchestration/workflows.md)); a rejection fails the step.
+- **`trustLevel`** is `local`, `trusted`, `review_required` or `external`. `review_required` needs an approval, as `requireApproval: true` does, when `requireApproval` is not set; `requireApproval: false` routes it without one. The other levels are labels.
+- **`contextLease`** and **`budget`** are described in the two tables below. Both limit the target's run, in `app.run` and in a workflow or team step.
+- **`expectedEvidence`** replaces the delegated task's evidence list, which otherwise names `runtimeRunId`, `runtimeTraceId` and `workflow.step.finished`. The run does not check that the evidence arrives ([known issue](../help/known-issues.md#handoff-expected-evidence-escalation-and-lease-write-permissions-are-recorded-not-enforced)).
+- **`purpose`**, **`trustLevel`**, **`trustDomain`**, **`escalationAgentId`** and **`metadata`** are recorded under `handoffPolicy` in the lease and task metadata. Apart from a `review_required` trust level, nothing else reads them. Use them to label routes for whoever audits the trace.
+
+In a workflow the policy applies to every edge from this agent's node to the target's node, whether or not `handoffs` lists the target. The workflow records the policy after the source node succeeds. Apart from an approval, it refuses nothing because of it: the target node runs, within the route's budget and lease.
+
+#### HandoffRouteContextLeasePolicy
+
+`contextLease` shapes the `agent.context_lease.created` event the workflow records for the route, and limits the target's run: it reads only the shared memory blocks the lease lends, and is aborted when the lease's `ttlMs` has passed. `app.run` applies the same limits to a routed hop, and records no lease.
+
+<!-- fields: HandoffRouteContextLeasePolicy -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `scope` | `string` | No | — | Scope named on the context lease. The workflow runner uses `workflow:<workflowId>` when it is absent. |
+| `permissions` | `("read" \| "cite" \| "write_back" \| "delegate" \| "retain")[]` | No | — | What the target may do with the lent context. The workflow runner uses `read` and `cite` when the list is absent or empty. A list without `read` lends none of the target's shared memory blocks: its run reads none of them. `cite`, `write_back`, `delegate` and `retain` are recorded only. |
+| `maxRefs` | `number` | No | — | Maximum number of context references the lease carries. The first is always the trace, so the target's run reads only the first `maxRefs - 1` of its shared memory blocks (`memory.sharedBlockIds`, in order). |
+| `ttlMs` | `number` | No | — | Lease lifetime in milliseconds, recorded as the lease's `expiresAt`. The target's run is aborted when it has run this long, as `budget.maxDurationMs` aborts it. No expiry is recorded when it is absent. |
+| `retainable` | `boolean` | No | — | Whether the target may keep the context after the task. Recorded in the lease metadata, not enforced. |
+| `metadata` | `JsonObject` | No | — | Free-form JSON recorded with the policy. |
+
+<!-- /fields -->
+
+- **`scope`** names the lease. Absent, it is `workflow:<workflow id>`, `workflow:takeover-desk` in the example.
+- **`permissions`** lists what the target may do with the context: `read`, `cite`, `write_back`, `delegate` or `retain`. Absent or empty, the lease says `read` and `cite`. A list without `read` lends no shared memory blocks, and the target's run reads none. The other permissions are recorded only: the target can still hand off and write to its blocks ([known issue](../help/known-issues.md#handoff-expected-evidence-escalation-and-lease-write-permissions-are-recorded-not-enforced)).
+- **`maxRefs`** caps the lease's references. The first is the workflow trace; the others are the target agent's shared memory blocks (`memory.sharedBlockIds`, when its memory is on). The target's run reads only the blocks the lease lends. `maxRefs: 1` lends the trace only, and 0 still keeps it. A value that is not a whole number of 0 or more fails the hop or step.
+- **`ttlMs`** sets the lease's `expiresAt` to its creation time plus `ttlMs`, and aborts the target's run when it has run that long; a step reached over two routes obeys the shorter limit. Absent, the lease has no expiry. A value that is not a positive number fails the hop or step.
+- **`retainable`** and **`metadata`** are recorded in the lease metadata.
+
+#### HandoffRouteBudgetPolicy
+
+`budget` limits the target's run, in `app.run` and in a workflow or team step, and is copied onto the delegated task in the trace. A limit that is reached fails the hop or step. To cap the whole app's spending, set a `spendBudget` on the app ([Agent options](agents-options.md#spend-spendbudget)).
+
+<!-- fields: HandoffRouteBudgetPolicy -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `maxDurationMs` | `number` | No | — | Wall-time limit for the handed-off run, in milliseconds. The run is aborted when it passes. |
+| `maxModelCalls` | `number` | No | — | Limit on model calls. A response that would need one more call stops the run with `OmegaRunLimitExceededError`. |
+| `maxToolCalls` | `number` | No | — | Limit on tool calls, applied as the run's `maxToolCalls` (the lower of this and the caller's). |
+| `maxCostUsd` | `number` | No | — | Cost limit in US dollars. The run stops at the response that reaches it; a model with no known price stops at its first. |
+| `metadata` | `JsonObject` | No | — | Free-form JSON recorded with the budget. |
+
+<!-- /fields -->
+
+- **`maxDurationMs`**, **`maxModelCalls`**, **`maxToolCalls`** and **`maxCostUsd`** each limit the target's run, as the table says. A value that is not a positive number (a whole number for the two call limits) fails the hop or step, and a step reached over two routes obeys the tighter limit of each kind.
+- **`metadata`** is recorded with them.
+
+<details><summary>Source</summary>
+
+`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:1986-1987`, `packages/core/src/framework.ts:1997-2003` and `packages/core/src/framework.ts:8168-8224`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3479-3495`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1658-1664`, `packages/core/src/workflow.ts:3210-3317`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3506-3555`, and the recorded fields at `packages/core/src/workflow.ts:3557-3570`.
+
+</details>
+
+### `memory`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/memory.ts#L5-L23 -->
+```ts
+export async function main() {
+  const model = "openai:gpt-4o-mini";
+  const store = new InMemoryMemoryStore();
+  const assistant = agent({
+    name: "Assistant",
+    instructions: "Answer briefly.",
+    model,
+    memory: "session" // (1)
+  });
+  const app = createOmega({
+    providers: [createProviderFromModel(model)],
+    memory: store,
+    agents: [assistant]
+  });
+
+  const first = await app.run("My order number is A-1042.", { sessionId: "chat-7" });
+  const second = await app.run("Which order did I mention?", { sessionId: "chat-7" }); // (2)
+  return { policy: assistant.spec.memory, first, second, stored: await store.list() };
+}
+```
+
+<!-- annotations -->
+1. A preset. `"session"` expands to `{ enabled: true, scopes: ["session", "agent"], topK: 6, writeUserMessages: true, writeAssistantMessages: true }`.
+2. The same `sessionId`: the first turn is recalled into the system message under `Memory context`.
+
+With no `memory` option the run recalls nothing and writes nothing. `false` and `"off"` give a disabled policy. The other presets are in the table above; each enabled one writes the user and assistant turns. The runtime option `memory` is the store those records go to, an in-memory store by default. [Memory in agents](../memory/in-agents.md) documents every field of `MemoryPolicy`.
+
+### `learning`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/learning.ts#L12-L24 -->
+```ts
+  const base = {
+    name: "Support",
+    instructions: "Call lookup_order, then answer.",
+    model: "openai:gpt-4o-mini",
+    tools: [lookupOrder]
+  };
+
+  const question = "Where is order A-1042?";
+  const unset = await runAgent(base, question); // (1)
+  const off = await runAgent({ ...base, learning: "off" as const }, question); // (2)
+  const reviewed = agent({ ...base, learning: "reviewed" }); // (3)
+  return { unset, off, reviewedPolicy: reviewed.spec.learning };
+}
+```
+
+<!-- annotations -->
+1. No policy: the learning engine runs in `candidate` mode and records a candidate item per tool success, such as `Tool lookup_order succeeded for arguments linked to call call_01.`
+2. `"off"`: nothing is recorded.
+3. `"reviewed"` expands to `{ mode: "supervised", minConfidence: 0.75, promoteAfter: 3, scopes: ["agent", "workspace"] }`.
+
+Items appear on `result.learningItems` and go to the app's learning store. Set `"off"` for agents whose tool results should leave no trace in it. The `"automatic"` preset promotes a lesson to memory on its third sighting, not its first (`promoteAfter` 3), and its 0.8 confidence floor is above the 0.62 and 0.72 that tool-result signals carry, so it records none of them. [Self-improvement](../production/self-improvement.md) covers what each mode does with the items.
+
+### `sandbox`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/sandbox.ts#L6-L29 -->
+```ts
+export async function main(workspace: string) {
+  const saveNote = tool({
+    name: "save_note",
+    description: "Save a note to notes.txt.",
+    inputSchema: { text: "string" },
+    execute: async ({ text }: { text: string }, context) => {
+      await context.sandbox.writeFile("notes.txt", text); // (1)
+      return { saved: true };
+    }
+  });
+  const base = {
+    name: "Notes",
+    instructions: "Save what the user asks you to remember.",
+    model: "openai:gpt-4o-mini",
+    tools: [saveNote]
+  };
+
+  const noSandbox = await runAgent(base, "Remember: call the courier at 3pm."); // (2)
+  const local = await runAgent(
+    { ...base, sandbox: { mode: "local", root: workspace } }, // (3)
+    "Remember: call the courier at 3pm."
+  );
+  return { noSandbox, local };
+}
+```
+
+<!-- annotations -->
+1. A tool reaches files and commands through `context.sandbox`.
+2. No `sandbox`: the spec gets `{ mode: "none" }`, and the write fails with `Sandbox file writes are disabled for this agent.` The model receives that as a failed tool result.
+3. `local` runs on the host under `root`; here the note is written to `notes.txt` in the workspace.
+
+A mode string is shorthand for `{ mode }`. `docker` runs commands in a container. [Sandbox](sandbox.md) documents every `SandboxPolicy` field and what each mode confines; the `local` mode confines the file tools, not a spawned shell.
+
+### `output`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/output.ts#L5-L14 -->
+```ts
+export function main() {
+  const classifier = agent({
+    name: "Ticket classifier",
+    instructions: "Classify the support ticket.",
+    output: jsonObjectOutput({
+      category: { type: "string", enum: ["billing", "bug", "other"] } // (1)
+    })
+  });
+  return classifier.spec;
+}
+```
+
+<!-- annotations -->
+1. A structured-output contract built with `jsonObjectOutput`.
+
+`agent()` appends a `Structured output contract:` block with the JSON Schema to `instructions`, and keeps the schema in `metadata`. Only `app.runJson` parses and validates the reply; `runAgent` and `app.run` return the text. [Structured output](structured-output.md) covers the contract and its failures.
+
+### `guardrails`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/guardrails.ts#L5-L22 -->
+```ts
+export async function main(request: string) {
+  const support = agent({
+    name: "Support",
+    instructions: "Help with orders.",
+    model: "openai:gpt-4o-mini",
+    guardrails: [
+      {
+        id: "no-card-numbers",
+        description: "Never send card numbers to the model.",
+        severity: "block", // (1)
+        check: piiCheck(), // (2)
+        stages: ["input"] // (3)
+      }
+    ]
+  });
+  const result = await runAgent(support, request);
+  return { guardrails: support.spec.guardrails, result };
+}
+```
+
+<!-- annotations -->
+1. What the check's block does: `block` ends the run; under `warn` or `info` it is only recorded.
+2. A built-in check for email addresses, `+` phone numbers and card numbers. Any function that returns `{ action: "pass" }`, `{ action: "block", reason }` or `{ action: "redact", text }` is a check.
+3. Where the check runs: `input`, `output`, or both when `stages` is left out.
+
+A guardrail with a `check` is enforced. Here the input check reads the request before the model is called: a card number ends the run with `The "no-card-numbers" guardrail blocked this request.` as `result.content`, and `result.guardrails` says which guardrail blocked and why. No request reaches the model, and a clean request runs as usual. The spec keeps only `id`, `description` and `severity`, so it stays plain JSON; the model does not see a guardrail at any point. The check also runs when a workflow or a team runs the agent.
+
+A guardrail without a `check` or `builtin` enforces nothing: a run reports it `unenforced`, and refuses to start when its severity is `block` unless `strictGuardrails: false`. [Security: guardrails](../production/security-guardrails.md#guardrails) covers output checks, redaction and the trace events, and the `GuardrailPolicy` table is on [Agent options](agents-options.md#guardrailpolicy).
+
+### `modalities`
+
+<!-- include: examples/docs/components/agents/options/define-agent-options/modalities.ts#L6-L22 -->
+```ts
+export async function main() {
+  const trace = new InMemoryTraceSink();
+  const app = createOmega({
+    trace,
+    agents: [
+      agent({
+        name: "Screenshot reader",
+        instructions: "Describe the screenshot.",
+        model: "echo", // (1)
+        modalities: ["text", "image"] // (2)
+      })
+    ]
+  });
+  const result = await app.run("What does the screenshot show?");
+  const contract = trace.events.find((event) => event.kind === "agent.contract.evaluated");
+  return { result, contract };
+}
+```
+
+<!-- annotations -->
+1. `echo` supports text only.
+2. The agent declares text and images.
+
+When the run starts, the agent contract compares the list with the kinds the provider supports. An unsupported kind is a warning: the contract's status becomes `degraded` and the run goes ahead. The built-in release and enterprise contract policies refuse it. With no list, the agent is treated as text-only. [Messages and multimodal](messages-and-multimodal.md) covers sending images and files.
+
+### Run settings: `toolConcurrency`, `temperature`, `reasoningEffort`, `reliabilityPolicy`, `memoryConflictPolicy`
+
+`agent()` copies these five onto the spec as written, and the runtime reads them from the spec on every run. Each is absent unless you set it.
+
+- **`toolConcurrency`** is how many of the agent's read-only tool calls of one turn may run at once. It overrides the runtime's `toolConcurrency` (default 1) for this agent. Raise it for an agent that fans out lookups. Values are rounded down and raised to at least 1; calls that need approval, tools not annotated `readOnly` and the handoff tool still run one at a time. See [Run read-only tools in parallel](../how-to/tools/run-read-only-tools-in-parallel.md).
+- **`temperature`** is sent to the model on every turn. A provider that does not support it ignores it; with no value the vendor's default applies.
+- **`reasoningEffort`** (for example `"low"`, `"medium"` or `"high"`) is sent on every turn to a provider that takes one. A run's `modelSettings.reasoningEffort` wins over it, and it wins over the provider's own `reasoningEffort`. On OpenAI's own API the reasoning summary follows it; see [Reasoning summaries](../integrations/models/openai.md#reasoning-summaries). An empty string throws a `TypeError`.
+- **`reliabilityPolicy`** decides what a tool error does: `forgiving` (the default) shows the error to the model and the turn goes on, `fail_fast` stops the turn. Set `default` for every tool and `perTool` to override one tool by name.
+- **`memoryConflictPolicy`** gates the agent's automatic memory writes against open contradictions in the store. `mode: "review"` (the default) records a pending gate; `mode: "strict"` blocks the write. See [Memory in agents](../memory/in-agents-options.md#memorywriteconflictpolicy).
+
+`omega validate` reports a value of the wrong type for any of the five as an issue.
+
+<details><summary>Source</summary>
+
+`agent()` builds the spec from these options (`packages/core/src/framework.ts:3216-3267`); the default id is `slugId` (`packages/core/src/framework.ts:7660-7663`) and the presets are expanded at `packages/core/src/framework.ts:7550-7603`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:10227-10230`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5126-5147`). The handoff tool's schema is at `packages/core/src/runtime.ts:10324-10365`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1843-1881`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/agent-contract.ts:1023-1030` and `packages/core/src/agent-contract.ts:1042-1049`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:269-295`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:535-544`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1771-1802`, with the first tool kept at `packages/core/src/framework.ts:1794-1799`).
+
+</details>
+
+## What the model sees
+
+<!-- model-view -->
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/agents/smallest-example-model-view.ts -->
+```text
+request 1: gpt-4o-mini
+system: Answer questions about orders. Call lookup_order before you answer.
+tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
+user: Where is order A-1042?
+
+request 2: gpt-4o-mini
+system: Answer questions about orders. Call lookup_order before you answer.
+tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
+user: Where is order A-1042?
+tool result call_01: {"orderId":"A-1042","status":"shipped","eta":"2 October"}
+```
+
+This is what OpenAI receives for the smallest example:
+
+- **The system message** is the agent's `instructions`. An `output` contract is appended to the instructions themselves; skills and recalled memory, when the agent has them, follow in the same message.
+- **The tools** carry their descriptions and the JSON Schema that `{ orderId: "string" }` expands to: every key required, no other keys allowed.
+- **The second request** repeats the conversation and adds the tool's real result, so the model answers from what the tool returned.
+
+Near the turn limit the runtime adds a fixed notice to one request's system message. On the last two tool turns it is a `[BUDGET]` notice telling the model to stop exploring and conclude, worded for file deliverables as well as answers. On the call that asks for the answer it is a `[FINAL RESPONSE REQUIRED]` notice. [Limit turns](#limit-turns) explains the sequence, and [Turn limits](agents-options.md#turn-limits-maxturns-and-unboundedturns) prints both notices in full.
+
+## Run one agent or an app
+
+`runAgent` builds a one-agent app for a single run and discards it. `createOmega` returns an `OmegaApp` you keep: several agents, one set of providers and tools, and the stores that memory, learning and traces write to.
+
+<!-- include: examples/docs/components/agents/options/omega-app-options/registries.ts#L5-L19 -->
+```ts
+export async function main() {
+  const model = "openai:gpt-4o-mini";
+  const app = createOmega({
+    providers: [createProviderFromModel(model)], // (1)
+    agents: [
+      agent({ id: "support", name: "Support", instructions: "Answer order questions.", model }),
+      agent({ id: "offline", name: "Offline", instructions: "Repeat the question." }) // (2)
+    ],
+    defaultAgent: "offline" // (3)
+  });
+
+  const byDefault = await app.run("Where is order A-1042?");
+  const byName = await app.run("support", "Where is order A-1042?"); // (4)
+  const byOption = await app.run("Where is order A-1042?", { agentId: "support" });
+  const unknown = await app.run("nobody", "Hello?").catch((error: Error) => error.message);
+```
+
+<!-- annotations -->
+1. A list of providers is registered after the built-in `echo` provider.
+2. This agent has no `model`, so it runs on `echo`.
+3. The agent `app.run(input)` runs. Without `defaultAgent`, the first agent registered.
+4. Name an agent with the first argument, or with the run option `agentId`. An unknown id throws `Unknown agent: nobody`.
+
+Use `runAgent` for a script or a single request handler. Use `createOmega` to route handoffs between agents, keep sessions, or reuse one set of stores across runs. Two more ways run an agent: [`omega run`](../reference/cli.md#omega-run) runs a spec file from the command line, and a harness's `defineAgentProcess` runs one as an unattended process with its own budget, workspace and record of how it ended ([Governed processes](../orchestration/governed-processes.md)).
+
+<details><summary>Source</summary>
+
+`defineAgentProcess` spawns a process in the harness's process table, creates its sandbox workspace, runs `main`, and records it as stopped, killed or failed (`packages/core/src/harness-os/sdk/define-agent-process.ts:86-90`).
+
+</details>
+
+## Limit turns
+
+A run may call tools on at most `maxTurns` model turns, 8 unless you set it:
+
+<!-- include: examples/docs/components/agents/options/run-agent-options/max-turns.ts#L13-L19 -->
+```ts
+export async function main() {
+  return runAgent(support, "Where is order A-1042?", { maxTurns: 2 }); // (1)
+}
+
+export async function unbounded() {
+  return runAgent(support, "Where is order A-1042?", { maxTurns: 2, unboundedTurns: true }); // (2)
+}
+```
+
+<!-- annotations -->
+1. Two tool turns. If the second one still asks for a tool, the runtime makes one more call with tools switched off and asks for the answer.
+2. `unboundedTurns: true` removes the limit.
+
+A model that calls a tool even on that last call gets one retry, so it makes `maxTurns + 2` calls. Then the run throws `OmegaFinalResponseRequiredError`, whose `code` is `OMEGA_FINAL_RESPONSE_REQUIRED`. [Agent options](agents-options.md#turn-limits-maxturns-and-unboundedturns) has the whole sequence, request by request.
+
+## Check tool calls before they run
+
+Every tool call passes these checks, in this order:
+
+1. The tool is one the agent may use.
+2. The arguments match the tool's input schema (`validateToolInput`, on by default).
+3. The approval gate, for tools whose annotations ask for it.
+4. The `preActionAuthorizer` and the syscall table, when the app sets them.
+
+A call that fails a check does not run, and the model receives a failed tool result that says why.
+
+<!-- include: examples/docs/components/agents/options/run-agent-options/approvals.ts#L13-L18 -->
+```ts
+export async function main() {
+  const noHandler = await runAgent(support, "Refund order A-1042, 40 dollars."); // (1)
+
+  const withHandler = await runAgent(support, "Refund order A-1042, 40 dollars.", {
+    approveTool: (request) => ({ approved: Number(request.arguments.amountUsd) <= 50 }) // (2)
+  });
+```
+
+<!-- annotations -->
+1. `refund_order` is annotated `destructive: true`. With no `approveTool` handler the call is refused: `Tool approval is required, but no approval handler is configured.`
+2. The handler decides each call from its arguments. This one approves refunds up to 50 dollars.
+
+An unannotated tool asks only when the runtime option `unannotatedTools` is `"ask"`. [Approvals and human in the loop](approvals-and-hitl.md) covers the approval policies; [Agent options](agents-options.md#approvals-approvetool-approvalriskthreshold-approvalrequired) covers the three approval options.
+
+<details><summary>Source</summary>
+
+The runtime's tool loop checks the agent's allowlist (`packages/core/src/runtime.ts:7004-7034`), then runs the registry's schema preflight (`packages/core/src/runtime.ts:7096-7114`, `packages/core/src/tools.ts:623-665`), then asks for approval (`packages/core/src/runtime.ts:7540-7544`), then the pre-action authorizer (`packages/core/src/runtime.ts:7641-7648`) and the syscall table (`packages/core/src/runtime.ts:7684-7694`).
+
+</details>
+
+## Hold a conversation
+
+A session gives every run the same session id, user and metadata:
+
+<!-- include: examples/docs/components/agents/options/omega-session-options/session.ts#L15-L22 -->
+```ts
+  const chat = app.session({
+    id: "chat-7", // (1)
+    agentId: "billing", // (2)
+    userId: "user-42",
+    metadata: { channel: "web" }
+  });
+  const first = await chat.run("My order number is A-1042.");
+  const second = await chat.run("Which order did I mention?", { metadata: { retry: true } }); // (3)
+```
+
+<!-- annotations -->
+1. The session id every run carries. Without one, a new id is generated.
+2. Every run of the session uses this agent.
+3. Call-level metadata is merged over the session's.
+
+By default a session does not replay earlier turns: the second request shows the model only the new question. Set `createOmega`'s `threadStore` option to an `InMemoryThreadStore` (both exported by `@omega/core`) to replay completed user/assistant turns in `app.run`, `app.runJson` and their session equivalents. An explicit `history`, including `[]`, skips loading for that run; its successful new turn is still appended. Failed or cancelled runs, guardrail blocks and unresolved handoffs append nothing. Alternatively, carry the conversation with the agent's `memory` option ([`memory`](#memory)), or pass the earlier turns as `history` ([Agent options](agents-options.md#runinput)). [Short-term memory](short-term-memory.md) compares those alternatives.
+
+`InMemoryThreadStore` lasts for the lifetime of the store instance. Implement `ThreadStore.load(sessionId)` and `ThreadStore.append(sessionId, messages)` for another storage backend; store errors reject the run.
+
+## Read the result
+
+`runAgent`, `app.run` and `session.run` resolve to a `RunOutput`. This is the smallest example's run, field by field:
+
+<!-- include: examples/docs/components/agents/read-result.ts#L22-L33 -->
+```ts
+  const result = await runAgent(support, "Where is order A-1042?");
+
+  console.log(`content: ${result.content}`); // (1)
+  for (const call of result.toolResults) {
+    console.log(`tool ${call.name} ok=${call.ok}: ${JSON.stringify(call.content)}`); // (2)
+  }
+  console.log(`messages: ${result.messages.map((message) => message.role).join(", ")}`); // (3)
+  console.log(`usage: ${JSON.stringify(result.usage)}`); // (4)
+  const learned = result.learningItems.map((item) => item.content);
+  console.log(`learningItems: ${learned.join("; ")}`); // (5)
+  console.log(`agentId: ${result.agentId}`); // (6)
+  return result;
+```
+
+<!-- annotations -->
+1. The final answer: a string, or content parts when the model answers with more than text.
+2. Every tool call in order, with `ok` and the result the model read.
+3. The transcript, starting with the system message.
+4. Tokens summed over both model calls.
+5. With no `learning` option, each successful tool call leaves a candidate item ([`learning`](#learning)).
+6. The agent that gave the answer. After a routed handoff, it is the target.
+
+It prints:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/agents/read-result-output.ts -->
+```text
+content: Order A-1042 has shipped and should arrive on 2 October.
+tool lookup_order ok=true: {"orderId":"A-1042","status":"shipped","eta":"2 October"}
+messages: system, user, assistant, tool, assistant
+usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120}
+learningItems: Tool lookup_order succeeded for arguments linked to call call_01.
+agentId: order-support
+```
+
+All the fields:
+
+| Field | What it holds |
+| --- | --- |
+| `id` | The run's id. |
+| `content` | The final answer. Empty when the run ended on a handoff or a halting signal. |
+| `toolResults` | Every tool call in order, refused and not-run ones included, each with `ok`, `content` and `error`. |
+| `messages` | The transcript the model saw, tool turns included. |
+| `usage` | Tokens summed over every model call; `costUsd` when a spend budget prices them. |
+| `agentId`, `sessionId`, `traceId` | Which agent ran, in which session, and the trace to look up. |
+| `handoff` | A handoff the agent requested, when it was not routed. |
+| `learningItems`, `memoriesWritten`, `memoriesRecalled` | What the run recorded and recalled. |
+| `contextRot`, `reliabilitySignals` | Why a run stopped early, when a rot detector or a `fail_fast` policy stopped it. |
+| `decline` | The provider's own refusal, when it reported one. The run ended on that turn, and none of that turn's tool calls ran: each is in `toolResults` with the error `not run: the provider declined this turn`. |
+| `guardrails` | Every guardrail check that blocked, redacted or flagged, in order. When one blocked, `content` is its refusal ([`guardrails`](#guardrails)). |
+| `metadata` | The context-pack summary; `handoffChain` or `handoffBlocked` after handoffs. |
+
+[Read token usage](../how-to/agents/read-token-usage.md) shows `usage` across runs.
+
+<details><summary>Source</summary>
+
+`RunOutput` is declared at `packages/core/src/types.ts:1565-1671`.
+
+</details>
+
+## Keep an agent in a file
+
+An agent spec is JSON, so it can live in a file that the CLI and your code both read:
+
+<!-- include: examples/docs/components/agents/order-support.agent.json -->
+```json
+{
+  "id": "order-support",
+  "name": "Order support",
+  "instructions": "Answer questions about orders. Call lookup_order before you answer.",
+  "model": "openai:gpt-4o-mini",
+  "tools": ["lookup_order"]
+}
+```
+
+`parseAgentSpec` checks the file and returns the spec; the app supplies the provider and the tool it names:
+
+<!-- include: examples/docs/components/agents/spec-file.ts#L6-L25 -->
+```ts
+export async function main(specFile = new URL("./order-support.agent.json", import.meta.url)) {
+  const spec = parseAgentSpec(JSON.parse(await readFile(specFile, "utf8"))); // (1)
+
+  const lookupOrder = tool({
+    name: "lookup_order",
+    description: "Look up an order by its id.",
+    inputSchema: { orderId: "string" },
+    execute: ({ orderId }: { orderId: string }) => ({
+      orderId,
+      status: "shipped",
+      eta: "2 October"
+    })
+  });
+  const app = createOmega({
+    providers: [createProviderFromModel(spec.model)], // (2)
+    tools: [lookupOrder], // (3)
+    agents: [spec]
+  });
+  return app.run("Where is order A-1042?");
+}
+```
+
+<!-- annotations -->
+1. Throws `Invalid AgentSpec:` with one line per bad field.
+2. `createOmega` does not build providers from the model string: register one.
+3. A spec names its tools; the objects come from the app.
+
+Against recorded OpenAI replies, it prints:
+
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/agents/spec-file-output.ts -->
+```text
+agent: order-support
+tool lookup_order ok=true -> {"orderId":"A-1042","status":"shipped","eta":"2 October"}
+answer: Order A-1042 has shipped and should arrive on 2 October.
+```
+
+`omega validate` runs the same check from the command line, and warns about tool and skill names the CLI cannot resolve:
+
+<!-- verified-by: examples/docs/components/agents/spec-file.test.ts -->
+```bash
+node packages/cli/dist/index.js validate --spec examples/docs/components/agents/order-support.agent.json
+```
+
+<!-- output-of: node packages/cli/dist/index.js validate --spec examples/docs/components/agents/order-support.agent.json 2>&1 -->
+```text
+AgentSpec valid: examples/docs/components/agents/order-support.agent.json
+Warning: the spec is valid but 1 capability declaration(s) resolve to nothing this CLI can run, so `omega run --spec examples/docs/components/agents/order-support.agent.json` will be blocked:
+- tool 'lookup_order' is not registered and is not declared in omega.capabilities.json.
+Declare them in omega.capabilities.json, register them through the SDK, or remove them from the spec. `omega contract --spec examples/docs/components/agents/order-support.agent.json` is the full registry verdict.
+```
+
+The first line, on standard output, is the verdict: the spec is well-formed. The warning, on standard error, says that the CLI alone cannot run it, because `lookup_order` is registered only in code. The exit code is 0 either way.
+
+[Define an agent in files](../how-to/agents/define-an-agent-in-files.md) runs a spec with `omega run`, and the full field list is on [Agent options](agents-options.md#agentspec).
+
+<details><summary>Source</summary>
+
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1604-1650`).
+
+</details>
+
+## How it behaves under failure
+
+| What happens | Result |
+| --- | --- |
+| The model, a tool or a skill is not registered | The run rejects before any model call: `Agent contract blocked:` and one line per problem. |
+| A `contractPolicy` refuses the agent | The run rejects before any model call: `Agent contract policy '<id>' failed:`. |
+| `app.run` names an unknown agent | Throws `Unknown agent: <id>`. |
+| The model's arguments break a tool's input schema | A failed tool result the model reads; the tool does not run. The run goes on. |
+| A tool throws, or an approval or authorizer refuses it | A failed tool result the model reads. With a `fail_fast` reliability policy the run stops there. |
+| The model keeps calling tools past `maxTurns` | `OmegaFinalResponseRequiredError` after `maxTurns + 2` calls. |
+| The vendor returns an HTTP error | The run rejects with `Model provider <id> failed: <status> <body>`. |
+| A spend budget would be passed | `OmegaSpendBudgetExceededError` before the call is sent. |
+| A guardrail check blocks the request or the answer | The run returns the refusal as `content`, with the outcome on `result.guardrails`; a blocked request makes no model call. A check that throws fails the run. |
+| The run's `signal` is aborted | The run rejects with an `AbortError`. |
+
+Apart from the one retry of the final-response call, the agent loop retries nothing in this list. A `vendor:model` provider retries a refused request (`429`, `408`, `409`, `502`, `503`, `504`, `529`) itself; to retry other vendor errors, wrap the provider ([Retry failed model calls](../how-to/models/retry-failed-model-calls.md)).
+
+## Limits
+
+> [!WARNING]
+> **Limits.**
+> - Thread storage keys only on `sessionId`. Namespace ids or isolate stores across tenants, serialize runs within a session, and manage retention in your store. It keeps user/final-assistant pairs, not tool traces, and does not apply to workflow or bare-runtime calls.
+> - A guardrail without a `check` or `builtin` enforces nothing unless you attach a check by id: a run reports it `unenforced`, and refuses to start when its severity is `block` unless `strictGuardrails: false`. See [known issues](../help/known-issues.md#guardrails-without-a-check-are-not-enforced).
+> - `omega validate` passes a spec with a field it does not know, such as a misspelt `handofs`, and only prints a warning; the field is ignored at run time. The published JSON Schema rejects it. See [AgentSpec schema](../reference/agent-spec-schema.md#schema-and-omega-validate).
+> - `sandbox.mode: "remote"` runs on an E2B or Daytona machine and needs `provider`; a spec without one does not validate. An SDK program must call `registerHostedSandboxProviders()` from `@omega/sandbox-hosted-provider` first (`omega` does it at startup), or the sandbox throws when it is built. The built-in `release` and `enterprise` policies refuse it. See [Remote sandboxes](../integrations/tools/hosted-sandboxes.md#use-it-from-a-spec).
+> - `app.run` routes a handoff whose route has `requireApproval` only when `approveHandoff` approves it, and a handler that waits does so in memory; to decide later, save `metadata.handoffPending` and call `app.resumeHandoff` ([Handoffs](../orchestration/handoffs-and-teams-protocols.md#routes-that-need-approval)). A workflow waits for the approval. Both limit the target's run by `budget` and `contextLease`, and a `review_required` trust level needs an approval too; expected evidence, escalation and the lease's write permissions are recorded only. See [known issues](../help/known-issues.md#handoff-expected-evidence-escalation-and-lease-write-permissions-are-recorded-not-enforced).
+> - A bare `OmegaRuntime` checks handoff targets only against the run option `agents` or its `knownAgents` option; without either, the built-in `release` and `enterprise` policies refuse every agent that lists `handoffs`. See [Release policy](agents-options.md#release-policy-contractpolicy).
+> - Near `maxTurns`, every agent's requests carry the same `[BUDGET]` notice, which speaks of file deliverables and verifiers whatever the agent does. Its wording cannot be changed; `unboundedTurns` removes it, and so does `maxTurns: 1`.
+
+<details><summary>Source</summary>
+
+`validateAgentSpec` checks the fields it names and lists any other top-level key under `warnings` (`packages/core/src/schema.ts`). The budget notice is one fixed string, added unless `unboundedTurns` is set (`packages/core/src/runtime.ts:4893-4907`). A workflow parks the target of a route that requires approval (`packages/core/src/workflow.ts:2890-2945`).
+
+</details>
+
+## Related
+
+<!-- cards -->
+- [Limit turns and tool calls](../how-to/agents/limit-turns-and-tool-calls.md): set `maxTurns` and the tool-call cap for a run.
+- [Continue a conversation](../how-to/agents/continue-a-conversation.md): sessions, `history` and memory across runs.
+- [Cancel a run](../how-to/agents/cancel-a-run.md): stop a run with an `AbortSignal`.
+- [Cookbook 01](../../../examples/cookbook/01-first-agent/README.md): a first agent with one tool.
+- [Streaming](streaming.md): live text and publication after runtime checks.
+- [Events and hooks](events-and-hooks.md): watch each step of a run, and change it from a hook.
+- [Middleware and wrappers](middleware-and-wrappers.md): add behaviour around model calls and tool calls, and where each LangChain middleware lands.
+<!-- /cards -->
+
+## Next steps
+
+<!-- cards -->
+- [Agent options](agents-options.md): every runtime, run and spec option, with a tested example of each.
+- [Tools](tools.md): define the tools an agent calls.
+- [Structured output](structured-output.md): get validated JSON back from an agent.
+- [Prompts](prompts.md): version an agent's instructions.
+<!-- /cards -->

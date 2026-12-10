@@ -1,0 +1,2 @@
+/mode plan
+Propose a fix for test.mjs.

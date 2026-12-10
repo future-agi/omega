@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/orchestration/agent-rooms-options.md": {
+      "packages/core/src/agent-room.ts:172-310": [{ "text": "export class InMemoryRoomTransport implements RoomTransport {", "sha": "fc226a798300" }],
+      "packages/core/src/agent-room.ts:321-380": [{ "text": "export interface SpeakerPolicy {", "sha": "2d4f284bb7c9" }],
+      "packages/core/src/agent-room.ts:389-425": [{ "text": "export interface AgentRoomOptions {", "sha": "d16f78ccab19" }],
+      "packages/core/src/agent-room.ts:427-510": [{ "text": "/** The published AgentRoom handle. */", "sha": "a7fd44e6a37a" }],
+      "packages/core/src/agent-room.ts:544": [{ "text": "const OFFLINE_MAILBOX_SESSION_ID = \"omega-agent-room-offline-v0\";", "sha": "b20f8ed767ad" }],
+      "packages/core/src/agent-room.ts:562-568": [{ "text": "let idSeq = 0;", "sha": "1511f459d274" }],
+      "packages/core/src/agent-room.ts:614-657": [{ "text": "// Ensure the offline fallback session exists. We track the ready promise so", "sha": "fdc0241954b4" }],
+      "packages/core/src/agent-room.ts:635-657": [{ "text": "async function enqueueOffline(", "sha": "693ecb5eed0c" }],
+      "packages/core/src/agent-room.ts:710-733": [{ "text": "// Build and return the canonical AgentMessage.", "sha": "3ab2aba09600" }],
+      "packages/core/src/agent-room.ts:748-751": [{ "text": "leave(id: string): void {", "sha": "7248f5f3b1b4" }],
+      "packages/core/src/agent-room.ts:757-777": [{ "text": "sendTo(fromId, toIds, payload, opts = {}): ReturnType<typeof createAgentMessage> {", "sha": "e765d94ae797" }],
+      "packages/core/src/agent-room.ts:779-796": [{ "text": "requestFloor(id: string): FloorState {", "sha": "36dd731cabe8" }],
+      "packages/core/src/agent-room.ts:89-152": [{ "text": "/** Options for a single publish call. */", "sha": "f05948feecbc" }],
+      "packages/core/src/interaction-room.ts:127-185": [{ "text": "export interface RoomDeliveryTrace {", "sha": "531159a0c698" }],
+      "packages/core/src/interaction-room.ts:299-323": [{ "text": "export interface InteractionRoomOptions {", "sha": "d02244186f35" }],
+      "packages/core/src/interaction-room.ts:337-348": [{ "text": "const clock = options.clock ?? Date.now;", "sha": "09e643cd651e" }],
+      "packages/core/src/interaction-room.ts:348": [{ "text": "const sessionId = options.sessionId ?? createId(\"ir\");", "sha": "1ab243919133" }],
+      "packages/core/src/interaction-room.ts:361-381": [{ "text": "function recordTrace(", "sha": "686a48fe43a8" }],
+      "packages/core/src/interaction-room.ts:419-420": [{ "text": "leave(id: string): void {", "sha": "4381bb5ea23d" }],
+      "packages/core/src/interaction-room.ts:440-562": [{ "text": "route(frame: SemanticMediaFrame, fromId: string, options: RouteOptions = {}): RouteResult {", "sha": "dbb6a665ecc1" }],
+      "packages/core/src/interaction-room.ts:525-529": [{ "text": "const delivery = recordTrace(frame.frameId, fromId, toId, \"delivered\", undefined, metadata);", "sha": "4492a284cd86" }],
+      "packages/core/src/interaction-room.ts:527-528": [{ "text": "if (room.onDeliver !== undefined) {", "sha": "941c49bb1694" }],
+      "packages/core/src/interaction-room.ts:551-555": [{ "text": "const delivery = recordTrace(frame.frameId, fromId, pid, \"delivered\", undefined, metadata);", "sha": "8a2bdb3115db" }],
+      "packages/core/src/interaction-room.ts:553-555": [{ "text": "if (room.onDeliver !== undefined) {", "sha": "601a2150a6bf" }],
+      "packages/core/src/interaction-room.ts:63-108": [{ "text": "export interface InteractionPermissions {", "sha": "0943a8933f69" }]
+    }
+  }
+}

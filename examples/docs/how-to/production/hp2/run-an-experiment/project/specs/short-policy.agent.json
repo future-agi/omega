@@ -1,0 +1,6 @@
+{
+  "id": "returns-desk",
+  "name": "Returns desk",
+  "instructions": "Returns: within 30 days of delivery. If an item arrived damaged, ask for a photo of the damage.",
+  "model": "openai:gpt-4o-mini"
+}

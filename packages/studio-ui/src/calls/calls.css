@@ -1,0 +1,170 @@
+/* A tool call's decision (UX spec §4.11): the tool and its tag in words, then the arguments; an edited field is
+   named under the form with the model's value on hover. Words before colour; nothing smaller than 12 px. */
+.tool-call-line { margin: 0; display: flex; align-items: center; gap: 8px; }
+.tool-call-line code { font-size: 13px; font-weight: 600; }
+.tool-tag {
+  display: inline-flex; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text-2);
+}
+.tool-tag[data-tag="destructive"] { background: var(--error-soft); color: var(--error); }
+.tool-tag[data-tag="writes"] { background: var(--warning-soft); color: var(--warning); }
+.tool-edited { margin: 0; font-size: 13px; color: var(--text-2); }
+.tool-edited code { font-size: 12px; text-decoration: underline dotted; cursor: help; }
+/* The arguments as the model sent them, read-only (OME-842): each by its schema title, an edited one with the model's value. */
+.tool-call-line .tool-edit { margin-left: auto; font-size: 13px; }
+.tool-arguments { margin: 0; display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+.tool-argument { display: contents; }
+.tool-argument dt { color: var(--text-2); }
+.tool-argument dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tool-argument[data-edited="true"] dt { font-weight: 600; color: var(--text); }
+
+/* A node's Calls tab (UX spec §4.7): one row per call, opened in place; the trace drawer's spans. */
+.calls { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.calls-note { margin: 0; font-size: 12px; }
+.call-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.call { border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 6px; min-width: 0; }
+.call[data-status="failed"] { border-color: var(--error); }
+.call[data-status="waiting"] { border-color: var(--warning); }
+.call-head {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; background: none; padding: 2px;
+  cursor: pointer; text-align: left; color: inherit; font: inherit;
+}
+.call-head-static { cursor: default; }
+.call-line { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.call-name { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.call-status { font-size: 12px; color: var(--text-2); }
+.call-status[data-status="failed"] { color: var(--error); }
+.call-status[data-status="waiting"] { color: var(--warning); }
+.call-status[data-status="succeeded"] { color: var(--success); }
+.call-time { margin-left: auto; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.call-summary { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.call-body { display: flex; flex-direction: column; gap: 8px; padding: 6px 2px 4px; }
+.call-live { margin: 4px 0 2px; white-space: pre-wrap; }
+.prompt-list, .progress-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.prompt-message { display: flex; flex-direction: column; gap: 2px; }
+.prompt-role { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: capitalize; }
+.progress-list li { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+/* Timing in the map's place (§6.14): the turn's trace as a waterfall. The view scrolls; the header line is the run's
+   totals; each row is a tree item (one tab stop for the tree, calm rule 14) that opens in place. */
+.timing-view { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; background: var(--surface); }
+.timing-body { padding: 12px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+.timing-summary { margin: 0; font-size: 13px; font-weight: 600; }
+.trace-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.trace-span {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label meta" "track track" "details details"; gap: 2px 8px;
+  font-size: 12px; padding: 5px 8px; border-radius: var(--ds-radius-md); border-left: 2px solid transparent; cursor: pointer; min-height: 28px;
+  transition: background-color var(--ds-duration-fast);
+}
+.trace-span:hover { background: var(--ds-bg-hover); }
+.trace-span:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.trace-span[data-open="true"] { background: var(--ds-bg-selected); border-left-color: var(--ds-accent-solid); cursor: default; }
+.trace-label { grid-area: label; display: flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.trace-meta { grid-area: meta; color: var(--text-2); text-align: right; max-width: 320px; font-family: var(--ds-font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* A row's name and times break only at a space (Words in TimingView.tsx): each word is one box that stays whole on its
+   line, never split at a quote or a brace inside it (STUDIO-R12); a word wider than the row ends in an ellipsis. */
+.trace-name { min-width: 0; }
+.trace-word { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+.trace-track {
+  grid-area: track; position: relative; height: 12px; border-radius: var(--ds-radius-sm);
+  background: linear-gradient(90deg, transparent calc(25% - 1px), var(--ds-border-subtle) calc(25% - 1px) 25%, transparent 25% calc(50% - 1px), var(--ds-border-subtle) calc(50% - 1px) 50%, transparent 50% calc(75% - 1px), var(--ds-border-subtle) calc(75% - 1px) 75%, transparent 75%);
+}
+.trace-span[data-kind="step"], .trace-span[data-kind="wait"], .trace-span[data-kind="model"][data-depth="0"], .trace-span[data-kind="tool"][data-depth="0"] { padding-left: 12px; }
+.trace-span[data-depth="1"] { padding-left: 28px; }
+.trace-span[data-depth="2"] { padding-left: 44px; }
+/* Signature Future AGI dashed L-shaped tree connector rails for nested trace spans. */
+.trace-span[data-depth="1"]::before, .trace-span[data-depth="2"]::before {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 10px;
+  border-left: 1px dashed var(--ds-border-strong); pointer-events: none;
+}
+.trace-span[data-depth="1"]::before { left: 16px; }
+.trace-span[data-depth="2"]::before { left: 32px; }
+.trace-span[data-depth="1"]::after, .trace-span[data-depth="2"]::after {
+  content: ""; position: absolute; top: 14px; width: 8px;
+  border-top: 1px dashed var(--ds-border-strong); pointer-events: none;
+}
+.trace-span[data-depth="1"]::after { left: 16px; }
+.trace-span[data-depth="2"]::after { left: 32px; }
+.trace-span[data-kind="model"] .trace-label, .trace-span[data-kind="tool"] .trace-label { font-weight: 400; }
+.trace-bar { position: absolute; top: 1px; bottom: 1px; min-width: 4px; border-radius: var(--ds-radius-sm); background: var(--ds-data-1); }
+.trace-span[data-kind="model"] .trace-bar { background: var(--ds-data-2); }
+.trace-span[data-kind="tool"] .trace-bar { background: var(--ds-data-3); }
+.trace-span[data-kind="wait"] .trace-bar { background: var(--ds-data-4); }
+.trace-span[data-status="failed"] .trace-bar { background: var(--error); }
+.trace-span[data-status="waiting"] .trace-bar, .trace-span[data-status="not-run"] .trace-bar { background: var(--warning); }
+/* A person's time is hatched, never a solid agent bar (§6.14). */
+.trace-bar[data-hatched="true"] {
+  background: repeating-linear-gradient(135deg, var(--text-2) 0 2px, transparent 2px 5px) !important; opacity: 0.55;
+}
+.trace-details { grid-area: details; display: flex; flex-direction: column; gap: 8px; padding: 8px 2px 4px; cursor: auto; font-size: 13px; }
+.trace-details .facts { margin: 0; }
+.trace-details .link-button { align-self: flex-start; min-height: 24px; }
+/* The list lays its rows out for its own width, not the window's: a name beside its times needs about 560 px of list
+   (times up to 320, a call's name about 180, the indents). Narrower (Timing at 390, the 480 px drawer, a pane beside
+   the inspector) the times go under the name, so no name breaks mid-word ("Mo / del"); a single over-long token still
+   wraps (overflow-wrap) rather than scroll sideways. */
+.trace-list { container: trace-list / inline-size; }
+@container trace-list (max-width: 559px) {
+  .trace-span { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "meta" "track" "details"; }
+  .trace-meta { text-align: left; max-width: none; }
+}
+.trace-why { font-size: 12px; }
+/* [Map | Timing | History] in the map's header: one segmented control (the .view-toggle look), each choice a 44 px target. */
+.map-timing-toggle { flex: none; align-self: center; }
+/* Its choices share .map-view with the map's own column (story.css): a row, the words in the middle of the target. */
+.map-timing-toggle .map-view { min-height: 44px; flex: none; flex-direction: row; align-items: center; }
+.map-head:has(.map-timing-toggle) { height: auto; min-height: 44px; flex-wrap: wrap; }
+/* A run with no chat: one quiet line beside Map | Timing says why it has no History. */
+.map-head .map-no-history { font-size: 12px; }
+/* Out of sight, still mounted (so Shift+T keeps working), in two states that pay for it within the 14 (calm rule 14):
+   while the run record is in the map's place (its own close brings the map back), and, with the map shown, while the
+   conversations list is open (it adds three controls; ⋯ > Timing and Shift+T still open Timing), unless the control
+   offers a chat's History: that choice stays reachable before its drawer opens and after it closes. Once Timing or
+   History is shown the control stays: it is the way back to the map. */
+.map-pane:has([data-testid="audit-drawer"]) .map-timing-toggle,
+.workspace:has(.rail[data-open="true"]) .map-timing-toggle[data-shown="map"] { display: none; }
+.workspace:has(.rail[data-open="true"]) .map-timing-toggle[data-shown="map"][data-history] { display: inline-flex; }
+/* While Timing or the run record lies on the sheet (1024 to 1279 px), the sheet has its own Close and the header's
+   Story / Map choice and Show conversations stay out of sight (the same count as at 1440, where the map is a column),
+   back with the sheet's Close. */
+.studio:has(.workspace-story[data-sheet="true"]) :is(.view-toggle, .view-no-history, [data-testid="header-conversations"]) { display: none; }
+/* A run with no chat: the header's switch says why it offers no History, in one small line beside it. */
+.view-no-history { font-size: 12px; align-self: center; min-width: 0; }
+/* While the run record is open the composer keeps its text and its Send, and its four choices for the next turn (input
+   mode, model, Run several, Run settings) are out of sight, still mounted, and back with the record's Close: within the
+   14 (calm rule 14) beside the record's own controls. */
+.studio:has([data-testid="audit-drawer"]) .composer :is([data-testid="input-mode"], [data-testid="run-many-open"], [data-testid="run-settings-open"], [data-testid="model-picker-wrap"]) { display: none; }
+/* While a turn is read raw (its event stream under it), the model choice for the next run rests (calm rule 14); it is back when the stream closes. */
+.studio:has([data-testid="events-options"]) .composer [data-testid="model-picker-wrap"] { display: none; }
+/* The calls inside an agent step, under its story row (§6.4 nested loops): one quiet toggle, then a row per call 16 px in. */
+.step-nested { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 0 0 4px 22px; }
+.step-nested-toggle, .step-nested-main {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 4px; border: 0; background: none; color: var(--text-2);
+  font: inherit; font-size: 12px; cursor: pointer; text-align: left; border-radius: 4px; overflow-wrap: anywhere;
+}
+.step-nested-toggle:hover, .step-nested-main:hover { color: var(--text); background: var(--surface-2); }
+.step-nested-toggle:focus-visible, .step-nested-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.step-nested-rows { list-style: none; margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 2px; }
+.step-nested-detail { padding: 4px 0 4px 20px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.call[data-asked="true"] { border-color: var(--primary); }
+
+.trace-filter { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.trace-find { flex: 1 1 200px; min-width: 0; min-height: 28px; padding: 2px 8px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+.trace-find:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.trace-problems { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+
+/* A model's price, set or removed from a call's row (ModelPrice.tsx). */
+.model-price { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; font-size: 13px; }
+.model-price p { margin: 0; }
+.model-price-field { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+.model-price-field input {
+  height: 32px; width: 160px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface);
+}
+.model-price-field input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.model-price-actions { display: flex; gap: 8px; }
+
+/* Provider defaults row and reasoning summary of a model call. */
+.provider-defaults > summary, .reasoning-summary > summary { cursor: pointer; }
+.provider-defaults-list { margin: 6px 0; padding-left: 18px; }
+.provider-defaults-list code { overflow-wrap: anywhere; }
+.reasoning-summary { margin-top: 12px; }
+.reasoning-summary > summary { font-weight: 600; }

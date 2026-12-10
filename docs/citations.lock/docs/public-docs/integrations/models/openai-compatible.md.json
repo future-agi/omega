@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/integrations/models/openai-compatible.md": {
+      "packages/core/src/chat-completions-vendor-options.ts:15-30": [{ "text": "export interface ChatCompletionsRouteOptions {", "sha": "2e6289cbb6d1" }],
+      "packages/core/src/framework.ts:4291-4320": [{ "text": "supports: provider.supports,", "sha": "64bb670239eb" }],
+      "packages/core/src/framework.ts:4303-4320": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "4292a45a9b52" }],
+      "packages/core/src/model-registry/builtin-providers.ts:321-339": [{ "text": "{", "sha": "f46fa858ae0c" }],
+      "packages/core/src/models.ts:1053-1061": [{ "text": "}", "sha": "aa21f62c4cfc" }],
+      "packages/core/src/models.ts:1065-1066": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
+      "packages/core/src/models.ts:1104": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/models.ts:1183-1225": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "95d7e807a982" }],
+      "packages/core/src/models.ts:1510-1612": [{ "text": "", "sha": "b33b0ed62c70" }],
+      "packages/core/src/models.ts:1599": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
+      "packages/core/src/models.ts:8001-8021": [{ "text": "role: \"assistant\",", "sha": "580fbf54d8f4" }],
+      "packages/core/src/models.ts:932-943": [{ "text": "/**", "sha": "370ad267906f" }],
+      "packages/core/src/runtime.ts:5217-5223": [{ "text": ": thinkingOnlyReaskWasTruncatedThisTurn", "sha": "0648eb21f759" }]
+    }
+  }
+}

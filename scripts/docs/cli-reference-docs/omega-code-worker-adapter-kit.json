@@ -1,0 +1,24 @@
+{
+  "include": ["_kit"],
+  "subcommands": {
+    "manifest": "Build the adapter manifest for a worker command line.",
+    "terminal-profile": "Turn a long-lived terminal worker into a worker runtime contract and its adapter manifest.",
+    "run": "Check a kit module or manifest and write the kit result."
+  },
+  "subcommandFlags": {
+    "manifest": { "--out": "Write the manifest to this file." },
+    "terminal-profile": { "--out": "Write the terminal profile to this file." }
+  },
+  "flags": {
+    "--command": "The worker's command line.",
+    "--arg": "An argument for the worker command. Repeat it for more.",
+    "--runtime-out": "Also write the worker runtime contract to this file.",
+    "--manifest-out": "Also write the adapter manifest to this file.",
+    "--delegated-work-record-id": "The delegated-work record id to save the result under.",
+    "--worker-pool-record-id": "The worker pool record id to save the result under.",
+    "--worker-pool-eval-record-id": "The worker pool eval record id to save the result under."
+  },
+  "arguments": {
+    "kit-module|manifest.json": "Your worker adapter module or manifest. A module exports the kit options, a function that returns them, an adapter manifest or a finished kit result."
+  }
+}

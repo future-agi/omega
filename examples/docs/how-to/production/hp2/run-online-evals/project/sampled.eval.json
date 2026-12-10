@@ -1,0 +1,24 @@
+{
+  "id": "order-desk-sampled",
+  "name": "Questions sampled from production this week",
+  "judges": [
+    { "id": "no-run-failure", "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } }
+  ],
+  "cases": [
+    {
+      "id": "where-a-100",
+      "input": "Where is order A-100?",
+      "judges": [{ "id": "names-the-order", "kind": "output.contains", "params": { "text": "A-100" } }]
+    },
+    {
+      "id": "address-b-200",
+      "input": "Can I change the address on order B-200?",
+      "judges": [{ "id": "names-the-order", "kind": "output.contains", "params": { "text": "B-200" } }]
+    },
+    {
+      "id": "arrival-c-300",
+      "input": "When does order C-300 arrive?",
+      "judges": [{ "id": "names-the-order", "kind": "output.contains", "params": { "text": "C-300" } }]
+    }
+  ]
+}

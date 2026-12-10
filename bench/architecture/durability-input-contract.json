@@ -1,0 +1,30 @@
+{
+  "schema": "architecture-durability-input-contract/v1",
+  "rule": {
+    "path": "<bench-workspace>/papers-launch-1031/RULE-394-DURABILITY-CLAIMS.txt",
+    "sha256": "aae5928932fc12be0256ed962eb6c7fae1c71f8db5d06522fc7f8626333fc0fa"
+  },
+  "runtime_inputs": {
+    "--filestore-triage-r1": "<bench-workspace>/omega-fw10x-1031/filestore-triage-r1.json (or accepted immutable staged copy of those bytes)",
+    "--filestore-triage-r2": "<bench-workspace>/omega-fw10x-1031/filestore-triage-r2.json (or accepted immutable staged copy of those bytes)",
+    "--qualified-fixes": "Explicit operator/execution-owner supplied JSON: {candidate_sha: CANDIDATE_SHA, qualified_fix: boolean, stores: [...]}"
+  },
+  "fixed_entry_shape": {
+    "store_class": "Exact source-discovered class or factory symbol, not a substring or prose",
+    "source_path": "Exact candidate-relative source path",
+    "candidate_sha": "Exact CANDIDATE_SHA, 40 hex characters",
+    "fix_commit": "Exact fix commit, 40 hex characters; execution-owner review proves it is included at CANDIDATE_SHA",
+    "status": "FIXED",
+    "race_test_status": "PASS",
+    "race_test_receipt": "Independent qualified passing-race-test receipt reference"
+  },
+  "qualification": "A fixed entry must appear in the JSON structure of r1 or r2, with every fixed_entry_shape field present. The runtime stores array must contain one exact matching entry plus qualified_fix=true, the same fix_commit and race_test_receipt and race_test_status=PASS; the top-level qualified_fix must also be true. Duplicate/ambiguous records never qualify. Final configuration review remains required. The kit checks the record linkage, not the external receipt's authenticity; execution owner and independent claims gate verify the evidence.",
+  "current_triage_interpretation": "The inspected r1/r2 contain RACE/BOTH/UNLOCKED_WRITERS issue records and proposed fix outlines, not explicit FIXED entries with passing-race-test receipts. The extracted qualified fixed list is therefore empty. This is not a blocker: provide qualified_fix=false and stores=[] at run time, and retain the limitation. Never translate a SAFE verdict, an unlisted class, fixOutline/fixIdea prose, or a referenced historical fix into qualification.",
+  "source_binding": "Before output registration or measured work, parse the actual CANDIDATE_TREE TypeScript sources with the already-staged parser. Verify each read source digest against BUILD_RECEIPT.source_files; the accepted build/source artifact provenance must bind those bytes to CANDIDATE_SHA. Resolve composed stores and direct factory-return classes, classify selected paths/options, and stop on unrecognized syntax/defaults. No product source is modified or imported by this step.",
+  "writer_count_binding": "Count overlapping parent-recorded worker process intervals per isolated store root; reject overlap in the registered single-writer protocol. Initial and reload/recovery are sequential, not two concurrent writers. Count zero if no started worker is evidenced. Pure policy functions explicitly record no-store and zero writers. No writer count can be derived solely from candidate class source: workload/process evidence is required in addition to the source-derived store identity. ARCH-02 per-operation scopes derive count from retained worker.started.json process-entry records for that root, read before operations, and persistence from that count plus the registered backend; the parent independently records terminal spans for rows.jsonl. In-memory backends never measure persistence. Zero non-policy writers are no-writer-observed.",
+  "raw_and_reduced_contract": "Raw rows.jsonl and ARCH-02 operations.jsonl must each carry their own full store_scope; missing op scope cannot inherit the parent scope. analyze.py enforces source coordinates, registered identities, counts/modes and qualification. summary.json v2 stores each distinct scope once in store_scope_registry; row_scope_ids maps contributing rows to ids. Summary results, census, table.csv and cell-provenance.json reference store_scope_ids plus row_ids, preserving both P/V sides. Empty estimates reference explicitly unmeasured scopes. Phase/audit row_id records bind only to that row. Local effect/release sinks remain instrumentation, not product stores.",
+  "fixed_limitation_line": "File-backed JSON stores are subject to the durable-1 class issue unless the measured class is in the fixed list at that candidate SHA and a qualified fix with a passing race test is supplied at run time.",
+  "unchanged_protocol": "ARCH-01/02/03 arms, N, fixtures, oracle, statistical endpoints and tests are unchanged. ARCH-03 is single-writer process-restart fault injection only; it is not a concurrent-poller race test.",
+  "measurement_status": "NOT_RUN",
+  "publication": false
+}

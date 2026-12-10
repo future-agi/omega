@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "family": "browsecomp",
+    "dataset": "openai/simple-evals",
+    "subset": "browse_comp_test_set.csv",
+    "datasetUrl": "https://openaipublic.blob.core.windows.net/simple-evals/browse_comp_test_set.csv",
+    "csvSha256": "7b24471cd5b3eb2a46830a14802b5c029ea62f488ff75a0f88af7923d1454abf",
+    "records": 1266,
+    "columns": ["problem", "answer", "problem_topic", "canary"],
+    "encryption": "problem and answer columns are base64(plaintext XOR sha256(canary) repeated) per the official simple-evals decrypt(); decoded operator-side only",
+    "evalReference": {
+      "repository": "https://github.com/openai/simple-evals.git",
+      "commit": "652c89d0ca9df547706735883097e9537d40dc47",
+      "file": "browsecomp_eval.py",
+      "fileSha256": "0bfb33cfdf5fa0e0d7da48068cc86c5a22acc755979be4a2b46f8a821cc44b74",
+      "verifiedAt": "2026-07-12"
+    },
+    "grading": {
+      "official": "LLM judge (GRADER_TEMPLATE in browsecomp_eval.py)",
+      "substitution": "DELIBERATE: deterministic normalized exact-match (browsecomp-exact-match/v1, normalization browsecomp-normalization/v1); strictly harsher than the official judge on paraphrases and approximate numerics",
+      "caveat": "live-web answer drift: grading is deterministic against the pinned annotation, but the live web may have changed since the gold answers were written"
+    },
+    "runtime": "browsecomp-task-runtime/v1"
+  }
+}

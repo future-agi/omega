@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/components/omega-agents-operations.md": {
+      "packages/agent-harness/src/agents/create.ts:84-86": [{ "text": "const durableApprovals = options.durableApprovals === true;", "sha": "72f8b2841feb" }],
+      "packages/agent-harness/src/agents/create.ts:98-100": [{ "text": "const extensions = await resolveExtensions(options, { baseTools: baseToolNames.filter((name) => name !== MEMORY_READ_TOOL && name !== MEMORY_WRITE_TOOL), maxTurns, maxDurationMs });", "sha": "5bc1b1877988" }],
+      "packages/agent-harness/src/agents/profile.ts:84": [{ "text": "{ name: \"approval callback\", status: configuredApproval ? \"configured\" : \"unavailable\", detail: configuredApproval ? \"Only the exact request may be approved.\" : \"Without a callback, new write requests are denied unless durableApprovals is true for a named session: a main-agent request then suspends the session for a decision, and so does a delegated specialist's request when delegation is configured (unless delegatedApprovals is \\\"deny\\\"); a handoff target's request is still denied.\" },", "sha": "2bbc5dd4083d" }]
+    }
+  }
+}

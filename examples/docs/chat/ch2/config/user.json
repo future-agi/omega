@@ -1,0 +1,7 @@
+{
+  "chat": {
+    "learning": false,
+    "tokenBudget": 50000,
+    "terminalPreferences": { "statusline": false }
+  }
+}

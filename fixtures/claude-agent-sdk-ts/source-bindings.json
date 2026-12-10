@@ -1,0 +1,101 @@
+{
+  "sdk": "@anthropic-ai/claude-agent-sdk",
+  "version": "0.3.325",
+  "cliVersion": "2.1.325",
+  "sources": [
+    {
+      "id": "npm-metadata",
+      "url": "https://registry.npmjs.org/@anthropic-ai%2fclaude-agent-sdk/0.3.325",
+      "sha256": "4862fcc78dcb0c05e12e07bad7ac7c77c55151ed368887df633b43e0d21d73aa",
+      "bytes": 4105,
+      "binding_kind": "version-pinned registry metadata"
+    },
+    {
+      "id": "quickstart",
+      "url": "https://code.claude.com/docs/en/agent-sdk/quickstart",
+      "sha256": "5ec622c04b7ebeef1d577c890564b891ce5e76f21d5fa41bec1773e849e89dd9",
+      "bytes": 15516,
+      "binding_kind": "unversioned official documentation snapshot"
+    },
+    {
+      "id": "typescript-reference",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript",
+      "sha256": "755f34580839e36cffedcc54e2c4f694d34c6e8cdcab484c3e56cd3c9600ccf1",
+      "bytes": 334981,
+      "binding_kind": "unversioned official documentation snapshot"
+    },
+    {
+      "id": "sessions",
+      "url": "https://code.claude.com/docs/en/agent-sdk/sessions",
+      "sha256": "456f033eff0db40bef3d41724e8ee7260cd156256727d73859c4ee108c7e35d8",
+      "bytes": 22703,
+      "binding_kind": "unversioned official documentation snapshot"
+    },
+    {
+      "id": "environment",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "sha256": "d3954e57031b79781fd6e10da838e9933368b655258c13dd25284953d5700446",
+      "bytes": 192535,
+      "binding_kind": "unversioned official documentation snapshot"
+    },
+    {
+      "id": "cli-reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "sha256": "cb95a1a31746f6e90cf7dc80678b2588c47b2e8543fa35d9b4aa62dd699dc2d6",
+      "bytes": 51595,
+      "binding_kind": "unversioned official documentation snapshot"
+    },
+    {
+      "id": "sdk.d.ts",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/sdk.d.ts",
+      "sha256": "4b7a2ee26e0f6eabf9e94f30d150f4e861c78fea0c78055f33c2b2a833f30935",
+      "bytes": 604304,
+      "binding_kind": "version-pinned package file"
+    },
+    {
+      "id": "sdk.mjs",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/sdk.mjs",
+      "sha256": "030d9a1a7a629c2716d710f88292545951857612b2056b91affc5a0b073f65bf",
+      "bytes": 1433587,
+      "binding_kind": "version-pinned package file"
+    },
+    {
+      "id": "core.mjs",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/core.mjs",
+      "sha256": "00c32bcfa990f29a5c54be0237199d78166efbc8c1e552ed627eb5b146b6c100",
+      "bytes": 115347,
+      "binding_kind": "version-pinned package file"
+    },
+    {
+      "id": "package.json",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/package.json",
+      "sha256": "4b89371dd97bb1c66e725baf2522df7d425c756d9b035e76dfc9af3374cfa89e",
+      "bytes": 2772,
+      "binding_kind": "version-pinned package file"
+    },
+    {
+      "id": "README.md",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/README.md",
+      "sha256": "9fab707dde6d2101cd86a12f5457ceed32dff0f84c95f253f9b45953c08a4de9",
+      "bytes": 4522,
+      "binding_kind": "version-pinned package file"
+    },
+    {
+      "id": "core-0a66n3e7.mjs",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/core-0a66n3e7.mjs",
+      "sha256": "befa23491920ebd98a026d117c1cd3a4cc9ef5363e45b7014c12c084bedfad3f",
+      "bytes": 2568,
+      "binding_kind": "version-pinned package file"
+    },
+    {
+      "id": "cdn-metadata",
+      "url": "https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.325/?meta",
+      "sha256": "05d5f4da36dd0b1fda6601fb86f541c620be6b0f058cee77112633e064be1c8f",
+      "bytes": 3751,
+      "binding_kind": "version-pinned CDN file inventory"
+    }
+  ],
+  "unchangedModelSha256": "61a5360b8531b0d6f89192388bd7f20c2d06fcad7f92e9e51dafed3b5e1a8265",
+  "unchangedModelTestsSha256": "e80ea9e8e2f4addcd47ea487a54d10552cd721ad4cbef7490c7f2c0b6c605a98",
+  "limits": "Source binding only; npm transitive lock and native package integrity recorded in cloud install phase. No inherited Python or local SDK acceptance."
+}

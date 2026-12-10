@@ -1,0 +1,18 @@
+/* The Share dialog (share/ShareSheet.tsx): loaded with it, never with the first page. */
+.share-sheet { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 10px; }
+.share-warning { margin: 0; padding: 8px 10px; border: 1px solid var(--warning-line); background: var(--warning-soft); border-radius: var(--radius); font-size: 14px; }
+.share-field { display: grid; gap: 4px; font-size: 14px; }
+.share-field select, .share-field input {
+  box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 8px; font: inherit;
+  border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text);
+}
+.share-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.share-footer { justify-content: flex-end; }
+.share-sub { margin: 8px 0 0; font-size: 14px; }
+.share-links { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 14px; }
+.share-links li { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
+.share-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.share-problem { margin: 0; color: var(--error); font-size: 14px; }
+.share-copied, .share-note { font-size: 14px; }
+.share-created { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); }
+.share-off { margin: 0; font-size: 14px; }

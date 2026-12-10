@@ -1,0 +1,15 @@
+// A leaf module: types.ts reads AgentAskPolicy from here, so this file imports nothing.
+// ask-agent.ts re-exports the name, which keeps the public surface where it was.
+
+/** An agent id, as in types.ts. */
+type AgentId = string;
+
+/**
+ * Who may ask an agent: `workspace` (the default) admits every agent of the same workspace, `none` refuses every ask,
+ * and a list of agent ids admits only those agents of the same workspace. Set it as `askPolicy` on the agent.
+ */
+export interface AgentAskPolicy {
+  /** `workspace` admits callers in the same workspace. `none` admits nobody. A list admits only the named agent ids in the same workspace. */ readonly from: "workspace" | "none" | readonly AgentId[];
+  /** Who manages this agent's askPolicy, as a person reads it. Used only when it is a string of 1-200 characters. */
+  readonly contact?: string;
+}

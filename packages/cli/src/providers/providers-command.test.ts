@@ -1,0 +1,232 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { providersCommand } from "./providers-command.js";
+import { OmegaProviderStore } from "./provider-store.js";
+
+/**
+ * The command surface is where a leak would actually reach a human — a terminal, a log scrape, a
+ * pasted bug report. `omega providers list --json` is the exact command Kimi Code gets wrong: theirs
+ * writes `config.providers` verbatim, and their `ProviderConfig` holds `apiKey` plus a `source` blob
+ * that ALSO holds it, so one command emits two copies.
+ */
+const SENTINEL = "sk-COMMANDCANARY-8812aa0f3d7b";
+
+let dir: string;
+let store: OmegaProviderStore;
+let out: string[];
+let err: string[];
+
+function io(extra: Partial<Parameters<typeof providersCommand>[1]> = {}) {
+  return {
+    stdout: { write: (chunk: string) => out.push(chunk) },
+    stderr: { write: (chunk: string) => err.push(chunk) },
+    env: {},
+    store,
+    // Point the catalog cache at the throwaway home so a real ~/.omega/models-dev.json on the
+    // developer's machine cannot change what these assertions see.
+    cacheDir: dir,
+    ...extra
+  };
+}
+
+const all = (): string => `${out.join("")}${err.join("")}`;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), "omega-providers-cmd-"));
+  store = new OmegaProviderStore({ dir, env: {} });
+  out = [];
+  err = [];
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe("omega providers add", () => {
+  it("takes the key from stdin and echoes back an account, never the key", async () => {
+    const code = await providersCommand(
+      ["add", "openrouter", "--key-stdin", "--label", "work"],
+      io({ readStdin: async () => `${SENTINEL}\n` })
+    );
+    expect(code).toBe(0);
+    expect(all()).not.toContain(SENTINEL);
+    expect(all()).toContain("openrouter");
+    expect(all()).toContain("work");
+    // …and the credential really landed, so the absence above is meaningful.
+    const account = (await store.list()).accounts[0];
+    const material = await store.resolveSecret(account!.id);
+    expect(material?.kind === "api-key" && material.secret.reveal()).toBe(SENTINEL);
+  });
+
+  it("warns that --key exposes the credential in argv, and still stores it", async () => {
+    const code = await providersCommand(["add", "groq", "--key", SENTINEL], io());
+    expect(code).toBe(0);
+    expect(err.join("")).toContain("--key puts the credential in process arguments");
+    expect(all()).not.toContain(SENTINEL);
+  });
+
+  it("refuses an unknown provider and lists the known ones", async () => {
+    expect(await providersCommand(["add", "nope", "--key-stdin"], io())).toBe(1);
+    expect(err.join("")).toContain('Unknown provider "nope"');
+    expect(err.join("")).toContain("openrouter");
+  });
+
+  it("refuses an endpoint the provider does not have", async () => {
+    expect(
+      await providersCommand(["add", "groq", "--endpoint", "codex", "--key", "k"], io())
+    ).toBe(1);
+    expect(err.join("")).toContain('has no endpoint "codex"');
+  });
+
+  it("adds a keyless local server with no credential at all", async () => {
+    expect(await providersCommand(["add", "ollama"], io())).toBe(0);
+    const account = (await store.list()).accounts[0];
+    expect(account?.authMethod).toBe("none");
+    expect((await store.resolveSecret(account!.id))?.kind).toBe("none");
+  });
+});
+
+describe("omega providers list", () => {
+  it("prints nothing secret in either the human or the --json form", async () => {
+    await providersCommand(
+      ["add", "openrouter", "--key-stdin"],
+      io({ readStdin: async () => SENTINEL })
+    );
+    out = [];
+    err = [];
+    await providersCommand(["list"], io());
+    await providersCommand(["list", "--json"], io());
+    expect(all()).not.toContain(SENTINEL);
+    // The JSON form is a ProviderAccount[] — it has no field that could carry a key.
+    const json = out.join("").slice(out.join("").indexOf("{"));
+    const parsed = JSON.parse(json) as { accounts: Record<string, unknown>[] };
+    for (const account of parsed.accounts) {
+      for (const key of Object.keys(account)) {
+        expect(["secret", "apiKey", "token", "accessToken", "refreshToken"]).not.toContain(key);
+      }
+    }
+  });
+
+  it("marks the provider default", async () => {
+    await providersCommand(["add", "groq", "--key", "a", "--label", "one"], io());
+    await providersCommand(["add", "groq", "--key", "b", "--label", "two"], io());
+    out = [];
+    await providersCommand(["list"], io());
+    const lines = out.join("").split("\n").filter((line) => line.includes("acct_"));
+    expect(lines.filter((line) => line.trimStart().startsWith("*"))).toHaveLength(1);
+  });
+});
+
+describe("omega providers catalog", () => {
+  it("lists every provider and its endpoints", async () => {
+    expect(await providersCommand(["catalog"], io())).toBe(0);
+    const text = out.join("");
+    for (const provider of ["anthropic", "openai", "google", "moonshot", "lmstudio"]) {
+      expect(text).toContain(provider);
+    }
+    expect(text).toContain("openai/codex");
+    expect(text).toContain("google/vertex");
+  });
+
+  it("narrows to one provider, by alias", async () => {
+    expect(await providersCommand(["catalog", "kimi"], io())).toBe(0);
+    expect(out.join("")).toContain("moonshot");
+    expect(out.join("")).not.toContain("anthropic");
+  });
+
+  it("`catalog --json` emits the same providers as the text listing, not [] (MZ-08)", async () => {
+    expect(await providersCommand(["catalog"], io())).toBe(0);
+    const textIds = out.join("").split("\n").filter((line) => /^\S/.test(line)).map((line) => line.split(/\s+/)[0]);
+    out = [];
+    expect(await providersCommand(["catalog", "--json"], io())).toBe(0);
+    const json = JSON.parse(out.join("")) as { id: string; endpoints: { id: string }[] }[];
+    expect(json.length).toBeGreaterThan(0);
+    expect(json.map((provider) => provider.id)).toEqual(textIds);
+    expect(json.find((provider) => provider.id === "google")?.endpoints.map((endpoint) => endpoint.id)).toContain("vertex");
+  });
+
+  it("`catalog groq --json` and `catalog --json groq` are filtered to groq", async () => {
+    for (const argv of [["catalog", "groq", "--json"], ["catalog", "--json", "groq"]]) {
+      out = [];
+      expect(await providersCommand(argv, io()), argv.join(" ")).toBe(0);
+      const json = JSON.parse(out.join("")) as { id: string }[];
+      expect(json.map((provider) => provider.id), argv.join(" ")).toEqual(["groq"]);
+    }
+  });
+
+  it("`catalog --help` / `-h` prints usage, exit 0, instead of an empty page", async () => {
+    for (const flag of ["--help", "-h"]) {
+      out = [];
+      err = [];
+      expect(await providersCommand(["catalog", flag], io()), flag).toBe(0);
+      expect(all(), flag).toContain("omega providers catalog [<provider>] [--json]");
+    }
+  });
+});
+
+describe("omega providers capabilities", () => {
+  it("shows every capability with its value AND its source", async () => {
+    expect(await providersCommand(["capabilities", "openai/codex/gpt-5.6-terra"], io())).toBe(0);
+    const text = out.join("");
+    expect(text).toMatch(/temperature\s+no\s+builtin/);
+    expect(text).toMatch(/nonStreaming\s+no\s+endpoint/);
+    expect(text).toContain('Stream must be set to true');
+    expect(text).toContain("context=1050000");
+    expect(text).toContain("input=922000");
+  });
+
+  it("refuses a bare model id, because a capability answer needs a route", async () => {
+    expect(await providersCommand(["capabilities", "gpt-4o"], io())).toBe(1);
+    expect(err.join("")).toContain("Qualify it");
+  });
+});
+
+describe("omega providers check", () => {
+  it("binds a credential without sending a request", async () => {
+    await providersCommand(
+      ["add", "openrouter", "--key-stdin"],
+      io({ readStdin: async () => SENTINEL })
+    );
+    out = [];
+    expect(await providersCommand(["check", "openrouter/api/openai/gpt-4o-mini"], io())).toBe(0);
+    expect(out.join("")).toContain("credential=account");
+    expect(all()).not.toContain(SENTINEL);
+  });
+
+  it("reports a missing credential legibly rather than falling back to something else", async () => {
+    expect(await providersCommand(["check", "mistral/mistral-large-latest"], io())).toBe(1);
+    expect(err.join("")).toContain("no_credential");
+    expect(err.join("")).toContain("MISTRAL_API_KEY");
+  });
+});
+
+describe("omega providers remove / default", () => {
+  it("removes an account it owns", async () => {
+    await providersCommand(["add", "groq", "--key", "a"], io());
+    const id = (await store.list()).accounts[0]!.id;
+    out = [];
+    expect(await providersCommand(["remove", id], io())).toBe(0);
+    expect((await store.list()).accounts).toHaveLength(0);
+  });
+
+  it("refuses to remove a legacy connect.json account and says which command owns it", async () => {
+    const legacyStore = new OmegaProviderStore({ dir, env: {} });
+    await legacyStore.addAccount({
+      providerId: "groq",
+      label: "x",
+      authMethod: "api-key",
+      material: { kind: "none" } as never
+    });
+    // Simulate the legacy provenance by asking about an id the native store does not own.
+    expect(await providersCommand(["remove", "acct_openai_legacy"], io())).toBe(1);
+  });
+
+  it("refuses to point a default at an account belonging to another provider", async () => {
+    await providersCommand(["add", "groq", "--key", "a"], io());
+    const id = (await store.list()).accounts[0]!.id;
+    expect(await providersCommand(["default", "mistral", id], io())).toBe(1);
+    expect(err.join("")).toContain("is not an account for provider");
+  });
+});

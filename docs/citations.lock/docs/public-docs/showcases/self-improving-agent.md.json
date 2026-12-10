@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/showcases/self-improving-agent.md": {
+      "packages/core/src/agent-self-modification.ts:570-621": [{ "text": "export function applyAgentSpecModification(", "sha": "f7295616fd2d" }],
+      "packages/core/src/agent-self-modification.ts:693-725": [{ "text": "function applyChange(spec: AgentSpec, change: AgentSpecModificationChange): AgentSpec {", "sha": "1172f47bbcd8" }],
+      "packages/core/src/context-manager-monitor.ts:486-522": [{ "text": "//   - thresholds.lowConfidence is explicitly set (opt-in; default-OFF)", "sha": "37c0752b066c" }],
+      "packages/core/src/context-rot.ts:136-178": [{ "text": "export function createContextRotDetector(options: ContextRotDetectorOptions = {}): RotDetector {", "sha": "68809a8321fd" }],
+      "packages/core/src/forge-probe-plan-default.ts:94-113": [{ "text": "const inputs = PROBE_SEEDS.map((seed) => synthInputFromSchema(properties, seed));", "sha": "67937056ee32" }],
+      "packages/core/src/forge-run-offer.ts:58-111": [{ "text": "export async function beginForgedToolRun(", "sha": "04b5c9168480" }],
+      "packages/core/src/forge-tool.ts:111-119": [{ "text": "annotations: withBuiltInToolIdentity(FORGE_TOOL_NAME, { // Omega's own tool; never read-only", "sha": "06eba9be2344" }],
+      "packages/core/src/harness-os/promotion/rules.ts:176-185": [{ "text": "{", "sha": "f7f23d1b2a2a" }],
+      "packages/core/src/harness-os/promotion/rules.ts:344-362": [{ "text": "{", "sha": "4b9d5be0ed7b" }],
+      "packages/core/src/iterative-codegen-from-provider.ts:253": [{ "text": "response = await generateViaStream(provider, request);", "sha": "f5185d7f1ad8" }],
+      "packages/core/src/learning.ts:5844-5866": [{ "text": "if (event.kind === \"agent.contract.evaluated\") {", "sha": "314de6855a27" }],
+      "packages/core/src/learning.ts:6019-6031": [{ "text": "function traceLearningTrendSeverity(", "sha": "1b7a1999bccb" }],
+      "packages/core/src/metacognition-gate.ts:48-52": [{ "text": "export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy> = {", "sha": "b7fb91cfd5f7" }],
+      "packages/core/src/metacognition-port.ts:245": [{ "text": "response = await generateViaStream(reviewProvider, request);", "sha": "0df3bd35f6e5" }],
+      "packages/core/src/runtime-tool-forge.ts:1015-1026": [{ "text": "if (this.store !== undefined) {", "sha": "2cff3c0c751b" }],
+      "packages/core/src/runtime-tool-forge.ts:1126-1136": [{ "text": "// BUDGET — a runaway loop cannot burn unbounded codegen calls in one task.", "sha": "f6402a1f587e" }],
+      "packages/core/src/runtime-tool-forge.ts:1259-1307": [{ "text": "private async governAdoption(args: {", "sha": "2a7f32162313" }],
+      "packages/core/src/runtime-tool-forge.ts:1339-1346": [{ "text": "async runHealthPass(): Promise<{ readonly repaired: string[]; readonly retired: string[]; readonly skipped: string[]; readonly failed: { readonly name: string; readonly reason: string }[] }> {", "sha": "5114ed40e89b" }],
+      "packages/core/src/runtime-tool-forge.ts:138-163": [{ "text": "/**", "sha": "a182e445bd38" }],
+      "packages/core/src/runtime-tool-forge.ts:977": [{ "text": "private _forgesUsed = 0;", "sha": "b76946895ce7" }],
+      "packages/core/src/runtime.ts:4447-4449": [{ "text": "if (call.name === \"shell_output\") { const jobId = ownField(call.arguments, \"jobId\"); return execute().then((result) => { if (typeof jobId === \"string\" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === \"python_session\") {", "sha": "e335b1ff4fe7" }],
+      "packages/core/src/runtime.ts:4700-4714": [{ "text": "", "sha": "4f1e3623fc2c" }],
+      "packages/core/src/runtime.ts:8488-8497": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/runtime.ts:8647-8685": [{ "text": "isOrUndetermined(toolAnnotation(tool, \"repeatPolicy\"), \"reuse-until-mutation\") ||", "sha": "36f1dc240c5a" }],
+      "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
+      "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
+    }
+  }
+}

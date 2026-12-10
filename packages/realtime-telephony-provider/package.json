@@ -1,0 +1,25 @@
+{
+  "name": "@omega/realtime-telephony-provider",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Telephony-focused realtime provider adapter for Omega.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omega/core": "workspace:*",
+    "@omega/realtime-adapter": "workspace:*",
+    "@omega/realtime-room-provider": "workspace:*"
+  },
+  "devDependencies": {}
+}

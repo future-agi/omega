@@ -1,0 +1,30 @@
+# INERT SELF-TEST SEED (scripts/ci/security/selftest): the publish control: no defect; every tool must stay silent.
+# It is named publish.yml because the publish rules apply to the policy's publish workflow. It lives
+# outside .github/workflows, so GitHub never runs it.
+name: seed-publish-compliant
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  publish-npm:
+    name: publish-npm
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+      - name: First script
+        run: node scripts/ci/publish/verify-approval.mjs --environment npm-publish
+      - name: Publish (inert)
+        run: echo "seed only; nothing is published"

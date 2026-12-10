@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/reference/cli/speech-provider.md": {
+      "packages/cli/src/serve-speech-provider.ts:248-277": [{ "text": "", "sha": "bf8fcbdf541c" }],
+      "packages/cli/src/serve-speech-provider.ts:290-319": [{ "text": "export function createServeSpeechProvider(", "sha": "e86343993d8b" }],
+      "packages/cli/src/serve-speech-provider.ts:351-459": [{ "text": "/**", "sha": "45511fd26667" }],
+      "packages/cli/src/serve-speech-provider.ts:75-131": [{ "text": "setup: ServeSpeechProviderSetup,", "sha": "8097b9454c82" }],
+      "packages/cli/src/speech-provider-command.ts:15-84": [{ "text": "export async function speechProviderCommand(", "sha": "4f75fb00ae6e" }],
+      "packages/cli/src/speech-provider-command.ts:86-108": [{ "text": "function forbiddenSubstrings(", "sha": "e0fdbbbc9e15" }]
+    }
+  }
+}

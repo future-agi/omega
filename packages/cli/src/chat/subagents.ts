@@ -1,0 +1,116 @@
+import type { OmegaAgent, ToolDefinition } from "@omega/core"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
+
+/**
+ * The chat agent's focused sub-agents — the allowlist for `/delegate` and `/background`.
+ * Unknown targets are denied by callers; read-only agents only receive read-only tools whose claim counts (`countsAsReadOnlyTool`).
+ */
+export interface ChatSubAgentDescriptor {
+  readonly id: string;
+  readonly name: string;
+  readonly instructions: string;
+  /** `read-only` => only readOnly tools from a source whose claim counts; `all` => every chat tool (narrowed by `toolNames` when set). */
+  readonly scope: "read-only" | "all";
+  /** When set, only the chat tools with these names (a workspace spec's `tools` list). */
+  readonly toolNames?: readonly string[];
+  /** `workspace` for a `.omega/agents/*.json` spec admitted by workspace-subagents.ts; absent for built-ins. */
+  readonly source?: "workspace";
+  /** The workspace-relative spec file of a workspace subagent. */
+  readonly path?: string;
+  /** A workspace spec's explicit `promptCaching` choice; overlays the chat base spec when set (absent keeps the base's). */
+  readonly promptCaching?: boolean;
+}
+
+export interface ChatTeamCommandReference {
+  readonly protocol: "omega-chat-team-command-reference/v0";
+  readonly validAgentIds: readonly string[];
+  readonly statusCommands: readonly string[];
+  readonly foregroundCommands: readonly string[];
+  readonly backgroundCommands: readonly string[];
+  readonly safeNextCommands: readonly string[];
+}
+
+export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [
+  {
+    id: "researcher",
+    name: "Researcher",
+    scope: "read-only",
+    instructions:
+      "You are a focused investigation sub-agent. Inspect files and search the workspace to answer the " +
+      "delegated question. You are STRICTLY READ-ONLY: never modify files or run mutating commands. " +
+      "Return a concise, evidence-backed findings summary that cites the file paths you read."
+  },
+  {
+    id: "coder",
+    name: "Coder",
+    scope: "all",
+    instructions:
+      "You are a focused implementation sub-agent. Make the smallest change that satisfies the delegated " +
+      "task, then run focused verification. Return what you changed and what you verified, concisely."
+  }
+];
+
+export const CHAT_TEAM_COMMAND_REFERENCE: ChatTeamCommandReference = {
+  protocol: "omega-chat-team-command-reference/v0",
+  validAgentIds: CHAT_SUBAGENTS.map((agent) => agent.id),
+  statusCommands: ["/agents --json", "/society --json"],
+  foregroundCommands: ["/delegate <agent> <task> [--json]"],
+  backgroundCommands: [
+    "/background [agent] <task> [--json]",
+    "/tasks --json",
+    "/task <id> --json",
+    "/resume-task <id> --json",
+    "/cancel-task <id> --json",
+    "/merge-task <id> --json",
+    "/continue-task <id> <message> [--json]"
+  ],
+  safeNextCommands: ["/agents --json", "/society --json", "/tasks --json"]
+};
+
+/** The command reference for a roster: the built-ins plus any admitted workspace specs. */
+export function chatTeamCommandReferenceFor(subagents: readonly ChatSubAgentDescriptor[]): ChatTeamCommandReference {
+  return { ...CHAT_TEAM_COMMAND_REFERENCE, validAgentIds: subagents.map((agent) => agent.id) };
+}
+
+/** Build a sub-agent spec by narrowing the chat agent's spec to a focused role + tool scope. */
+export function buildChatSubAgent(
+  descriptor: ChatSubAgentDescriptor,
+  base: OmegaAgent["spec"],
+  tools: readonly ToolDefinition[]
+): { spec: OmegaAgent["spec"]; tools: ToolDefinition[] } {
+  const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));
+  const scopedTools =
+    descriptor.scope === "read-only" ? named.filter((tool) => countsAsReadOnlyTool(tool)) : [...named]; // a read-only claim counts only from its source
+  const spec: OmegaAgent["spec"] = {
+    ...base,
+    id: `chat-sub-${descriptor.id}`,
+    name: descriptor.name,
+    instructions: descriptor.instructions,
+    tools: scopedTools.map((tool) => tool.name),
+    ...(descriptor.scope === "read-only" ? { toolConcurrency: 4 } : {}),
+    ...(descriptor.promptCaching === undefined ? {} : { promptCaching: descriptor.promptCaching })
+  };
+  return { spec, tools: scopedTools };
+}
+
+/** A governed delegation receipt — visible, reviewable, never a silent spawn. */
+export function formatDelegationCard(
+  descriptor: ChatSubAgentDescriptor,
+  task: string,
+  carriedTurns: number,
+  model: string,
+  resultText: string,
+  returnAgentId = "omega-chat"
+): string {
+  const body = resultText
+    .trim()
+    .split("\n")
+    .map((line) => `  │  ${line}`)
+    .join("\n");
+  return (
+    `\n  ┌─ delegated → ${descriptor.name} (chat-sub-${descriptor.id})\n` +
+    `  │  task: ${task}\n` +
+    `  │  carried: ${carriedTurns} turn(s) of context · model: ${model} · scope: ${descriptor.scope}\n` +
+    `  │\n${body}\n` +
+    `  └─ returned to ${returnAgentId}\n\n`
+  );
+}

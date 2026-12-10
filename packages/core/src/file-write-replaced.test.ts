@@ -1,0 +1,178 @@
+/**
+ * file_write's read of the old file, on each kind of sandbox: how a failed read is classified, and how many reads,
+ * refusals and ledger entries one write costs. Each test runs the real file_write tool on a real sandbox.
+ */
+import { spawnSync } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { InMemoryOmegaAuditLogStore } from "./audit-log-store.js";
+import { createManagedRuntimeSandbox } from "./harness-os/managed/agent-loop/sandbox-adapter.js";
+import type { ManagedTaskExecutionContext } from "./harness-os/managed/types.js";
+import { capabilitySet, createSyscallSandboxBroker, createSyscallTable } from "./harness-os/syscall/index.js";
+import { createCorePersonalTools } from "./personal-tools.js";
+import { LocalSandbox, createSandbox, createSandboxAntiLeakViolationCollector } from "./sandbox.js";
+import { registerRemoteSandboxProvider } from "./sandbox-remote.js";
+import type { JsonObject, Sandbox, ToolExecutionContext } from "./types.js";
+
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+async function fixture(): Promise<string> {
+  const root = await mkdtemp(path.join(tmpdir(), "omega-file-write-replaced-"));
+  roots.push(root);
+  return root;
+}
+
+const fileWrite = createCorePersonalTools().find((tool) => tool.name === "file_write")!;
+const write = async (sandbox: Sandbox, file: string, content: string) =>
+  (await fileWrite.execute({ path: file, content }, { sandbox } as ToolExecutionContext)) as JsonObject;
+const CONTENT = "replacement\n";
+
+/** A LocalSandbox that records the path of every file read, text or bytes. */
+class ReadRecordingSandbox extends LocalSandbox {
+  readonly reads: string[] = [];
+  override async readFile(filePath: string): Promise<string> {
+    this.reads.push(filePath);
+    return super.readFile(filePath);
+  }
+  override async readFileBytes(filePath: string, maxBytes?: number): Promise<Uint8Array> {
+    this.reads.push(filePath);
+    return super.readFileBytes(filePath, maxBytes);
+  }
+}
+
+/**
+ * A sandbox that reads only text, with `cat`, as bench's Terminal-Bench Docker sandboxes do, and fails a read with
+ * the same message they do: cat's stderr, which carries no error code. Records each path it reads.
+ */
+function catSandbox(root: string): Sandbox & { readonly reads: string[] } {
+  const reads: string[] = [];
+  return {
+    mode: "local",
+    reads,
+    async run() {
+      throw new Error("This test sandbox runs no commands.");
+    },
+    async readFile(file) {
+      reads.push(file);
+      const result = spawnSync("cat", [path.join(root, file)], { encoding: "utf8" });
+      if (result.status !== 0) throw new Error(`Docker read failed for ${file}: ${result.stderr}`);
+      return result.stdout;
+    },
+    async writeFile(file, content) {
+      await writeFile(path.join(root, file), content);
+    },
+    async listFiles(dir) {
+      return readdir(path.join(root, dir));
+    }
+  };
+}
+
+describe("file_write's read of the old file", () => {
+  it("a read the anti-leak policy refuses is not tried again: one read and one write refusal per write", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "secret.txt"), "the answer\n");
+    const collector = createSandboxAntiLeakViolationCollector();
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root,
+      antiLeak: { forbiddenPaths: ["secret.txt", "absent.txt"], onViolation: collector.onViolation }
+    });
+
+    // The write is refused too, whether or not the file is there.
+    await expect(write(sandbox, "secret.txt", CONTENT)).rejects.toThrow("forbids write");
+    await expect(write(sandbox, "absent.txt", CONTENT)).rejects.toThrow("forbids write");
+    const violations = collector.violations.map((violation) => `${violation.operation} ${violation.rule} ${violation.requested}`);
+    expect(violations).toEqual([
+      "read forbidden-path secret.txt",
+      "write forbidden-path secret.txt",
+      "read forbidden-path absent.txt",
+      "write forbidden-path absent.txt"
+    ]);
+    expect(await readFile(path.join(root, "secret.txt"), "utf8")).toBe("the answer\n");
+  });
+
+  it("a path that escapes the root through a symlink is read once", async () => {
+    const root = await fixture();
+    const outside = await fixture();
+    await writeFile(path.join(outside, "target.txt"), "outside the root\n");
+    await symlink(path.join(outside, "target.txt"), path.join(root, "link.txt"));
+    const sandbox = new ReadRecordingSandbox(root);
+
+    await expect(write(sandbox, "link.txt", CONTENT)).rejects.toThrow("escapes root");
+    expect(sandbox.reads).toEqual(["link.txt"]);
+    expect(await readFile(path.join(outside, "target.txt"), "utf8")).toBe("outside the root\n");
+  });
+
+  it("a read the syscall broker denies is not tried again: one denial in the ledger, then the write", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "notes.md"), "existing notes\n");
+    const auditLog = new InMemoryOmegaAuditLogStore();
+    // Write without read: the broker denies the read before the write and allows the write.
+    const table = createSyscallTable({
+      policy: { roles: [], defaultDecision: "deny" },
+      auditLog,
+      grantsFor: () => capabilitySet([{ surface: "workspace", grants: ["write"] }]),
+      nowIso: () => "2026-10-19T00:00:00.000Z"
+    });
+    const context = {
+      workspace: { id: "file-write-workspace", rootDir: root },
+      sandbox: { kind: "local" }
+    } as unknown as ManagedTaskExecutionContext;
+    const broker = createSyscallSandboxBroker(table, { id: "agent:writer", roles: [] });
+    const sandbox = createManagedRuntimeSandbox(context, { broker });
+
+    const result = await write(sandbox, "notes.md", CONTENT);
+    // A refused read shows nothing about the file, so the result claims nothing about it.
+    expect(result).not.toHaveProperty("replaced");
+    const ledger = (await auditLog.list()).sort((left, right) => (left.entryId < right.entryId ? -1 : 1));
+    expect(ledger.map((entry) => `${entry.authorization.decision} ${entry.authorization.resourceId}`)).toEqual([
+      "deny fs-read:notes.md",
+      "allow fs-write:notes.md"
+    ]);
+    expect(await readFile(path.join(root, "notes.md"), "utf8")).toBe(CONTENT);
+  });
+
+  // Root reads a mode-0200 file, so as root there is no unreadable file to write over.
+  it.skipIf(process.getuid?.() === 0)("on a sandbox that reads only text, cat's \"Permission denied\" shows a file", async () => {
+    const root = await fixture();
+    await writeFile(path.join(root, "locked.txt"), "write-only line\n", { mode: 0o200 });
+    await writeFile(path.join(root, "notes.md"), "existing notes\n");
+    // 8 bytes on disk, which cat's output decodes to 12 bytes of UTF-8: each invalid byte becomes a U+FFFD.
+    await writeFile(path.join(root, "prices.csv"), Buffer.from("café;£3\n", "latin1"));
+    const sandbox = catSandbox(root);
+    const bytes = Buffer.byteLength(CONTENT);
+
+    const locked = await write(sandbox, "locked.txt", CONTENT);
+    // No previousBytes: cat could not read it. No diff either: one from nothing would call it a new file.
+    expect(locked).toMatchObject({ path: "locked.txt", bytes, replaced: true });
+    expect(locked).not.toHaveProperty("previousBytes");
+    expect(locked.evidence).not.toHaveProperty("diff");
+    // Without byte reads, previousBytes is the UTF-8 length of the text the sandbox read.
+    expect(await write(sandbox, "notes.md", CONTENT)).toMatchObject({ replaced: true, previousBytes: 15 });
+    expect(await write(sandbox, "prices.csv", CONTENT)).toMatchObject({ replaced: true, previousBytes: 12 });
+    const created = await write(sandbox, "new.md", CONTENT);
+    expect(created).not.toHaveProperty("replaced");
+    expect(sandbox.reads).toEqual(["locked.txt", "notes.md", "prices.csv", "new.md"]);
+    await chmod(path.join(root, "locked.txt"), 0o600);
+    expect(await readFile(path.join(root, "locked.txt"), "utf8")).toBe(CONTENT);
+  });
+
+  it("on a remote sandbox whose machine has no byte reads, the text read follows the refused byte read", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, "docs"));
+    await writeFile(path.join(root, "docs", "notes.md"), "existing notes\n");
+    const machine = catSandbox(root);
+    const unregister = registerRemoteSandboxProvider("file-write-text-only", () => machine);
+    try {
+      const sandbox = createSandbox({ mode: "remote", provider: "file-write-text-only" });
+      expect(await write(sandbox, "docs/notes.md", CONTENT)).toMatchObject({ replaced: true, previousBytes: 15 });
+      expect(machine.reads).toEqual(["docs/notes.md"]);
+    } finally {
+      unregister();
+    }
+  });
+});

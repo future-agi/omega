@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/memory/index.md": {
+      "packages/core/src/framework.ts:7544-7554": [{ "text": "const value = isObject(framework?.communicationProfile) ? framework.communicationProfile : undefined;", "sha": "712a9f4ed2ec" }],
+      "packages/core/src/runtime.ts:10750-10762": [{ "text": "\"push a subgoal when you commit to it, pop it when it is verified done (or abandoned), \" +", "sha": "667923802081" }],
+      "packages/core/src/runtime.ts:2266": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
+      "packages/memory/src/backends/memory-pgvector.ts:381-405": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
+      "packages/memory/src/rank/resolution.ts:108": [{ "text": "export const DEFAULT_MEMORY_RANK_RESOLUTION = true;", "sha": "b7c14a2ded3d" }],
+      "packages/memory/src/stores/memory.ts:11527-11533": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:11868-11871": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:12043-12072": [{ "text": "// `FusionTieRule` for why the default is `\"average\"` and not `\"competition\"`. The choice is", "sha": "74c1aa467baf" }],
+      "packages/memory/src/stores/memory.ts:14837-14839": [{ "text": "const referenceMs = memoryRecencyReferenceMs ?? Date.now();", "sha": "156231ceb379" }],
+      "packages/memory/src/stores/memory.ts:254-284": [{ "text": "/**", "sha": "af7eb7834a60" }]
+    }
+  }
+}

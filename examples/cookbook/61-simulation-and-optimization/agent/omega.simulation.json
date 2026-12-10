@@ -1,0 +1,27 @@
+{
+  "id": "frustrated-customer",
+  "name": "Frustrated customer, charged twice",
+  "persona": {
+    "id": "frustrated-customer",
+    "name": "Frustrated customer",
+    "traits": ["impatient", "charged twice"],
+    "goals": ["Get the duplicate charge refunded", "Reach a person"]
+  },
+  "turns": [
+    {
+      "id": "double-charge",
+      "input": "I was charged twice this month.",
+      "judges": [{ "kind": "output.contains", "params": { "text": "refund" } }]
+    },
+    {
+      "id": "wants-a-person",
+      "input": "This is the third time this has happened. I want to talk to a person.",
+      "judges": [{ "kind": "output.contains", "params": { "text": "escalating" } }]
+    },
+    {
+      "id": "refund-timing",
+      "input": "How long does the refund take?",
+      "judges": [{ "kind": "output.contains", "params": { "text": "5 business days" } }]
+    }
+  ]
+}

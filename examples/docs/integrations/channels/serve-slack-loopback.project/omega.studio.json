@@ -1,0 +1,4 @@
+{
+  "name": "Slack loopback",
+  "entries": [{ "id": "desk", "kind": "workflow", "module": "./entry.ts", "export": "workflow" }]
+}

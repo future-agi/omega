@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
+  "docs": {
+    "docs/public-docs/how-to/production/check-a-deployment.md": {
+      "packages/cli/src/deployment-command.ts:100-104": [{ "text": "async function deploymentTargetFromArgs(args: string[]): Promise<AgentDeploymentTarget> {", "sha": "704bb0486ade" }],
+      "packages/cli/src/deployment-command.ts:124-158": [{ "text": "function deploymentTargetFromJson(value: unknown, source: string): AgentDeploymentTarget {", "sha": "f87202609a58" }],
+      "packages/cli/src/deployment-command.ts:60-98": [{ "text": "async function deploymentCheck(args: string[], io: DeploymentCommandIo): Promise<number> {", "sha": "bbf1163a1d5d" }],
+      "packages/cli/src/deployment-command.ts:64-68": [{ "text": "const adapterReadinessOptions = deploymentAdapterReadinessOptionsFromArgs(args);", "sha": "5c069144e19c" }],
+      "packages/core/src/deployments.ts:403-412": [{ "text": "const timeoutMs = options.timeoutMs ?? 5_000;", "sha": "ea78e2c9b262" }, { "text": "const timeoutMs = options.timeoutMs ?? 5_000;", "sha": "ea78e2c9b262" }],
+      "packages/core/src/deployments.ts:496": [{ "text": "const missingCredentialRefs = requiredCredentialRefs.filter((ref) => !resolvedCredentialRefs.includes(ref));", "sha": "f48649dd8b0f" }],
+      "packages/core/src/deployments.ts:531": [{ "text": "if (requiredCapabilities.includes(\"rollback\") && !options.rollbackRef?.trim()) {", "sha": "c4212da243b3" }],
+      "packages/core/src/deployments.ts:539": [{ "text": "if (options.health !== undefined && options.health.status !== \"ready\") {", "sha": "41328a658b36" }],
+      "packages/core/src/releases.ts:6374-6398": [{ "text": "function deploymentGate(policy: AgentReleasePolicy, targets: readonly AgentDeploymentTarget[]): AgentReleaseGate {", "sha": "150b7d9c2c1d" }]
+    }
+  }
+}

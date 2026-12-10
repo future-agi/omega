@@ -1,0 +1,17 @@
+{
+  "flags": {
+    "--state": {
+      "summary": "The personal process state file.",
+      "default": ".omega/personal-process.json"
+    },
+    "--id": "The process id to act on, when the state file holds more than one.",
+    "--stale-ms": "Treat the process as stale when its last heartbeat is older than this many milliseconds.",
+    "--no-probe": "Skip the live health request to the server.",
+    "--service": "Also check the installed user service.",
+    "--require-service": "Report a problem when no user service is installed.",
+    "--install-service": "Include installing the user service in the recovery plan.",
+    "--activate-service": "Include loading or restarting the user service in the recovery plan.",
+    "--apply": "Carry out the recovery plan instead of only printing it.",
+    "--reason": "Why the process is being stopped, recorded with the request."
+  }
+}

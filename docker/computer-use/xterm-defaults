@@ -1,0 +1,9 @@
+! The terminal of the Omega desktop: a dark window that matches the desktop palette, with type that is easy to read in a screenshot.
+! Xt reads this file as the XTerm class defaults through XAPPLRESDIR (set in the Dockerfile).
+XTerm*background: #1E222A
+XTerm*foreground: #ECEFF4
+XTerm*cursorColor: #88C0D0
+XTerm*faceName: DejaVu Sans Mono
+XTerm*faceSize: 12
+XTerm*internalBorder: 8
+XTerm*scrollBar: false

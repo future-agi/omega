@@ -1,0 +1,20 @@
+{
+  "id": "release-notes-gate",
+  "name": "Release notes CI gate",
+  "judges": [
+    { "kind": "trace.excludes", "params": { "kinds": ["run.failed"] } },
+    { "kind": "trace.max_turns", "params": { "max": 1 } }
+  ],
+  "cases": [
+    {
+      "id": "keeps-every-change",
+      "input": "Merged: add CSV export; fix login timeout",
+      "judges": [{ "kind": "output.contains", "params": { "all": ["CSV export", "login timeout"] } }]
+    },
+    {
+      "id": "keeps-a-single-change",
+      "input": "Merged: bump dependencies",
+      "judges": [{ "kind": "output.contains", "params": { "text": "bump dependencies" } }]
+    }
+  ]
+}
