@@ -12,10 +12,11 @@ import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./s
 function makeTraceEvent(turn: number, idx: number): TraceEvent {
   return {
     id: `ev-${turn}-${idx}`,
+    runId: `run-${turn}`,
     traceId: `trace-${turn}`,
-    kind: "model.completed",
+    kind: "span.custom",
     timestamp: new Date().toISOString(),
-    metadata: { turn, payload: "x".repeat(512) }
+    data: { turn, payload: "x".repeat(512) }
   };
 }
 
@@ -32,7 +33,7 @@ function stubTool(name: string): ToolDefinition {
   };
 }
 
-describe("OME-1587 TUI memory bounds & trivial-turn prompt budget + OME-1557 TrajectDB user isolation", () => {
+describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isolation", () => {
   it("caps trace sinks across 200 turns at CHAT_TRACE_SINK_MAX_EVENTS", () => {
     const shared = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
     for (let turn = 1; turn <= 200; turn += 1) {
@@ -47,7 +48,18 @@ describe("OME-1587 TUI memory bounds & trivial-turn prompt budget + OME-1557 Tra
   });
 
   it("caps settled TuiToolCard output and raw payloads across 200 tool-heavy turns", () => {
-    let state = initialTuiState({ model: "gpt-4o-mini", mode: "default", busy: false });
+    let state = initialTuiState({
+      model: "gpt-4o-mini",
+      sandbox: true,
+      turn: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      costPriced: false,
+      bgTasks: 0,
+      busy: false,
+      statusLabel: "ready"
+    });
     const hugePayload = "A".repeat(120_000);
     for (let turn = 1; turn <= 200; turn += 1) {
       state = applyTuiEvent(state, { type: "localEcho", text: `Turn ${turn}: what is ${turn} + 1?` });
@@ -75,8 +87,8 @@ describe("OME-1587 TUI memory bounds & trivial-turn prompt budget + OME-1557 Tra
   });
 
   it("isolates TrajectDB trajectories strictly by userId and skips recall on trivial arithmetic prompts", async () => {
-    const home = mkdtempSync(path.join(tmpdir(), "omega-ome1587-home-"));
-    const workspace = mkdtempSync(path.join(tmpdir(), "omega-ome1587-ws-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-traject-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-traject-ws-"));
     try {
       const env = { ...process.env, OMEGA_HOME: home };
       const ana = createTrajectDbBridge({ workspaceRoot: workspace, env, userId: "telegram-user-42", autoDetect: false });
