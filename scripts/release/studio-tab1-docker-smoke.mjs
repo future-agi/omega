@@ -7,7 +7,7 @@
 //
 //   node scripts/release/studio-tab1-docker-smoke.mjs --release <build-release out> --bundle packages/cli/dist-bundle [--work <dir>] [--registry <url>]
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -93,7 +93,7 @@ export async function runStudioTab1DockerSmoke({
   registry,
   log = (line) => process.stdout.write(`${line}\n`)
 }) {
-  const workDir = work ?? path.join(os.tmpdir(), `omega-studio-tab1-smoke-${Date.now()}`);
+  const workDir = work ?? path.join(os.tmpdir(), `omega-studio-tab1-smoke-${randomUUID().slice(0, 8)}`);
   await mkdir(workDir, { recursive: true });
   const home = path.join(workDir, "home");
   const projectDir = path.join(workDir, "order-support");
@@ -151,7 +151,7 @@ export async function runStudioTab1DockerSmoke({
     log(`ok   created studio.mdx Tab 1 project with @future-agi/omega-core`);
 
     // 3. Deploy with local Docker using the installed CLI
-    const deployName = `order-support-smoke-${Date.now()}`;
+    const deployName = `order-support-smoke-${randomUUID().slice(0, 8)}`;
     const deploy = await run(omega, ["deploy", "--local-docker", "--name", deployName, "--json"], { cwd: projectDir, env });
     if (deploy.code !== 0) {
       throw new Error(`omega deploy --local-docker failed (rc=${deploy.code}):\n${deploy.stdout}\n${deploy.stderr}`);

@@ -20,7 +20,7 @@
   },
   "requirements": {
     "path": "requirements.txt",
-    "sha256": "a32726a915eec88a886c66e9af029d2d6b6dee868cefbd9bbbb5cc4bdba30395",
+    "sha256": "f8651fee2c0577ab3b49c4aa4699f79d56d9039d4f3e854ed6475367ac2ff4ff",
     "direct_pins": {
       "langgraph": "1.2.22",
       "langchain": "1.5.0",
