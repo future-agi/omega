@@ -113,7 +113,7 @@ vi.mock("./entry-screen-chunk.js", () => ({
         <input data-testid="chat-input" aria-label="Chat input" />
         <textarea data-testid="chat-textarea" aria-label="Chat composer" />
         <div data-testid="chat-editable" contentEditable="true" suppressContentEditableWarning />
-        <div data-testid="chat-editable-bare" contentEditable="" suppressContentEditableWarning />
+        <div data-testid="chat-editable-bare" contentEditable={"" as unknown as boolean} suppressContentEditableWarning />
       </main>
     );
   }
