@@ -28,7 +28,7 @@ afterEach(() => {
 
 function makeGraph(kind: string): StudioGraphDocument {
   return {
-    protocol: "omega-studio-graph/1",
+    protocol: "studio-graph/1",
     entryId: "entry-1",
     kind,
     static: true,
@@ -49,7 +49,7 @@ function makeGraph(kind: string): StudioGraphDocument {
 /** Matches the exact document shape produced by projectStudioGraph(entry, { workflow: bridgeWorkflow(...) }, 0). */
 function makeProjectedBridgeGraph(): StudioGraphDocument {
   return {
-    protocol: "omega-studio-graph/1",
+    protocol: "studio-graph/1",
     entryId: "chosen",
     kind: "bridge",
     static: true,

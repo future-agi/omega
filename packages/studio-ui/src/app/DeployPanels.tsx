@@ -338,8 +338,12 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
     void (async () => {
       try {
         const listFn = (api as { listEntries?: () => Promise<ReadonlyArray<{ id: string }>> }).listEntries;
-        if (typeof listFn !== "function") return;
-        const entries = await connection.call((client) => client.listEntries());
+        const entries: ReadonlyArray<{ id: string }> = typeof listFn === "function"
+          ? await connection.call((client) => (client as unknown as { listEntries: () => Promise<ReadonlyArray<{ id: string }>> }).listEntries())
+          : typeof (api as { entries?: () => Promise<{ entries: ReadonlyArray<{ id: string }> }> }).entries === "function"
+            ? (await connection.call((client) => client.entries())).entries
+            : [];
+        if (entries.length === 0) return;
         const found = new Set<string>();
         for (const entry of entries) {
           try {
