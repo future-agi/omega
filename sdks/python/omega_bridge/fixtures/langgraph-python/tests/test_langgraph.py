@@ -39,7 +39,7 @@ PROTOCOL = "omega-bridge/1"
 TERMINALS = {"final", "error", "interrupt"}
 INPUT_HASHES = {
     "project/quickstart.py": "b400f434fb27949dfa7d99d910dd19f8835c078d36691e872fc7b97826d683fb",
-    "requirements.txt": "f8651fee2c0577ab3b49c4aa4699f79d56d9039d4f3e854ed6475367ac2ff4ff",
+    "requirements.txt": "a32726a915eec88a886c66e9af029d2d6b6dee868cefbd9bbbb5cc4bdba30395",
     "LICENSE.upstream.txt": "98af1351ea856e008c835bc89a312905960a318072f950732bf346c741027c7d",
 }
 PINS = {"langgraph": "1.2.22", "langchain": "1.5.0", "langchain-core": "1.8.0",

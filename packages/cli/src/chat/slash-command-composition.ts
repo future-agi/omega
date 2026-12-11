@@ -1013,12 +1013,13 @@ export function createChatSlashComposition(
     io,
     json: input.json
   });
+  const compositionUserId = Object.hasOwn(input, "userId") ? input.userId : undefined;
   const teamSlashCommands = createTeamSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
-    mainAgentId: CHAT_AGENT_ID, ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    mainAgentId: CHAT_AGENT_ID, ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
     tools: input.tools,
     mcpToolNames: input.mcpToolNames,
     getModel: input.getModel,
