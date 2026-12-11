@@ -1540,6 +1540,8 @@ export interface BoltClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly userAgent?: string;
     readonly username?: string;
 }
@@ -1842,6 +1844,8 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly username?: string;
 }
 
@@ -4530,6 +4534,11 @@ export function detectMediaMagic(bytes: Uint8Array, hints?: {
 }): DetectedMediaFormat | undefined;
 
 // @public
+export function detectPlainLanguageContradictions(records: readonly MemoryRecord[], options?: {
+    readonly includeResolved?: boolean;
+}): readonly PlainLanguageContradiction[];
+
+// @public
 export function detectRetrievedConflicts(items: readonly RetrievedFact[]): readonly RetrievedConflict[];
 
 // @public
@@ -4780,14 +4789,17 @@ export interface DreamMetrics {
     readonly conflictsFlagged: number;
     // (undocumented)
     readonly conflictsResolved: number;
-    // (undocumented)
     readonly costUsd: number;
     // (undocumented)
     readonly decayedEvicted: number;
     // (undocumented)
+    readonly duplicatesPruned?: number;
+    // (undocumented)
     readonly echoesDemoted: number;
     // (undocumented)
     readonly episodesMerged: number;
+    readonly estimatedCostUsd?: number;
+    readonly estimatedTokens?: number;
     // (undocumented)
     readonly eventLogCompacted: number;
     // (undocumented)
@@ -4800,25 +4812,24 @@ export interface DreamMetrics {
     readonly reweightedRecords: number;
     // (undocumented)
     readonly tokensReclaimed: number;
-    // (undocumented)
     readonly tokensUsed: number;
 }
 
 // @public
 export interface DreamPhaseSummary {
-    // (undocumented)
     readonly costUsd: number;
     // (undocumented)
     readonly detail: string;
     // (undocumented)
     readonly durationMs: number;
+    readonly estimatedCostUsd?: number;
+    readonly estimatedTokens?: number;
     // (undocumented)
     readonly name: string;
     // (undocumented)
     readonly phase: 1 | 2 | 3 | 4;
     // (undocumented)
     readonly status: "completed" | "budget_capped" | "skipped";
-    // (undocumented)
     readonly tokensUsed: number;
 }
 
@@ -4986,12 +4997,14 @@ export class DreamScheduler {
     readonly engine: DreamingEngine;
     getConfig(): DreamScheduleConfig;
     isIdleDue(nowIsoValue?: string): boolean;
+    isRunning(): boolean;
     loadConfig(): Promise<DreamScheduleConfig>;
     recordActivity(atIso?: string): void;
     saveConfig(): Promise<void>;
     start(): void;
     status(nowIsoValue?: string): Promise<DreamStatus>;
     stop(): void;
+    waitForInflight(): Promise<void>;
 }
 
 // @public (undocumented)
@@ -5001,7 +5014,13 @@ export interface DreamSchedulerOptions {
     readonly engine: DreamingEngine;
     readonly initialConfig?: Partial<Omit<DreamScheduleConfig, "protocol" | "updatedAt">>;
     readonly now?: () => string;
+    readonly onDreamCompleted?: (result: {
+        readonly reason: "cron" | "idle";
+        readonly receipt: DreamReceipt;
+    }) => void;
+    readonly onError?: (error: unknown) => void;
     readonly pollIntervalMs?: number;
+    readonly reloadConfigOnTick?: boolean;
     readonly runOptions?: Omit<DreamCycleOptions, "trigger" | "maxCostUsd" | "maxTokens" | "dryRun" | "now">;
 }
 
@@ -5586,6 +5605,22 @@ export interface ExtractedFactClaim {
 }
 
 // @public
+export interface ExtractedPlainClaim {
+    // (undocumented)
+    readonly explicitSupersession: boolean;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly negatedValues: readonly string[];
+    // (undocumented)
+    readonly relation: string;
+    // (undocumented)
+    readonly subject: string;
+    // (undocumented)
+    readonly value: string;
+}
+
+// @public
 export interface ExtractedRelation {
     readonly claimedPredicate?: string;
     // (undocumented)
@@ -5713,6 +5748,9 @@ export function extractNounPhraseCandidates(text: string): readonly NounPhraseCa
 
 // @public
 export function extractOoxmlEmbeddedMedia(bytes: Uint8Array, options?: OoxmlConnectorOptions): OoxmlEmbeddedMedia[];
+
+// @public
+export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metadata">): ExtractedPlainClaim | undefined;
 
 // @public
 export function extractPlaybookFromRecord(record: MemoryRecord): ProceduralPlaybook | undefined;
@@ -15205,12 +15243,15 @@ export interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, Memor
 
 // @public (undocumented)
 export interface MemoryStoreEmbeddingOptions {
+    // (undocumented)
+    readonly deduplicateOnPut?: boolean;
     readonly ingestSeq?: boolean;
 }
 
 // @public
 export interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 
@@ -15329,9 +15370,15 @@ export type MemoryTemporalErrorCode = "MTEMP_INVALID_TIMESTAMP" | "MTEMP_INVALID
 export type MemoryTenancy = "single-org" | "multi-tenant";
 
 // @public
+export function memoryTenancyDuplicateKey(record: Pick<MemoryRecord, "scope" | "kind" | "orgId" | "workspaceId" | "ownerId" | "agentId" | "sessionId">): string;
+
+// @public
 export interface MemoryTenancyOptions {
     readonly tenancy?: MemoryTenancy;
 }
+
+// @public
+export function memoryTenancyPartitionKey(record: Pick<MemoryRecord, "scope" | "orgId" | "workspaceId" | "ownerId" | "agentId" | "sessionId">): string;
 
 // @public
 type MemoryTenantCall = "list" | "search" | "delete" | "put";
@@ -15377,6 +15424,18 @@ export interface MemoryTieRow {
 
 // @public
 export function memoryTimestampMs(raw: string | undefined): number | undefined;
+
+// @public
+export interface MemoryTlsOptions {
+    readonly ALPNProtocols?: readonly string[];
+    readonly ca?: string | Buffer | ReadonlyArray<string | Buffer>;
+    readonly cert?: string | Buffer | ReadonlyArray<string | Buffer>;
+    readonly key?: string | Buffer | ReadonlyArray<string | Buffer>;
+    readonly minVersion?: "TLSv1.2" | "TLSv1.3";
+    readonly passphrase?: string;
+    readonly rejectUnauthorized?: boolean;
+    readonly servername?: string;
+}
 
 // @public
 export interface MemoryTombstone {
@@ -15970,6 +16029,10 @@ export interface MongoClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly resolveSrv?: (hostname: string) => Promise<readonly MongoSrvRecord[]>;
+    readonly resolveTxt?: (hostname: string) => Promise<readonly (readonly string[])[]>;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly username?: string;
 }
 
@@ -16016,6 +16079,18 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
 export class MongoFrameParser {
     // (undocumented)
     push(chunk: Buffer): MongoWireReply[];
+}
+
+// @public
+interface MongoSrvRecord {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly port: number;
+    // (undocumented)
+    readonly priority: number;
+    // (undocumented)
+    readonly weight: number;
 }
 
 // @public
@@ -16818,6 +16893,9 @@ export function normalizeMediaVaultTenant(tenant: MediaVaultTenant | MemoryDocum
     readonly orgPartition: string;
     readonly workspacePartition: string;
 };
+
+// @public
+export function normalizeMemoryDuplicateText(content: string): string;
 
 // @public
 export function normalizeTokens(text: string): readonly string[];
@@ -17993,6 +18071,22 @@ export function pineconeVectorId(embedderId: string, recordId: string): string;
 export const PLAIN_ANSWERER_PROMPT: string;
 
 // @public
+export interface PlainLanguageContradiction {
+    // (undocumented)
+    readonly explicitSupersession: boolean;
+    // (undocumented)
+    readonly kind: "supersession" | "contradiction";
+    // (undocumented)
+    readonly newer: MemoryRecord;
+    // (undocumented)
+    readonly older: MemoryRecord;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly subject: string;
+}
+
+// @public
 export function planExpiredPurge(store: MemoryStore, options?: ExpiredPurgeOptions): Promise<ExpiredPurgePlan>;
 
 // @public
@@ -18883,6 +18977,8 @@ export interface RedisClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly username?: string;
 }
 

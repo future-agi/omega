@@ -5459,6 +5459,7 @@ export interface StudioForkPatchOperation {
 
 // @public
 export interface StudioForkPlan {
+    readonly breakpoints?: StudioBreakpoints;
     // (undocumented)
     readonly checkpointId: string;
     readonly drift: {
@@ -5510,6 +5511,7 @@ export interface StudioForkRequest {
     readonly allowGraphChange?: boolean;
     readonly allowUnfingerprintedCheckpoint?: boolean;
     readonly asNode?: string;
+    readonly breakpoints?: StudioBreakpoints;
     readonly checkpointId: string;
     readonly checkpointNs?: string;
     readonly ns?: readonly string[];
@@ -7724,6 +7726,8 @@ export type StudioReloadMode = "restart" | "defer" | "off";
 
 // @public
 export interface StudioRerunRequest extends StudioRunPolicy {
+    // (undocumented)
+    readonly breakpoints?: StudioBreakpoints;
     // (undocumented)
     readonly webhook?: null;
 }

@@ -649,7 +649,7 @@ interface EvalCaseResult {
 }
 
 // @public
-type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "trace.includes" | "trace.excludes" | "trace.max_turns";
+type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "model.judge" | "model-judge" | "trace.includes" | "trace.excludes" | "trace.max_turns";
 
 // @public
 interface EvalJudgeResult {

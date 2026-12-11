@@ -811,8 +811,8 @@ describe("Sandbox command-approval gate", () => {
 
     // safe command is allowed and runs
     const okSandbox = new LocalSandbox({ mode: "local", root, commandApproval: { autoApproveMaxRisk: "moderate" } });
-    const ok = await okSandbox.run({ command: process.execPath, args: ["-e", "process.stdout.write('approved')"] });
-    expect(ok.stdout.trim()).toBe("approved");
+    const ok = await okSandbox.run({ command: process.execPath, args: ["--version"] });
+    expect(ok.stdout.trim()).toMatch(/^v\d+\./);
   });
 
   it("is a no-op (byte-identical) without a commandApproval policy", async () => {

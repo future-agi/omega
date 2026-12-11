@@ -4340,12 +4340,15 @@ export interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, Memor
 
 // @public (undocumented)
 export interface MemoryStoreEmbeddingOptions {
+    // (undocumented)
+    readonly deduplicateOnPut?: boolean;
     readonly ingestSeq?: boolean;
 }
 
 // @public
 export interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 

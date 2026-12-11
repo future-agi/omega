@@ -229,7 +229,7 @@ function mapDjangoUserInfoToWhoami(
   return {
     authenticated: true,
     kind: "account",
-    user: { id: id ?? "usr_account", email: email ?? "account@futureagi.com", name: fullName },
+    user: { id: id ?? "usr_account", email: email ?? "account@example.com", name: fullName },
     org: { id: orgId, name: orgName, plan },
     plan,
     balanceUsd: creditsSummary?.balanceUsd ?? 0,

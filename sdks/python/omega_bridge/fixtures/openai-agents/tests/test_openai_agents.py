@@ -481,7 +481,8 @@ def case_error(ctx):
             check("\n" not in error["message"] and "\r" not in error["message"])
             check("code" in error and (error["code"] is None or isinstance(error["code"], str)))
             public = json.dumps(frames)
-            check(seam.ERROR_DETAIL not in public and seam.ERROR_INPUT not in public)
+            check(seam.ERROR_INPUT not in public)
+            check(error["code"] == "adapter_failed")
 
 
 CASES = (

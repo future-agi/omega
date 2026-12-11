@@ -346,7 +346,7 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
             id: "key_rel_01",
             key_prefix: "sk-agentcc-rel",
             name: "release-cli-key",
-            owner: "ops@futureagi.com",
+            owner: "ops@example.com",
             status: "active",
             key_type: "managed",
             is_managed: true,
@@ -378,7 +378,7 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
           env
         })
       ).toBe(0);
-      expect(loginOut.text()).toContain("ops@futureagi.com");
+      expect(loginOut.text()).toContain("ops@example.com");
       expect(loginOut.text()).toContain("$42.75");
       expect(loginOut.text()).not.toContain(releaseKey);
       expect(gatewayAuthFileMode(env)).toBe(0o600);
@@ -451,7 +451,7 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
       if (req.method === "GET" && url.pathname === "/accounts/user-info/") {
         return send(200, {
           id: "usr_dj_7",
-          email: "founder@futureagi.com",
+          email: "founder@example.com",
           first_name: "Alex",
           last_name: "Builder",
           organization: { id: "org_dj_9", name: "futureagi", display_name: "Future AGI Cloud" },
@@ -502,7 +502,7 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
       const env: NodeJS.ProcessEnv = { OMEGA_HOME: djangoHome };
       const out = captureOut();
       expect(await gatewayLoginCommand(["--api-key", token, "--gateway-url", djangoUrl], { stdout: out.stream, env })).toBe(0);
-      expect(out.text()).toContain("founder@futureagi.com");
+      expect(out.text()).toContain("founder@example.com");
       expect(out.text()).toContain("Future AGI Cloud");
       expect(out.text()).toContain("$19.50");
 

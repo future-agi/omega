@@ -296,6 +296,8 @@ export interface BoltClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly userAgent?: string;
     readonly username?: string;
 }
@@ -360,6 +362,8 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly username?: string;
 }
 
@@ -2018,12 +2022,15 @@ interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, MemoryStoreW
 
 // @public (undocumented)
 interface MemoryStoreEmbeddingOptions {
+    // (undocumented)
+    readonly deduplicateOnPut?: boolean;
     readonly ingestSeq?: boolean;
 }
 
 // @public
 interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
+    readonly deduplicate?: boolean;
     readonly redactContent?: boolean;
 }
 
@@ -2052,6 +2059,18 @@ type MemoryTenancy = "single-org" | "multi-tenant";
 // @public
 interface MemoryTenancyOptions {
     readonly tenancy?: MemoryTenancy;
+}
+
+// @public
+export interface MemoryTlsOptions {
+    readonly ALPNProtocols?: readonly string[];
+    readonly ca?: string | Buffer | ReadonlyArray<string | Buffer>;
+    readonly cert?: string | Buffer | ReadonlyArray<string | Buffer>;
+    readonly key?: string | Buffer | ReadonlyArray<string | Buffer>;
+    readonly minVersion?: "TLSv1.2" | "TLSv1.3";
+    readonly passphrase?: string;
+    readonly rejectUnauthorized?: boolean;
+    readonly servername?: string;
 }
 
 // @public
@@ -2255,6 +2274,10 @@ export interface MongoClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly resolveSrv?: (hostname: string) => Promise<readonly MongoSrvRecord[]>;
+    readonly resolveTxt?: (hostname: string) => Promise<readonly (readonly string[])[]>;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly username?: string;
 }
 
@@ -2301,6 +2324,18 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
 export class MongoFrameParser {
     // (undocumented)
     push(chunk: Buffer): MongoWireReply[];
+}
+
+// @public
+interface MongoSrvRecord {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly port: number;
+    // (undocumented)
+    readonly priority: number;
+    // (undocumented)
+    readonly weight: number;
 }
 
 // @public
@@ -3094,6 +3129,8 @@ export interface RedisClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly tls?: boolean | MemoryTlsOptions;
+    readonly url?: string;
     readonly username?: string;
 }
 
