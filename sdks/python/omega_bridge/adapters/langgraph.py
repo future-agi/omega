@@ -3871,6 +3871,16 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                     replay_pause.unlink(missing_ok=True)
             except GraphRecursionError as error:
                 result = _recursion_failure(error)
+            except ModuleNotFoundError:
+                raise
+            except Exception as error:
+                edit_frame = None
+                try:
+                    sys.stderr.write(f"omega-bridge: langgraph run failed: {type(error).__name__}\n")
+                    sys.stderr.flush()
+                except Exception:
+                    pass
+                result = {"kind": "error", "message": "Adapter execution failed", "code": "adapter_failed"}
             finally:
                 try:
                     await events.aclose()
