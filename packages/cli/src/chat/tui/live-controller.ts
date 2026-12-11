@@ -200,7 +200,7 @@ import {
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { isAuthError } from "../auth-error-hint.js";
-import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
+import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo, type TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
@@ -12624,10 +12624,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
       });
       try {
-        // Acknowledged earlier: no question will be asked, so the browser step starts now.
-        if ((await store.load()).tosAcknowledged) { login.proceed(); }
+        // Acknowledged earlier for THIS vendor: no question will be asked, so the OAuth step starts now.
+        if (isTosAcknowledgedForVendor(await store.load(), v)) { login.proceed(); }
         // The opener is passed explicitly (the same default), so the browser step is this module's import.
-        const code = await loginViaOAuth(store, v, { ...login.io, openBrowser: defaultOpenBrowser });
+        const code = await loginViaOAuth(
+          store,
+          v,
+          { ...login.io, env: options.io.env ?? process.env, openBrowser: defaultOpenBrowser }
+        );
         if (code === 0) {
           handlers?.onModelOptions(modelOptions());
           return { ok: true, vendor: v };

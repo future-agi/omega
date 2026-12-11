@@ -175,7 +175,8 @@ describe("runpod: (a serverless vLLM endpoint)", () => {
 });
 
 describe("the Connect names and the table cannot drift from the prefixes", () => {
-  const nonHand = BUILTIN_PROVIDERS.filter((provider) => !["anthropic", "openai", "ollama"].includes(provider.id));
+  // github-copilot authenticates via Device OAuth in Connect rather than bare GITHUB_TOKEN in createProviderFromModel (see models-dev-routes.test.ts).
+  const nonHand = BUILTIN_PROVIDERS.filter((provider) => !["anthropic", "openai", "ollama", "github-copilot"].includes(provider.id));
 
   for (const provider of nonHand) {
     const names = [provider.id, ...(provider.aliases ?? [])].filter((name) => name !== "claude" && name !== "gpt" && name !== "codex");
