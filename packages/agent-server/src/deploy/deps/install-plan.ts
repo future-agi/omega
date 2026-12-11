@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readBundleInput } from "../bundle-secret-files.js";
 import path from "node:path";
+import { omegaCheckoutRoot } from "@omega/studio";
 import { LockfileFormatError, pruneNpmLock, readNpmLockRoot, type RootSpecs } from "./lock-npm.js";
 import { prunePnpmLock, pnpmLockVersion, readPnpmLockRoot } from "./lock-pnpm.js";
 import { pruneYarnLock, readYarnLockPatterns } from "./lock-yarn.js";
@@ -45,17 +46,37 @@ export interface InstallPlan {
   readonly manager: PackageManagerName;
   /** The version the stage runs (`corepack <manager>@<version>`); npm is the one the image's Node ships. */
   readonly managerVersion: string | null;
-  /** The project's lockfile name. */
-  readonly lockfile: string;
-  /** package.json and the lockfile exactly as the dependency stage gets them. */
+  /** The project's lockfile name, or null when installing published-core-only packages from package.json without a lockfile. */
+  readonly lockfile: string | null;
+  /** package.json and the lockfile (when present) exactly as the dependency stage gets them. */
   readonly files: Readonly<Record<string, string>>;
   /** The production dependencies installed, name -> spec (runtime-provided ones left out). */
   readonly packages: Readonly<Record<string, string>>;
-  /** sha256 over the manager, its version and both files: equal digests install equal trees. */
+  /** sha256 over the manager, its version and staged files: equal digests install equal trees. */
   readonly digest: string;
   /** Whether a dependency comes from git (the stage then needs the git system package). */
   readonly needsGit: boolean;
 }
+
+export interface PlanInstallOptions {
+  /**
+   * Whether the serve runtime image links published core packages (`@future-agi/omega-core`, `@futureagi/omega-core`)
+   * in its own `node_modules` (true for a runtime staged from an Omega checkout via `linkOmegaPackages`, false for an
+   * installed/packaged CLI bundle whose runtime inlines its core with no importable `node_modules`).
+   * Defaults to true when running from an Omega checkout, false otherwise.
+   */
+  readonly runtimeProvidesPublishedCore?: boolean;
+}
+
+/** True when the running omega is in an Omega checkout (whose staged runtime links published core names). */
+export function defaultRuntimeProvidesPublishedCore(anchor: string | URL = import.meta.url): boolean {
+  try { return omegaCheckoutRoot(anchor) !== undefined; }
+  catch { return false; }
+}
+
+// Computed once at module load: whether this process runs from a checkout never changes at runtime,
+// and caching avoids re-reading package manifests on every planInstall() call.
+const DEFAULT_RUNTIME_PROVIDES_PUBLISHED_CORE = defaultRuntimeProvidesPublishedCore();
 
 export class DependencyPlanError extends Error {
   constructor(readonly problems: readonly string[]) {
@@ -72,15 +93,26 @@ export function defaultManagerVersion(manager: PackageManagerName, lockText: str
 }
 
 /** The install plan, or undefined when the project installs nothing. Throws DependencyPlanError naming the fix. */
-export function planInstall(root: string, manifest: PackageManifest | undefined): InstallPlan | undefined {
+export function planInstall(root: string, manifest: PackageManifest | undefined, options: PlanInstallOptions = {}): InstallPlan | undefined {
   if (manifest === undefined) return undefined;
   const packages = installedDependencies(manifest);
   const names = Object.keys(packages).sort();
   if (names.length === 0) return undefined;
-  // Only core-only init projects skip installation; aliases and mixed dependencies keep the ordinary plan.
-  if (names.every((name) => PUBLISHED_CORE_PACKAGES.has(name) && !packages[name]!.trim().startsWith("npm:"))) return undefined;
+  // Only core-only init projects on a checkout-staged runtime (which links PUBLISHED_CORE_PACKAGES to its own
+  // @omega/core) skip installation. A runtime copied from an installed/packaged CLI bundle inlines its core and
+  // has no importable node_modules, so published core packages must be installed into /srv/omega/app/node_modules.
+  const publishedCoreOnly = names.every((name) => PUBLISHED_CORE_PACKAGES.has(name) && !packages[name]!.trim().startsWith("npm:"));
+  const runtimeProvidesPublishedCore = options.runtimeProvidesPublishedCore ?? DEFAULT_RUNTIME_PROVIDES_PUBLISHED_CORE;
+  if (publishedCoreOnly && runtimeProvidesPublishedCore) return undefined;
   const problems = names.flatMap((name) => specProblem(name, packages[name]!) ?? []);
   if (problems.length > 0) throw new DependencyPlanError(problems);
+  if (publishedCoreOnly && !LOCKFILES.some((item) => existsSync(path.join(root, item.file))) &&
+      (manifest.packageManager === null || manifest.packageManager.name === "npm")) {
+    const packageJson = `${JSON.stringify(withoutRuntimeProvided(manifest), null, 2)}\n`;
+    const files = { "package.json": packageJson };
+    const digest = createHash("sha256").update(JSON.stringify(["npm", null, "unlocked", Object.entries(files)])).digest("hex");
+    return { manager: "npm", managerVersion: null, lockfile: null, files, packages, digest, needsGit: Object.values(packages).some(usesGit) };
+  }
   const chosen = chooseLockfile(root, manifest, names);
   const text = readBundleInput(path.join(root, chosen.file));
   try {

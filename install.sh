@@ -590,6 +590,11 @@ fi
 if [ -z "${VERIFIED_TARBALL}" ]; then
   [ -f "${BUNDLE_DIR}/package.json" ] || die "Bundle did not produce ${BUNDLE_DIR}/package.json"
   [ -f "${BUNDLE_DIR}/omega.mjs" ] || die "Bundle did not produce ${BUNDLE_DIR}/omega.mjs"
+  if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ]; then
+    [ -f "${BUNDLE_DIR}/python-bridge/runtimes.js" ] || die "Bundle did not produce ${BUNDLE_DIR}/python-bridge/runtimes.js"
+    [ -f "${BUNDLE_DIR}/python-bridge/omega_bridge/bootstrap.py" ] || die "Bundle did not produce ${BUNDLE_DIR}/python-bridge/omega_bridge/bootstrap.py"
+    [ -f "${BUNDLE_DIR}/python-bridge/omega_bridge/adapters/langgraph.py" ] || die "Bundle did not produce ${BUNDLE_DIR}/python-bridge/omega_bridge/adapters/langgraph.py"
+  fi
 fi
 
 # 4. Install the packed artifact and put `omega` on PATH ----------------------
@@ -615,6 +620,11 @@ BIN="${STAGE_DIR}/install/node_modules/.bin/omega"
 [ -x "${BIN}" ] || die "Packed install did not produce an omega executable"
 INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@omega/cli"
 [ -d "${INSTALLED_PACKAGE}" ] && [ ! -L "${INSTALLED_PACKAGE}" ] || die "Packed install unexpectedly links to the checkout"
+if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ] && [ -z "${VERIFIED_TARBALL}" ]; then
+  [ -f "${INSTALLED_PACKAGE}/python-bridge/runtimes.js" ] || die "Packed install did not include python-bridge/runtimes.js"
+  [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/bootstrap.py" ] || die "Packed install did not include python-bridge/omega_bridge/bootstrap.py"
+  [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/adapters/langgraph.py" ] || die "Packed install did not include python-bridge/omega_bridge/adapters/langgraph.py"
+fi
 # Prove the staged executable before it can affect a working install or PATH
 # command. This also catches packed chunks missing from the artifact.
 "${BIN}" --version >/dev/null

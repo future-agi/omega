@@ -10,11 +10,13 @@ import { APP_NODE_MODULES_IN_IMAGE, STAGE_DIR_IN_IMAGE, type ImageStage, type St
 
 const QUIET_ENV = "ENV CI=true COREPACK_ENABLE_DOWNLOAD_PROMPT=0 npm_config_update_notifier=false npm_config_fund=false npm_config_audit=false";
 
-/** The command the builder runs: a frozen, production-only install with the plan's manager and version. */
-export function installCommand(plan: Pick<InstallPlan, "manager" | "managerVersion">): string {
+/** The command the builder runs: a frozen, production-only install with the plan's manager and version (or `npm install --omit=dev` when unlocked). */
+export function installCommand(plan: Pick<InstallPlan, "manager" | "managerVersion"> & { readonly lockfile?: string | null }): string {
   const via = (name: string) => plan.managerVersion === null ? name : `corepack ${name}@${plan.managerVersion}`;
   switch (plan.manager) {
-    case "npm": return "npm ci --omit=dev --no-audit --no-fund --loglevel=warn";
+    case "npm": return plan.lockfile === null
+      ? "npm install --omit=dev --no-audit --no-fund --loglevel=warn"
+      : "npm ci --omit=dev --no-audit --no-fund --loglevel=warn";
     case "pnpm": return `${via("pnpm")} install --frozen-lockfile --prod --store-dir /tmp/pnpm-store --config.package-import-method=copy --reporter=append-only`;
     case "yarn": return `${via("yarn")} install --frozen-lockfile --production --non-interactive --no-progress --cache-folder /tmp/yarn-cache`;
   }
@@ -22,8 +24,8 @@ export function installCommand(plan: Pick<InstallPlan, "manager" | "managerVersi
 
 export const nodeDependenciesStage: ImageStage = {
   id: "node",
-  plan({ root, manifest, build }): StagePlan | undefined {
-    const install = planInstall(root, manifest);
+  plan({ root, manifest, build, runtimeProvidesPublishedCore }): StagePlan | undefined {
+    const install = planInstall(root, manifest, runtimeProvidesPublishedCore === undefined ? undefined : { runtimeProvidesPublishedCore });
     if (install === undefined) return undefined;
     if (install.needsGit && !build.systemPackages.some((name) => name === "git" || name.startsWith("git="))) {
       const names = Object.entries(install.packages).filter(([, spec]) => usesGit(spec)).map(([name]) => name);
@@ -38,7 +40,7 @@ export const nodeDependenciesStage: ImageStage = {
       final: [`COPY --from=node ${STAGE_DIR_IN_IMAGE}/node/node_modules ${APP_NODE_MODULES_IN_IMAGE}`],
       key: build.install === undefined ? install.digest : createHash("sha256").update(JSON.stringify([install.digest, build.install])).digest("hex"),
       summary: `${install.manager}${install.managerVersion === null ? "" : ` ${install.managerVersion}`}: ${count} production ` +
-        `dependenc${count === 1 ? "y" : "ies"} from ${install.lockfile} (lockfile digest ${install.digest.slice(0, 12)})` +
+        `dependenc${count === 1 ? "y" : "ies"} from ${install.lockfile ?? "package.json"} (${install.lockfile === null ? "manifest" : "lockfile"} digest ${install.digest.slice(0, 12)})` +
         (build.install === undefined ? "" : " (custom install command)")
     };
   }

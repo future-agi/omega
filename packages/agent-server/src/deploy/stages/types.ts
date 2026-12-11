@@ -11,6 +11,8 @@ export interface StageContext {
   /** The project's package.json, when it has one. */
   readonly manifest?: PackageManifest;
   readonly build: BuildConfig;
+  /** Whether the serve runtime links published core packages (defaults to checkout detection). */
+  readonly runtimeProvidesPublishedCore?: boolean;
 }
 
 export interface StagePlan {

@@ -84,12 +84,39 @@ describe("the image-stage registry", () => {
 
   it("installs frozen and production only, with the manager's pinned version", () => {
     expect(installCommand({ manager: "npm", managerVersion: null })).toBe("npm ci --omit=dev --no-audit --no-fund --loglevel=warn");
+    expect(installCommand({ manager: "npm", managerVersion: null, lockfile: null })).toBe("npm install --omit=dev --no-audit --no-fund --loglevel=warn");
     expect(installCommand({ manager: "pnpm", managerVersion: "9.15.9" })).toMatch(/^corepack pnpm@9\.15\.9 install --frozen-lockfile --prod /);
     expect(installCommand({ manager: "yarn", managerVersion: "1.22.22" })).toMatch(/^corepack yarn@1\.22\.22 install --frozen-lockfile --production /);
     const node = planStages(context())[0]!;
     expect(node.files).toHaveProperty("package.json");
     expect(node.files).toHaveProperty("package-lock.json");
     expect(node.summary).toMatch(/^npm: 1 production dependency from package-lock\.json \(lockfile digest [0-9a-f]{12}\)$/);
+  });
+
+  it("plans a cached node dependency stage for @future-agi/omega-core on a packaged CLI runtime (locked and unlocked)", async () => {
+    const coreDeps = { "@future-agi/omega-core": "^1.0.0" };
+    await writeFile(path.join(root, "package.json"), `${JSON.stringify({ type: "module", dependencies: coreDeps }, null, 2)}\n`);
+    await writeFile(path.join(root, "package-lock.json"), `${JSON.stringify({
+      lockfileVersion: 3,
+      packages: { "": { dependencies: coreDeps }, "node_modules/@future-agi/omega-core": { version: "1.0.0" } }
+    }, null, 2)}\n`);
+
+    const lockedPlans = planStages({ root, build: EMPTY_BUILD_CONFIG, manifest: readPackageManifest(root).manifest!, runtimeProvidesPublishedCore: false });
+    expect(lockedPlans.map((plan) => plan.id)).toEqual(["node"]);
+    const lockedSpec = dependencyImage({ from: "omega-serve-runtime:local", fromId: "sha256:pkg", plans: lockedPlans, labels: { "org.omega.deploy.name": "order-support" } });
+    expect(lockedSpec.dockerfile).toContain("RUN npm ci --omit=dev --no-audit --no-fund --loglevel=warn");
+    expect(lockedSpec.dockerfile).toContain("COPY --from=node /srv/omega/stage/node/node_modules /srv/omega/app/node_modules");
+    expect(Object.keys(lockedSpec.files).sort()).toEqual(["stages/node/package-lock.json", "stages/node/package.json"]);
+
+    await rm(path.join(root, "package-lock.json"));
+    const unlockedPlans = planStages({ root, build: EMPTY_BUILD_CONFIG, manifest: readPackageManifest(root).manifest!, runtimeProvidesPublishedCore: false });
+    expect(unlockedPlans.map((plan) => plan.id)).toEqual(["node"]);
+    expect(unlockedPlans[0]!.summary).toMatch(/^npm: 1 production dependency from package\.json \(manifest digest [0-9a-f]{12}\)$/);
+    const unlockedSpec = dependencyImage({ from: "omega-serve-runtime:local", fromId: "sha256:pkg", plans: unlockedPlans, labels: { "org.omega.deploy.name": "order-support" } });
+    expect(unlockedSpec.dockerfile).toContain("RUN npm install --omit=dev --no-audit --no-fund --loglevel=warn");
+    expect(unlockedSpec.dockerfile).toContain("COPY --from=node /srv/omega/stage/node/node_modules /srv/omega/app/node_modules");
+    expect(Object.keys(unlockedSpec.files)).toEqual(["stages/node/package.json"]);
+    expect(unlockedSpec.key).not.toBe(lockedSpec.key);
   });
 
   it("replaces the frozen node install with build.install exec argv and keeps the quiet environment", () => {

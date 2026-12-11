@@ -98,7 +98,7 @@ export { HealthWaitError, waitForHealth, type HealthWaitOptions } from "./deploy
 export {
   ALLOWED_INSTRUCTIONS, DEFAULT_NODE_MAJOR, applyBuildOverrides, dockerfileLineProblem, parseBuildConfig, parseBuildOverrides, readBuildConfig, SUPPORTED_NODE_MAJORS, type BuildConfig, type BuildOverrides
 } from "./deploy/build-config.js";
-export { DependencyPlanError, INSTALL_FIX, LOCKFILES, planInstall, type InstallPlan, type PackageManagerName } from "./deploy/deps/install-plan.js";
+export { defaultRuntimeProvidesPublishedCore, DependencyPlanError, INSTALL_FIX, LOCKFILES, planInstall, type InstallPlan, type PackageManagerName, type PlanInstallOptions } from "./deploy/deps/install-plan.js";
 export { IMAGE_STAGES, planStages } from "./deploy/stages/index.js";
 export { installCommand } from "./deploy/stages/node-dependencies.js";
 export {

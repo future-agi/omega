@@ -64,6 +64,8 @@ export interface ProjectImageOptions {
   readonly wolfiRuntimeImage?: string;
   /** Replace the project's build.install and build.command for this build only (never written to omega.studio.json). */
   readonly buildOverrides?: BuildOverrides;
+  /** Whether the target serve runtime links published core packages (defaults to checkout detection). */
+  readonly runtimeProvidesPublishedCore?: boolean;
 }
 
 /** Settings for building a project image with a caller-selected tag, Docker runner and optional runtime rebuild. */
@@ -219,7 +221,11 @@ interface ImagePlan {
  * then the deployment's record, then the runtime.
  */
 function planImage(options: ProjectImageOptions): ImagePlan {
-  const project = checkDeployProject(options.projectPath, options.buildOverrides);
+  const project = checkDeployProject(
+    options.projectPath,
+    options.buildOverrides,
+    options.runtimeProvidesPublishedCore === undefined ? {} : { runtimeProvidesPublishedCore: options.runtimeProvidesPublishedCore }
+  );
   containerImageOf(project.root); // Refuse unsupported image/build combinations before building anything.
   const name = options.name ?? deploymentNameFrom(project.name);
   const prefix = options.prefix ?? DEFAULT_RESOURCE_PREFIX;

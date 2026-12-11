@@ -64,6 +64,8 @@ export interface DeployProjectCheckOptions {
   readonly controlPlane?: boolean;
   /** Check an archive for export without requiring its graphs to start in local Docker. */
   readonly bundleOnly?: boolean;
+  /** Whether the target serve runtime links published core packages (defaults to checkout detection). */
+  readonly runtimeProvidesPublishedCore?: boolean;
 }
 
 /** The langgraph.json settings a control plane accepts although Omega's own server does not read them. */
@@ -131,7 +133,11 @@ export function checkDeployProject(projectPath: string, buildOverrides?: BuildOv
   let stages: StagePlan[] = [];
   if (packageJson.problems.length === 0 && read.problems.length === 0 && (overridden?.problems.length ?? 0) === 0) {
     try {
-      stages = planStages({ root, build: build.config, ...(packageJson.manifest === undefined ? {} : { manifest: packageJson.manifest }) });
+      stages = planStages({
+        root, build: build.config,
+        ...(packageJson.manifest === undefined ? {} : { manifest: packageJson.manifest }),
+        ...(options.runtimeProvidesPublishedCore === undefined ? {} : { runtimeProvidesPublishedCore: options.runtimeProvidesPublishedCore })
+      });
     } catch (error) {
       if (!(error instanceof DependencyPlanError)) throw error;
       problems.push(...error.problems);

@@ -145,7 +145,50 @@ describe("planInstall published-core-only projects", () => {
     const { manifest } = readPackageManifest(root);
     const read = vi.spyOn(fs, "readFileSync");
     expect(planInstall(root, manifest)).toBeUndefined();
+    expect(planInstall(root, manifest, { runtimeProvidesPublishedCore: false })).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each(CORE_NAMES)("plans a frozen npm ci install for %s when the runtime does not provide published core (installed CLI)", async (name) => {
+    const dependencies = { [name]: "^1.0.0" };
+    const files = await writeNpmProject(dependencies);
+    const { manifest, problems } = readPackageManifest(root);
+    expect(problems).toEqual([]);
+    const planned = planInstall(root, manifest, { runtimeProvidesPublishedCore: false })!;
+    expect(planned).toEqual({
+      manager: "npm", managerVersion: null, lockfile: "package-lock.json", files,
+      packages: dependencies, needsGit: false,
+      digest: createHash("sha256").update(JSON.stringify(["npm", null, Object.entries(files)])).digest("hex")
+    });
+  });
+
+  it.each(CORE_NAMES)("falls back to unlocked npm install for %s without a lockfile when the runtime does not provide published core", async (name) => {
+    const dependencies = { [name]: "^1.0.0" };
+    const packageJson = `${JSON.stringify({ type: "module", dependencies }, null, 2)}\n`;
+    await writeFile(path.join(root, "package.json"), packageJson);
+    const { manifest, problems } = readPackageManifest(root);
+    expect(problems).toEqual([]);
+    const planned = planInstall(root, manifest, { runtimeProvidesPublishedCore: false })!;
+    expect(planned).toEqual({
+      manager: "npm", managerVersion: null, lockfile: null, files: { "package.json": packageJson },
+      packages: dependencies, needsGit: false,
+      digest: createHash("sha256").update(JSON.stringify(["npm", null, "unlocked", [["package.json", packageJson]]])).digest("hex")
+    });
+  });
+
+  it.each(CORE_NAMES)("validates specs and lockfile mismatches for %s when the runtime does not provide published core", async (name) => {
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", dependencies: { [name]: "workspace:*" } }));
+    expect(() => planInstall(root, readPackageManifest(root).manifest, { runtimeProvidesPublishedCore: false }))
+      .toThrow(/workspace link/);
+
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", dependencies: { [name]: "^1.0.0" }, packageManager: "pnpm@9.15.9" }));
+    expect(() => planInstall(root, readPackageManifest(root).manifest, { runtimeProvidesPublishedCore: false }))
+      .toThrow(/has no pnpm lockfile.*pnpm install/);
+
+    await writeNpmProject({ [name]: "^1.0.0" });
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", dependencies: { [name]: "^2.0.0" } }));
+    expect(() => planInstall(root, readPackageManifest(root).manifest, { runtimeProvidesPublishedCore: false }))
+      .toThrow(/package-lock\.json does not match package\.json/);
   });
 });
 
