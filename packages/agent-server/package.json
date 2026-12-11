@@ -30,7 +30,7 @@
     "@omega/studio": "workspace:*",
     "@omega/studio-adapter-bridge": "workspace:*",
     "@omega/studio-protocol": "workspace:*",
-    "tldts": "6.1.86"
+    "tldts": "7.6.0"
   },
   "devDependencies": {}
 }
