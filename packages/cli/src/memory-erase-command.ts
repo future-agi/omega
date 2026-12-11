@@ -100,7 +100,7 @@ export interface MemoryEraseRefusal {
   readonly retryable: false;
 }
 
-const MEMORY_ERASE_DOCS = "docs/public-docs/memory/cli.md";
+const MEMORY_ERASE_DOCS = "https://docs.futureagi.com/docs/omega/memory/cli";
 
 function memoryEraseRefusal(code: MemoryEraseRefusal["code"], cause: string, next: string): MemoryEraseRefusal {
   return { kind: "input", code, cause, next, docs: MEMORY_ERASE_DOCS, retryable: false };

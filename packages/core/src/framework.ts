@@ -1310,6 +1310,8 @@ export interface FrameworkBundleCheckFile {
 export interface FrameworkBundleCheckInput {
   readonly manifest: OmegaFrameworkBundleManifest | unknown;
   readonly files: readonly FrameworkBundleCheckFile[];
+  /** Project root against which relative sandbox paths (e.g. `.omega/workspace`) are resolved (OME-2014). */
+  readonly baseDir?: string;
 }
 
 export interface FrameworkBundleCheckIssue {
@@ -4190,7 +4192,7 @@ export function checkFrameworkBundleFiles(input: FrameworkBundleCheckInput): Fra
       );
     }
 
-    validateFrameworkBundleFileContent(file, loaded.content, manifestFiles, issues, `$.files[${index}]`);
+    validateFrameworkBundleFileContent(file, loaded.content, manifestFiles, issues, `$.files[${index}]`, input.baseDir);
   }
 
   for (const loaded of input.files) {
@@ -5893,7 +5895,8 @@ function validateFrameworkBundleFileContent(
   content: JsonValue,
   manifestFiles: readonly OmegaFrameworkBundleManifestFile[],
   issues: FrameworkBundleCheckIssue[],
-  path: string
+  path: string,
+  baseDir?: string
 ): void {
   if (isObject(content) && typeof content.id === "string" && content.id !== file.id) {
     pushBundleIssue(issues, "error", `${path}.id`, `File content id '${content.id}' does not match manifest id '${file.id}'.`, manifestIssueContext(file));
@@ -5905,12 +5908,13 @@ function validateFrameworkBundleFileContent(
         validateFrameworkBundleManifestShape(content, `${path}.content`, issues);
         break;
       case "agent_spec": {
-        const validation = validateAgentSpec(content);
+        const specOpts = baseDir !== undefined ? { baseDir } : undefined;
+        const validation = validateAgentSpec(content, specOpts);
         for (const issue of validation.issues) {
           pushBundleIssue(issues, "error", `${path}.content${issue.path}`, issue.message, manifestIssueContext(file));
         }
         if (validation.ok) {
-          parseAgentSpec(content);
+          parseAgentSpec(content, specOpts);
         }
         break;
       }

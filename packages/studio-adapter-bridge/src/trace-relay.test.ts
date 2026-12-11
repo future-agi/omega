@@ -71,7 +71,7 @@ async function collector(handle: (received: Captured) => void = (r) => { r.respo
   return { received, base: `http://127.0.0.1:${address.port}` };
 }
 function configured(base: string): Record<string, string> {
-  return { FI_API_KEY: API, FI_SECRET_KEY: SECRET, FI_BASE_URL: `${base}/prefix` };
+  return { FI_API_KEY: API, FI_SECRET_KEY: SECRET, FI_BASE_URL: `${base}/prefix`, OMEGA_FI_CAPTURE_CONTENT: "true" };
 }
 async function enabled(base: string): Promise<Relay> {
   const relay = await (await starter())(configured(base));
@@ -129,6 +129,7 @@ const disabled = [
   { name: "API key absent", values: { FI_SECRET_KEY: SECRET } },
   { name: "secret key absent", values: { FI_API_KEY: API } },
   { name: "tracing off", values: { FI_API_KEY: API, FI_SECRET_KEY: SECRET, OMEGA_FI_TRACING: "off" } },
+  { name: "capture default off", values: { FI_API_KEY: API, FI_SECRET_KEY: SECRET } },
   { name: "capture off", values: { FI_API_KEY: API, FI_SECRET_KEY: SECRET, OMEGA_FI_CAPTURE_CONTENT: "off" } }
 ];
 

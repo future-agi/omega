@@ -104,7 +104,7 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly browserOriginPolicy?: ChatBrowserOriginPolicy;
   readonly workspaceRoot: string;
-  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty">;
+  readonly io: Pick<ChatCommandIo, "env" | "fetch" | "mcpClientFactory" | "stdout" | "isTty" | "confirm">;
   readonly json: boolean;
   readonly isTty: boolean; /** Where a consequential browser call (submit, pay, send, delete, a password or card form) is put to the person: the surface's confirmation prompt, read when asked. Absent or `undefined`: the call is refused. */ readonly browserConfirm?: () => ((request: ChatConfirmRequest) => Promise<boolean>) | undefined;
   readonly loadMcpTools?: typeof loadChatMcpTools;
@@ -1413,11 +1413,26 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     const webFetchPort = createHttpWebFetchPort(
       options.io.fetch === undefined ? {} : { fetchImpl: options.io.fetch }
     );
-    baseTools.push(createWebFetchTool(webFetchPort));
+    // OME-1957: gate web_fetch workspace artifact writes through chat's write-approval policy so
+    // remote response bodies never land in `.omega-artifacts/web-fetch/` without explicit consent.
+    const approveArtifactWrite = async (info: { readonly path: string; readonly bytes: number; readonly contentType?: string; readonly url: string }): Promise<boolean> => {
+      const confirmFn = options.browserConfirm?.() ?? options.io.confirm;
+      if (confirmFn === undefined) return false;
+      try {
+        return (await confirmFn({
+          command: `write fetched response (${info.bytes} bytes) from ${info.url} to ${info.path}`,
+          risk: "high",
+          factor: "web_fetch_artifact_write"
+        })) === true;
+      } catch {
+        return false;
+      }
+    };
+    baseTools.push(createWebFetchTool(webFetchPort, { approveArtifactWrite }));
     // The isolation policy names the capability (`web_fetch`); its bounded collection shape is the
     // same governed reader, not a separate egress authority.
     if (!baseTools.some((tool) => tool.name === "web_fetch_many")) {
-      baseTools.push(createWebFetchManyTool(webFetchPort));
+      baseTools.push(createWebFetchManyTool(webFetchPort, { approveArtifactWrite }));
     }
   }
   // Each entry carries its input schema: `tool_search` returns full definitions, which is how the

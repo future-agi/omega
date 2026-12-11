@@ -112,8 +112,9 @@ export async function releaseInstallerProof({ releaseDir, bundle, work, sourceRo
       // The bundle's own core pin for this call only: an installed CLI's init refuses registry pins until the
       // @future-agi packages are published (RL ruling b).
       const init = await omegaRun(["init", "greeter"], path.join(home, "projects"), { OMEGA_INIT_CORE_DEPENDENCY: version });
-      const nextCommands = init.stdout.slice(init.stdout.indexOf("Next commands"));
-      expect(init.code === 0 && !/warning/i.test(init.stderr) && /^ {2}npm install$/m.test(nextCommands) && !/\bpnpm\b/.test(nextCommands), "omega init (exit, no warning, npm next commands)", { exit: init.code, stderr: init.stderr, next: nextCommands });
+      const nextIdx = init.stdout.indexOf("Next:\n") >= 0 ? init.stdout.indexOf("Next:\n") : init.stdout.indexOf("Next commands");
+      const nextCommands = nextIdx >= 0 ? init.stdout.slice(nextIdx) : "";
+      expect(init.code === 0 && !/warning/i.test(init.stderr) && nextIdx >= 0 && /^ {2}npm install\b/m.test(nextCommands) && !/\bpnpm\b/.test(nextCommands), "omega init (exit, no warning, npm next commands)", { exit: init.code, stderr: init.stderr, next: nextCommands, stdout: init.stdout.slice(-800) });
       const project = JSON.parse(await readFile(path.join(greeter, "package.json"), "utf8"));
       expect(JSON.stringify(project.dependencies) === JSON.stringify({ [core]: version }) && project.overrides === undefined && project.pnpm === undefined, "the generated dependencies", project);
       for (const source of ["quickstart.ts", "tools.ts", "skills.ts", "package.json"]) {

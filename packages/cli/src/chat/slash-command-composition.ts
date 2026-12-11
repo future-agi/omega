@@ -208,6 +208,10 @@ export interface ChatSlashCompositionInput {
   readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
   /** Native OMEGA-VERIFY-TREE controller for `/verify [off|fast|deep|status]` and `/status`. */
   readonly verifyTree?: VerifyTreeController;
+  /** Session-granted or contacted `web_fetch` egress hosts shown by `/permissions` (OME-1577 AC3). */
+  readonly getEgressHosts?: () => readonly string[];
+  /** Source-tagged egress host entries shown by `/permissions` and `/permissions --json` (OME-1577 AC3). */
+  readonly getEgressHostEntries?: () => readonly import("./status-formatters.js").EgressHostEntry[];
   /** Native TrajectDB closed-loop bridge for `/trajectdb` (`/traces`) and `/status`. */
   readonly trajectDb?: TrajectDbBridge;
   /** Living Memory coordinator for `/memory`, `/dream` synergy, and `/status`. */
@@ -482,6 +486,9 @@ export function createChatSlashComposition(
       tools: input.tools,
       mcpToolNames: input.mcpToolNames,
       operator: operatorSnapshot(input.operatorState),
+      ...(input.getEgressHosts !== undefined ? { egressHosts: input.getEgressHosts() } : {}),
+      ...(input.getEgressHostEntries !== undefined ? { egressHostEntries: input.getEgressHostEntries() } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {}),
       ...(io.sandboxNetworkHost !== undefined ? { networkHost: io.sandboxNetworkHost } : {})
     }),
     operatorState: input.operatorState,
@@ -997,6 +1004,7 @@ export function createChatSlashComposition(
   const trajectDbBridge = input.trajectDb ?? createTrajectDbBridge({
     workspaceRoot: input.workspaceRoot,
     env: io.env ?? process.env,
+    ...(input.userId !== undefined ? { userId: input.userId } : {}),
     ...(input.config.trajectdb !== undefined ? { config: input.config.trajectdb } : {}),
     autoDetect: false
   });

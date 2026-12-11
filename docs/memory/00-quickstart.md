@@ -180,11 +180,15 @@ await store.put(createMemoryRecord({
 // Records survive process restarts
 ```
 
-The file is one plain JSON document with the keys `version`, `records`, `blocks`, `links` and
-`operations`. It is not encrypted and has no hash chain — the SHA-256 chain belongs to the event
+The underlying document holds `version`, `records`, `blocks`, `links` and `operations`, and by
+default `FileMemoryStore` seals the whole file at rest with **AES-256-GCM** using a per-store
+32-byte key in `<file>.key` (mode `0600`, created on first write) or a key configured via
+`encryption: { key | keyFile }` or `OMEGA_MEMORY_FILE_KEY` (`encryption: false` opts out to clear
+text). Losing the key loses the store — back it up separately (`omega memory key export --store
+./.omega/memory.json`). The file store has no hash chain — the SHA-256 chain belongs to the event
 log ([Governance](04-governance.md)); the operation log here carries SHA-256 digests once redacted.
-Anything you store is readable in the file, and a plain `delete` leaves the content in
-`operations` — use `verifiablyDeleteMemory` to erase ([Security §21.8](21-security.md#218-verifiable-erasure--right-to-deletion)).
+A plain `delete` leaves the content in `operations` — use `verifiablyDeleteMemory` to erase
+([Security §21.8](21-security.md#218-verifiable-erasure--right-to-deletion)).
 
 ---
 

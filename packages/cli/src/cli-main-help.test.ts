@@ -113,7 +113,14 @@ describe("help spellings the CLI answers (F-102)", { timeout: 20_000 }, () => {
     const paths = docsLine!.replace(/^Docs:\s*/, "").split("·").map((entry) => entry.trim()).filter(Boolean);
     expect(paths.length).toBeGreaterThan(0);
     const repoRoot = path.resolve(import.meta.dirname, "../../..");
-    for (const docPath of paths) expect(existsSync(path.join(repoRoot, docPath)), docPath).toBe(true);
+    for (const docPath of paths) {
+      if (docPath.startsWith("https://")) {
+        // Published docs links use the unified site: /docs/omega/<path>, never the legacy *.html form.
+        expect(docPath, docPath).toMatch(/^https:\/\/docs\.futureagi\.com\/docs\/omega(?:\/[a-z0-9\-/]+)?$/u);
+        continue;
+      }
+      expect(existsSync(path.join(repoRoot, docPath)), docPath).toBe(true);
+    }
   });
 
   it.each([

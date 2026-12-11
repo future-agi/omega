@@ -20,6 +20,12 @@ export { LEARNING_COMMANDS } from "./family-inventories/learning.js";
 import { LEARNING_COMMANDS } from "./family-inventories/learning.js";
 export { SCHEMA_COMMANDS } from "./family-inventories/schema.js";
 import { SCHEMA_COMMANDS } from "./family-inventories/schema.js";
+export { FRAMEWORK_COMMANDS } from "./family-inventories/framework.js";
+import { FRAMEWORK_COMMANDS } from "./family-inventories/framework.js";
+export { PROMPT_COMMANDS } from "./family-inventories/prompt.js";
+import { PROMPT_COMMANDS } from "./family-inventories/prompt.js";
+export { PERSONAL_COMMANDS } from "./family-inventories/personal.js";
+import { PERSONAL_COMMANDS } from "./family-inventories/personal.js";
 
 /**
  * FAMILY COMMAND INVENTORIES — one list per family, read by both help surfaces.
@@ -128,6 +134,9 @@ export const FAMILY_COMMAND_INVENTORIES: readonly FamilyCommandInventory[] = [
   AGENT_MAILBOX_COMMANDS,
   LEARNING_COMMANDS,
   SCHEMA_COMMANDS,
+  FRAMEWORK_COMMANDS,
+  PROMPT_COMMANDS,
+  PERSONAL_COMMANDS,
 ];
 
 /** The subcommand token of each line, e.g. `repair-policy-promote`. Used by the coverage test. */

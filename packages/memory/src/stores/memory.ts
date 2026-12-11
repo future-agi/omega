@@ -11721,6 +11721,35 @@ function searchMemoryRecordsWithSidecars(
 
 type DeferredSessionSummary = { append: ((rows: MemorySearchResult[], limit: number) => void) | undefined };
 
+function applyImplicitSupersessionRanking(rows: MemorySearchResult[], query: MemoryQuery): MemorySearchResult[] {
+  if (rows.length < 2 || ownField(query, "asOf") !== undefined) return rows;
+  const findings = detectPlainLanguageContradictions(rows.map((row) => row.record));
+  const supersessions = findings.filter((finding) => finding.kind === "supersession");
+  if (supersessions.length === 0) return rows;
+
+  const scores = new Map(rows.map((row) => [row.record.id, row.score]));
+  let changed = false;
+  for (const finding of supersessions) {
+    const newerScore = scores.get(finding.newer.id);
+    const olderScore = scores.get(finding.older.id);
+    if (newerScore === undefined || olderScore === undefined) continue;
+    const targetOlder = Number((olderScore * 0.85).toFixed(6));
+    const targetNewer = Number((Math.max(newerScore, olderScore) + 0.25).toFixed(6));
+    if (targetOlder !== olderScore || targetNewer !== newerScore) {
+      scores.set(finding.older.id, targetOlder);
+      scores.set(finding.newer.id, targetNewer);
+      changed = true;
+    }
+  }
+  if (!changed) return rows;
+  return rows
+    .map((row) => {
+      const nextScore = scores.get(row.record.id);
+      return nextScore !== undefined && nextScore !== row.score ? { ...row, score: nextScore } : row;
+    })
+    .sort((left, right) => right.score - left.score);
+}
+
 function scoreAndOrderMemoryRecords(
   records: MemoryRecord[],
   query: MemoryQuery,
@@ -11736,14 +11765,14 @@ function scoreAndOrderMemoryRecords(
   summaryLimit?: number,
   cueText: string = query.text, // the caller's question, read for the recommendation cue (an aggregate expansion pass scores another text)
   deferredSummary?: DeferredSessionSummary | false
-): MemorySearchResult[] { const expanded = aggregateExpansionSearch(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, summaryLimit); if (expanded !== undefined) return expanded; // aggregateExpansion: see the end of this file.
+): MemorySearchResult[] { const expanded = aggregateExpansionSearch(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, summaryLimit); if (expanded !== undefined) return applyImplicitSupersessionRanking(expanded, query); // aggregateExpansion: see the end of this file.
   // PREFERENCE INTENT (`strategy/preference-intent.ts`). Opt-in on the caller's own DATA true with an own
   // string ownerId only, so every other search runs the base pass exactly as before. The exact-mode check
   // is the planner's stamp predicate on the policy the scorer reads. Its candidates are this pass's own
   // scored results, so they have passed every admission gate and minScore, and keep their real scores.
   if (memoryPreferenceIntentOwner(query) === undefined || memoryPreferenceIntentCue(cueText) === undefined
     || !memoryPreferenceIntentActive(ownField(query, "retrieval"), resolveMemoryRetrievalPlan(query)?.policy ?? query.retrieval ?? {})) {
-    return scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, undefined, certified, summaryLimit, deferredSummary);
+    return applyImplicitSupersessionRanking(scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, undefined, certified, summaryLimit, deferredSummary), query);
   }
   const pool: { ranked?: readonly MemorySearchResult[]; unscored?: readonly MemorySearchResult[]; folded?: ReadonlySet<string> } = {};
   const served = scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, pool, undefined, summaryLimit, deferredSummary);
@@ -11751,7 +11780,7 @@ function scoreAndOrderMemoryRecords(
   // The reserved slot reads the caller's own limit (a widened selection pass carries it as `callerLimit`),
   // so a short list gains the slot at its end and a widened list gains it inside the caller's window.
   const unfolded = (rows: readonly MemorySearchResult[] | undefined): readonly MemorySearchResult[] => pool.folded === undefined ? rows ?? [] : (rows ?? []).filter((row) => !pool.folded!.has(row.record.id));
-  return fuseMemoryPreferenceIntent(served, unfolded(pool.ranked), query, served.length, unfolded(pool.unscored), callerLimit ?? query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT);
+  return applyImplicitSupersessionRanking(fuseMemoryPreferenceIntent(served, unfolded(pool.ranked), query, served.length, unfolded(pool.unscored), callerLimit ?? query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT), query);
 }
 
 function scoreAndOrderBaseMemoryRecords(

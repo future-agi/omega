@@ -1,4 +1,380 @@
 {
   "version": 1,
-  "receipts": []
+  "receipts": [
+    {
+      "package": "@future-agi/omega",
+      "workspacePackage": "@omega/cli",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:59:45.449Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-JdnG7lc/kXB2EMhwnmb7Cu/U5m8j5XHGNEpK5NBHCHcmdUE6mq7Rek+zaOu5QEdr+l+NOVRfsSSB9RXn34a+hA==",
+      "shasum": "358e594f21458b4ac216291690a933fe1f8aac31",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega/-/omega-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-memory",
+      "workspacePackage": "@omega/memory",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:40:08.344Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-f1buxuThf2pZVeOGJQcitdTpIWPEkV26xAg1T9zebBDqmipJ+UgPL7An6Kdnc6Iikqtst06O9PcL8SUfj+oNcA==",
+      "shasum": "501f7c1cdea29d6fb4cf805fa1817fb38bde8d6b",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-memory/-/omega-memory-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-core",
+      "workspacePackage": "@omega/core",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:43:17.385Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-akLkqMtgFRC8D0qzB8DiNC+AKTJrxv/8CvjheQJKnVVPcMBQp3RdXLzKs5iIOWEypOfyUIOdnxIIj9LFhDZfzg==",
+      "shasum": "ab7cf7359c909fefef548500a11ec5bdb56da891",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-core/-/omega-core-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-sdk",
+      "workspacePackage": "@omega/sdk",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:39:11.330Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-Ah/geLf+ZTMSCbp/GcVFvUfzQDQsHS7rdR4Ho07nwo6DzVCRjcEdQqGncwWWJdGJHv33zhRMBN/4jpvWF1/WhA==",
+      "shasum": "9973097b06dfb169e7a7f8de8abae5ca73504d0c",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-sdk/-/omega-sdk-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-studio-protocol",
+      "workspacePackage": "@omega/studio-protocol",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:38:08.014Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-IINA3lpBWr9h1qy3cskBWf4KVu20Gct6Ac0foAWOoMfMZZDM5H6qWXExmy9VVddKS6oxnam4m3IGaABWPu/U1g==",
+      "shasum": "f11518cf4c97a44c5f88e989eaebcc2d1b20b7ee",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-protocol/-/omega-studio-protocol-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-studio-ui",
+      "workspacePackage": "@omega/studio-ui",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:38:19.652Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-5g2IUyeq2g3ngO5DfqNnIUdTGEfcdZIenIFFLiDMKd5AIUAsZWKqutVBPF5Q+Y2rn/pBMaNxtsL+SMGFpq5AOQ==",
+      "shasum": "035620da5b3781dab4fe9a84b9fea86e0609bf2a",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-ui/-/omega-studio-ui-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-agent-harness",
+      "workspacePackage": "@omega/agent-harness",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:37:24.418Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-sSU0nvNqSEMf7OjmGOL208vT37RkEMnb/5pwxZ62HZ/q4Jv77muApiCib8I4MqRwpFxuLvN+7eG16zcTBNAStQ==",
+      "shasum": "aff7361f925373a1a74ff55967dc10c394278df6",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-harness/-/omega-agent-harness-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-bench",
+      "workspacePackage": "@omega/bench",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:36:17.820Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-fMnxvFXmH8b9rMFOpOSkd7mMMhkt5A6HL3UqmQCVDjjpTMiC25B9kp8Fo74eG/H2pzyIZz0V6dRHAm49hft/3w==",
+      "shasum": "254ba005d0b305d8187d4f55ceea535d55f0624d",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-bench/-/omega-bench-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-browser-tools-provider",
+      "workspacePackage": "@omega/browser-tools-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:18.844Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-NpSmJfaJkn20ZEOlzA8c4u1pR/XTbj79ztmpiITFcNqgFG+vPzRQXuiknf7YT3NYxNGpg5Z3ZfWDOLm7ftgvMw==",
+      "shasum": "71777ddeea02b97a55189fe32e753706b21a7b72",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-browser-tools-provider/-/omega-browser-tools-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-code-worker-adapter",
+      "workspacePackage": "@omega/code-worker-adapter",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:34:55.836Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-dm09xiw0B0czVgpHkiQPe4EkNue7ETKysx/e9LrrnzNw4a57iaAMFU4+zNesvUJ43Rhs+FlK2N76b+fkABYKPg==",
+      "shasum": "7c2eb77bccde42e2d99f9c7fd36e0cce32a3e7b6",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-code-worker-adapter/-/omega-code-worker-adapter-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-gateway",
+      "workspacePackage": "@omega/gateway",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:36:30.652Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-sZmQEMMnfeOQzzBia5ILIPfgmKmjoX5aNY5pA2TKDMWi6MnDsdv3d0T1cRTqVYlhYNgelUZCCFdkkiUWI6l92g==",
+      "shasum": "3f3f4063e05b01844e92a58c2716be7efb880fa2",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-gateway/-/omega-gateway-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-model-provider-adapter",
+      "workspacePackage": "@omega/model-provider-adapter",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:36:34.003Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-BkGBkOfWwZ2R5VgBssOKZDz/hJ6XBshALd344w2ICD/9cxy3OEv17+4dUeREX1gW+KF11Rq3SD4TibPqRUrecg==",
+      "shasum": "f1823b226365754fbe1a2e4ace7ab47522172b51",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-provider-adapter/-/omega-model-provider-adapter-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-model-chat-provider",
+      "workspacePackage": "@omega/model-chat-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:34:45.564Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-uzXpfLMonRP7K52W/JoW6evd4lpIvL92nHLuClpFKRRwNrZn7mffL9z+31W6goGer7P5zcp+T9EN29+aAS43Vg==",
+      "shasum": "55db9efdb8388a1021fff623f80c3fd36594cb29",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-chat-provider/-/omega-model-chat-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-model-response-provider",
+      "workspacePackage": "@omega/model-response-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:34:48.537Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-NBAKYeckSkrGDv57SXr9mygD5wWdyzYfLWQc/AhE94U3Q2mkJ6FWznh5jmGG1yffFoEkcwFFwekjfF9iumNPAg==",
+      "shasum": "8bd54525bf319e8a517cfbc590c3fe8fd7027ad9",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-response-provider/-/omega-model-response-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-realtime-adapter",
+      "workspacePackage": "@omega/realtime-adapter",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:42.512Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-HBwYdCVC/F8SaXgwDenr6BFkJAqGB7O62WBGJRXp1WKRR4zVqlhqPveqZV6EQ+txA7RPJlLoHsKntJyNu4f3AQ==",
+      "shasum": "23681dc60aa31d4a869c087d1bef2789c788187f",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-adapter/-/omega-realtime-adapter-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-realtime-room-provider",
+      "workspacePackage": "@omega/realtime-room-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:34:55.211Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-iogwm+7KJYTtSjnzB9UyseJUNiHRSIx/WleYPc5IXCKjmuANcs0PpWgG4bnbI0T8eL7n/ccSknsuoxBUapQnBw==",
+      "shasum": "3836a30608e46975d0b463bec37aefa5ba9604c1",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-room-provider/-/omega-realtime-room-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-realtime-web-provider",
+      "workspacePackage": "@omega/realtime-web-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:21.766Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-IvJ22dDLeYr74MnhE7otRbnxLf+yDLI+DFFanq+n41Cs875MAjiYU47S+oW08elV1pUE3zOI7eie774ICoXlFg==",
+      "shasum": "67caf223fcf68ee3d281c598384ca25c164da8dc",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-web-provider/-/omega-realtime-web-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-realtime-telephony-provider",
+      "workspacePackage": "@omega/realtime-telephony-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:36:19.639Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-AcUoOZBjhEzwUCj7Ihrfgu/84wcCoVxEvZnyMbctlRw2qGYTwbffoUZF9iKFb4U+HMgIB8Dps8crQakq1sde2Q==",
+      "shasum": "cba63b501a5d685de149e1f5739454e7cdeb0e93",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-telephony-provider/-/omega-realtime-telephony-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-robotics-adapter",
+      "workspacePackage": "@omega/robotics-adapter",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:04.245Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-cH63KjC4n845Ert9qsTWUINHGjbgVQj6bZksoGvEj07qh9Z3lBdP7oqpVzcClVWkjdeCdB+Ss2RZtgGipKlfMA==",
+      "shasum": "d9f118d81e0ae93e09f518d5515c63febf4df8b3",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-adapter/-/omega-robotics-adapter-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-robotics-ros2-provider",
+      "workspacePackage": "@omega/robotics-ros2-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:08.153Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-SAuhZXiDmO2Cihf6Z1cy4x1TvsIMs3V456CoaVG62AKFtNN0gWJYtW4R3rCtD+Lhx5lLxOL13Wftl+ixvYwmeA==",
+      "shasum": "8f8c58e8ee9bbee3f7cf7743e78e346590339492",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-ros2-provider/-/omega-robotics-ros2-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-sandbox-hosted-provider",
+      "workspacePackage": "@omega/sandbox-hosted-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:12.241Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-pEsyLPgGJXbtnFk07pWdoG+2IdVurZVaNz6sq86e54PrkjtbY6NSwRTeNo9ML+sbMIq1xu5CzVeO0Sjj5qidjw==",
+      "shasum": "7b4e9e83b8fd43c16bdfa09f61916e0241f0dec0",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-sandbox-hosted-provider/-/omega-sandbox-hosted-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-workflow-runtime-adapter",
+      "workspacePackage": "@omega/workflow-runtime-adapter",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:36:20.284Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-Ho9clI8NoQFf9iNMG1IAzrQvT1lbL9gSlGD+LE1crrd27OmAJWykFgZemHLLwDhvDgKiiqtbNdK2iDB8qIJh2A==",
+      "shasum": "e6bac79dade8db9edb4c66359f253418f14b9c56",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-runtime-adapter/-/omega-workflow-runtime-adapter-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-workflow-local-provider",
+      "workspacePackage": "@omega/workflow-local-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:53.919Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-mEixUHzfgshaGTNpJ5/rMWIF5B/OgD3HOnPff7JAe+iYRU6Q9viEA3vuFX62Nj/Ky87iwBGBhg3Gksheu7AWWQ==",
+      "shasum": "21635b9b66c03dca94fc1c01c8b76cb0ca3b60b8",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-local-provider/-/omega-workflow-local-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-workflow-graph-provider",
+      "workspacePackage": "@omega/workflow-graph-provider",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:35:35.811Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-mE+3MRmg9TR193qXDkOU7GqQffA4nLbxldd+Y1Il4077Lh9+1hDLQfYqi7WhNZCIse/bbnrN4r0tLtIxbiZubQ==",
+      "shasum": "9f365873198ac85a6db3c9b9db2e6f3c0e8c0e26",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-graph-provider/-/omega-workflow-graph-provider-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    },
+    {
+      "package": "@future-agi/omega-studio-adapter-omega-agents",
+      "workspacePackage": "@omega/studio-adapter-omega-agents",
+      "version": "1.0.1",
+      "registry": "https://registry.npmjs.org/",
+      "publishedAt": "2026-12-11T03:36:13.118Z",
+      "gitHead": "690e66b2005bf23fa5cd532d5eeee2d3f3cb4cd6",
+      "integrity": "sha512-wUbvkqK1mbEpIqmYxq9IJAw69Zotwx/wbgDcXHcp/SA6KctLcnYMp/smx4VD2NxVKbKS11aN5JSp7T1FYv4Agw==",
+      "shasum": "4b1c80fa59b332271a3ed0f8281c0e6554240cd0",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-omega-agents/-/omega-studio-adapter-omega-agents-1.0.1.tgz",
+      "attestation": {
+        "status": "unattested",
+        "note": "Published directly to registry.npmjs.org without Sigstore provenance attestation; verified by dist.integrity sha512 and dist.shasum."
+      }
+    }
+  ]
 }

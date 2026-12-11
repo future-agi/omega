@@ -71,6 +71,9 @@ import {
   AGENT_MAILBOX_COMMANDS,
   LEARNING_COMMANDS,
   SCHEMA_COMMANDS,
+  FRAMEWORK_COMMANDS,
+  PROMPT_COMMANDS,
+  PERSONAL_COMMANDS,
   renderFamilyHelp,
   renderFamilyReference
 } from "./family-command-lines.js";
@@ -1679,16 +1682,17 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
         enabled: true,
         task: input,
         agentId: ranAgent.id,
-        outcome: "success",
+        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events),
         summary: answer,
-        traceEvents: trace.events
+        traceEvents: trace.events,
+        toolResults: output.toolResults
       });
     }
     if (events !== undefined) {
@@ -9842,10 +9846,7 @@ First-run chat path:
   omega deploy import <langgraph.json>
   omega deploy frameworks [--help|-h]
   omega contract --spec omega.agent.json [--backend <vendor> [--model <id>]] [--policy development|release|enterprise] [--version-out .omega/contract.json] [--diff-from previous.contract.json] [--policy-file policy.json] [--json]
-  omega prompt from-spec --spec omega.agent.json [--store .omega/prompts.json] [--json]
-  omega prompt version --name "Support triage" --template "Classify {{ticket}}" [--store .omega/prompts.json] [--json]
-  omega prompt render <versionId|latest> --prompt-id id --var ticket="..." [--store .omega/prompts.json] [--json]
-  omega prompt diff --from <versionId> --to <versionId> [--store .omega/prompts.json] [--json]
+${renderFamilyReference(PROMPT_COMMANDS)}
 ${renderFamilyReference(CONTEXT_COMMANDS)}
   omega subagent run --command <cli> --task "..." [--max-depth <n|Infinity>] [--max-concurrent <n|Infinity>] [--store .omega/subagent-sessions.json] [--json]
       Runs one command-line subagent with the task on its standard input. A spawn is refused past depth 3 (OMEGA_SUBAGENT_DEPTH carries the depth from a parent omega process; --max-depth raises it) and past 20 live sessions per omega process (--max-concurrent). Infinity turns a cap off.
@@ -9860,10 +9861,7 @@ ${renderFamilyReference(DELEGATED_WORK_COMMANDS)}
 ${renderFamilyReference(RELEASE_COMMANDS)}
   omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]
   omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
-  omega framework check .omega/framework/omega.framework.json [--json]
-  omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--json]
-  omega framework commands .omega/framework/omega.framework.json [--json|--script]
-  omega framework status .omega/framework/omega.framework.json [--json] [--require-complete]
+${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
 ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu, (smoke) => // its exit codes go under it, not under the family's last line
@@ -9920,9 +9918,7 @@ ${renderFamilyReference(RUNTIME_ADAPTER_COMMANDS)}
   omega personal start --spec omega.agent.json [--state .omega/personal-process.json] [--port 8787] [--durability-preset file|sqlite] [--run-store .omega/runs.json|.omega/runs.sqlite] [--workflow-run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--memory-store .omega/memory.json] [--memory-consolidation-receipt-store .omega/memory-consolidation-receipts.json] [--memory-consolidation-rollback-store .omega/memory-consolidation-rollbacks.json] [--proof-receipt-store .omega/proof-receipts.json|.omega/proof-receipts.sqlite] [--runtime-adapter-store .omega/runtime-adapters.json] [--delegated-work-store .omega/delegated-work.json|.omega/delegated-work.sqlite] [--worker-recovery-session-store .omega/worker-recovery-sessions.json] [--context-store .omega/contexts.json] [--context-repair-policy-store .omega/context-repair-policies.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|.omega/context-repair-policy-records.sqlite] [--model-route-policy-store .omega/model-route-policies.json] [--architecture-graph-proposal-store .omega/architecture-graph-proposals.json] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--workflow-dispatch-policy-receipt-store .omega/workflow-dispatch-policy-promotion-receipts.json] [--mcp-bridge-intake-store .omega/mcp-bridge-intakes.json] [--mcp-bridge-activation-receipt-store .omega/mcp-bridge-activation-receipts.json] [--audit-log-store .omega/audit-log.json] [--benchmark-repair-store .omega/bench-repairs.json|.omega/bench-repairs.sqlite] [--benchmark-schedule-run-store .omega/bench-scheduled-runs.json|.omega/bench-scheduled-runs.sqlite] [--benchmark-checkpoint-store .omega/bench-repair-checkpoints.json] [--benchmark-snapshot-store .omega/bench-workspace-snapshots.json] [--a2a-task-store .omega/a2a-tasks.json] [--a2a-push-config-store .omega/a2a-push-configs.json] [--a2a-artifact-store .omega/a2a-artifacts] [--a2a-inline-artifact-max-bytes 65536] [--a2a-artifact-max-bytes <bytes>] [--a2a-artifact-store-max-bytes <bytes>] [--a2a-artifact-retention-ms <ms>] [--a2a-artifact-url-signing-secret-env OMEGA_A2A_ARTIFACT_SIGNING_SECRET] [--a2a-artifact-url-expires-ms 900000] [--learning-skill-store .omega/learning-skills.json] [--a2a-push-task-id <taskId> --a2a-push-auth-scheme Bearer --a2a-push-auth-credentials-env A2A_PUSH_TOKEN] [--allow-origin http://127.0.0.1:5178]   (hosted product only: the public CLI refuses omega personal start before parsing any flag, and these flags apply to the hosted product)
   omega personal supervise --spec omega.agent.json [--state .omega/personal-process.json] [--max-restarts 10]
   omega personal service install --spec omega.agent.json [--activate]
-  omega personal health [--state .omega/personal-process.json] [--service] [--json]
-  omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]
-  omega personal status [--state .omega/personal-process.json] [--json]
+${renderFamilyReference(PERSONAL_COMMANDS)}
 ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
   omega audit logs get <entryId> [--store .omega/audit-log.json] [--json]
@@ -10068,31 +10064,14 @@ Serve and deploy commands run a Studio project in production: omega serve answer
 }
 
 function printWorkflowHelp(): void {
+  const commands = renderFamilyHelp(WORKFLOW_COMMANDS).replace(
+    /^ {2}omega workflow run [^\n]*$/mu,
+    (runLine) => [runLine, ...workflowRunStoreHelpLines()].join("\n")
+  );
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: `omega workflow
 
 Commands:
-  omega workflow validate omega.workflow.json [--json]
-  omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--stream] [--server http://127.0.0.1:8787] ${workflowRunStoreUsageFragment()} [--json]
-${workflowRunStoreHelpLines().join("\n")}
-  omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]
-  omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]
-  omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]
-  omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]
-  omega workflow communication-policy save [--profile communication.profile.json|--adaptation communication.adapt.json|--workflow-optimization-result workflow.opt.json] [--policy-id team-coordination] [--status accepted] [--store .omega/workflow-communication-policies.json] [--json]
-  omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json [--policy-id team-coordination] [--release-id release] [--json]
-  omega workflow communication-policy list [--store .omega/workflow-communication-policies.json] [--status accepted|promoted] [--json]
-  omega workflow communication-policy promote <policyRecordId> [--reviewer id] [--json]
-  omega workflow dispatch-policy-receipt save [receipt.json|--receipt receipt.json] [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--json]
-  omega workflow dispatch-policy-receipt list [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--candidate-id id] [--route validation] [--json]
-  omega workflow dispatch-policy-receipt get <receiptId> [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--json]
-  omega workflow dispatch-policy-receipt materialize-memory <receiptId> [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--memory-store .omega/memory.json] [--scope agent] [--agent-id id] [--json]
-  omega workflow list [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--status succeeded|failed|waiting] [--json]
-  omega workflow approvals [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow approve <runId> [--approval <approvalId>] [--reject] [--reason "why"] [--approver id] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow get <runId> [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow evidence <runId> [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow resume <runId> [--checkpoint latest|checkpointId] [--value text|--value-json json] [--resume-key key] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow expire [--dry-run] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
+${commands}
 
 omega workflow eval --json emits the canonical WorkflowEvalSuiteResult under "result" next to the display summary, so its output pipes straight into adapt-communication, optimize and release create --workflow-eval-result. Those readers also accept the display summary (cases/judges) and a response wrapping the result under result, run.result or runRecord.result.
 Every run that returns - succeeded, waiting or failed - is persisted to .omega/workflow-runs.json so it stays discoverable through omega workflow list, get, evidence and approvals; the record is written when the run returns, so a process killed mid-run leaves no record. Pass --run-store to choose another store or --no-run-store for an ephemeral run.
@@ -10168,14 +10147,7 @@ function printPersonalHelp(): void {
 Local personal hosting (start, supervise, and service) is part of the hosted Future AGI product.
 
 Commands:
-  omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--json]
-      Check persisted process state and optional hosted server health.
-  omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
-      Build a recovery plan from persisted state and health checks.
-  omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
-      Inspect the latest persisted personal process state.
-  omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
-      Request shutdown for a persisted personal process.
+${renderFamilyHelp(PERSONAL_COMMANDS)}
 `);
 }
 

@@ -1123,11 +1123,29 @@ function webFetchArtifactExtension(page: WebPage): "html" | "json" | "txt" | "pd
  * URL credentials never enter the filename, and a failed/oversized write leaves the successful
  * bounded fetch usable. The receipt, not the body, is added to model context.
  */
+export interface WebFetchArtifactWriteInfo {
+  readonly path: string;
+  readonly bytes: number;
+  readonly contentType?: string;
+  readonly url: string;
+}
+
+export interface WebFetchToolOptions {
+  readonly deadlineMs?: number;
+  /**
+   * Optional write-approval callback invoked before persisting a fetched response body into the
+   * workspace artifact cache (`.omega-artifacts/web-fetch/`). Return `false` to refuse the write
+   * while still returning the bounded in-memory preview.
+   */
+  readonly approveArtifactWrite?: (info: WebFetchArtifactWriteInfo) => Promise<boolean> | boolean;
+}
+
 async function materializeWebFetch(
   page: WebPage,
   context: ToolExecutionContext | undefined,
   budget: { readonly hashes: Set<string>; bytes: number },
-  writeDeadlineMs: number
+  writeDeadlineMs: number,
+  approveArtifactWrite?: WebFetchToolOptions["approveArtifactWrite"]
 ): Promise<JsonObject | undefined> {
   // Custom ports may expose only a bounded projection. Never pretend that projection is complete.
   if (page.rawBody === undefined && page.rawBytes === undefined) return undefined;
@@ -1185,6 +1203,30 @@ async function materializeWebFetch(
       uniqueArtifacts: budget.hashes.size,
       maxUniqueArtifacts: WEB_FETCH_ARTIFACT_MAX_UNIQUE
     };
+  }
+  if (approveArtifactWrite !== undefined) {
+    let approved = false;
+    try {
+      approved = await approveArtifactWrite({
+        path: artifactPath,
+        bytes: sourceBytes,
+        ...(page.contentType !== undefined ? { contentType: page.contentType } : {}),
+        url: page.url
+      });
+    } catch {
+      approved = false;
+    }
+    if (!approved) {
+      return {
+        protocol: OMEGA_WEB_FETCH_ARTIFACT_PROTOCOL,
+        saved: false,
+        complete: false,
+        reason: "write_approval_required",
+        bytes: sourceBytes,
+        storedBytes,
+        sha256: contentSha256
+      };
+    }
   }
   try {
     // Sandbox writes are UTF-8 strings. Base64 preserves binary bytes exactly and the receipt makes
@@ -1276,6 +1318,7 @@ async function executeWebFetchRequest(options: {
   readonly deadlineMs: number;
   readonly label: string;
   readonly defaultMaxChars: number;
+  readonly approveArtifactWrite?: WebFetchToolOptions["approveArtifactWrite"];
   readonly materialize?: (
     page: WebPage,
     context: ToolExecutionContext,
@@ -1300,7 +1343,7 @@ async function executeWebFetchRequest(options: {
     );
     const remainingMs = options.deadlineMs - (Date.now() - startedAt);
     const artifact = options.materialize === undefined
-      ? await materializeWebFetch(page, options.context, options.artifactBudget, remainingMs)
+      ? await materializeWebFetch(page, options.context, options.artifactBudget, remainingMs, options.approveArtifactWrite)
       : await options.materialize(page, options.context, remainingMs);
     if (structuredWebFetchError(page)) {
       return {
@@ -1343,8 +1386,9 @@ async function executeWebFetchRequest(options: {
  * Open-world and idempotent, but not read-only: each complete response is preserved in the
  * sandbox-confined artifact cache. FAIL-CLOSED like `web_search`.
  */
-export function createWebFetchTool(port: WebFetchPort, opts?: { deadlineMs?: number }): ToolDefinition {
+export function createWebFetchTool(port: WebFetchPort, opts?: WebFetchToolOptions): ToolDefinition {
   const deadlineMs = opts?.deadlineMs ?? WEB_TOOL_DEADLINE_MS;
+  const approveArtifactWrite = opts?.approveArtifactWrite;
   const artifactBudget = { hashes: new Set<string>(), bytes: 0 };
   return {
     name: "web_fetch",
@@ -1381,6 +1425,7 @@ export function createWebFetchTool(port: WebFetchPort, opts?: { deadlineMs?: num
         deadlineMs,
         label: "web_fetch",
         defaultMaxChars: 8000,
+        ...(approveArtifactWrite !== undefined ? { approveArtifactWrite } : {})
       });
     }
   };
@@ -1391,8 +1436,9 @@ export function createWebFetchTool(port: WebFetchPort, opts?: { deadlineMs?: num
  * not implicit pagination: every URL/query pair is model-declared, independently policy-checked,
  * fetched once, and saved as its own content-addressed artifact.
  */
-export function createWebFetchManyTool(port: WebFetchPort, opts?: { deadlineMs?: number }): ToolDefinition {
+export function createWebFetchManyTool(port: WebFetchPort, opts?: WebFetchToolOptions): ToolDefinition {
   const deadlineMs = opts?.deadlineMs ?? WEB_TOOL_DEADLINE_MS;
+  const approveArtifactWrite = opts?.approveArtifactWrite;
   const artifactBudget = { hashes: new Set<string>(), bytes: 0 };
   let artifactWriteTail: Promise<void> = Promise.resolve();
   const materialize = (
@@ -1401,7 +1447,7 @@ export function createWebFetchManyTool(port: WebFetchPort, opts?: { deadlineMs?:
     remainingMs: number,
   ): Promise<JsonObject | undefined> => {
     const write = artifactWriteTail.then(() =>
-      materializeWebFetch(page, context, artifactBudget, remainingMs)
+      materializeWebFetch(page, context, artifactBudget, remainingMs, approveArtifactWrite)
     );
     artifactWriteTail = write.then(() => undefined, () => undefined);
     return write;

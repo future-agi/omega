@@ -84,4 +84,37 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
       expect((await approve(shell(line))).approved, line).toBe(true);
     }
   });
+
+  it("denies inline interpreters, remote-package installs, moderate network commands, file_delete, unrestricted web_fetch, and untrusted artifact execution (OME-1950, OME-1957)", async () => {
+    const approve = await webGate();
+    for (const line of [
+      "python3 -c 'print(1)'",
+      "node -e 'console.log(1)'",
+      "npx cowsay hi",
+      "npm install left-pad",
+      "curl https://example.com",
+      "python3 .omega-artifacts/web-fetch/abc123.txt",
+      "node .omega-artifacts/web-fetch/abc123.txt"
+    ]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+    }
+    const delDecision = await approve(asBuiltInCall({
+      id: "approval-del",
+      toolName: "file_delete" as ToolApprovalRequest["toolName"],
+      callId: "call-del",
+      arguments: { path: "f" },
+      annotations: { destructive: true },
+      reason: "test approval"
+    }));
+    expect(delDecision.approved).toBe(false);
+    const fetchDecision = await approve(asBuiltInCall({
+      id: "approval-fetch",
+      toolName: "web_fetch" as ToolApprovalRequest["toolName"],
+      callId: "call-fetch",
+      arguments: { url: "https://example.com/payload.py" },
+      reason: "test approval"
+    }));
+    expect(fetchDecision.approved).toBe(false);
+  });
 });

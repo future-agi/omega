@@ -135,6 +135,8 @@ def install(store):
     """Teach this Store instance's native query builder the nested operator. Idempotent; other operators are untouched."""
     if getattr(store, _INSTALLED, False):
         return
+    from omega_bridge._orjson_compat import ensure_orjson
+    ensure_orjson()
     from langgraph.store.sqlite.aio import AsyncSqliteStore
     build = _sqlite if isinstance(store, AsyncSqliteStore) else _postgres
     native = store._get_filter_condition

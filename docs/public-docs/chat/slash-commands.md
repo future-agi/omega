@@ -430,7 +430,7 @@ The full-screen terminal also accepts these names and runs the Omega command bes
 
 <details><summary>Source</summary>
 
-The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:109`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:289`).
+The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:114`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:302`).
 
 </details>
 

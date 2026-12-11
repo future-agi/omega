@@ -165,13 +165,19 @@ describe("installed Python callable runtime", () => {
     expect(await frames(started, { ...request(), extension: true } as BridgeRunRequest)).toHaveLength(1);
   });
 
-  it("returns a protocol error for callable exceptions or non-JSON output without leaking details", async () => {
+  it("returns a protocol error with exception class and masked message for callable exceptions or non-JSON output", async () => {
     const root = project();
-    writeFileSync(path.join(root, "fail.py"), "def answer(request):\n    if request['input'] == 'raise':\n        raise RuntimeError('do-not-echo-project-exception')\n    return {1, 2}\n");
+    writeFileSync(path.join(root, "fail.py"), "def answer(request):\n    if request['input'] == 'raise':\n        raise RuntimeError('callable failed with api_key=SuperSecretCanary1234')\n    return {1, 2}\n");
     const started = await start(root, "fail:answer");
-    for (const input of ["raise", "non-json"]) {
-      expect(await frames(started, request({ input }))).toEqual([{ kind: "error", message: "Callable execution failed", code: "callable_failed" }]);
-    }
+    const raised = await frames(started, request({ input: "raise" }));
+    expect(raised).toEqual([expect.objectContaining({ kind: "error", code: "callable_failed" })]);
+    const raisedMsg = (raised[0] as { message: string }).message;
+    expect(raisedMsg).toContain("Callable execution failed: RuntimeError:");
+    expect(raisedMsg).toContain("[REDACTED]");
+    expect(raisedMsg).not.toContain("SuperSecretCanary1234");
+
+    const nonJson = await frames(started, request({ input: "non-json" }));
+    expect(nonJson).toEqual([expect.objectContaining({ kind: "error", code: "callable_failed", message: expect.stringMatching(/^Callable execution failed: TypeError:/) })]);
   });
 
   it("rejects unknown cancellation and forgets missing thread state", async () => {

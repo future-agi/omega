@@ -198,7 +198,9 @@ The memory layer provides the **mechanisms** mapped in
 [21-security.md §21.11](21-security.md#2111-compliance-mapping): verifiable
 erasure for GDPR Art. 17, sealed portable bundles for Art. 20, fail-closed
 recall for Art. 25, hash-chained audit log for Art. 30. For HIPAA: access
-controls and audit controls are shipped; encryption at rest and SIEM export are
+controls and audit controls are shipped; `FileMemoryStore` encrypts local files
+at rest with AES-256-GCM by default (`<file>.key` / `OMEGA_MEMORY_FILE_KEY`),
+while key management, external-backend encryption at rest, and SIEM export are
 the operator's responsibility.
 
 Compliance is a property of a deployment, not a library. The library provides

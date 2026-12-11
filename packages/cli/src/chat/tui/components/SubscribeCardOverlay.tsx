@@ -19,8 +19,8 @@ export interface SubscribeCardOverlayProps extends WithTheme {
 
 /**
  * Interactive `/subscribe` Future AGI Subscription Card (Pricing V2).
- * Displays canonical Pricing V2 plans (`Developer $0`, `Team $99/mo`, `Business $499/mo`,
- * `Enterprise Custom`), `0% model markup`, active vCPU-only billing (`$0.048/vCPU-h`,
+ * Displays canonical Pricing V2 plans (`Developer $0`, `Team $29/mo ($312/yr)`, `Business $150/mo ($1,620/yr)`,
+ * `Enterprise from $30K/yr`), `0% model markup`, active vCPU-only billing (`$0.048/vCPU-h`,
  * `$0.00 paused/idle`), live Gateway balance, and clickable OSC-8 subscribe / top-up URLs.
  */
 export function SubscribeCardOverlay({

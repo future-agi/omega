@@ -72,6 +72,17 @@ describe("Memory deduplication, plain-language supersession, and dream zero-mode
     expect(review.stats.total).toBeGreaterThanOrEqual(1);
     expect(review.conflicts.some((c) => c.target.id === paris.id && c.kind === "supersession")).toBe(true);
 
+    // Pre-dream retrieval ranks the newer Berlin fact strictly above superseded Paris (OME-1584 AC2)
+    const preDreamResults = await store.search({
+      text: "Where does Alice live?",
+      scopes: ["workspace"],
+      workspaceId: "ws1"
+    });
+    expect(preDreamResults[0]?.record.content).toContain("Berlin");
+    const preDreamParis = preDreamResults.find((r) => r.record.id === paris.id);
+    expect(preDreamParis).toBeDefined();
+    expect(preDreamResults[0]!.score).toBeGreaterThan(preDreamParis!.score);
+
     // Dreaming resolves the plain-language supersession, prunes the duplicate, and charges $0 without a model
     const receipt = await runDreamCycle(store, {
       now: () => "2026-06-02T03:00:00.000Z",

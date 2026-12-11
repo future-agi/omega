@@ -26,7 +26,7 @@ function expectEnvelope(value: unknown): Record<string, unknown> {
   expect(String(refusal.code)).toMatch(/^MEMORY_[A-Z0-9_]+$/u);
   expect(refusal.kind).toBe("input");
   expect(KINDS).toContain(refusal.kind);
-  expect(refusal.docs).toBe("docs/public-docs/chat/sessions-and-context.md");
+  expect(refusal.docs).toBe("https://docs.futureagi.com/docs/omega/chat/sessions-and-context");
   expect(refusal.retryable).toBe(false);
   for (const field of ["cause", "next"] as const) {
     const text = String(refusal[field]);

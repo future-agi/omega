@@ -113,7 +113,7 @@ export const SANDBOX_DEFAULT_HOME_SECRET_PATHS: readonly string[] = Object.freez
   ".kube", ".docker/config.json", ".netrc", ".git-credentials", ".config/gh",
   ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml",
   ".azure", ".terraform.d", ".config/op", "Library/Keychains",
-  ".omega", ".codex/auth.json", ".claude/.credentials.json",
+  ".omega", ".config/omega", ".codex/auth.json", ".claude/.credentials.json",
   ".config/anthropic", ".config/openai", ".vault-token", ".pgpass", ".config/configstore"
 ]);
 
@@ -149,16 +149,23 @@ export function resolveOmegaVaultSecretPaths(options: {
   const explicitHome = ownField(options, "homeDirectory");
   if (explicitHome !== undefined && explicitHome.trim() !== "") {
     add(path.join(explicitHome, ".omega"));
+    add(path.join(explicitHome, ".config", "omega"));
   } else {
     try {
       const h = homedir();
-      if (h.trim() !== "") add(path.join(h, ".omega"));
+      if (h.trim() !== "") {
+        add(path.join(h, ".omega"));
+        add(path.join(h, ".config", "omega"));
+      }
     } catch {
       // No home from the environment.
     }
     try {
       const u = userInfo().homedir;
-      if (u.trim() !== "") add(path.join(u, ".omega"));
+      if (u.trim() !== "") {
+        add(path.join(u, ".omega"));
+        add(path.join(u, ".config", "omega"));
+      }
     } catch {
       // No passwd entry.
     }
@@ -166,6 +173,10 @@ export function resolveOmegaVaultSecretPaths(options: {
   const omegaHome = ownField(env, "OMEGA_HOME")?.trim();
   if (omegaHome !== undefined && omegaHome.length > 0) {
     add(omegaHome);
+  }
+  const xdgConfigHome = ownField(env, "XDG_CONFIG_HOME")?.trim();
+  if (xdgConfigHome !== undefined && xdgConfigHome.length > 0) {
+    add(path.join(xdgConfigHome, "omega"));
   }
   return [...result];
 }
@@ -187,7 +198,7 @@ export const SANDBOX_SHELL_HOME_SECRETS_READABLE_WARNING =
  * (after realpath where the path exists), so a symlink into a store is caught; used to refuse a sandbox root, temp
  * directory or writable path that a spec names inside a store.
  */
-export function homeCredentialStoreHolding(candidate: string): string | undefined {
+export function homeCredentialStoreHolding(candidate: string, baseDir?: string): string | undefined {
   const homes: string[] = [];
   try {
     homes.push(homedir());
@@ -199,7 +210,7 @@ export function homeCredentialStoreHolding(candidate: string): string | undefine
   } catch {
     // No passwd entry.
   }
-  const resolved = path.resolve(candidate);
+  const resolved = baseDir !== undefined ? path.resolve(baseDir, candidate) : path.resolve(candidate);
   const targets = [resolved, canonicalizeForPolicy(resolved)];
   const omegaHome = ownField(process.env, "OMEGA_HOME")?.trim();
   if (omegaHome !== undefined && omegaHome.length > 0) {

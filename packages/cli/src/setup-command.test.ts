@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { chatCommand } from "./chat-command.js";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { setupCommand } from "./setup-command.js";
@@ -356,4 +358,180 @@ describe("omega setup asks before an anthropic API key replaces a quarantined Cl
     expect(r.text).toContain("Unknown vendor");
     expect(r.text).not.toContain("Skipped.");
   });
+});
+
+describe("OME-1556 AC3: setup then plain chat from a second directory with a clean HOME", () => {
+  let cleanHome: string;
+  let firstDir: string;
+  let secondDir: string;
+  let server: Server;
+  let baseUrl: string;
+  const seenAuthHeaders: string[] = [];
+  const seenModels: string[] = [];
+  const STORED_KEY = ["sk", "proj", "ome1556", "seconddir", "fixture123456"].join("-");
+
+  beforeEach(async () => {
+    cleanHome = mkdtempSync(path.join(tmpdir(), "omega-ome1556-home-"));
+    firstDir = mkdtempSync(path.join(tmpdir(), "omega-ome1556-dir-a-"));
+    secondDir = mkdtempSync(path.join(tmpdir(), "omega-ome1556-dir-b-"));
+    seenAuthHeaders.length = 0;
+    seenModels.length = 0;
+
+    server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      seenAuthHeaders.push(String(req.headers.authorization ?? ""));
+
+      if (req.method === "POST" && (url.pathname === "/v1/chat/completions" || url.pathname === "/v1/responses")) {
+        const parsed = raw ? (JSON.parse(raw) as { model?: string; stream?: boolean }) : {};
+        const model = String(parsed.model ?? "gpt-4o");
+        seenModels.push(model);
+        if (parsed.stream === true && url.pathname === "/v1/chat/completions") {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(`data: ${JSON.stringify({ id: "chatcmpl_ome1556_1", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { role: "assistant", content: "OME1556_SECOND_DIR_LIVE_OK" }, finish_reason: null }] })}\n\n`);
+          res.write(`data: ${JSON.stringify({ id: "chatcmpl_ome1556_1", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 14, completion_tokens: 6, total_tokens: 20 } })}\n\n`);
+          res.end("data: [DONE]\n\n");
+          return;
+        }
+        if (parsed.stream === true && url.pathname === "/v1/responses") {
+          const completed = {
+            id: "resp_ome1556_1",
+            object: "response",
+            status: "completed",
+            model,
+            output: [
+              {
+                id: "msg_ome1556_1",
+                type: "message",
+                role: "assistant",
+                status: "completed",
+                content: [{ type: "output_text", text: "OME1556_SECOND_DIR_LIVE_OK" }]
+              }
+            ],
+            usage: { input_tokens: 14, output_tokens: 6, total_tokens: 20 }
+          };
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write(`event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: "OME1556_SECOND_DIR_LIVE_OK" })}\n\n`);
+          res.write(`event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: completed })}\n\n`);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        if (url.pathname === "/v1/responses") {
+          res.end(
+            JSON.stringify({
+              id: "resp_ome1556_1",
+              object: "response",
+              status: "completed",
+              model,
+              output: [
+                {
+                  id: "msg_ome1556_1",
+                  type: "message",
+                  role: "assistant",
+                  status: "completed",
+                  content: [{ type: "output_text", text: "OME1556_SECOND_DIR_LIVE_OK" }]
+                }
+              ],
+              usage: { input_tokens: 14, output_tokens: 6, total_tokens: 20 }
+            })
+          );
+          return;
+        }
+        res.end(
+          JSON.stringify({
+            id: "chatcmpl_ome1556_1",
+            object: "chat.completion",
+            created: Math.floor(Date.now() / 1000),
+            model,
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "OME1556_SECOND_DIR_LIVE_OK" },
+                finish_reason: "stop"
+              }
+            ],
+            usage: { prompt_tokens: 14, completion_tokens: 6, total_tokens: 20 }
+          })
+        );
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: `unexpected path ${url.pathname}` } }));
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("Expected TCP server address");
+    baseUrl = `http://127.0.0.1:${addr.port}/v1`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(cleanHome, { recursive: true, force: true });
+    rmSync(firstDir, { recursive: true, force: true });
+    rmSync(secondDir, { recursive: true, force: true });
+  });
+
+  it("persists the default backend during setup in dir A and uses it for plain omega chat in dir B without falling back to echo", async () => {
+    const omegaHome = path.join(cleanHome, ".omega");
+    const baseEnv: NodeJS.ProcessEnv = {
+      HOME: cleanHome,
+      USERPROFILE: cleanHome,
+      OMEGA_HOME: omegaHome,
+      PATH: process.env.PATH,
+      OPENAI_BASE_URL: baseUrl
+    };
+
+    // 1. Run `omega setup` in firstDir with a clean HOME (no OPENAI_API_KEY in env).
+    const setupOut = capture();
+    const answers = ["openai", STORED_KEY];
+    const setupCode = await setupCommand([], {
+      stdout: setupOut.stdout,
+      env: baseEnv,
+      store: new OmegaConnectStore({ dir: omegaHome }),
+      workspaceRoot: firstDir,
+      isTty: true,
+      prompt: async () => answers.shift() ?? ""
+    });
+    expect(setupCode).toBe(0);
+    expect(setupOut.text()).toContain("✓ Stored openai API key.");
+
+    const configPath = path.join(omegaHome, "config.json");
+    expect(existsSync(configPath)).toBe(true);
+    expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject({ backend: "openai" });
+
+    // 2. Run plain `omega chat --json` (no --backend flag, no OPENAI_API_KEY env var) from a SECOND directory.
+    const chatOut = capture();
+    async function* promptStream(): AsyncIterable<string> {
+      yield "Say OME1556_SECOND_DIR_LIVE_OK";
+    }
+    const chatCode = await chatCommand(["--json"], {
+      workspace: secondDir,
+      env: baseEnv,
+      isTty: false,
+      stdin: promptStream(),
+      stdout: chatOut.stdout
+    });
+
+    expect(chatCode).toBe(0);
+    expect(seenAuthHeaders).toContain(`Bearer ${STORED_KEY}`);
+    expect(seenModels.length).toBeGreaterThan(0);
+
+    const rawOut = chatOut.text().trim();
+    const records = rawOut
+      .split(/\r?\n/u)
+      .filter((l) => l.trim().startsWith("{"))
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    const turnRecord = records.find((r) => typeof r.turn === "number" && typeof r.content === "string");
+    expect(turnRecord).toBeDefined();
+    const content = String(turnRecord?.content ?? "");
+    expect(content).toContain("OME1556_SECOND_DIR_LIVE_OK");
+    expect(content).not.toMatch(/^Echo:/u);
+    const setupNotice = records.find((r) => r.setupRequired === true);
+    expect(setupNotice).toBeUndefined();
+    expect(rawOut).not.toContain(STORED_KEY);
+  }, 15_000);
 });

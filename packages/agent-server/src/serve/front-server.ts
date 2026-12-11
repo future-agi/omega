@@ -611,7 +611,7 @@ async function handle(
       if (releaseOverload === undefined) {
         req.resume();
         fail(
-          503,
+          429,
           "server_overloaded",
           "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
           { ...cors, "retry-after": String(overloadGate.retryAfterSeconds) }
@@ -940,7 +940,7 @@ async function handle(
           if ((req.destroyed && !req.complete) || res.destroyed) return;
           if (Date.now() - started >= holdMs) {
             req.resume();
-            fail(503, "server_closing", "This agent server is shutting down and starts no new runs; retry against its replacement.", { ...cors, "retry-after": "5" });
+            fail(503, "server_closing", "This agent server is shutting down and starts no new runs; retry against its replacement.", { ...cors, "retry-after": "5", connection: "close" });
             return;
           }
           await new Promise((resolve) => setTimeout(resolve, 100));
@@ -961,7 +961,7 @@ async function handle(
       if (releaseOverload === undefined) {
         req.resume();
         fail(
-          503,
+          429,
           "server_overloaded",
           "This agent server is at maximum concurrent run capacity; retry after the Retry-After interval.",
           { ...cors, "retry-after": String(overloadGate.retryAfterSeconds) }

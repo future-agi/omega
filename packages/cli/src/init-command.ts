@@ -208,7 +208,8 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     manifest: frameworkManifest,
     files: frameworkFiles
       .filter((file) => file.kind !== "manifest")
-      .map((file) => ({ path: file.path, content: file.content }))
+      .map((file) => ({ path: file.path, content: file.content })),
+    baseDir: targetDir
   });
   // One dependency plan, used by the generated package.json, sources, README and next commands, so
   // what the project installs and what the README claims cannot drift.

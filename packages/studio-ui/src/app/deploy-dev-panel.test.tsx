@@ -165,4 +165,38 @@ describe("Studio Deploy panel & Deployments sheet under omega dev (v1.0.1)", () 
     expect(goneDialog.textContent).toContain("Deployment container is not running. Deploy again to start it.");
     expect(goneDialog.textContent).not.toContain(">Deployed.<");
   });
+
+  it("names the project's actual required model key in the pre-deploy secret notice when model-need reports an unrecorded key (OME-1570 AC2/AC3)", async () => {
+    const connection = createDevConnection("live");
+    const origSend = connection.api.send;
+    connection.api.send = vi.fn(async (method: string, route: string) => {
+      if (method === "GET" && route === "/studio/v1/entries/agent/model-need") {
+        return {
+          entryId: "agent",
+          model: "openrouter:openai/gpt-4o-mini",
+          ready: false,
+          provider: { id: "openrouter", name: "OpenRouter", keyLabel: "OpenRouter API key" },
+          alternatives: [],
+          setupCommand: null
+        };
+      }
+      return origSend(method, route);
+    });
+    (connection.api as unknown as { listEntries: () => Promise<Array<{ id: string }>> }).listEntries = vi.fn(async () => [{ id: "agent" }]);
+    context = { connection, gate: connection.gate, epoch: connection.epoch };
+
+    render();
+    act(() => document.querySelector<HTMLButtonElement>('[data-testid="header-deploy"]')!.click());
+    await waitFor(
+      () => {
+        const text = document.querySelector('[data-testid="deploy-secrets-note"]')?.textContent ?? "";
+        return text.includes("OPENROUTER_API_KEY") ? text : null;
+      },
+      "deploy secrets notice naming OPENROUTER_API_KEY"
+    );
+    const note = document.querySelector('[data-testid="deploy-secrets-note"]')?.textContent ?? "";
+    expect(note).toContain("OPENROUTER_API_KEY");
+    expect(note).toContain("omega deploy --local-docker --secret OPENROUTER_API_KEY");
+    expect(note).not.toContain("VAR_NAME");
+  });
 });

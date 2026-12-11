@@ -679,3 +679,4 @@ echo
 ok "Done. Next:"
 echo "    omega setup      # connect a model (guided)"
 echo "    omega chat       # start the terminal chat experience"
+echo "    # Note: local ./install.sh bundles record no default release server; update via 'git pull && ./install.sh' or set OMEGA_RELEASE_BASE_URL."

@@ -1,4 +1,6 @@
 """Owned SQLite TTL correctness for the pinned SDK; no background sweeper."""
+from omega_bridge._orjson_compat import ensure_orjson
+ensure_orjson()
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
 # 100 years of 365 days: refreshed expiries stay far inside SQLite's year-9999 range.

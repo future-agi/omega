@@ -46,7 +46,8 @@ const applyTax = tool({
     return { total: Number(amount) * (1 + Number(rate_percent) / 100) };
   }
 });
-const provider = createOmegaChatModelProvider({ id: "openai-chat", model: "gpt-4o-mini", baseUrl: "https://api.openai.com/v1", apiKey: process.env.OPENAI_API_KEY });
+const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
+const provider = createOmegaChatModelProvider({ id: "openai-chat", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey: process.env.OPENAI_API_KEY });
 const shopper = agent({
   id: "shopper",
   name: "Shopper",

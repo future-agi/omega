@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactE
 import type { StudioDeploySnapshot } from "@omega/studio-protocol";
 import type { StudioLocalDeployment } from "@omega/studio-protocol/client";
 import { StudioClientError } from "@omega/studio-protocol/client";
+import { readModelNeed, type StudioModelNeed } from "../add-model/model-access.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { served, servedForProject, serveOwnStop } from "./header-actions.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
@@ -22,6 +23,35 @@ import { LazyDeploymentsSheet } from "./lazy-sheets.js";
 import {
   announceDeploymentStopChange, DEPLOYMENT_CONTAINER_HINT, deploymentContainerGone, DEPLOYMENT_STOP_CHANGED, DEPLOYMENTS_REREAD_MS, DeploymentRunsLink, deploymentRunsHref, STATE_WORDS
 } from "../deployments/deployments-menu.js";
+
+const PROVIDER_SECRET_ENV_VARS: Readonly<Record<string, string>> = {
+  openrouter: "OPENROUTER_API_KEY",
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  google: "GEMINI_API_KEY",
+  gemini: "GEMINI_API_KEY",
+  groq: "GROQ_API_KEY",
+  xai: "XAI_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+  futureagi: "AGENTCC_API_KEY",
+  vertex: "GOOGLE_APPLICATION_CREDENTIALS"
+};
+
+function envVarsForModelNeed(need: StudioModelNeed): readonly string[] {
+  const vars = new Set<string>();
+  const addProvider = (id: string | undefined) => {
+    if (typeof id !== "string") return;
+    const mapped = PROVIDER_SECRET_ENV_VARS[id.trim().toLowerCase()];
+    if (mapped !== undefined) vars.add(mapped);
+  };
+  if (need.provider !== null) addProvider(need.provider.id);
+  for (const m of need.models ?? []) addProvider(m.provider);
+  if (typeof need.model === "string" && need.model.includes(":")) {
+    addProvider(need.model.split(":")[0]);
+  }
+  return [...vars];
+}
 
 /** Under omega serve, the deployment and live revision this page is served by (its info's `deployment`), else null. */
 function servedDeployment(info: unknown): { readonly name: string; readonly revision: number } | null {
@@ -296,11 +326,32 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
       if (active() && scope.snapshot !== null && (scope.snapshot.state === "running" || writes.has(api))) scope.timer = setTimeout(() => void request("GET"), 1000);
     }
   };
+  const [requiredSecretVars, setRequiredSecretVars] = useState<readonly string[]>([]);
   useEffect(() => {
     scope.live = true; clearToken();
     void request("GET");
     return () => { scope.live = false; scope.tokenVersion++; clearTimeout(scope.timer); };
   }, [scope]);
+  useEffect(() => {
+    if (served(connection.info)) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const listFn = (api as { listEntries?: () => Promise<ReadonlyArray<{ id: string }>> }).listEntries;
+        if (typeof listFn !== "function") return;
+        const entries = await connection.call((client) => client.listEntries());
+        const found = new Set<string>();
+        for (const entry of entries) {
+          try {
+            const need = await connection.call((client) => readModelNeed(client, entry.id));
+            for (const envVar of envVarsForModelNeed(need)) found.add(envVar);
+          } catch { /* older server or entry without model-need */ }
+        }
+        if (alive) setRequiredSecretVars([...found].sort());
+      } catch { /* entries list unavailable */ }
+    })();
+    return () => { alive = false; };
+  }, [connection, api]);
   const snapshot = view?.scope === scope ? view.snapshot : null;
   const error = view?.scope === scope ? view.error : null;
   const running = writes.has(api) || snapshot?.state === "running";
@@ -351,8 +402,18 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
         <p className="muted">Closing this does not stop a deployment already requested. Open Deploy again to read its status.</p>
         {!served(connection.info) && snapshot?.target !== "self-hosted" && (
           <p className="muted" data-testid="deploy-secrets-note">
-            Local Docker deploys do not automatically forward API keys from your shell. If your agents call external
-            models, pass credentials with <code>omega deploy --local-docker --secret VAR_NAME</code>.
+            Local Docker deploys do not automatically forward API keys from your shell.{" "}
+            {requiredSecretVars.length > 0 ? (
+              <>
+                Pass {requiredSecretVars.join(", ")} with{" "}
+                <code>{`omega deploy --local-docker ${requiredSecretVars.map((v) => `--secret ${v}`).join(" ")}`}</code>.
+              </>
+            ) : (
+              <>
+                If your agents call external models, pass credentials with{" "}
+                <code>omega deploy --local-docker --secret VAR_NAME</code>.
+              </>
+            )}
           </p>
         )}
       </>}

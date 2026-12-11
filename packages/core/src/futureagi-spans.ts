@@ -61,7 +61,7 @@ export interface FutureAgiSpanOptions {
    * error text, provider fallback errors). When false, spans carry structure, timing, names, token
    * counts and ids only.
    *
-   * @default true
+   * @default false
    */
   readonly captureContent?: boolean;
   /** Supply exact secret values of at least 8 characters for literal replacement with `[redacted]` before JSON text is parsed. JSON escaping can prevent a match, and later JSON reserialization can expose a supplied value. */

@@ -28,3 +28,26 @@ test("a submitted run is drained by a worker", async (t) => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("failed durable runs print run.error instead of failed: undefined (OME-1563)", async (t) => {
+  const logged: string[] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
+  const dir = mkdtempSync(join(tmpdir(), "omega-docs-durable-err-"));
+  const prevKey = process.env.OPENAI_API_KEY;
+  const prevModel = process.env.OMEGA_MODEL;
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.OMEGA_MODEL;
+  try {
+    const storePath = join(dir, "runs.json");
+    const { result } = await main(storePath);
+    assert.equal(result.runs.length, 1);
+    assert.equal(result.runs[0]!.status, "failed");
+    const failedLine = logged.find((line) => line.startsWith("failed:"));
+    assert.ok(failedLine !== undefined, `expected failed: line, got ${JSON.stringify(logged)}`);
+    assert.ok(!failedLine.includes("undefined"), `must surface run.error, got: ${failedLine}`);
+  } finally {
+    if (prevKey !== undefined) process.env.OPENAI_API_KEY = prevKey;
+    if (prevModel !== undefined) process.env.OMEGA_MODEL = prevModel;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

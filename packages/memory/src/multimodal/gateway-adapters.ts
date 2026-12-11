@@ -298,7 +298,7 @@ export function createGeminiMultimodalAdapters(options: GeminiAdapterOptions): M
   const fetchImpl: MultimodalFetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
 
   async function callGemini(prompt: string, bytes: Uint8Array, mediaType: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
-    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(options.apiKey)}`;
+    const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
     const body = {
       contents: [
         {
@@ -319,7 +319,10 @@ export function createGeminiMultimodalAdapters(options: GeminiAdapterOptions): M
       url,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": options.apiKey.trim()
+        },
         body: JSON.stringify(body)
       },
       timeoutMs,
@@ -609,7 +612,7 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
       return [];
     }
 
-    const url = `${baseUrl}/models/${encodeURIComponent(model)}:embedContent?key=${encodeURIComponent(options.apiKey)}`;
+    const url = `${baseUrl}/models/${encodeURIComponent(model)}:embedContent`;
     const taskType = taskTypeOf(input.kind);
     const body: Record<string, unknown> = {
       model: `models/${model}`,
@@ -623,7 +626,10 @@ export function createGeminiMultimodalEmbedder(options: GeminiMultimodalEmbedder
       url,
       {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": options.apiKey.trim()
+        },
         body: JSON.stringify(body)
       },
       timeoutMs

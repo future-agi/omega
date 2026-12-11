@@ -373,7 +373,7 @@ test('studio adapter declares the build-only runtime dependency and both Node an
   assert.ok(command.includes('dist/node_runtime'), 'Declare the Node runtime destination');
 });
 
-test('standalone Node runtime assets remain absent until separately qualified', async () => {
+test('standalone Node runtime assets are listed in the CLI bundle manifest', async () => {
   requireBuilder();
   const input = createReadStream(join(repoRoot, 'packages/cli/scripts/bundle.mjs'), { encoding: 'utf8' });
   const lines = createInterface({ input, crlfDelay: Infinity });
@@ -395,5 +395,5 @@ test('standalone Node runtime assets remain absent until separately qualified', 
     input.destroy();
   }
   assert.ok(inFiles, 'The CLI must declare its thin package file list');
-  assert.doesNotMatch(files, /['"]node_runtime['"]/, 'Standalone child assets need their separate reviewed load-site classification');
+  assert.match(files, /['"]node_runtime['"]/, 'CLI bundle must ship the reviewed node_runtime child assets');
 });

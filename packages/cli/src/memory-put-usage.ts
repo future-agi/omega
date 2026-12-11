@@ -72,7 +72,7 @@ export const MEMORY_PUT_USAGE: CliCommandUsage = {
     {
       // Masking is never silent: a masked put prints what it masked and names this flag.
       flag: "--no-redact-pii",
-      summary: "Keep personal data (email addresses, phone numbers, card numbers) as written. A detected secret pattern still refuses the write."
+      summary: "Keep personal data (email addresses, E.164 / formatted international and 10-digit national phone numbers, card numbers) as written; unformatted local/short numbers are left untouched. A detected secret pattern still refuses the write."
     },
     { flag: "--store", value: "<path>", summary: "Memory store file.", defaultValue: ".omega/memory.json" },
     { flag: "--json", summary: "Print the receipt as JSON." }

@@ -70,9 +70,11 @@ describe("resolveFutureAgiTracingConfig", () => {
     expect(futureAgiTracesUrl("https://eu.example.test/tracer/v1/traces")).toBe("https://eu.example.test/tracer/v1/traces");
   });
 
-  it("captures content unless OMEGA_FI_CAPTURE_CONTENT is false, and reads FI_PROJECT_NAME", () => {
-    expect(resolveFutureAgiTracingConfig({ ...KEYS })?.captureContent).toBe(true);
+  it("defaults captureContent to false (opt-in via OMEGA_FI_CAPTURE_CONTENT=true), and reads FI_PROJECT_NAME", () => {
+    expect(resolveFutureAgiTracingConfig({ ...KEYS })?.captureContent).toBe(false);
     expect(resolveFutureAgiTracingConfig({ ...KEYS, OMEGA_FI_CAPTURE_CONTENT: "false" })?.captureContent).toBe(false);
+    expect(resolveFutureAgiTracingConfig({ ...KEYS, OMEGA_FI_CAPTURE_CONTENT: "true" })?.captureContent).toBe(true);
+    expect(resolveFutureAgiTracingConfig({ ...KEYS, OMEGA_FI_CAPTURE_CONTENT: "1" })?.captureContent).toBe(true);
     expect(resolveFutureAgiTracingConfig({ ...KEYS, FI_PROJECT_NAME: " support " })?.projectName).toBe("support");
     expect(resolveFutureAgiTracingConfig({ ...KEYS, FI_PROJECT_NAME: "" })?.projectName).toBeUndefined();
   });
@@ -232,7 +234,7 @@ describe("a run that outlives the idle flush", () => {
   it("sends the agent and model spans once, whole, when a model call is slower than flushIntervalMs", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const { fetch, posts } = recordingFetch();
-    const sink = new FutureAgiTraceSink({ apiKey: "a", secretKey: "b", fetch, flushOnExit: false, flushIntervalMs: 20 });
+    const sink = new FutureAgiTraceSink({ apiKey: "a", secretKey: "b", captureContent: true, fetch, flushOnExit: false, flushIntervalMs: 20 });
     try {
       sink.record(slowCall.started());
       sink.record(slowCall.requested());
@@ -265,7 +267,7 @@ describe("a run that outlives the idle flush", () => {
   it("sends the spans that have ended when a running trace goes idle, and holds the open ones", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const { fetch, posts } = recordingFetch();
-    const sink = new FutureAgiTraceSink({ apiKey: "a", secretKey: "b", fetch, flushOnExit: false, flushIntervalMs: 20 });
+    const sink = new FutureAgiTraceSink({ apiKey: "a", secretKey: "b", captureContent: true, fetch, flushOnExit: false, flushIntervalMs: 20 });
     try {
       sink.record(slowCall.started());
       sink.record(slowCall.requested());

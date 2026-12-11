@@ -19,6 +19,7 @@ import {
   type PromptVersion
 } from "@omega/core";
 import { promptRemoteCommand } from "./prompt-remote.js"; import { fileReadReason } from "./file-read-reason.js";
+import { PROMPT_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
 
 export interface PromptCommandIo {
   readonly stdout: {
@@ -87,14 +88,7 @@ function printPromptHelp(io: PromptCommandIo = { stdout: process.stdout, stdin: 
   io.stdout.write(`omega prompt
 
 Commands:
-  omega prompt from-spec --spec omega.agent.json [--store .omega/prompts.json] [--prompt-id id] [--tag release] [--json]
-  omega prompt version --name "Support triage" --template "Classify {{ticket}}" [--variable ticket:string:required] [--store .omega/prompts.json] [--json]
-  omega prompt list [--store .omega/prompts.json] [--prompt-id id] [--tag release] [--limit 10] [--json]
-  omega prompt get <versionId|latest> [--prompt-id id] [--store .omega/prompts.json] [--json]
-  omega prompt render <versionId|latest> --prompt-id id --var ticket="..." [--store .omega/prompts.json] [--json]
-  omega prompt diff --from <versionId> --to <versionId> [--store .omega/prompts.json] [--json]
-  omega prompt push [--prompt-id id] [--tag release] [--store .omega/prompts.json] [--dry-run] [--json] [--timeout 30] --server <url> --token-file <path>
-  omega prompt pull <promptId> [--tag release | --version <versionId>] [--store .omega/prompts.json] [--json] [--timeout 30] [--server <url> --token-file <path>]
+${renderFamilyHelp(PROMPT_COMMANDS)}
   omega prompt list|get|diff ... --server <url> --token-file <path> [--prompt-id id]
 
 Pass --server and --token-file to read prompts from a Studio server with list, get or diff; OMEGA_RUNS_SERVER and OMEGA_RUNS_TOKEN_FILE, or a profile, never make them remote on their own. A remote get or diff needs --prompt-id; a remote list does not. push and pull also take the environment pair; push changes the server, so it never uses a profile.

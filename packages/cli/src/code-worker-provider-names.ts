@@ -17,7 +17,7 @@ import { UNKNOWN_PROVIDER_EXIT_CODE, UnknownProviderNameError, knownNames, unkno
 export const CODE_WORKER_PROVIDER_NAMES = ["echo", "claude-code", "anthropic", "openai", "openai-responses", "codex"] as const;
 
 const KNOWN = new Set<string>(CODE_WORKER_PROVIDER_NAMES);
-const HINT = "For another OpenAI-compatible endpoint, leave out --provider: --base-url <url> --api-key-env <VAR> --model <model> (docs/public-docs/chat/setup-and-login.md#configuration).";
+const HINT = "For another OpenAI-compatible endpoint, leave out --provider: --base-url <url> --api-key-env <VAR> --model <model> (https://docs.futureagi.com/docs/omega/chat/setup-and-login#configuration).";
 
 /**
  * `--provider`'s value: the argument after the first `--provider`, `undefined` with no `--provider`, and `""` when no

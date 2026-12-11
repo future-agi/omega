@@ -156,14 +156,16 @@ test("every shipped file is classified: code nobody checked fails the check", ()
   const ok = [
     "chunks/r.mjs", "package.json", "README.md", "CHANGELOG.md", "LICENSE",
     "studio-ui-app/index.html", "studio-ui-app/assets/x.js",
-    "python-bridge/omega_bridge/bootstrap.py", "python-bridge/omega_bridge/adapters/langgraph.py"
+    "python-bridge/omega_bridge/bootstrap.py", "python-bridge/omega_bridge/adapters/langgraph.py",
+    "node_runtime/runtime.mjs", "node_runtime/registry.mjs", "node_runtime/typescript-resolution.mjs",
+    "node_runtime/adapters/langgraph-js.js"
   ];
   assert.deepEqual(checkLoadSites(files, { shipped: ok }).problems, []);
   const unknown = checkLoadSites(files, { shipped: [...ok, "bin/helper.py", "python-bridge/rogue.py", "native/addon.node"] }).problems;
   assert.equal(unknown.length, 3, unknown.join("; "));
   assert.ok(unknown.every((problem) => /cannot classify/.test(problem)));
-  const unread = checkLoadSites(files, { shipped: [...ok, "chunks/extra.mjs", "python-bridge/runtimes.js", "swap.sh"] }).problems;
-  assert.equal(unread.length, 3, unread.join("; "));
+  const unread = checkLoadSites(files, { shipped: [...ok, "chunks/extra.mjs", "python-bridge/runtimes.js", "node_runtime/rogue.mjs", "swap.sh"] }).problems;
+  assert.equal(unread.length, 4, unread.join("; "));
   assert.ok(unread.every((problem) => /was not given to the check/.test(problem)));
 });
 

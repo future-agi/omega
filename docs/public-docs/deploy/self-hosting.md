@@ -27,7 +27,7 @@ See [When not to use](self-hosting-check-and-network.md#when-not-to-use).
 
 ## Before you start
 
-- A host meeting [What you need on the host](#what-you-need-on-the-host), with a built checkout ([Installation](../get-started/installation.md)). Here, `omega` means `node packages/cli/dist/index.js`.
+- A host meeting [What you need on the host](#what-you-need-on-the-host) with the `omega` CLI installed (`npm install -g @future-agi/omega` or `install.sh`; see [Installation](../get-started/installation.md)). In a source checkout you can also invoke it as `node packages/cli/dist/index.js`.
 - [What you can run](#what-you-can-run) lists open-source processes; no Omega runtime API server is provided.
 
 ## Steps
@@ -88,7 +88,7 @@ The CLI has no scheduler that runs by itself: cron starts each tick. [Cookbook 4
 
 <details><summary>Source</summary>
 
-`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1458-1472`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7509-7577`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
+`omega run --durable --queued` submits to the run store (`packages/cli/src/cli-main.ts:1458-1472`). The worker's providers and their default ids are `packages/cli/src/cli-main.ts:7664-7730`, and a claim is atomic, so several workers can drain one store ([Durable runs](../orchestration/durable-runs.md#durable-runs-and-workers)).
 
 </details>
 
@@ -141,7 +141,7 @@ These commands require a managed Future AGI server; the public CLI refuses or re
 
 <details><summary>Source</summary>
 
-The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2306-2317`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:106`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:51-76`); configured npm coordinates are not publication receipts (`release/distribution.json:2-7`), and the repository's receipt list is empty (`release/npm-publish-receipts.json:1-4`). Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
+The SQLite stores load `node:sqlite` and refuse to open without it, as the core stores (`packages/core/src/sqlite.ts:2306-2317`) and the lease store (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:387-398`) show; [Installation](../get-started/installation.md) gives the Node.js release that ships it. The pnpm version is the `packageManager` field (`package.json:106`). The installation guide builds and runs the checkout (`docs/public-docs/get-started/installation.md:51-76`); configured npm coordinates are declared in `release/distribution.json:2-7`, and publication receipts for the shipped `@future-agi/omega*` packages are recorded in `release/npm-publish-receipts.json`. Each query of the default Postgres bridges is one `psql` process (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-347`, `packages/memory/src/event-log/postgres-store.ts:322-358`).
 
 </details>
 

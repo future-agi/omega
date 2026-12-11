@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
+import {
+  recordEgressHostSource,
+  snapshotEgressHostEntries,
+  type EgressHostSource
+} from "./chat/status-formatters.js";
 import { canFoldDefaultHistory } from "./chat/compact-surface.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, chatAutoCompactEnabled, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
@@ -1082,6 +1087,7 @@ async function runChatCommand(
   // re-applies `after` and moves it back. A fresh edit clears the redo stack (standard editor LIFO).
   // In-session only.
   const runtimePermissionMode = () => permissionModeForChatRun(operatorState.permissionMode);
+  const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
   const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after) => {
     editUndoStack.push({ path, before, after });
     editRedoStack.length = 0; // a new edit invalidates the redo history
@@ -1105,7 +1111,8 @@ async function runChatCommand(
   // rule) the moment the session ran in line mode instead of the TUI. Same decision store, same
   // constructor as the other two assemblies, read fresh per approval.
   directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }),
-  () => operatorState.browserAutonomy, undefined, getSubagents);
+  () => operatorState.browserAutonomy, undefined, getSubagents,
+  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); });
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
   // must not outrank a decline the operator gave a moment ago in this same conversation.
@@ -1123,7 +1130,7 @@ async function runChatCommand(
   // across turns. Before each turn we snapshot the current event count; after the turn we slice from
   // that index to construct a per-turn view for /why attribution. Additive: no behavior change, no extra
   // output. The sink is passed into createOmega so the runtime writes into it automatically.
-  const sharedTraceSink = new InMemoryTraceSink();
+  const sharedTraceSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
   const turnActivityTrace = createChatCommandTurnTrace(sharedTraceSink, eventsOutput !== undefined);
   const rsiEnabled = hasFlag(args, "--rsi");
 
@@ -1197,18 +1204,34 @@ async function runChatCommand(
     env: effectiveEnv,
     persistToUserConfig: isInteractiveChatIo(io)
   });
+  const explicitMemoryStorePath = valueAfter(args, "--memory-store");
+  const memoryScopedTrajectoryStore =
+    explicitMemoryStorePath !== undefined && config.trajectdb?.storePath === undefined
+      ? path.join(path.dirname(path.resolve(workspaceRoot, explicitMemoryStorePath)), "trajectories.jsonl")
+      : undefined;
   const vitestIsolatedTrajectoryStore =
-    process.env["VITEST"] !== undefined
+    memoryScopedTrajectoryStore === undefined
+    && process.env["VITEST"] !== undefined
     && io.env?.["OMEGA_HOME"] === undefined
     && io.env?.["HOME"] === undefined
     && config.trajectdb?.storePath === undefined
+    && userId === undefined
       ? path.join(workspaceRoot, ".omega", "trajectories.jsonl")
       : undefined;
+  const echoBackendOnly = valueAfter(args, "--backend")?.trim().toLowerCase() === "echo"
+    && config.trajectdb?.storePath === undefined
+    && effectiveEnv["OMEGA_TRAJECTDB_URL"] === undefined
+    && effectiveEnv["TRAJECTDB_URL"] === undefined;
   const trajectDbBridge = createTrajectDbBridge({
     workspaceRoot,
     env: effectiveEnv,
+    ...(userId !== undefined ? { userId } : {}),
     ...(config.trajectdb !== undefined ? { config: config.trajectdb } : {}),
-    ...(vitestIsolatedTrajectoryStore !== undefined ? { storePath: vitestIsolatedTrajectoryStore } : {}),
+    ...(memoryScopedTrajectoryStore !== undefined
+      ? { storePath: memoryScopedTrajectoryStore }
+      : vitestIsolatedTrajectoryStore !== undefined
+        ? { storePath: vitestIsolatedTrajectoryStore }
+        : {}),
     persistConfig: isInteractiveChatIo(io)
   });
   if (
@@ -1557,6 +1580,8 @@ async function runChatCommand(
     emptyLineWizardCommand
   } = createChatSlashComposition({
     getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
+    getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
+    getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
     args,
     cfgArgs,
     io,
@@ -2294,14 +2319,14 @@ async function runChatCommand(
     {
       const turnEvents = sharedTraceSink.events.slice(preTurnTraceLen);
       turnTraceEvents = turnEvents;
-      const perTurnSink = new InMemoryTraceSink();
+      const perTurnSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
       for (const ev of turnEvents) {
         perTurnSink.record(ev);
       }
       lastTraceSink = perTurnSink;
       // Keep the shared session trace bounded across long multi-hundred-turn sessions once this turn is sliced.
-      if (sharedTraceSink.events.length > 2_000) {
-        sharedTraceSink.events.splice(0, sharedTraceSink.events.length - 2_000);
+      if (sharedTraceSink.events.length > CHAT_TRACE_SINK_MAX_EVENTS) {
+        sharedTraceSink.events.splice(0, sharedTraceSink.events.length - CHAT_TRACE_SINK_MAX_EVENTS);
       }
       // lastRunOutput is updated below on success; on interrupt/error the old value is preserved
       // (a previous good run stays attributable, consistent with /why's "last run" semantics).
@@ -2403,18 +2428,20 @@ async function runChatCommand(
         sessionRecordId: sessionRecord.id,
         userContent: prompt, ...(userId !== undefined ? { userId } : {})
       });
-      await trajectDbBridge.recordTurn({
-        workspace: workspaceRoot,
-        goal: line,
-        model: activeProviderId,
-        toolsUsed: toolCalls.map((c) => c.name),
-        filesChanged: [],
-        verifyVerdict: "skipped",
-        status: "failed",
-        lessons: [message.slice(0, 200)],
-        durationMs: phase1ElapsedMs,
-        sessionId: liveSessionId
-      }).catch(() => undefined);
+      if (!echoBackendOnly) {
+        await trajectDbBridge.recordTurn({
+          workspace: workspaceRoot,
+          goal: line,
+          model: activeProviderId,
+          toolsUsed: toolCalls.map((c) => c.name),
+          filesChanged: [],
+          verifyVerdict: "skipped",
+          status: "failed",
+          lessons: [message.slice(0, 200)],
+          durationMs: phase1ElapsedMs,
+          sessionId: liveSessionId
+        }).catch(() => undefined);
+      }
       renderChatTurnStatusline({
         io,
         json: json || oneShot,
@@ -2536,7 +2563,9 @@ async function runChatCommand(
           toolResults: run.toolResults
         }).catch(() => undefined)
       : undefined;
-    const recordedTrajectory = await trajectDbBridge.recordTurn({
+    const recordedTrajectory = echoBackendOnly
+      ? undefined
+      : await trajectDbBridge.recordTurn({
       workspace: workspaceRoot,
       goal: line,
       model: activeProviderId,
@@ -2570,8 +2599,8 @@ async function runChatCommand(
           runId: run.id
         }).catch((): CaptureTaskEpisodeResult => ({ captured: false }))
       : { captured: false };
-    if (learningEnabled && toolCalls.length > 0) {
-      const { recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+    if (learningEnabled && (toolCalls.length > 0 || run.toolResults.length > 0)) {
+      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory,
         tenant: {
@@ -2586,9 +2615,10 @@ async function runChatCommand(
         task: line,
         agentId: agent.spec.id,
         sessionId: liveSessionId,
-        outcome: "success",
+        outcome: deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events),
         summary: content,
-        traceEvents: lastTraceSink?.events
+        traceEvents: lastTraceSink?.events,
+        toolResults: run.toolResults
       });
     }
     if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
@@ -2869,6 +2899,7 @@ import { chatHeadlessContractVerifierOption, resolveChatContractVerifierSetting 
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
+import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
 import { ownField } from "./own-fields.js";
 import {
   CHAT_VERIFY_TREE_ENV,

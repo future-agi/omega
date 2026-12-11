@@ -27,7 +27,8 @@ const maxGenerations = Math.max(1, Number(process.argv[3] || "2"));
 
 const apiKey = (readFileSync(ENV_FILE, "utf8").match(/^OPENAI_API_KEY=(.*)$/m)?.[1] ?? "").trim().replace(/^["']|["']$/g, "");
 if (!apiKey) { console.error("FATAL: no OPENAI key"); process.exit(2); }
-const codegenModel = new ChatCompletionsCompatibleProvider({ id: "rsi-batch-codegen", model: "gpt-5.5", baseUrl: "https://api.openai.com/v1", apiKey });
+const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
+const codegenModel = new ChatCompletionsCompatibleProvider({ id: "rsi-batch-codegen", model: process.env.OMEGA_MODEL ?? "gpt-5.5", baseUrl, apiKey });
 
 function readSource() { return readFileSync(ROLES_FILE, "utf8"); }
 function writeSource(s) { writeFileSync(ROLES_FILE, s); }

@@ -1730,7 +1730,7 @@ function localFrontHelp(): string[] {
  */
 function langGraphRefusal(error: DeployProjectError, io: DeployCommandIo, output: DeployOutputRedactor, json: boolean): number {
   const envelope = cliRefusal({ kind: "input", code: "DEPLOY_LANGGRAPH_JSON_INVALID", cause: error.problems.join(" "),
-    next: "change langgraph.json as above, then run omega deploy again.", docs: "docs/public-docs/reference/refusals.md#deploy_langgraph_json_invalid" }, (text) => output.text(text));
+    next: "change langgraph.json as above, then run omega deploy again.", docs: "https://docs.futureagi.com/docs/omega/reference/refusals#deploy_langgraph_json_invalid" }, (text) => output.text(text));
   if (json) { printRefusal(envelope, { json, stdout: (line) => io.print(line), stderr: (line) => io.printError(line) }); return 1; }
   // Text keeps one line per reason, then the next step.
   for (const problem of error.problems) io.printError(output.text(problem));

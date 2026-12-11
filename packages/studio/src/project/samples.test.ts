@@ -134,6 +134,84 @@ describe("the house model with no key", () => {
     expect(need.ready).toBe(true);
   });
 
+  it("OME-1544 AC4: non-Vertex vendor smoke drives POST /studio/v1/runs {entry:'support'} to a succeeded non-empty answer over OpenAI API without Vertex credentials", async () => {
+    const seenAuth: string[] = [];
+    const seenUrls: string[] = [];
+    const seenModels: string[] = [];
+    const vendorKey = ["sk", "ome1544", "vendor", "smoke", "12345678"].join("-");
+    const reply = "Your order A-1003 (Wool scarf) is currently in transit and expected soon.";
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (!url.startsWith("https://api.openai.com/")) {
+        return origFetch(input, init);
+      }
+      seenUrls.push(url);
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      seenAuth.push(headers.get("authorization") ?? "");
+      const bodyText = typeof init?.body === "string" ? init.body : "";
+      const parsed = bodyText ? (JSON.parse(bodyText) as { model?: string; stream?: boolean }) : {};
+      const model = String(parsed.model ?? "gpt-4o-mini");
+      seenModels.push(model);
+      if (parsed.stream === true) {
+        const sse = url.includes("/responses")
+          ? `event: response.output_text.delta\ndata: ${JSON.stringify({ type: "response.output_text.delta", delta: reply })}\n\n` +
+            `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response: { id: "resp_1544", object: "response", status: "completed", model, output: [{ id: "m1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: reply }] }], usage: { input_tokens: 20, output_tokens: 12, total_tokens: 32 } } })}\n\n`
+          : `data: ${JSON.stringify({ id: "cmpl_1544", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { role: "assistant", content: reply }, finish_reason: null }] })}\n\n` +
+            `data: ${JSON.stringify({ id: "cmpl_1544", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 20, completion_tokens: 12, total_tokens: 32 } })}\n\ndata: [DONE]\n\n`;
+        return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      if (url.includes("/responses")) {
+        return Response.json({ id: "resp_1544", object: "response", status: "completed", model, output: [{ id: "m1", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: reply }] }], usage: { input_tokens: 20, output_tokens: 12, total_tokens: 32 } });
+      }
+      return Response.json({ id: "cmpl_1544", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: reply }, finish_reason: "stop" }], usage: { prompt_tokens: 20, completion_tokens: 12, total_tokens: 32 } });
+    }) as typeof fetch;
+
+    const savedEnv: Record<string, string | undefined> = {
+      GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
+      OMEGA_VERTEX_CREDS: process.env.OMEGA_VERTEX_CREDS,
+      OMEGA_VERTEX_SA: process.env.OMEGA_VERTEX_SA,
+      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+      OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+      GOOGLE_API_KEY: process.env.GOOGLE_API_KEY,
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      FUTUREAGI_API_KEY: process.env.FUTUREAGI_API_KEY,
+      AGENTCC_API_KEY: process.env.AGENTCC_API_KEY,
+      OMEGA_API_KEY: process.env.OMEGA_API_KEY,
+      AGENTCC_BASE_URL: process.env.AGENTCC_BASE_URL,
+      OMEGA_GATEWAY_URL: process.env.OMEGA_GATEWAY_URL,
+      FUTUREAGI_GATEWAY_URL: process.env.FUTUREAGI_GATEWAY_URL,
+      OMEGA_SAMPLE_MODEL: process.env.OMEGA_SAMPLE_MODEL,
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY
+    };
+    for (const k of Object.keys(savedEnv)) delete process.env[k];
+    process.env.OPENAI_API_KEY = vendorKey;
+
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1544-smoke-"));
+    const devStore = await StudioDevStore.open({ location: path.join(dir, "studio.sqlite") });
+    const { project } = await loadSamples();
+    const server = await startStudioServer({ project, devStore });
+    cleanups.push(async () => {
+      globalThis.fetch = origFetch;
+      await server.close();
+      devStore.close();
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    const client = new StudioClient({ baseUrl: server.url, token: server.token });
+    const run = await client.run({ entry: "support", input: { message: "Where is my order A-1003?" } });
+    expect(run.status, `run failed: ${JSON.stringify(run.error)} (seenUrls=${JSON.stringify(seenUrls)})`).toBe("succeeded");
+    const outputText = typeof run.output === "string" ? run.output : JSON.stringify(run.output);
+    expect(outputText).toContain("A-1003");
+    expect(seenAuth).toContain(`Bearer ${vendorKey}`);
+    expect(seenModels.length).toBeGreaterThan(0);
+  }, 20_000);
+
   // S1 fix round: a key Google refused (GOOGLE_APPLICATION_CREDENTIALS from the shell) built the provider; Add a model
   // then set OMEGA_VERTEX_CREDS for the session, and Retry this step failed again with the same refusal, because the
   // provider built from the refused key was kept. The next call now uses the key the environment names.

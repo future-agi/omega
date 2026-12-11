@@ -12,7 +12,7 @@ test("install.sh recommends npm with the pinned pnpm version when pnpm is missin
   const installer = await readFile(path.join(REPO_ROOT, "install.sh"), "utf8");
   const { packageManager } = JSON.parse(await readFile(path.join(REPO_ROOT, "package.json"), "utf8"));
   const hint = installer.match(/command -v pnpm[^\n]*\|\| die "([^"]+)"/)?.[1];
-  assert.equal(hint, `pnpm not found. Run: npm install -g ${packageManager}`);
+  assert.equal(hint, `pnpm not found. Run: npm install -g ${packageManager} (or pass --tarball <url> --sha256 <hex>)`);
 });
 
 test("example imports map to published names; other text is untouched", () => {

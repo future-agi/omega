@@ -814,12 +814,13 @@ export class OmegaSpendBudgetLedger {
       } };
     }
 
-    const price = withCacheWriteRate(this.priceFor(provider), provider.cacheWriteTtl);
-    if (price === undefined) {
+    const resolvedPrice = withCacheWriteRate(this.priceFor(provider), provider.cacheWriteTtl);
+    if (resolvedPrice === undefined && this.policy.maxRunUsd !== undefined) {
       const decision = this.missingPriceDecision(provider.id);
       return { refused: isMemorySelectorRequest(request)
         ? { ...decision, reason: MEMORY_SELECTOR_BUDGET_UNCHECKABLE } : decision };
     }
+    const price = resolvedPrice ?? FREE_MODEL_PRICE;
     const unavailable = addSpend(this.committed, this.reservedSnapshot());
     const outputBounds: number[] = [requestOutputAllowance(request, this.policy, provider)];
     if (this.policy.maxRunTokens !== undefined) {

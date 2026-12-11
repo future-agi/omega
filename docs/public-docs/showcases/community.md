@@ -70,6 +70,6 @@ Tag your repository with the topic `built-with-omega`.
 > [!WARNING]
 > **Limits.**
 > - Checkout-backed Hub entries use workspace imports: run them from a built checkout, or adapt those imports in your project to the package names in Installation. Registry `omega hub add hub:<publisher>/<name>@<version>` needs no checkout; `omega hub run` still needs one. [Installation](../get-started/installation.md)
-> - Show and tell and Hub pull requests need read access to the repository, and `--from github:...` downloads it without credentials. While the repository is private, `--from github:...` is refused and the site shows no like counts.
+> - Show and tell and Hub pull requests target the public `future-agi/omega` repository, and `--from github:...` downloads it without credentials. When building the site offline or without GitHub API access, the site shows no like counts.
 > - CI runs each entry's keyless path. The models an entry lists for live runs are the ones its code is for; the site says "checked live" only for a model someone ran with `omega hub check <id> --live <model> --stamp`.
 > - Entry code runs with your permissions: read a skill or a plugin before you install it. [Skills](../integrations/tools/skills.md#limits), [Plugins and capability packs](../integrations/plugins-and-packs.md)

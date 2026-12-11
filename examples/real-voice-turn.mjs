@@ -13,14 +13,15 @@ if (!process.env.OPENAI_API_KEY) {
   process.exit(2);
 }
 
+const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
 const speech = createOmegaOpenAISpeechProvider({
-  baseUrl: "https://api.openai.com/v1",
+  baseUrl,
   apiKey: process.env.OPENAI_API_KEY,
   speechModel: "gpt-4o-mini-tts",
   transcribeModel: "gpt-4o-mini-transcribe",
   voice: "alloy"
 });
-const provider = createOmegaChatModelProvider({ id: "openai-chat", model: "gpt-4o-mini", baseUrl: "https://api.openai.com/v1", apiKey: process.env.OPENAI_API_KEY });
+const provider = createOmegaChatModelProvider({ id: "openai-chat", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey: process.env.OPENAI_API_KEY });
 const add = tool({
   name: "add",
   description: "Add two integers and return their sum.",

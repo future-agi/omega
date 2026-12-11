@@ -3437,7 +3437,7 @@ interface MemoryCliRefusal {
 }
 
 function memoryCliRefusal(code: MemoryCliRefusal["code"], cause: string, next: string, kind: MemoryCliRefusal["kind"]): MemoryCliRefusal {
-  return { kind, code, cause, next, docs: "docs/public-docs/memory/cli-options.md", retryable: false };
+  return { kind, code, cause, next, docs: "https://docs.futureagi.com/docs/omega/memory/cli-options", retryable: false };
 }
 
 interface MemoryBlockLimitedWrite {

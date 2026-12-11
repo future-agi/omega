@@ -85,6 +85,28 @@ async function fixture(root) {
   await symlink(path.dirname(requireStudio.resolve("esbuild/package.json")), path.join(studio, "node_modules/esbuild"), "dir");
   await write(studio, "src/app/main.tsx", 'console.log("fixture");\n');
   await write(studio, "tsconfig.app.json", {});
+  await write(
+    studio,
+    "build/page-styles.mjs",
+    "export function unlinkedStyleCopies() { return []; }\n"
+  );
+  await write(
+    studio,
+    "build/app-bundle.mjs",
+    [
+      'import path from "node:path";',
+      'export function studioPageEsbuildOptions({ packageRoot, outdir, logLevel = "silent", write = false }) {',
+      "  return {",
+      '    entryPoints: { main: path.join(packageRoot, "src/app/main.tsx") }, outdir, write,',
+      '    entryNames: "[name]-[hash]", chunkNames: "chunk-[hash]", assetNames: "[name]-[hash]",',
+      '    bundle: true, splitting: true, format: "esm", platform: "browser", target: ["chrome111", "firefox115", "safari16.4"],',
+      '    minify: true, sourcemap: false, jsx: "automatic", loader: { ".woff2": "file" },',
+      '    define: { "process.env.NODE_ENV": \'"production"\' }, tsconfig: path.join(packageRoot, "tsconfig.app.json"), absWorkingDir: packageRoot, metafile: true, logLevel',
+      "  };",
+      "}",
+      ""
+    ].join("\n")
+  );
   const esbuild = requireStudio("esbuild");
   const page = await esbuild.build({
     entryPoints: { main: path.join(studio, "src/app/main.tsx") }, outdir: path.join(studio, "dist/app"),

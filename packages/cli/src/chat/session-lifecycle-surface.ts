@@ -676,7 +676,10 @@ function offloadRunnerArmed(input: SessionLifecycleSlashCommandInput): boolean {
     return input.runnerArmed();
   }
   try {
-    return isScheduleDaemonAlive(readScheduleDaemonHeartbeat(resolveScheduleDaemonHeartbeatPath(input.workspaceRoot)), Date.now());
+    const heartbeat = readScheduleDaemonHeartbeat(resolveScheduleDaemonHeartbeatPath(input.workspaceRoot));
+    const hasHandoffConsumer =
+      heartbeat !== undefined && (heartbeat as { readonly handoffConsumer?: boolean }).handoffConsumer === true;
+    return hasHandoffConsumer && isScheduleDaemonAlive(heartbeat, Date.now());
   } catch {
     return false;
   }

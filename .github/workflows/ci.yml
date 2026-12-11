@@ -794,12 +794,34 @@ jobs:
         if: steps.scope.outputs.run != 'false'
         run: node scripts/release/installer-update-proof.mjs --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/installer-proof" --receipt "$RUNNER_TEMP/installer-update-proof.json"
 
+      - name: Stage release artifacts and prove release-server/install.sh dry run (nothing is published)
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          if [ ! -d node_modules ]; then
+            pnpm install --frozen-lockfile
+          fi
+          node scripts/ci/build-shipped-packages.mjs
+          if [ ! -f packages/cli/dist-bundle/package.json ]; then
+            node packages/cli/scripts/bundle.mjs
+          fi
+          pnpm test:release
+          node scripts/release/build-release.mjs --out "$RUNNER_TEMP/release-dry-run"
+          node scripts/release/release-installer-proof.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/release-installer-proof" --receipt "$RUNNER_TEMP/release-installer-proof.json"
+
+      - name: Smoke-test packed CLI deploying studio.mdx Tab 1 project to local Docker
+        run: |
+          node scripts/release/studio-tab1-docker-smoke.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/studio-tab1-smoke"
+          node scripts/check-docker-residue.mjs --ci
+
       - name: Keep the installer proof receipt of this run
-        if: ${{ always() && steps.scope.outputs.run != 'false' }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: installer-update-proof
-          path: ${{ runner.temp }}/installer-update-proof.json
+          path: |
+            ${{ runner.temp }}/installer-update-proof.json
+            ${{ runner.temp }}/release-installer-proof.json
           if-no-files-found: ignore
           retention-days: 14

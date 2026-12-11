@@ -225,6 +225,168 @@ describe("Built-in memory client TLS support (OME-1574)", () => {
     }
   });
 
+  it("OME-1574: mongodb+srv:// discovers the writable primary across secondary SRV targets and recovers after NotWritablePrimary", async () => {
+    let secondaryHits = 0;
+    let primaryHelloHits = 0;
+    let primaryWriteHits = 0;
+    let primaryPort = 0;
+
+    // Secondary 1: replies isWritablePrimary: false (no primary hint) — client must continue probing SRV targets.
+    const secondaryNoHintPort = await startTlsStandIn((socket) => {
+      let buf = Buffer.alloc(0);
+      return (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 4) {
+          const len = buf.readInt32LE(0);
+          if (buf.length < len) return;
+          const frame = buf.subarray(0, len);
+          buf = buf.subarray(len);
+          const reqId = frame.readInt32LE(4);
+          secondaryHits += 1;
+          socket.write(encodeMongoReply(reqId, { ok: 1, isWritablePrimary: false, secondary: true, maxWireVersion: 21 }));
+        }
+      };
+    });
+
+    // Primary: replies isWritablePrimary: true, handles writes.
+    primaryPort = await startTlsStandIn((socket) => {
+      let buf = Buffer.alloc(0);
+      let didHello = false;
+      return (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 4) {
+          const len = buf.readInt32LE(0);
+          if (buf.length < len) return;
+          const frame = buf.subarray(0, len);
+          buf = buf.subarray(len);
+          const reqId = frame.readInt32LE(4);
+          if (!didHello) {
+            didHello = true;
+            primaryHelloHits += 1;
+            socket.write(encodeMongoReply(reqId, { ok: 1, isWritablePrimary: true, maxWireVersion: 21 }));
+          } else {
+            primaryWriteHits += 1;
+            socket.write(encodeMongoReply(reqId, { ok: 1, n: 1, node: "primary" }));
+          }
+        }
+      };
+    });
+
+    // Secondary 2: advertises primary = 127.0.0.1:<primaryPort> — client jumps straight to declared primary.
+    const secondaryWithHintPort = await startTlsStandIn((socket) => {
+      let buf = Buffer.alloc(0);
+      return (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 4) {
+          const len = buf.readInt32LE(0);
+          if (buf.length < len) return;
+          const frame = buf.subarray(0, len);
+          buf = buf.subarray(len);
+          const reqId = frame.readInt32LE(4);
+          secondaryHits += 1;
+          socket.write(encodeMongoReply(reqId, {
+            ok: 1,
+            isWritablePrimary: false,
+            secondary: true,
+            primary: `127.0.0.1:${primaryPort}`,
+            maxWireVersion: 21
+          }));
+        }
+      };
+    });
+
+    // Put secondaries FIRST in SRV priority order; client must still discover primary.
+    const client = createMongoWireClient({
+      url: "mongodb+srv://rs.example.test/omega",
+      tls: { ca: certPem },
+      resolveSrv: async () => [
+        { name: "127.0.0.1", port: secondaryNoHintPort, priority: 1, weight: 10 },
+        { name: "127.0.0.1", port: secondaryWithHintPort, priority: 2, weight: 10 },
+        { name: "127.0.0.1", port: primaryPort, priority: 3, weight: 10 }
+      ],
+      resolveTxt: async () => []
+    });
+    try {
+      const writeReply = await client.command("omega", { insert: "memories", documents: [{ _id: "m1" }] });
+      expect(writeReply.ok).toBe(1);
+      expect(writeReply.node).toBe("primary");
+      expect(secondaryHits).toBeGreaterThanOrEqual(2);
+      expect(primaryHelloHits).toBe(1);
+      expect(primaryWriteHits).toBe(1);
+    } finally {
+      await client.close?.();
+    }
+
+    // Failover on NotWritablePrimary step-down: first primary steps down on write, client rediscovers new primary and succeeds.
+    let steppedDown = false;
+    let newPrimaryWrites = 0;
+    const newPrimaryPort = await startTlsStandIn((socket) => {
+      let buf = Buffer.alloc(0);
+      let didHello = false;
+      return (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 4) {
+          const len = buf.readInt32LE(0);
+          if (buf.length < len) return;
+          const frame = buf.subarray(0, len);
+          buf = buf.subarray(len);
+          const reqId = frame.readInt32LE(4);
+          if (!didHello) {
+            didHello = true;
+            socket.write(encodeMongoReply(reqId, { ok: 1, isWritablePrimary: true, maxWireVersion: 21 }));
+          } else {
+            newPrimaryWrites += 1;
+            socket.write(encodeMongoReply(reqId, { ok: 1, node: "new-primary" }));
+          }
+        }
+      };
+    });
+    const steppingDownPort = await startTlsStandIn((socket) => {
+      let buf = Buffer.alloc(0);
+      let didHello = false;
+      return (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length >= 4) {
+          const len = buf.readInt32LE(0);
+          if (buf.length < len) return;
+          const frame = buf.subarray(0, len);
+          buf = buf.subarray(len);
+          const reqId = frame.readInt32LE(4);
+          if (!didHello) {
+            didHello = true;
+            socket.write(encodeMongoReply(reqId, {
+              ok: 1,
+              isWritablePrimary: !steppedDown,
+              ...(!steppedDown ? {} : { primary: `127.0.0.1:${newPrimaryPort}` }),
+              maxWireVersion: 21
+            }));
+          } else {
+            steppedDown = true;
+            socket.write(encodeMongoReply(reqId, { ok: 0, codeName: "NotWritablePrimary", errmsg: "not primary" }));
+          }
+        }
+      };
+    });
+
+    const failoverClient = createMongoWireClient({
+      url: "mongodb+srv://stepdown.example.test/omega",
+      tls: { ca: certPem },
+      resolveSrv: async () => [
+        { name: "127.0.0.1", port: steppingDownPort, priority: 1, weight: 10 },
+        { name: "127.0.0.1", port: newPrimaryPort, priority: 2, weight: 10 }
+      ],
+      resolveTxt: async () => []
+    });
+    try {
+      const failoverReply = await failoverClient.command("omega", { insert: "memories", documents: [{ _id: "m2" }] });
+      expect(failoverReply.ok).toBe(1);
+      expect(failoverReply.node).toBe("new-primary");
+      expect(newPrimaryWrites).toBe(1);
+    } finally {
+      await failoverClient.close?.();
+    }
+  });
+
   it("Cassandra client supports cassandras:// + CA TLS and rejects untrusted certs by default", async () => {
     const port = await startTlsStandIn((socket) => {
       let buf = Buffer.alloc(0);

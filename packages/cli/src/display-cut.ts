@@ -13,8 +13,8 @@ import { maskCutText, maskWholeThenCut, withoutRegisteredStartOf } from "./envir
 export { maskForDisplay } from "./environment-variable-name.js";
 
 /**
- * Characters of a registered value's start that a cut text may not end with (OMEGA-AGENT-OME50-DISPLAY-CUT-PREFIX-LEAK-
- * RULING-FISEC.md condition 1): {@link cutForDisplay} drops a trailing fragment of this many characters or more that is a
+ * Characters of a registered value's start that a cut text may not end with:
+ * {@link cutForDisplay} drops a trailing fragment of this many characters or more that is a
  * start of a registered value (any output spelling), for text whose value tail was already lost before it was cut (a
  * read cap). A cut cutForDisplay makes itself leaves no start at all: the text is masked whole before it is cut. The
  * token error body screen's VALUE_PREFIX_MIN (connect/token-error-body.ts) is this constant.
@@ -23,7 +23,7 @@ export const DISPLAY_CUT_PREFIX_MIN = 3;
 
 /**
  * `text` cut to `max` characters, masked WHOLE for registered values BEFORE the cut (environment-variable-name.ts
- * maskWholeThenCut; OME-50 fi-security ruling), never between a surrogate pair's halves, the cut text masked again as a
+ * maskWholeThenCut), never between a surrogate pair's halves, the cut text masked again as a
  * stream's end, and a trailing start of a registered value of {@link DISPLAY_CUT_PREFIX_MIN} or more characters dropped;
  * `suffix` when it was cut. Reads what the output boundary reads, in the same scope: the credential-named environment
  * values always, the saved keys only when the text holds a candidate run. Text not longer than `max` is returned

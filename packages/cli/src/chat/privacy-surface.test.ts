@@ -48,19 +48,29 @@ describe("privacy surface", () => {
     expect(text).toContain("/feedback export");
   });
 
-  it("says traces go to Future AGI when both FI keys are set, with the URL and the opt-outs (TRACE-FI)", () => {
+  it("says traces go to Future AGI when both FI keys are set, with content opt-in by default and opt-out when enabled (TRACE-FI)", () => {
     const fiEnv = { ...env, FI_API_KEY: "fi-key-1234", FI_SECRET_KEY: "fi-secret-5678", FI_BASE_URL: "https://fi.example.test" };
     const text = runPrivacyCommand({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env: fiEnv, now }, "/privacy");
     expect(text).not.toContain("everything stays on this machine");
     expect(text).toContain("Future AGI tracing");
     expect(text).toContain("https://fi.example.test/tracer/v1/traces");
     expect(text).toContain("OMEGA_FI_TRACING=off");
-    expect(text).toContain("OMEGA_FI_CAPTURE_CONTENT=false");
+    expect(text).toContain("OMEGA_FI_CAPTURE_CONTENT=true");
     expect(text).not.toContain("fi-secret-5678");
     const json = JSON.parse(runPrivacyCommand({ io: { stdout: { write: () => true } }, json: true, workspaceRoot, env: fiEnv, now }, "/privacy --json").trim()) as {
       privacy: { traceExport?: Array<{ what: string; contacts: string; sendsUserData: boolean }> };
     };
     expect(json.privacy.traceExport).toEqual([
+      expect.objectContaining({ what: "futureAgiTracing", contacts: "https://fi.example.test/tracer/v1/traces", sendsUserData: false })
+    ]);
+
+    const optInEnv = { ...fiEnv, OMEGA_FI_CAPTURE_CONTENT: "true" };
+    const optInText = runPrivacyCommand({ io: { stdout: { write: () => true } }, json: false, workspaceRoot, env: optInEnv, now }, "/privacy");
+    expect(optInText).toContain("OMEGA_FI_CAPTURE_CONTENT=false");
+    const optInJson = JSON.parse(runPrivacyCommand({ io: { stdout: { write: () => true } }, json: true, workspaceRoot, env: optInEnv, now }, "/privacy --json").trim()) as {
+      privacy: { traceExport?: Array<{ what: string; contacts: string; sendsUserData: boolean }> };
+    };
+    expect(optInJson.privacy.traceExport).toEqual([
       expect.objectContaining({ what: "futureAgiTracing", contacts: "https://fi.example.test/tracer/v1/traces", sendsUserData: true })
     ]);
   });

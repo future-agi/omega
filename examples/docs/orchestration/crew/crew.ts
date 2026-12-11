@@ -3,13 +3,12 @@
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
 
 export async function main() {
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel(model)],
     agents: [
-      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.",
-        model: "openai:gpt-4o-mini" }),
-      agent({ id: "writer", name: "Writer", instructions: "Write plainly.",
-        model: "openai:gpt-4o-mini" })
+      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.", model }),
+      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model })
     ]
   });
   const crew = defineCrew({

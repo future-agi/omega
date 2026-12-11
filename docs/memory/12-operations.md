@@ -83,9 +83,12 @@ order:
    across processes.
 2. write a unique **ownership token** into the lock file (`:287`).
 3. start a heartbeat that touches the lock's mtime every 2 500 ms (`:188`, `:61`).
-4. run the caller's `build()` — which re-reads the on-disk document through
-   `mergeExternalWrites`, then serialises it with
-   `JSON.stringify(document, null, 2)`.
+4. run the caller's `build()` — which re-reads (and decrypts, when sealed) the
+   on-disk document through `mergeExternalWrites`, serialises it with
+   `JSON.stringify(document, null, 2)`, and — by default, unless
+   `encryption: false` is set — seals the payload with AES-256-GCM
+   (`omegaMemoryEncrypted: 1`, `packages/memory/src/stores/memory-file-encryption.ts`)
+   using `<file>.key` (mode `0600`) or `OMEGA_MEMORY_FILE_KEY`.
 5. write those bytes to a temp path unique to **this call** —
    `<file>.<pid>.<counter>.<random>.tmp` (`:294`, `:295`).
 6. **re-read the lock and check the token is still ours** (`:300`). If it is not,
@@ -719,13 +722,29 @@ the importing scope, so import is not a durability side door
 
 | Path | What it is | Safe to copy hot? |
 | --- | --- | --- |
-| `.omega/memory.json` | `omega memory`'s default store | yes — `rename` means you get a whole generation |
-| `.omega/chat-memory.json` | `omega chat`'s store | yes |
+| `.omega/memory.json` | `omega memory`'s default store (AES-256-GCM sealed by default) | yes — `rename` means you get a whole generation |
+| `.omega/chat-memory.json` | `omega chat`'s store (AES-256-GCM sealed by default) | yes |
+| `<store>.key` (e.g. `.omega/memory.json.key`, `.omega/chat-memory.json.key`) | per-store 32-byte AES-256-GCM keyfile (mode `0600`), created on first write when no key is configured | **required for restore — back up separately from the store**; without the key a sealed store cannot be read |
+| `OMEGA_MEMORY_FILE_KEY` (env / secret store) | base64 or hex 32-byte data key used instead of a sidecar `.key` file | back up in your secret manager; required on every host that opens stores sealed with it |
 | `.omega/memory-consolidation-receipts.json` | governance artifacts | yes |
 | `.omega/memory-consolidation-rollbacks.json` | governance artifacts | yes |
 | `<log>.jsonl` | event log | yes — append-only; a copy may end mid-line, and the torn tail recovers (§12.7) |
 | `<log>.jsonl.vectors.jsonl` | embedding cache sidecar (`packages/memory/src/event-log/vector-store.ts:269-291`) | optional — derived, rebuildable, and only written when an embedder is configured |
 | `<store>.lock`, `<store>.*.tmp` | transient | **no — exclude them, and delete leaked `.tmp` on restore** |
+
+#### Backup key-export runbook step
+
+Before archiving or rotating a sealed `FileMemoryStore`, export and store its
+data key in your secret manager (never alongside the backup tarball or in logs):
+
+```bash
+omega memory key export --store .omega/memory.json
+```
+
+`omega memory key export` verifies the key opens the store and writes the base64
+key to stdout (one line). On restore, either place the backed-up `<store>.key`
+(mode `0600`) beside the restored store or supply the exported value via
+`OMEGA_MEMORY_FILE_KEY`.
 
 <details><summary>Source</summary>
 
@@ -866,18 +885,21 @@ deliberate governance choice — the operations array *is* the audit chain, and
 trimming it would soften governance — but it means **your memory store is
 roughly two-thirds audit log by volume**, and you should size for that.
 
-**Indentation costs a quarter of every write.** The document is written with
-`JSON.stringify(document, null, 2)`:
+**Indentation costs a quarter of every serialized payload.** Before sealing (or
+on disk directly when `encryption: false` is set), the document is formatted
+with `JSON.stringify(document, null, 2)`:
 
 ```
-on disk (pretty-printed, 2-space): 965871 bytes
-the same document, compact       : 718843 bytes
-indentation costs                : 247028 bytes (25.6% of every write)
+serialized JSON (pretty-printed, 2-space): 965871 bytes
+the same document, compact               : 718843 bytes
+indentation costs                        : 247028 bytes (25.6% of every write)
 ```
 
 Since every write rewrites the whole document, that 25.6% is paid on **every
-single `put()`**, not once. It buys a diffable, greppable, hand-inspectable file —
-which, given §12.3's warning about hand editing, is a trade worth arguing about.
+single `put()`**, not once. In the default encrypted mode the formatted JSON is
+sealed inside an AES-256-GCM envelope on disk (base64 ciphertext, not plaintext
+JSON), so the indentation only benefits `encryption: false` stores and adds
+unnecessary ciphertext overhead on sealed stores.
 
 **Deleting does not reclaim.**
 

@@ -69,7 +69,7 @@ export function queryTooBroadRefusal(next: string): RefusalEnvelope {
     code: MEMORY_QUERY_TOO_BROAD,
     cause: "The query has only common words such as \"the\" or \"a\", so it matches almost every stored line and names no topic.",
     next,
-    docs: "docs/public-docs/chat/sessions-and-context.md",
+    docs: "https://docs.futureagi.com/docs/omega/chat/sessions-and-context",
     retryable: false
   });
 }

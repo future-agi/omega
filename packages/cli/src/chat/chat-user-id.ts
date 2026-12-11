@@ -51,7 +51,7 @@ export function chatRefusal(
 }
 
 /** The chat flag reference, named in the `--user` refusals. */
-const CHAT_USER_REFUSAL_DOCS = "docs/public-docs/chat/index.md";
+const CHAT_USER_REFUSAL_DOCS = "https://docs.futureagi.com/docs/omega/chat";
 
 export const MEMORY_CHAT_USER_ID_INVALID = "MEMORY_CHAT_USER_ID_INVALID";
 export const MEMORY_CHAT_USER_ID_CONFLICT = "MEMORY_CHAT_USER_ID_CONFLICT";

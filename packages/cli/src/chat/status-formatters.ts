@@ -3,6 +3,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
 import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import type { CognitionClassification } from "../chat-cognition-header.js";
@@ -2151,6 +2152,52 @@ function formatTerminalPreferencesOneLine(preferences: NonNullable<ChatConfig["t
   return parts.length > 0 ? parts.join(" · ") : "none";
 }
 
+export type EgressHostSource = "contacted" | "session_grant" | "one_time_grant" | "env_allowlist";
+
+export interface EgressHostEntry {
+  readonly host: string;
+  readonly sources: readonly EgressHostSource[];
+}
+
+export interface EgressHostStatusRecord {
+  readonly host: string;
+  readonly sources: readonly EgressHostSource[];
+  readonly labels: readonly string[];
+}
+
+const EGRESS_SOURCE_ORDER: readonly EgressHostSource[] = ["session_grant", "one_time_grant", "env_allowlist", "contacted"];
+const EGRESS_SOURCE_LABELS: Readonly<Record<EgressHostSource, string>> = {
+  session_grant: "session grant",
+  one_time_grant: "one-time grant",
+  env_allowlist: "env allowlist",
+  contacted: "used"
+};
+
+export function recordEgressHostSource(
+  store: Map<string, Set<EgressHostSource>>,
+  host: string,
+  kind: "session_grant" | "one_time_grant" | "contacted" | "granted"
+): void {
+  const normalized = host.trim().toLowerCase();
+  if (!normalized) return;
+  const source: EgressHostSource = kind === "granted" ? "session_grant" : kind;
+  let set = store.get(normalized);
+  if (set === undefined) {
+    set = new Set<EgressHostSource>();
+    store.set(normalized, set);
+  }
+  set.add(source);
+}
+
+export function snapshotEgressHostEntries(store: ReadonlyMap<string, ReadonlySet<EgressHostSource>>): EgressHostEntry[] {
+  return [...store.entries()]
+    .map(([host, sources]) => ({
+      host,
+      sources: EGRESS_SOURCE_ORDER.filter((source) => sources.has(source))
+    }))
+    .sort((a, b) => a.host.localeCompare(b.host));
+}
+
 export interface ChatPermissionsStatusInput {
   readonly json: boolean;
   readonly workspaceRoot: string;
@@ -2163,6 +2210,12 @@ export interface ChatPermissionsStatusInput {
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
+  /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (OME-1577 AC3). */
+  readonly egressHosts?: readonly string[];
+  /** Source-tagged egress hosts (`session_grant`, `one_time_grant`, `env_allowlist`, `contacted`). */
+  readonly egressHostEntries?: readonly EgressHostEntry[];
+  /** Environment used to resolve `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` for `/permissions`. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 /** The one plain sentence /permissions leads with — derived from the LIVE operator mode, never hardcoded. */
@@ -2231,6 +2284,43 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
+  const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
+  const mergedEgress = new Map<string, Set<EgressHostSource>>();
+  const addEgressSource = (host: string, source: EgressHostSource): void => {
+    const normalized = host.trim().toLowerCase();
+    if (!normalized) return;
+    let set = mergedEgress.get(normalized);
+    if (set === undefined) {
+      set = new Set<EgressHostSource>();
+      mergedEgress.set(normalized, set);
+    }
+    set.add(source);
+  };
+  for (const host of envAllowlistedEgress) addEgressSource(host, "env_allowlist");
+  for (const entry of input.egressHostEntries ?? []) {
+    for (const source of entry.sources) addEgressSource(entry.host, source);
+  }
+  for (const host of input.egressHosts ?? []) {
+    const normalized = host.trim().toLowerCase();
+    if (!normalized) continue;
+    if (!mergedEgress.has(normalized) || (mergedEgress.get(normalized)!.size === 1 && mergedEgress.get(normalized)!.has("env_allowlist"))) {
+      addEgressSource(normalized, "contacted");
+    }
+  }
+  const egressHostDetails: EgressHostStatusRecord[] = [...mergedEgress.entries()]
+    .map(([host, set]) => {
+      const sources = EGRESS_SOURCE_ORDER.filter((source) => set.has(source));
+      return {
+        host,
+        sources,
+        labels: sources.map((source) => EGRESS_SOURCE_LABELS[source])
+      };
+    })
+    .sort((a, b) => a.host.localeCompare(b.host));
+  const egressHosts = egressHostDetails.map((entry) => entry.host);
+  const sessionEgressGrants = egressHostDetails
+    .filter((entry) => entry.sources.includes("session_grant"))
+    .map((entry) => entry.host);
   const status = {
     workspace: input.workspaceRoot,
     sandbox: {
@@ -2250,8 +2340,13 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       fileEdits: gates.fileEdits,
       irreversibleDeletes: gates.irreversibleDeletes,
       preactionDeny: input.preactionDeny,
-      sessionApprovals: input.operator.approvedCommands
+      sessionApprovals: input.operator.approvedCommands,
+      sessionEgressGrants,
+      egressHosts,
+      egressHostDetails
     },
+    egressHosts,
+    egressHostDetails,
     extraReadDirs: input.operator.extraReadDirs,
     tools: {
       readOnly: readOnlyTools,
@@ -2263,9 +2358,17 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   if (input.json) {
     return `${JSON.stringify({ permissions: status })}\n`;
   }
-  const sessionAllows = input.operator.approvedCommands.length > 0
-    ? `${input.operator.approvedCommands.length} command prefix(es): ${input.operator.approvedCommands.join(", ")}`
-    : "none";
+  const sessionAllowParts: string[] = [];
+  if (input.operator.approvedCommands.length > 0) {
+    sessionAllowParts.push(`${input.operator.approvedCommands.length} command prefix(es): ${input.operator.approvedCommands.join(", ")}`);
+  }
+  if (sessionEgressGrants.length > 0) {
+    sessionAllowParts.push(`session host grant(s): ${sessionEgressGrants.join(", ")}`);
+  }
+  const sessionAllows = sessionAllowParts.length > 0 ? sessionAllowParts.join(" · ") : "none";
+  const egressLine = egressHostDetails.length > 0
+    ? [`    Egress hosts: ${egressHostDetails.map((entry) => `${entry.host} (${entry.labels.join(", ")})`).join(", ")}`]
+    : [];
   return [
     "",
     "  permissions:",
@@ -2278,6 +2381,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
         : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
+    ...egressLine,
     `    Tools: ${readOnlyTools.length} read-only · ${mutatingTools.length} can make changes · ${mcpTools.length} from connected apps`,
     "    Details: /permissions --json · switch modes with /mode or Shift+Tab",
     ""

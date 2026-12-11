@@ -93,18 +93,29 @@ export function nodeBridgeRuntimeEntry(source: "checkout" | "package"): string {
   return source === "checkout" ? "node_modules/@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs" : "node_runtime/runtime.mjs";
 }
 
+export function pythonBridgeRuntimeEntry(source: "checkout" | "package"): string {
+  return source === "checkout" ? "node_modules/@omega/studio-adapter-bridge/dist/runtimes.js" : "python-bridge/runtimes.js";
+}
+
 export function runtimeDockerfile(options: {
   readonly baseImage: string;
   /** The CLI entry the image's `omega` runs, relative to /srv/omega (default the checkout's dist/index.js). */
   readonly entry?: string;
   readonly source?: "checkout" | "package";
+  /** Whether the staged runtime carries the Node bridge child (default: true for checkout, false for minimal package). */
+  readonly hasNodeBridge?: boolean;
+  /** Whether the staged runtime carries the Python bridge launcher (default: false unless present in staged runtime). */
+  readonly hasPythonBridge?: boolean;
   /** OCI annotations for a release build (org.opencontainers.image.*), in a second LABEL instruction; none by default. */
   readonly labels?: Readonly<Record<string, string>>;
 }): string {
   const entry = options.entry ?? "dist/index.js";
   if (!/^[A-Za-z0-9._/-]+$/.test(entry) || entry.split("/").includes("..")) throw new Error(`The runtime entry ${JSON.stringify(entry)} is not a plain path inside /srv/omega.`);
   const source = options.source ?? "checkout";
+  const hasNodeBridge = options.hasNodeBridge ?? (source === "checkout");
+  const hasPythonBridge = options.hasPythonBridge ?? false;
   const nodeEntry = nodeBridgeRuntimeEntry(source);
+  const pythonEntry = pythonBridgeRuntimeEntry(source);
   const nodeRegistry = `/srv/omega/${nodeEntry.replace(/runtime\.mjs$/, "registry.mjs")}`;
   return [
     source === "checkout"
@@ -123,14 +134,17 @@ export function runtimeDockerfile(options: {
     " && chmod 0755 /usr/local/bin/omega \\",
     ` && mkdir -p ${PROJECT_DIR_IN_IMAGE} ${DATA_DIR_IN_IMAGE} \\`,
     ` && chown node:node ${DATA_DIR_IN_IMAGE}`,
-    ...(source === "checkout" ? [
+    ...(hasNodeBridge ? [
       `RUN printf '#!/bin/sh\\nexec node /srv/omega/${nodeEntry} "$@"\\n' > /usr/local/bin/omega-bridge-node && chmod 0755 /usr/local/bin/omega-bridge-node`
+    ] : []),
+    ...(hasPythonBridge ? [
+      `RUN printf '#!/bin/sh\\nexec node /srv/omega/${pythonEntry} "$@"\\n' > /usr/local/bin/omega-bridge-python && chmod 0755 /usr/local/bin/omega-bridge-python`
     ] : []),
     `WORKDIR ${DATA_DIR_IN_IMAGE}`,
     "USER node",
     // Smoke-test with the runtime's actual permissions, not root's ability to bypass them.
     "RUN omega serve --help > /dev/null",
-    ...(source === "checkout" ? [
+    ...(hasNodeBridge ? [
       `RUN node --input-type=module -e 'const [major,minor]=process.versions.node.split(".").map(Number); if(major<22||(major===22&&minor<18))throw new Error("Node 22.18 or newer is required"); await import("${nodeRegistry}")'`
     ] : []),
     `EXPOSE ${SERVE_CONTAINER_PORT}`,

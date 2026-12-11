@@ -70,15 +70,15 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
-docker pull ghcr.io/future-agi/omega-server:1.0.0   # ghcr.io/future-agi/omega-*
+docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
 
 # Or standalone GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; exits non-zero on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
-> **Live GA `v1.0.0` channels:** All 25 `@future-agi/omega*` npm packages (`@future-agi/omega` CLI + 24 libraries), `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, and `ghcr.io/future-agi/omega-*` container images are published publicly from [`https://github.com/future-agi/omega`](https://github.com/future-agi/omega). To build from source and link `omega` onto `PATH` (`~/.local/bin/omega`) before running `omega setup`, use `./install.sh` in [Option C](#option-c-build-from-source-cli-and-python-sdk).
+> **Live GA `v1.0.1` channels:** All 25 `@future-agi/omega*` npm packages (`@future-agi/omega` CLI + 24 libraries), `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, and `ghcr.io/future-agi/omega-*` container images are published publicly from [`https://github.com/future-agi/omega`](https://github.com/future-agi/omega). To build from source and link `omega` onto `PATH` (`~/.local/bin/omega`) before running `omega setup`, use `./install.sh` in [Option C](#option-c-build-from-source-cli-and-python-sdk).
 
-Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vertex AI / Ollama) and start chatting (`33.2 ms` CLI cold start, `34.9 ms` TUI first-frame):
+Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vertex AI / Ollama) and start chatting (`33.2 ms` cold start on the fast-path commands such as `--version` and `--help`, `34.9 ms` TUI first-frame dispatch; a full interactive TUI boot takes about `1.5 s`):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -86,30 +86,32 @@ omega setup          # guided provider & model setup
 omega chat           # launch the interactive TUI chat
 ```
 
-**Built-in SHA-256-verified auto-updates + 1-command rollback:** standalone bundle installs check for newer releases asynchronously without blocking startup, verify every tarball's SHA-256 before atomic staging and swap, and preserve the previous release so you can revert instantly:
+**Built-in SHA-256-verified auto-updates + 1-command rollback:** standalone bundle installs that record or configure a release source — via `scripts/install-remote.sh --github` (GitHub Releases) or by setting `OMEGA_RELEASE_BASE_URL` / `"releaseBaseUrl"` in `~/.omega/config.json` — check for newer releases asynchronously without blocking startup, verify every tarball's SHA-256 before atomic staging and swap, and preserve the previous release so you can revert after an update:
 
 <!-- verified-by: packages/cli/src/update/auto-update.test.ts -->
 ```bash
-omega update                  # check for a newer release
+omega update                  # check for a newer release (requires a configured release source)
 omega update --yes            # verify SHA-256 and update in place
-omega update rollback         # revert to the previous version in 1 command
+omega update rollback         # revert to the previous version in 1 command (after an update)
 ```
+
+> **Note:** Omega intentionally ships with no hardcoded default release server. Local checkout installs built with `./install.sh` record no release source (so `omega update` exits non-zero without making network requests); update them via `git pull && ./install.sh`, or set `OMEGA_RELEASE_BASE_URL` to point at a release host.
 
 Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background checks read-only, or `OMEGA_NO_UPDATE_CHECK=1` to disable all update checks.
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only Docker installed, either using the prebuilt GA `v1.0.0` images on GHCR (`ghcr.io/future-agi/omega-*`) or by building from source. CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only Docker installed, either using the prebuilt GA `v1.0.1` images on GHCR (`ghcr.io/future-agi/omega-*`) or by building from source. CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
-docker compose up --build -d                           # server :4100, Studio :4110
-docker compose exec omega-studio cat /data/serve-token # Studio bearer token
+docker compose up --build -d --wait                    # wait until server :4100 & Studio :4110 are healthy
+docker compose exec omega-studio cat /data/serve-token # Studio bearer token (created on startup)
 ```
 
-Open `http://localhost:4110` and paste the token. `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user, and serve the bundled support-desk sample until you mount your own project at `/app/project`.
+Open `http://localhost:4110` and paste the token. `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
 
 | Service | Image & Dockerfile | Start command |
 | --- | --- | --- |
@@ -155,23 +157,24 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
 > **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). The verbatim snippets below are included from `examples/docs/` using local workspace names (`@omega/*`); inside a built checkout, `./examples/docs/_shared/preload.ts` resolves both `@future-agi/omega*` and `@omega/*`. Never install `@omega/*` from npm (that scope belongs to third parties).
+>
+> **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:openai/gpt-4o-mini` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers.
 
 ### 1. Run a multi-agent team (`defineCrew`)
 
 Define specialist agents once, connect their tasks through `context`, and kick off the team with a single call ([full file](examples/docs/orchestration/crew/crew.ts)):
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L34 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
 ```ts
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
 
 export async function main() {
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel(model)],
     agents: [
-      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.",
-        model: "openai:gpt-4o-mini" }),
-      agent({ id: "writer", name: "Writer", instructions: "Write plainly.",
-        model: "openai:gpt-4o-mini" })
+      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.", model }),
+      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model })
     ]
   });
   const crew = defineCrew({
@@ -204,7 +207,7 @@ export async function main() {
 
 Submit a goal once into durable storage; background workers claim, execute, and resume runs across crashes, restarts, and separate processes ([full file](examples/docs/orchestration/durable-runs/smallest-example.ts)):
 
-<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L35 -->
+<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L36 -->
 ```ts
 import {
   DurableRunController,
@@ -215,7 +218,8 @@ import {
 } from "@omega/core";
 
 export async function main(storePath = ".omega/runs.json") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const app = createOmega({ providers: [createProviderFromModel(model)] });
   const controller = new DurableRunController({
     runtime: app.runtime, // (1)
     store: new FileDurableRunStore(storePath) // (2)
@@ -225,7 +229,7 @@ export async function main(storePath = ".omega/runs.json") {
     id: "ticket-triage",
     name: "Ticket triage",
     instructions: "Reply with the ticket's category and urgency in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model,
     tools: []
   };
   const queued = await controller.submit(triage, {
@@ -235,7 +239,7 @@ export async function main(storePath = ".omega/runs.json") {
 
   const worker = new DurableRunWorker({ controller, workerId: "worker-1" }); // (3)
   const result = await worker.run();
-  for (const run of result.runs) console.log(`${run.status}: ${run.output?.content}`);
+  for (const run of result.runs) console.log(`${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`);
   console.log(`${result.workerId} ran ${result.dispatched}, then stopped: ${result.stoppedReason}`);
   return { queued, result };
 }
@@ -322,7 +326,7 @@ Every evaluation below is a **sealed internal December 2026 Future AGI run** (no
   - **Video-MME (`n=900` stratified 1/3 cohort of `2,700`)**: **91.22%** (`821/900`) w/o subtitles (`+17.44 pp` vs subtitle-only).
   - **ConvoMem (`n=600` subset)**: **89.33%** (`536/600`; Long `86.67%` vs FC128k `44.33%`; abstention at >150 convs `76%` vs `92%` sparse RAG).
   - **Living Action Memory (internal `40×5` recurring workflow suite)**: Pass@1 `65.0%` → **81.5%** (`92.74%` steady-state across non-shifted episodes).
-- **Runtime & CLI Performance**: `33.2 ms` CLI cold start, `34.9 ms` TUI first-frame dispatch (`1,527 ms` full PTY Ink TUI boot across `40/40` PTY slash commands and `7` TrueColor themes), `191.8 KB gz` Studio UI initial chunk (`898.0 KB gz` Vite bundle total), and `0/10,000` unauthorized irreversible tool calls under the cryptographic pre-commit gate.
+- **Runtime & CLI Performance**: `33.2 ms` CLI cold start (fast-path commands such as `--version` and `--help`), `34.9 ms` TUI first-frame dispatch (`1,527 ms` full PTY Ink TUI boot across `40/40` PTY slash commands and `7` TrueColor themes), `191.8 KB gz` Studio UI initial chunk (`898.0 KB gz` Vite bundle total), and `0/10,000` unauthorized irreversible tool calls under the cryptographic pre-commit gate.
 
 </details>
 

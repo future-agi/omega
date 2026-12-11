@@ -332,6 +332,8 @@ export function webRequestForbiddenReason(input: {
   readonly bindHost: string;
   readonly host: string | undefined;
   readonly origin?: string | undefined;
+  readonly secFetchSite?: string | undefined;
+  readonly isApiPath?: boolean | undefined;
 }): string | undefined {
   const host = input.host?.trim().toLowerCase();
   if (isLoopbackBindHost(input.bindHost)) {
@@ -346,8 +348,17 @@ export function webRequestForbiddenReason(input: {
   }
   if (input.origin !== undefined) {
     const origin = input.origin.trim().toLowerCase();
-    if (host === undefined || host.length === 0 || origin !== `http://${host}`) {
+    if (host === undefined || host.length === 0 || (origin !== `http://${host}` && origin !== `https://${host}`)) {
       return `cross-origin request from ${JSON.stringify(input.origin)} refused (only this server's own page may call it)`;
+    }
+  }
+  if (input.secFetchSite !== undefined) {
+    const site = input.secFetchSite.trim().toLowerCase();
+    if (input.isApiPath === true && site !== "same-origin") {
+      return `cross-origin API request (Sec-Fetch-Site: ${JSON.stringify(input.secFetchSite)}) refused`;
+    }
+    if (input.isApiPath !== true && site !== "same-origin" && site !== "none") {
+      return `cross-site request (Sec-Fetch-Site: ${JSON.stringify(input.secFetchSite)}) refused`;
     }
   }
   return undefined;
@@ -410,12 +421,13 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     // trust posture, and in a REDUCED directory a `shell` line and a `file_delete` ran unattended). Keyed to this
     // server's workspace and the shared constructor the chat assemblies use. In a reduced directory every call that
     // reaches the network goes to the gate whatever the tool's own policy says, and the gate refuses it.
-    approvalRequired: webReducedTrustApprovalRequirement(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env })),
+    approvalRequired: webReducedTrustApprovalRequirement(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), options.env ?? process.env),
     approveTool: createWebApprovalHandler({
       trustAllowsAutoApprovals: directoryTrustAutoApprovalGate({
         workspaceRoot,
         env: options.env ?? process.env
       }),
+      env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
       inspect: (request) => inspectBeforeApproval(webSandbox(workspaceRoot, webShellConfinement(options)), request)
@@ -451,19 +463,26 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
 
   const gate = webSessionGate(() => (server.address() as AddressInfo).port);
   const server = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", `http://${host}`);
     const origin = req.headers.origin;
-    const forbidden = webRequestForbiddenReason({ bindHost: host, host: req.headers.host, origin: typeof origin === "string" ? origin : undefined });
+    const secFetchSite = req.headers["sec-fetch-site"];
+    const forbidden = webRequestForbiddenReason({
+      bindHost: host,
+      host: req.headers.host,
+      origin: typeof origin === "string" ? origin : undefined,
+      secFetchSite: typeof secFetchSite === "string" ? secFetchSite : undefined,
+      isApiPath: url.pathname.startsWith("/api/")
+    });
     if (forbidden !== undefined) {
       req.resume(); // drain any body; the request is not read
       res.writeHead(403, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "forbidden", reason: forbidden }));
       return;
     }
-    const url = new URL(req.url ?? "/", `http://${host}`);
     if (gate.answer(req, url, res)) return;
     if (req.method === "GET" && url.pathname === "/") {
       const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
-      res.end(renderWebChatPage(model, nonce));
+      res.end(renderWebChatPage(model, nonce, gate.apiPrefix));
       return;
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
@@ -1021,7 +1040,7 @@ function handleShip(agent: OmegaAgent, model: string, res: import("node:http").S
 }
 
 /** The self-contained web page (inline CSS + vanilla JS — no build step, no dependencies). */
-function renderWebChatPage(model: string, nonce: string): string {
+function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1123,6 +1142,8 @@ function renderWebChatPage(model: string, nonce: string): string {
     </div>
   </form>
 <script nonce="${escapeHtml(nonce)}">
+  const API_PREFIX = ${JSON.stringify(apiPrefix)};
+  function apiUrl(p) { return API_PREFIX ? API_PREFIX + p.slice(4) : p; }
   const log = document.getElementById("log");
   const form = document.getElementById("f");
   const input = document.getElementById("m");
@@ -1163,7 +1184,7 @@ function renderWebChatPage(model: string, nonce: string): string {
     const bubble = add("omega", "");
     try {
       // Stream tokens live via SSE (data: {delta} … data: {done,reply,usage}).
-      const resp = await fetch("/api/chat/stream", { method: "POST", headers: { "content-type": "application/json" },
+      const resp = await fetch(apiUrl("/api/chat/stream"), { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ message, sessionId, image }) });
       if (!resp.ok || !resp.body) {
         const data = await resp.json().catch(() => ({}));
@@ -1246,7 +1267,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderLearning() {
     learning.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch("/api/learning")).json();
+      const data = await (await fetch(apiUrl("/api/learning"))).json();
       const rows = data.learning || [];
       if (!rows.length) { learning.replaceChildren(textElement("div", "meta", "No convention records listed. This view lists stored convention-tagged or procedural records; it does not report later use.")); return; }
       learning.replaceChildren();
@@ -1264,7 +1285,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderShip() {
     ship.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const s = (await (await fetch("/api/ship")).json()).ship;
+      const s = (await (await fetch(apiUrl("/api/ship"))).json()).ship;
       ship.replaceChildren();
       const head = document.createElement("div"); head.className = "meta";
       head.append(document.createTextNode("Release readiness: "), textElement("span", s.ready ? "pass" : "fail", s.decision), document.createTextNode(" — promotion is fail-closed."));
@@ -1293,7 +1314,7 @@ function renderWebChatPage(model: string, nonce: string): string {
       if (!cases.length) return;
       go.disabled = true; out.replaceChildren(textElement("div", "meta", "running…"));
       try {
-        const data = (await (await fetch("/api/eval", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases }) })).json()).eval;
+        const data = (await (await fetch(apiUrl("/api/eval"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ cases }) })).json()).eval;
         out.replaceChildren();
         const head = document.createElement("div"); head.className = "meta"; head.textContent = webDisplayText("Scorecard: " + data.passed + "/" + data.total + " passed.");
         out.appendChild(head);
@@ -1313,7 +1334,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderHome() {
     home.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const o = (await (await fetch("/api/overview")).json()).overview;
+      const o = (await (await fetch(apiUrl("/api/overview"))).json()).overview;
       home.replaceChildren();
       const head = document.createElement("div"); head.className = "meta"; head.textContent = webDisplayText(o.agent + " · model " + o.model + " · sandbox " + o.safety.sandbox + " · approval " + o.safety.approval);
       home.appendChild(head);
@@ -1335,7 +1356,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderSafety() {
     safety.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const p = (await (await fetch("/api/posture")).json()).posture;
+      const p = (await (await fetch(apiUrl("/api/posture"))).json()).posture;
       safety.replaceChildren();
       const head = document.createElement("div"); head.className = "meta"; head.textContent = "Protection posture — visible by default. How much this agent can do, and where it is stopped.";
       safety.appendChild(head);
@@ -1354,7 +1375,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderTools() {
     tools.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch("/api/tools")).json();
+      const data = await (await fetch(apiUrl("/api/tools"))).json();
       const rows = data.tools || [];
       if (!rows.length) { tools.replaceChildren(textElement("div", "meta", "No tools available.")); return; }
       tools.replaceChildren();
@@ -1373,7 +1394,7 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderMemory() {
     memory.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch("/api/memory")).json();
+      const data = await (await fetch(apiUrl("/api/memory"))).json();
       const rows = data.memory || [];
       if (!rows.length) { memory.replaceChildren(textElement("div", "meta", "Nothing remembered yet. Chat a little, then come back — Omega remembers within a session (governed, fail-closed).")); return; }
       memory.replaceChildren();
@@ -1398,12 +1419,12 @@ function renderWebChatPage(model: string, nonce: string): string {
   async function renderTraces() {
     trace.replaceChildren(textElement("div", "meta", "loading…"));
     try {
-      const data = await (await fetch("/api/traces")).json();
+      const data = await (await fetch(apiUrl("/api/traces"))).json();
       const rows = data.traces || [];
       // Organ activity (read-only): context-rot self-correction observed across the run log.
       let organHead = "";
       try {
-        const organs = (await (await fetch("/api/organs")).json()).organs;
+        const organs = (await (await fetch(apiUrl("/api/organs"))).json()).organs;
         const cr = organs && organs.contextRot;
         if (cr && cr.total) organHead = "Organs: context-rot caught " + cr.total + " rotten tool-result(s) across " + cr.runsAffected + " run(s) — the agent's self-correction, observed live.";
       } catch (e) { /* organs view is best-effort; never blocks the trace list */ }
@@ -1713,10 +1734,18 @@ import { regExpReplace } from "./own-fields.js";
  */
 /** The one-time address works once, and only for 10 minutes after the server starts. */
 const LAUNCH_ADDRESS_TTL_MS = 10 * 60_000;
+/** Browser session cookies expire after 8 hours instead of remaining valid for the process lifetime (OME-1960). */
+const BROWSER_SESSION_TTL_MS = 8 * 60 * 60_000;
 function webSessionGate(portOf: () => number) {
-  // Browsers share cookies across the ports of one host: the port in the name keeps two servers' sessions apart.
+  // Browsers share cookies across the ports of one host: scope the browser cookie to a per-start
+  // unguessable path (`/api/s/<scope>/`) so sibling `127.0.0.1:<port>` servers never receive it,
+  // mint a fresh time-bounded session on launch exchange, and never accept the cookie as Bearer (OME-1960).
   const name = () => `omega_web_session_${String(portOf())}`;
-  const session = randomBytes(32).toString("base64url");
+  const pathScope = randomBytes(16).toString("base64url");
+  const apiPrefix = `/api/s/${pathScope}`;
+  const cookiePath = `${apiPrefix}/`;
+  const handleSession = randomBytes(32).toString("base64url");
+  let browserSession: { readonly value: string; readonly expiresAt: number } | undefined;
   const launchToken = randomBytes(32).toString("base64url");
   let launch: string | undefined = launchToken;
   const issuedAt = Date.now();
@@ -1735,24 +1764,38 @@ function webSessionGate(portOf: () => number) {
   };
   return {
     launchToken,
-    cookie: () => `${name()}=${session}`,
+    apiPrefix,
+    cookie: () => `${name()}=${handleSession}`,
     /** True when the request was answered here: a launch exchange, or a refused /api/ request. */
     answer(req: import("node:http").IncomingMessage, url: URL, res: import("node:http").ServerResponse): boolean {
       if (req.method === "GET" && url.pathname === "/" && url.searchParams.has("token")) {
         if (!sameSecret(url.searchParams.get("token") ?? "", launchToken)) return refuse(req, res);
         if (launch === undefined || Date.now() - issuedAt > LAUNCH_ADDRESS_TTL_MS) return spent(req, res);
         launch = undefined;
+        const minted = randomBytes(32).toString("base64url");
+        browserSession = { value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS };
         // Secure only tightens: set it when the request came over https, or a proxy in front says it did.
         const https = (req.socket as { encrypted?: boolean }).encrypted === true ||
           String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase() === "https";
+        const maxAge = Math.floor(BROWSER_SESSION_TTL_MS / 1000);
         res.writeHead(303, { location: "/", "cache-control": "no-store", "referrer-policy": "no-referrer",
-          "set-cookie": `${name()}=${session}; HttpOnly; SameSite=Strict; Path=/${https ? "; Secure" : ""}` });
+          "set-cookie": `${name()}=${minted}; HttpOnly; SameSite=Strict; Path=${cookiePath}; Max-Age=${String(maxAge)}${https ? "; Secure" : ""}` });
         res.end();
         return true;
       }
       if (!url.pathname.startsWith("/api/")) return false;
-      const offered = webSessionOf(req, name());
-      return offered !== undefined && sameSecret(offered, session) ? false : refuse(req, res);
+      // Never accept cookie values via Authorization: Bearer (OME-1960).
+      const offered = webSessionCookieOf(req, name());
+      if (offered === undefined) return refuse(req, res);
+      if (url.pathname.startsWith(cookiePath)) {
+        const activeBrowser = browserSession !== undefined && Date.now() <= browserSession.expiresAt && sameSecret(offered, browserSession.value);
+        const activeHandle = sameSecret(offered, handleSession);
+        if (!activeBrowser && !activeHandle) return refuse(req, res);
+        url.pathname = `/api/${url.pathname.slice(cookiePath.length)}`;
+        return false;
+      }
+      // Unscoped `/api/*` accepts only the in-process handle cookie, never a browser cookie minted for `cookiePath`.
+      return sameSecret(offered, handleSession) ? false : refuse(req, res);
     }
   };
 }
@@ -1762,10 +1805,8 @@ function sameSecret(offered: string, expected: string): boolean {
   return timingSafeEqual(createHash("sha256").update(offered).digest(), createHash("sha256").update(expected).digest());
 }
 
-/** The session a request offers: a Bearer token, else the session cookie. */
-function webSessionOf(req: import("node:http").IncomingMessage, cookieName: string): string | undefined {
-  const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
-  if (bearer !== undefined) return bearer;
+/** The session cookie a request offers (never reads Authorization: Bearer). */
+function webSessionCookieOf(req: import("node:http").IncomingMessage, cookieName: string): string | undefined {
   for (const part of (req.headers.cookie ?? "").split(";")) {
     const at = part.indexOf("=");
     if (at > 0 && part.slice(0, at).trim() === cookieName) return part.slice(at + 1).trim();

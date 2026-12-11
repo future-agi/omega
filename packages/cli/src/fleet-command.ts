@@ -152,6 +152,12 @@ async function runList(args: readonly string[], io: FleetCommandIo): Promise<num
     printSubcommandHelp(io, "list");
     return 0;
   }
+  const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--status"]);
+  const extraPos = firstPositional(args, valueFlags);
+  if (extraPos !== undefined) {
+    writeErr(io, `Unexpected argument "${extraPos}" for \`omega fleet list\`.\n`);
+    return 2;
+  }
   const ctx = resolveContext(args, io);
   const status = flagValue(args, "--status");
   const query = compactQuery({ status });
@@ -677,26 +683,50 @@ async function runRewindOrFork(verb: "rewind" | "fork", args: readonly string[],
 
 async function runApprovals(args: readonly string[], io: FleetCommandIo): Promise<number> {
   const [action, ...tail] = args;
-  if (action === "approve") return runApprove(tail, io);
-  if (action === "reject" || action === "deny") return runReject(tail, io);
   if (action === "list") return runApprovalsList(tail, io);
+  if (action === "approve") {
+    writeErr(
+      io,
+      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
+    );
+    return 2;
+  }
+  if (action === "reject" || action === "deny") {
+    writeErr(
+      io,
+      `Usage error: \`omega fleet approvals ${action} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
+    );
+    return 2;
+  }
   if (wantsHelp(args)) {
     printSubcommandHelp(io, "approvals");
     return 0;
   }
   const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--conversation", "--run", "--status", "--state", "--reason", "--edit", "--idempotency-key"]);
   const pos = firstPositional(args, valueFlags);
-  if (pos === "approve" || pos === "reject" || pos === "deny" || pos === "list") {
+  if (pos === "list") {
     const idx = args.indexOf(pos);
     const rest = args.filter((_, i) => i !== idx);
-    if (pos === "approve") return runApprove(rest, io);
-    if (pos === "reject" || pos === "deny") return runReject(rest, io);
     return runApprovalsList(rest, io);
+  }
+  if (pos === "approve") {
+    writeErr(
+      io,
+      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
+    );
+    return 2;
+  }
+  if (pos === "reject" || pos === "deny") {
+    writeErr(
+      io,
+      `Usage error: \`omega fleet approvals ${pos} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
+    );
+    return 2;
   }
   if (pos !== undefined) {
     writeErr(
       io,
-      `Unknown approvals action "${pos}". Usage: omega fleet approvals [list | approve <approvalId> | reject <approvalId> --reason <text>] [options]\n`
+      `Unknown approvals action "${pos}". Usage: omega fleet approvals [list] [options] — to decide an approval use \`omega fleet approve <approvalId>\` or \`omega fleet reject <approvalId> --reason <text>\`.\n`
     );
     return 2;
   }

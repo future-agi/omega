@@ -19,6 +19,8 @@ from urllib.parse import parse_qs, unquote
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from omega_bridge._parent_watch import watch_parent
 watch_parent()
+from omega_bridge._orjson_compat import ensure_orjson
+ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store
 from omega_bridge.registry import (ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value,
                                    load_adapters, recover_checkpoint_rollbacks, state_parts, supports_native_replay, supports_pending_interrupts, supports_thread_copy, supports_thread_fork, ThreadForkRefused,
@@ -296,6 +298,53 @@ def raw_json_field_size(text, name):
 # A thread seed body: up to 128 updates of up to 1 MiB of values each, capped at a stated hard maximum (64 MiB).
 SEED_BODY_MAX = 64 * 1048576
 
+
+_SECRET_ENV_NAME_RE = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", re.IGNORECASE)
+_SECRET_VALUE_PATTERNS = (
+    re.compile(r"\b(?:sk-(?:ant-|proj-|or-|agentcc-)?[A-Za-z0-9._-]{8,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b"),
+    re.compile(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}"),
+    re.compile(r"(?i)\b(api[_-]?key|token|secret|password|passwd|authorization)\s*([=:])\s*([^\s,'\"&;}{]{4,})"),
+)
+_BRIDGE_ERROR_FRAME_MAX = 300
+
+
+def _mask_secrets(text):
+    masked = " ".join(str(text).splitlines()).strip()
+    masked = re.sub(r"[\x00-\x1f\x7f]", " ", masked)
+    for name, value in os.environ.items():
+        if value and len(value) >= 8 and _SECRET_ENV_NAME_RE.search(name):
+            masked = masked.replace(value, "[REDACTED]")
+    masked = _SECRET_VALUE_PATTERNS[0].sub("[REDACTED]", masked)
+    masked = _SECRET_VALUE_PATTERNS[1].sub(r"\1 [REDACTED]", masked)
+    masked = _SECRET_VALUE_PATTERNS[2].sub(r"\1\2[REDACTED]", masked)
+    return masked
+
+
+def _format_exception_detail(exc, max_len=500):
+    cls = type(exc).__name__
+    body = _mask_secrets(str(exc))
+    detail = f"{cls}: {body}" if body else cls
+    if len(detail) > max_len:
+        detail = detail[: max_len - 3] + "..."
+    return detail
+
+
+def _format_failure_message(prefix, exc):
+    detail = _format_exception_detail(exc, max_len=_BRIDGE_ERROR_FRAME_MAX)
+    full = f"{prefix}: {detail}" if detail else prefix
+    if len(full) > _BRIDGE_ERROR_FRAME_MAX:
+        return full[: _BRIDGE_ERROR_FRAME_MAX - 3] + "..."
+    return full
+
+
+def _log_execution_error(entry_id, run_id, exc):
+    try:
+        detail = _format_exception_detail(exc, max_len=500)
+        sys.stderr.write(f"omega-bridge: {entry_id} ({run_id}) failed: {detail}\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -378,8 +427,23 @@ class Handler(BaseHTTPRequestHandler):
             terminal = ("cancelled", {})
         except (BrokenPipeError, ConnectionResetError):
             terminal = None
-        except Exception:
-            terminal = failure
+        except Exception as exc:
+            _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc)
+            with CONTROL:
+                was_cancelled = bool(record["requested"])
+            prefix = "Callable execution failed" if explicit else "Adapter execution failed"
+            if was_cancelled:
+                terminal = failure
+            elif isinstance(exc, ModuleNotFoundError) and exc.name:
+                terminal = ("error", {
+                    "message": f"{prefix}: missing Python dependency '{exc.name}'",
+                    "code": "missing_dependency",
+                })
+            else:
+                terminal = ("error", {
+                    "message": _format_failure_message(prefix, exc),
+                    "code": "callable_failed" if explicit else "adapter_failed",
+                })
         finally:
             with CONTROL:
                 if record["requested"] and terminal is not None and terminal[0] != "error":
@@ -388,7 +452,9 @@ class Handler(BaseHTTPRequestHandler):
             if stream is not None:
                 try:
                     await stream.aclose()
-                except (Exception, asyncio.CancelledError):
+                except (Exception, asyncio.CancelledError) as exc:
+                    if isinstance(exc, Exception):
+                        _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc)
                     terminal = failure
         if (terminal is not None and terminal[0] == "interrupt" and terminal[1].get("kept") == "paused"
                 and body["threadId"] is None and not explicit):

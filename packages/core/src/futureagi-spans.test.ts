@@ -134,8 +134,8 @@ describe("span shape", () => {
     expect(Number(root.endTimeUnixNano)).toBeGreaterThan(Number(root.startTimeUnixNano));
   });
 
-  it("puts the run's input, output, agent and identity on the AGENT span", () => {
-    const root = attrs(spansOf(oneRun())[0]!.attributes);
+  it("puts the run's input, output, agent and identity on the AGENT span when captureContent is true", () => {
+    const root = attrs(spansOf(oneRun(), { captureContent: true })[0]!.attributes);
     expect(root).toMatchObject({
       "gen_ai.agent.id": "order-desk",
       "gen_ai.agent.name": "Order desk",
@@ -147,8 +147,8 @@ describe("span shape", () => {
     expect(String(root["input.value"])).toContain("Where is order A-1042?");
   });
 
-  it("puts messages, model, provider, parameters and token counts on the LLM span", () => {
-    const llm = attrs(spansOf(oneRun())[1]!.attributes);
+  it("puts messages, model, provider, parameters and token counts on the LLM span when captureContent is true", () => {
+    const llm = attrs(spansOf(oneRun(), { captureContent: true })[1]!.attributes);
     expect(llm).toMatchObject({
       "llm.model_name": "gpt-4o-mini",
       "llm.provider": "openai",
@@ -166,7 +166,7 @@ describe("span shape", () => {
     });
     expect(JSON.parse(String(llm["llm.invocation_parameters"]))).toEqual({ temperature: 0.2, max_tokens: 512 });
     expect(JSON.parse(String(llm["input.value"]))).toHaveLength(2);
-    const last = attrs(spansOf(oneRun())[3]!.attributes);
+    const last = attrs(spansOf(oneRun(), { captureContent: true })[3]!.attributes);
     expect(last["llm.token_count.total"]).toBe(68);
     expect(last["output.value"]).toBe("Order A-1042 has shipped.");
   });
@@ -194,8 +194,8 @@ describe("span shape", () => {
     expect(plain).not.toHaveProperty("llm.provider");
   });
 
-  it("puts the tool's name, description, arguments and result on the TOOL span", () => {
-    const tool = attrs(spansOf(oneRun())[2]!.attributes);
+  it("puts the tool's name, description, arguments and result on the TOOL span when captureContent is true", () => {
+    const tool = attrs(spansOf(oneRun(), { captureContent: true })[2]!.attributes);
     expect(tool).toMatchObject({ "tool.name": "lookup_order", "tool.description": "Look up an order by its id." });
     expect(JSON.parse(String(tool["input.value"]))).toMatchObject({ orderId: "A-1042" });
     expect(JSON.parse(String(tool["output.value"]))).toEqual({ orderId: "A-1042", status: "shipped" });
@@ -211,7 +211,7 @@ describe("span shape", () => {
       event("tool.finished", { name: "read_file", callId: "call_a", ok: true }, { result: "CONTENT-OF-A" }),
       event("run.finished", {}, { output: "done" })
     ];
-    const tools = spansOf(events).map((span) => attrs(span.attributes)).filter((span) => span["fi.span.kind"] === "TOOL");
+    const tools = spansOf(events, { captureContent: true }).map((span) => attrs(span.attributes)).filter((span) => span["fi.span.kind"] === "TOOL");
     const byCall = Object.fromEntries(tools.map((tool) => [String(tool["omega.tool.call_id"]), tool]));
     expect(JSON.parse(String(byCall.call_a!["input.value"]))).toEqual({ path: "/a" });
     expect(JSON.parse(String(byCall.call_a!["output.value"]))).toBe("CONTENT-OF-A");
@@ -227,6 +227,15 @@ describe("span shape", () => {
 });
 
 describe("content switch", () => {
+  it("omits prompt, answer and tool payload by default when captureContent is omitted", () => {
+    const spans = spansOf(oneRun());
+    const body = JSON.stringify(spans);
+    expect(body).not.toContain("Where is order");
+    expect(body).not.toContain("shipped");
+    expect(body).not.toContain("input.value");
+    expect(body).not.toContain("llm.input_messages");
+  });
+
   it("drops every prompt, answer and tool payload when captureContent is false, and keeps the counts", () => {
     const spans = spansOf(oneRun(), { captureContent: false });
     const body = JSON.stringify(spans);
@@ -276,7 +285,7 @@ describe("content switch: free text outside the content fields", () => {
   });
 
   it("sends them, redacted, when captureContent is on", () => {
-    const spans = spansOf(failingRun());
+    const spans = spansOf(failingRun(), { captureContent: true });
     const body = JSON.stringify(spans);
     expect(body).not.toContain(googleKey);
     const llm = attrs(spans[1]!.attributes);
@@ -289,11 +298,11 @@ describe("content switch: free text outside the content fields", () => {
 describe("redaction", () => {
   it("removes secret shapes, secret-named fields and exact secret values before anything is encoded", () => {
     const secret = "sk-abcdefghijklmnopqrstuvwx";
-    const body = JSON.stringify(toFutureAgiTraceRequest(oneRun(secret)));
+    const body = JSON.stringify(toFutureAgiTraceRequest(oneRun(secret), { captureContent: true }));
     expect(body).not.toContain(secret);
     expect(body).not.toContain("plain-secret-value");
     expect(body).toContain("[redacted]");
-    const exact = JSON.stringify(toFutureAgiTraceRequest(oneRun(), { secretValues: ["has shipped"] }));
+    const exact = JSON.stringify(toFutureAgiTraceRequest(oneRun(), { captureContent: true, secretValues: ["has shipped"] }));
     expect(exact).not.toContain("has shipped");
   });
 
@@ -306,7 +315,7 @@ describe("redaction", () => {
       event("run.started", { agentId: "a" }, { agentName: "A", input: head + tail }),
       event("run.finished", {}, { output: "done" })
     ];
-    const input = String(attrs(spansOf(events, { maxValueChars: 1_000 })[0]!.attributes)["input.value"]);
+    const input = String(attrs(spansOf(events, { captureContent: true, maxValueChars: 1_000 })[0]!.attributes)["input.value"]);
     expect(input).not.toContain(secretLike.slice(0, 12));
     const redactedBy = secretLike.length - "[redacted]".length;
     expect(input).toContain(`[truncated ${String(head.length + tail.length - redactedBy - 1_000)} chars]`);
@@ -318,7 +327,7 @@ describe("redaction", () => {
       event("run.started", { agentId: "a" }, { agentName: "A", input: `${"x".repeat(900)}${pem}` }),
       event("run.finished", {}, { output: "done" })
     ];
-    const input = String(attrs(spansOf(events, { maxValueChars: 1_000 })[0]!.attributes)["input.value"]);
+    const input = String(attrs(spansOf(events, { captureContent: true, maxValueChars: 1_000 })[0]!.attributes)["input.value"]);
     expect(input).not.toContain("BEGIN PRIVATE KEY");
     expect(input).not.toContain("MMMM");
   });
@@ -328,7 +337,7 @@ describe("redaction", () => {
       event("run.started", { agentId: "a" }, { agentName: "A", input: "x".repeat(5_000) }),
       event("run.finished", {}, { output: "done" })
     ];
-    const root = attrs(spansOf(events, { maxValueChars: 1_000 })[0]!.attributes);
+    const root = attrs(spansOf(events, { captureContent: true, maxValueChars: 1_000 })[0]!.attributes);
     expect(String(root["input.value"]).length).toBeLessThan(1_100);
     expect(String(root["input.value"])).toContain("[truncated 4000 chars]");
   });
@@ -353,7 +362,7 @@ describe("a long run", () => {
   }
 
   it("keeps each model span's history to the system prompt and the newest messages, so the body grows with turns, not turns squared", () => {
-    const requests = encodeFutureAgiTrace(longRun(60, 100_000));
+    const requests = encodeFutureAgiTrace(longRun(60, 100_000), { captureContent: true });
     const bytes = requests.reduce((sum, request) => sum + request.body.length, 0);
     // Every message whole would be ~32 MB; 60 spans of at most 4 x 16,000 characters of history is ~6 MB.
     expect(bytes).toBeLessThan(10_000_000);
@@ -369,7 +378,7 @@ describe("a long run", () => {
   });
 
   it("sends a short history whole, with no omitted count", () => {
-    const first = spansOf(longRun(2, 100)).map((span) => attrs(span.attributes)).filter((span) => span["fi.span.kind"] === "LLM");
+    const first = spansOf(longRun(2, 100), { captureContent: true }).map((span) => attrs(span.attributes)).filter((span) => span["fi.span.kind"] === "LLM");
     expect(first[1]!["llm.input_messages.3.message.role"]).toBe("tool");
     expect(first[1]).not.toHaveProperty("omega.llm.input_messages.omitted");
   });

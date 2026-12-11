@@ -13,7 +13,7 @@ if (!process.env.OPENAI_API_KEY) {
 }
 
 const speech = createOmegaOpenAISpeechProvider({
-  baseUrl: "https://api.openai.com/v1",
+  baseUrl: process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1",
   apiKey: process.env.OPENAI_API_KEY,
   speechModel: "gpt-4o-mini-tts",
   transcribeModel: "gpt-4o-mini-transcribe",

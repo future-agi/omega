@@ -223,7 +223,7 @@ export function isCodeReadingStdinProgram(programOrLine: string): boolean {
  * Checked against command arguments and shell lines so vault access never rates `low`.
  */
 const OMEGA_VAULT_COMMAND_PATTERN =
-  /(?:(?:~|\$HOME|\$\{HOME\}|\/(?:Users|home)\/[^/\s"'`]+)\/\.omega(?:\/|$|\s|["'`])|\$OMEGA_HOME\b|\$\{OMEGA_HOME\}|(?:^|[\s/"'`])\.omega\/(?:auth\.json|connect\.json|profiles\/|[^/\s"'`]*(?:key|secret|token|hmac)[^/\s"'`]*))/i;
+  /(?:(?:~|\$HOME|\$\{HOME\}|\/(?:Users|home)\/[^/\s"'`]+)\/(?:\.omega|\.config\/omega)(?:\/|$|\s|["'`])|\$OMEGA_HOME\b|\$\{OMEGA_HOME\}|\$XDG_CONFIG_HOME\/omega(?:\/|$|\s|["'`])|\$\{XDG_CONFIG_HOME\}\/omega(?:\/|$|\s|["'`])|(?:^|[\s/"'`])\.config\/omega\/hub\.json\b|(?:^|[\s/"'`])\.omega\/(?:auth\.json|connect\.json|profiles\/|[^/\s"'`]*(?:key|secret|token|hmac)[^/\s"'`]*))/i;
 
 const PEER_CREDENTIAL_VAULT_PATTERN =
   /(?:~|\$HOME|\$\{HOME\}|\/(?:Users|home)\/[^/\s"'`]+)\/(?:\.codex\/auth\.json|\.claude\/\.credentials\.json|\.config\/(?:anthropic|openai|configstore|gcloud|gh|op)|\.vault-token|\.pgpass|\.ssh(?:\/|$)|\.aws(?:\/|$)|\.gnupg(?:\/|$)|\.netrc\b|\.git-credentials\b|\.kube(?:\/|$)|\.docker\/config\.json|\.npmrc\b|\.pypirc\b|\.cargo\/credentials(?:\.toml)?\b|\.azure(?:\/|$)|\.terraform\.d(?:\/|$)|Library\/Keychains(?:\/|$))/i;

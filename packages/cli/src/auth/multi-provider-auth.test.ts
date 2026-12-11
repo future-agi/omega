@@ -312,7 +312,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(maskSecret("short")).toBe("••••••••");
   });
 
-  it("renders `/subscribe` canonical Pricing V2 plans (Developer $0 · Team $99/mo · Business $499/mo · Enterprise Custom, 0% model markup, active vCPU-only billing) and `/model` subscription backing badges", async () => {
+  it("renders `/subscribe` canonical Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr, 0% model markup, active vCPU-only billing) and `/model` subscription backing badges", async () => {
     const env = makeEnv();
     saveGatewayAuth(
       {
@@ -339,9 +339,10 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subOut).toContain("Developer");
     expect(subOut).toContain("$0");
     expect(subOut).toContain("Team");
-    expect(subOut).toContain("$99/mo");
+    expect(subOut).toContain("$29/mo ($312/yr)");
     expect(subOut).toContain("Business");
-    expect(subOut).toContain("$499/mo");
+    expect(subOut).toContain("$150/mo ($1,620/yr)");
+    expect(subOut).toContain("from $30K/yr");
     expect(subOut).toContain("Enterprise");
     expect(subOut).toContain("Custom");
     expect(subOut).toContain("0% model markup");
@@ -377,9 +378,10 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
       ).lastFrame() ?? ""
     );
     expect(subFrame).toContain("Developer");
-    expect(subFrame).toContain("$99/mo");
+    expect(subFrame).toContain("$29/mo ($312/yr)");
     expect(subFrame).toContain("Business");
-    expect(subFrame).toContain("$499/mo");
+    expect(subFrame).toContain("$150/mo ($1,620/yr)");
+    expect(subFrame).toContain("from $30K/yr");
     expect(subFrame).toContain("0% model markup");
     expect(subFrame).toContain("Active vCPU-only billing");
     expect(subFrame).toContain("$0.048/vCPU-h");

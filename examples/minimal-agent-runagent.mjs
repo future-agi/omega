@@ -7,7 +7,8 @@ import { runAgent, tool } from "@omega/core";
 import { createOmegaChatModelProvider } from "../packages/model-chat-provider/dist/index.js";
 
 if (!process.env.OPENAI_API_KEY) { console.error("OPENAI_API_KEY is not set: this example calls the OpenAI API. Export it and re-run."); process.exit(2); }
-const provider = createOmegaChatModelProvider({ id: "openai", model: "gpt-4o-mini", baseUrl: "https://api.openai.com/v1", apiKey: process.env.OPENAI_API_KEY });
+const baseUrl = process.env.OPENAI_BASE_URL ?? process.env.OMEGA_MODEL_BASE_URL ?? "https://api.openai.com/v1";
+const provider = createOmegaChatModelProvider({ id: "openai", model: process.env.OMEGA_MODEL ?? "gpt-4o-mini", baseUrl, apiKey: process.env.OPENAI_API_KEY });
 const getPrice = tool({ name: "get_price", description: "Unit price of an item.", inputSchema: { item: "string" }, execute: ({ item }) => ({ price: item === "widget" ? 10 : 7.5 }) });
 const add = tool({ name: "add", description: "Add two numbers.", inputSchema: { a: "number", b: "number" }, execute: ({ a, b }) => ({ sum: Number(a) + Number(b) }) });
 const applyTax = tool({ name: "apply_tax", description: "Apply a tax percentage.", inputSchema: { amount: "number", rate_percent: "number" }, execute: ({ amount, rate_percent }) => ({ total: Number(amount) * (1 + Number(rate_percent) / 100) }) });

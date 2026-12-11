@@ -240,9 +240,42 @@ test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citatio
   assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
 });
 
-test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with zero unsubstantiated #1 or superhuman claims", () => {
+test("OME-1650: README uses honest sealed Dec-2026 single-model benchmarks with per-row labels and zero unverified ranking claims", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  assert.doesNotMatch(readme, /14 full-suite|#1\b|statistically superhuman/i);
+  // Reject any bare ranking / superhuman claim anywhere in README.md unless paired on the same line with a public URL AND explicit unverified disclaimer
+  const rankingPattern = /\b(?:14\s+full-suite|no\.?\s*1\b|number\s+1\b|ranks?\s+(?:first|#1|no\.?\s*1)|statistically\s+superhuman)\b|#1\b/i;
+  for (const [idx, line] of readme.split(/\r?\n/u).entries()) {
+    if (rankingPattern.test(line)) {
+      const hasPublicUrl = /https?:\/\/\S+/i.test(line);
+      const hasUnverifiedLabel = /not independently audited|internal evaluation|unverified/i.test(line);
+      assert.ok(
+        hasPublicUrl && hasUnverifiedLabel,
+        `README.md:${idx + 1} makes an unlabelled or unlinked ranking claim: ${line.trim()}`
+      );
+    }
+  }
+  // Every data row in the sealed internal evaluations table must carry an explicit per-row label (or public archive link)
+  const sealedStart = readme.indexOf("Sealed internal evaluations");
+  assert.ok(sealedStart !== -1, "README.md must contain the Sealed internal evaluations section");
+  const sealedSection = readme.slice(sealedStart, readme.indexOf("\n## ", sealedStart + 1));
+  const tableRows = sealedSection
+    .split(/\r?\n/u)
+    .filter(
+      (line) =>
+        line.startsWith("|") &&
+        !line.startsWith("| ---") &&
+        !line.startsWith("|---") &&
+        !line.startsWith("| Domain") &&
+        !line.startsWith("| Benchmark") &&
+        !line.startsWith("| Suite")
+    );
+  assert.ok(tableRows.length >= 6, `Expected >= 6 sealed evaluation table rows, found ${tableRows.length}`);
+  for (const row of tableRows) {
+    assert.ok(
+      /not independently audited|internal evaluation|https?:\/\/\S+/i.test(row),
+      `Sealed benchmark table row lacks a per-row unverified label or public artifact URL: ${row}`
+    );
+  }
   for (const required of [
     "claude-opus-5-5",
     "48/66",

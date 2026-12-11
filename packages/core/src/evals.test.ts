@@ -510,3 +510,39 @@ describe("EvalRunner when a case's run throws", () => {
     expect(trace.events.map((event) => event.kind)).not.toContain("eval.case.finished");
   });
 });
+
+describe("output.contains judge feedback includes expected text (OME-2004)", () => {
+  const sampleOutput: RunOutput = {
+    id: "run_contains",
+    agentId: "agent_contains",
+    sessionId: "session_contains",
+    content: "The deployment uses port 8080.",
+    messages: [],
+    toolResults: [],
+    learningItems: [],
+    memoriesWritten: [],
+    traceId: "trace_contains"
+  };
+
+  it("includes missing expected text in reason and metadata so optimize/learning loops can learn", () => {
+    const failed = evaluateJudge({ kind: "output.contains", params: { text: "42901" } }, sampleOutput, []);
+    expect(failed.passed).toBe(false);
+    expect(failed.reason).toContain("Output contained 0/1 expected text fragment(s).");
+    expect(failed.reason).toContain('Missing expected text: "42901".');
+    expect(failed.metadata).toMatchObject({ expected: ["42901"], matches: [], missing: ["42901"] });
+
+    const partial = evaluateJudge({ kind: "output.contains", params: { all: ["8080", "TLS 1.3"] } }, sampleOutput, []);
+    expect(partial.passed).toBe(false);
+    expect(partial.reason).toContain('Missing expected text: "TLS 1.3".');
+    expect(partial.reason).not.toContain('"8080"');
+
+    const anyFailed = evaluateJudge({ kind: "output.contains", params: { any: ["alpha", "beta"] } }, sampleOutput, []);
+    expect(anyFailed.passed).toBe(false);
+    expect(anyFailed.reason).toContain('Expected any of: "alpha", "beta".');
+
+    const anyPassed = evaluateJudge({ kind: "output.contains", params: { any: ["8080", "beta"] } }, sampleOutput, []);
+    expect(anyPassed.passed).toBe(true);
+    expect(anyPassed.reason).toContain('Matched expected text: "8080".');
+    expect(anyPassed.reason).not.toContain("Missing");
+  });
+});

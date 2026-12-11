@@ -49,13 +49,14 @@ export interface FutureAgiTracingConfig {
   readonly url: string;
   /** `FI_PROJECT_NAME` when set and not blank. Otherwise each trace is named after its agent. */
   readonly projectName: string | undefined;
-  /** False when `OMEGA_FI_CAPTURE_CONTENT` is `false`, `0`, `off`, `no` or `disabled`. */
+  /** True only when `OMEGA_FI_CAPTURE_CONTENT` is explicitly `true`, `1`, `on`, `yes` or `enabled`. Defaults to `false`. */
   readonly captureContent: boolean;
   /** The deployment this process serves, from `OMEGA_DEPLOY_*` and `OMEGA_RUN_SOURCE`; absent outside one. */
   readonly deployment?: DeploymentIdentity;
 }
 
 const OFF_VALUES = new Set(["off", "false", "0", "no", "disabled"]);
+const ON_VALUES = new Set(["on", "true", "1", "yes", "enabled"]);
 
 /**
  * Reads the Future AGI tracing configuration from the environment.
@@ -76,7 +77,7 @@ export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgi
     secretKey,
     url: futureAgiTracesUrl(env.FI_TRACES_URL?.trim() || env.FI_BASE_URL),
     projectName: projectName ? projectName : undefined,
-    captureContent: !OFF_VALUES.has((env.OMEGA_FI_CAPTURE_CONTENT ?? "").trim().toLowerCase()),
+    captureContent: ON_VALUES.has((env.OMEGA_FI_CAPTURE_CONTENT ?? "").trim().toLowerCase()),
     ...(deployment !== undefined ? { deployment } : {})
   };
 }

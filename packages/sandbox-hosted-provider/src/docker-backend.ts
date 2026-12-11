@@ -555,7 +555,7 @@ export function createDockerBackend(options: DockerBackendOptions = {}): HostedB
           transitionEpochSec: Math.floor(Date.now() / 1000),
           resizeDurationMs: Date.now() - started,
           statePreserved: true,
-          hourlyRateUsd: Math.round((nextCpu * 0.048 + (nextMem / 1024) * 0.015) * 1_000_000) / 1_000_000
+          hourlyRateUsd: Math.round((nextCpu * 0.048) * 1_000_000) / 1_000_000
         };
       });
     },

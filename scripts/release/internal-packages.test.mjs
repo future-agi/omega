@@ -96,8 +96,8 @@ test("the CLI reaches the managed client through its own dependency, and the SDK
   assert.equal(cli.dependencies["@omega/managed-client"], "workspace:*");
   assert.equal(cli.dependencies["@omega/sdk"], undefined, "the CLI's only use of @omega/sdk was the managed client");
   const sdk = json("packages/sdk/package.json");
-  // "./react" is the SDK's own React stream entry (useStream), not the managed client.
-  assert.deepEqual(Object.keys(sdk.exports), [".", "./react"]);
+  // "./react" and "./langgraph" are the SDK's own public subpaths, not the managed client.
+  assert.deepEqual(Object.keys(sdk.exports), [".", "./react", "./langgraph"]);
   const client = json("packages/managed-client/package.json");
   assert.deepEqual(Object.keys(client.exports), [".", "./client", "./approval-callback"]);
 });

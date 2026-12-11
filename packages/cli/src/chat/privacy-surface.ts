@@ -137,7 +137,9 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
           "  Trace export you configured:",
           `    · Future AGI tracing every run's trace${tracing.captureContent ? ", with prompts, answers and tool input/output (redacted)" : " (no prompt or tool content)"}`,
           `                       contacts: ${tracing.url}`,
-          "                       off: OMEGA_FI_TRACING=off · content only: OMEGA_FI_CAPTURE_CONTENT=false",
+          tracing.captureContent
+            ? "                       off: OMEGA_FI_TRACING=off · content off: OMEGA_FI_CAPTURE_CONTENT=false"
+            : "                       off: OMEGA_FI_TRACING=off · content opt-in: OMEGA_FI_CAPTURE_CONTENT=true",
           ""
         ]),
     "  Automatic network checks (they send none of your sessions, files or prompts):",
@@ -241,7 +243,9 @@ function traceExportJson(tracing: FutureAgiTracingConfig | undefined): { readonl
         when: "every run, while FI_API_KEY and FI_SECRET_KEY are set",
         contacts: tracing.url,
         sendsUserData: tracing.captureContent,
-        optOut: "OMEGA_FI_TRACING=off (content only: OMEGA_FI_CAPTURE_CONTENT=false)"
+        optOut: tracing.captureContent
+          ? "OMEGA_FI_TRACING=off (content only: OMEGA_FI_CAPTURE_CONTENT=false)"
+          : "OMEGA_FI_TRACING=off (content opt-in: OMEGA_FI_CAPTURE_CONTENT=true)"
       }
     ]
   };

@@ -127,7 +127,9 @@ function chatSandboxHostCause(report: SandboxNetworkNoneHostReport): string {
 /** What happens to the project's shell commands on this host, as the line's middle clause. */
 export function chatProjectSandboxOutcome(project: ChatProjectNetworkSandbox, report: SandboxNetworkNoneHostReport): string {
   if (project.mode === "docker") {
-    return report.docker?.usable === true ? "this project's shell commands run in Docker" : "this project's shell commands need Docker, which is not usable here";
+    return report.docker?.usable === true
+      ? "this project's agent shell commands run in Docker (chat's own shell runs on the host)"
+      : "this project's shell commands need Docker, which is not usable here";
   }
   return project.network === "none" && report.backend === "docker"
     ? "this project's shell commands are refused; a docker sandbox works here"

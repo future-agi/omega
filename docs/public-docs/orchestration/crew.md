@@ -27,18 +27,17 @@ All the examples run with no key. The ones that call `openai:gpt-4o-mini` replay
 
 The smallest crew has a researcher and a writer. The research output reaches the writer through `context`, and `{topic}` and `{audience}` come from the kickoff inputs:
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L34 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
 ```ts
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
 
 export async function main() {
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel(model)],
     agents: [
-      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.",
-        model: "openai:gpt-4o-mini" }),
-      agent({ id: "writer", name: "Writer", instructions: "Write plainly.",
-        model: "openai:gpt-4o-mini" })
+      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.", model }),
+      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model })
     ]
   });
   const crew = defineCrew({

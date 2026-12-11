@@ -16,7 +16,7 @@ It calls no model and needs no key, so it runs as it is. Replace call_model with
 """
 from __future__ import annotations
 
-from typing import TypedDict
+from typing_extensions import TypedDict
 
 from langgraph.graph import StateGraph
 
@@ -52,6 +52,7 @@ langchain==1.5.0
 langchain-core==1.8.0
 langgraph-checkpoint==4.3.1
 langgraph-checkpoint-sqlite==3.1.3
+orjson==3.13.0
 `;
 
 const ENV_EXAMPLE = `# Optional settings for your own code. Copy this file to .env and fill in what you use.

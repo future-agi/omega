@@ -38,10 +38,16 @@
  * annotations at all is still never gated and no posture here can refuse it; the sandbox denylist +
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
-import { builtInToolCallName, classifyOmegaCommandRisk, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
-import { SHELL_LIKE_TOOL_NAMES, notOmegasCommandRefusal } from "./chat/approval-gate.js";
+import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
+import { QUICK_SHELL_ESCALATIONS, SHELL_LIKE_TOOL_NAMES, notOmegasCommandRefusal, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
 import { commandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
+
+const RISK_RANK: Readonly<Record<OmegaCommandRiskLevel, number>> = { low: 0, moderate: 1, high: 2, critical: 3 };
+function maxCommandRisk(a: OmegaCommandRiskLevel, b: OmegaCommandRiskLevel): OmegaCommandRiskLevel {
+  return RISK_RANK[a] >= RISK_RANK[b] ? a : b;
+}
 
 export interface WebApprovalGateOptions {
   /**
@@ -59,6 +65,8 @@ export interface WebApprovalGateOptions {
    * the chat gate would have. Omitted only by tests of the trust rule alone.
    */
   readonly inspect?: (request: ToolApprovalRequest) => Promise<SandboxCommandInspection | undefined>;
+  /** Optional environment map for `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` egress checks. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 /** What a reduced directory refuses, and where the action can still run. */
@@ -94,8 +102,30 @@ export function createWebApprovalHandler(
     }
     const command = commandLineFromArgs(request.arguments), notOmegas = builtIn === ""; // a tool that is not Omega's own: never more permissive
     if (!SHELL_LIKE_TOOL_NAMES.has(builtIn) && (!notOmegas || command.length === 0)) {
-      // Omega's own file_write etc.: allow (the sandbox anti-leak/denylist governs them at execution time). Never the default for any other tool.
-      return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: "Sandbox-governed web tool." };
+      if (notOmegas) {
+        return webToolNotOmegasDecision(request);
+      }
+      // OME-1950: file_delete is irreversible and fails closed in non-interactive web.
+      if (builtIn === "file_delete") {
+        return {
+          approved: false,
+          reason: `Denied: file_delete requires interactive confirmation (web is non-interactive).`
+        };
+      }
+      // OME-1950: unrestricted web_fetch / web_fetch_many requires host allowlist (OMEGA_WEB_FETCH_ALLOWED_DOMAINS) or interactive approval.
+      if (builtIn === "web_fetch" || builtIn === "web_fetch_many") {
+        const egress = assessWebFetchEgress(builtIn, request.arguments, {
+          ...(options.env !== undefined ? { env: options.env } : {})
+        });
+        if (egress.requiresApproval) {
+          return {
+            approved: false,
+            reason: `Denied: ${egress.reason ?? `${builtIn} requires interactive approval`} (web is non-interactive).`
+          };
+        }
+      }
+      // Omega's own non-destructive file tools: allow (the sandbox anti-leak/denylist governs them at execution time). Never the default for any other tool.
+      return { approved: true, reason: "Sandbox-governed web tool." };
     }
     if (command.length === 0) {
       return { approved: true, reason: "Empty command." };
@@ -111,12 +141,29 @@ export function createWebApprovalHandler(
         reason: `Denied: part of this command line can only be checked when the shell runs it (${unresolved.factor}); web is non-interactive, so it cannot ask.`
       };
     }
-    const risk = classifyOmegaCommandRisk(command);
-    if (risk.level === "low" || risk.level === "moderate") {
-      return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${risk.level}; auto-approved.` };
+    // OME-1950 + OME-1957: match chat's round-1 hardening — combine core + hardened classifiers,
+    // run terminalCommandEscalation (inline interpreters, remote packages, opaque/egress, shell writes,
+    // untrusted artifact execution), and auto-run ONLY clean low-risk commands.
+    const rawArgs = request.arguments as Record<string, unknown> | undefined;
+    const stdin = rawArgs !== undefined && typeof rawArgs["stdin"] === "string" ? rawArgs["stdin"] : undefined;
+    const baseRisk = classifyOmegaCommandRisk(command);
+    const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
+    const level = maxCommandRisk(baseRisk.level, hardenedRisk.level);
+    const escalation = terminalCommandEscalation(command, {
+      ...QUICK_SHELL_ESCALATIONS,
+      ...(stdin !== undefined ? { stdin } : {})
+    });
+    if (escalation !== undefined) {
+      return {
+        approved: false,
+        reason: `Denied: command requires interactive approval (${escalation}); web is non-interactive.`
+      };
     }
-    // High/critical in a non-interactive web session → fail-closed deny.
-    return { approved: false, reason: `Denied: ${risk.level}-risk command requires interactive approval (web is non-interactive).` };
+    if (level === "low") {
+      return notOmegas ? webToolNotOmegasDecision(request) : { approved: true, reason: `Risk ${level}; auto-approved.` };
+    }
+    // Moderate/high/critical in a non-interactive web session → fail-closed deny.
+    return { approved: false, reason: `Denied: ${level}-risk command requires interactive approval (web is non-interactive).` };
   };
 }
 
@@ -144,9 +191,12 @@ export function webToolNotOmegasDecision(request: ToolApprovalRequest): ToolAppr
  * (`web_search` is low risk and `web_fetch` asks nobody by its own policy), and refused there.
  */
 export function webReducedTrustApprovalRequirement(
-  trustAllowsAutoApprovals: () => boolean
+  trustAllowsAutoApprovals: () => boolean,
+  env?: Readonly<Record<string, string | undefined>>
 ): ReturnType<typeof reducedNetworkApprovalRequirement> {
-  return reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
+  const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
+  const webFetchEgress = webFetchEgressApprovalRequirement(() => "default", undefined, env);
+  return (tool, call) => reducedNetwork(tool, call) ?? webFetchEgress(tool, call);
 }
 
 /**

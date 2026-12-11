@@ -263,9 +263,9 @@ export function importedLangGraphBridge(
     for (const refused of outcome.refused) onSkipped?.(outcome.refused.length === 1 ? refused.skipped : { ...refused.skipped, reason: `Graph ${refused.id}: ${refused.skipped.reason}` });
     return undefined;
   }
-  const trusted = resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
+  const trusted = trustedRoot ?? resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
   let runtime: string | undefined;
-  for (const relative of ["packages/studio-adapter-bridge/dist/node_runtime/runtime.mjs", "@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs", "node_modules/@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs"]) {
+  for (const relative of NODE_BRIDGE_RUNTIME_PATHS) {
     try {
       const candidate = realpathSync(path.join(trusted, relative));
       if (withinRoot(trusted, candidate) && statSync(candidate).isFile()) {
@@ -467,6 +467,12 @@ function pythonDiscoveryBridge(root: string, id = "python-discovery", trustedRoo
 }
 
 const NODE_DISCOVERY = "omega:node-discovery";
+const NODE_BRIDGE_RUNTIME_PATHS = [
+  "packages/studio-adapter-bridge/dist/node_runtime/runtime.mjs",
+  "@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs",
+  "node_modules/@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs",
+  "node_runtime/runtime.mjs"
+] as const;
 export function isNodeDiscoveryBridge(source: BridgeSource): boolean { return source.module === NODE_DISCOVERY; }
 const JAVASCRIPT_LAUNCHERS = /^(node|nodejs|bun|deno|npx|pnpm|npm|yarn|tsx)(\.exe|\.cmd)?$/i;
 /** A bridge process that runs JavaScript (the Node discovery bridge, or an explicit bridge started by a JavaScript launcher): `--debug-port` is for Python bridges only and never goes to it. */
@@ -501,7 +507,7 @@ export function discoverNodeBridge(location: string, trustedRoot?: string): Brid
   if (script === undefined) return undefined;
   const trusted = trustedRoot ?? resolveInstalledRuntime(import.meta.url, fileURLToPath(import.meta.url)).installedRuntimeRoot;
   let runtime: string | undefined, present = false;
-  for (const relative of ["packages/studio-adapter-bridge/dist/node_runtime/runtime.mjs", "@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs", "node_modules/@omega/studio-adapter-bridge/dist/node_runtime/runtime.mjs"]) {
+  for (const relative of NODE_BRIDGE_RUNTIME_PATHS) {
     present ||= lstatSync(path.join(trusted, relative), { throwIfNoEntry: false }) !== undefined;
     try {
       const target = realpathSync(path.join(trusted, relative));

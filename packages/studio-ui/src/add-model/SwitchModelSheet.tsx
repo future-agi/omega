@@ -61,6 +61,9 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
     if (threadId !== undefined) {
       try { await connection.call((api) => api.updateThread(threadId, { model: modelId })); } catch { /* next-run choice still applies */ }
     }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("omega:thread-model-switched", { detail: { entryId, threadId, model: modelId } }));
+    }
     onSwitched?.(modelId);
     close();
   };

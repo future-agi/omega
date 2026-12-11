@@ -570,11 +570,20 @@ function scoreWorkflowJudge(
       const expected = stringList(params.text ?? params.all ?? params.any);
       const mode = params.any !== undefined ? "any" : "all";
       const matches = expected.filter((needle) => content.includes(needle));
+      const missing = expected.filter((needle) => !content.includes(needle));
       const score = expected.length === 0 ? 0 : mode === "any" ? (matches.length > 0 ? 1 : 0) : matches.length / expected.length;
+      const detail =
+        expected.length === 0
+          ? ""
+          : score >= 1
+            ? ` Matched expected text: ${matches.map((needle) => JSON.stringify(needle)).join(", ")}.`
+            : mode === "any"
+              ? ` Expected any of: ${missing.map((needle) => JSON.stringify(needle)).join(", ")}.`
+              : ` Missing expected text: ${missing.map((needle) => JSON.stringify(needle)).join(", ")}.`;
       return {
         score,
-        reason: `Workflow output contained ${matches.length}/${expected.length} expected text fragment(s).`,
-        metadata: { expected, matches }
+        reason: `Workflow output contained ${matches.length}/${expected.length} expected text fragment(s).${detail}`,
+        metadata: { expected, matches, missing }
       };
     }
     case "output.exact": {
