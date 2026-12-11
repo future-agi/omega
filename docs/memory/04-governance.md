@@ -49,7 +49,7 @@ deliberately: a reader needs to know the gate was wrong twice and in which direc
 
 <details><summary>Source</summary>
 
-The `org` fix and its note: `packages/memory/src/stores/memory.ts:12986-12991`. The `agent` clause and its note: `packages/memory/src/stores/memory.ts:12961-12969`.
+The `org` fix and its note: `packages/memory/src/stores/memory.ts:12986-12991`. The `agent` clause and its note: `packages/memory/src/stores/memory.ts:13042-13050`.
 
 </details>
 
@@ -71,7 +71,7 @@ scope leak. One predicate, two callers."
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11556`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11608`.
 
 </details>
 

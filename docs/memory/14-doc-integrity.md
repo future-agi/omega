@@ -109,7 +109,7 @@ notice.
 - Four questions, `verifyAgainstFile`: `docs/memory/scripts/check-citations.mjs:208-238`, `docs/memory/scripts/check-citations.mjs:272-276`.
 - Fenced-quote teaching example, `MemoryScope`: `packages/memory/src/types.ts:231`.
 - Literal-string window, `ANCHOR_WINDOW`: `docs/memory/scripts/check-citations.mjs:50-51`.
-- The recall gate, `matchesScopedIdentity`: `packages/memory/src/stores/memory.ts:12938-12990`.
+- The recall gate, `matchesScopedIdentity`: `packages/memory/src/stores/memory.ts:13019-13071`.
 
 </details>
 
@@ -190,8 +190,8 @@ run or its historical measurements.
 ```
 caller
   → put(record)                                  ``packages/memory/src/stores/memory.ts:3320-3335`` (in-memory) / packages/memory/src/stores/memory.ts:4011-4027 (file)
-  → createMemoryRecord                           ``````````packages/memory/src/stores/memory.ts:10948``````````      id + createdAt + updatedAt
-  → assertPersistableMemoryRecord                `````````packages/memory/src/stores/memory.ts:10989`````````      the write/read symmetry gate
+  → createMemoryRecord                           ``````````packages/memory/src/stores/memory.ts:11000``````````      id + createdAt + updatedAt
+  → assertPersistableMemoryRecord                `````````packages/memory/src/stores/memory.ts:11041`````````      the write/read symmetry gate
 ```
 
 Fenced citations were the last species added, and adding them was the single
@@ -304,7 +304,7 @@ exercise degrades to "the file still has that many lines". Every rule in
 - Case-insensitive matching: `docs/memory/scripts/check-citations.mjs:114-121`.
 - A doc comment belongs to the declaration below it: `docs/memory/scripts/check-citations.mjs:126-141`.
 - ...and vice versa: `docs/memory/scripts/check-citations.mjs:143-148`.
-- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:4820`.
+- Nearest-span example, one private `flush`: `packages/memory/src/stores/memory.ts:4872`.
 
 </details>
 
@@ -494,7 +494,7 @@ review.
 <details><summary>Source</summary>
 
 - Suppression markers and reported count, `SUPPRESS_OFF`: `docs/memory/scripts/citation-scan.mjs:260-279`, `docs/memory/scripts/check-citations.mjs:518-521`.
-- The `matchesScopedIdentity` citation example: `packages/memory/src/stores/memory.ts:12938-12990`.
+- The `matchesScopedIdentity` citation example: `packages/memory/src/stores/memory.ts:13019-13071`.
 
 </details>
 
@@ -573,7 +573,7 @@ and described as "a real, reproducible regression on a governance axis".
 
 <details><summary>Source</summary>
 
-`agent` branch and its comment: `packages/memory/src/stores/memory.ts:12961-12969`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:15770-15773`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:14797`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14769-14787`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:14853-14871`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11632`.
+`agent` branch and its comment: `packages/memory/src/stores/memory.ts:13042-13050`; `queryIdMatches`: `packages/memory/src/stores/memory.ts:15914-15917`; `MEMORY_RECENCY_QUANTUM_MS`: `packages/memory/src/stores/memory.ts:14941`; the recency comment on the published instability and the pinned reference time: `packages/memory/src/stores/memory.ts:14769-14787`; `memoryRecencyScore`: `packages/memory/src/stores/memory.ts:14997-15015`; the scoring reference taken from the query (`memoryRecencyReferenceMs = memoryQueryNowMs(query)`): `packages/memory/src/stores/memory.ts:11632`.
 
 </details>
 
@@ -625,7 +625,7 @@ can be trusted to still point at the code that implements them.
 
 <details><summary>Source</summary>
 
-Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:9836`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9789`).
+Induced-drift example: the input field of `memoryConsolidationRollbackApplyChecks` named `driftDiff` (`packages/memory/src/stores/memory.ts:9888`) and the `"blocked"` result of `memoryConsolidationUndoRehearsalStatus` (`packages/memory/src/stores/memory.ts:9841`).
 
 </details>
 
