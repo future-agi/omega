@@ -1,6 +1,6 @@
 {
   "name": "@omega/sandbox-hosted-provider",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Hosted sandbox providers (Daytona, E2B) that implement Omega's SandboxProvider and Sandbox contracts over each service's REST API.",

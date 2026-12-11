@@ -33,7 +33,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
-ARG OMEGA_VERSION=1.0.0
+ARG OMEGA_VERSION=1.0.1
 LABEL org.opencontainers.image.title="omega-cli" \
       org.opencontainers.image.description="Omega CLI/TUI: terminal-first agent framework, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \

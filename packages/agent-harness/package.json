@@ -1,6 +1,6 @@
 {
   "name": "@omega/agent-harness",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Configurable agent profiles and benchmark runners; the legacy createHarnessAgent fullProfile defaults to society off and fresh in-memory stores per task, while setting memory.persistDir selects file-backed stores.",

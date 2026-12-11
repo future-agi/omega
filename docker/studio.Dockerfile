@@ -41,7 +41,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && cp -a packages/studio/samples/support-desk/. /runtime/project/
 
 FROM node:22-bookworm-slim AS runtime
-ARG OMEGA_VERSION=1.0.0
+ARG OMEGA_VERSION=1.0.1
 LABEL org.opencontainers.image.title="omega-studio" \
       org.opencontainers.image.description="Omega Studio: the web app and API for building, running and inspecting agents, run as the unprivileged node user" \
       org.opencontainers.image.source="https://github.com/future-agi/omega" \
