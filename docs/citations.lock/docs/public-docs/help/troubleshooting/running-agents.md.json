@@ -32,7 +32,7 @@
       "packages/core/src/runtime.ts:6297-6307": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
       "packages/core/src/runtime.ts:6341": [{ "text": "// A reply the provider stopped at the context window: none of its tool calls may run (a call can be cut anywhere), and the run", "sha": "2e946e95ab77" }],
       "packages/core/src/runtime.ts:912-941": [{ "text": "\"[FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the evidence already in the conversation. Do not call tools, describe future work, or leave the response empty.\";", "sha": "bcca35bb6e3f" }],
-      "packages/core/src/spend-budget.ts:1016-1024": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
+      "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:107-127": [{ "text": "const BUILT_IN_LIST_PRICES = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);", "sha": "cbe738a46384" }]
     }
   }

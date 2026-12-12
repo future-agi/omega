@@ -577,7 +577,7 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   const loaded = await store.load();
   const stored = loaded.credentials[vendor];
   const providerStore = new OmegaProviderStore({ env, dir: store.dir });
-  const providerAccounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => a.provenance !== "connect-v1");
+  const providerAccounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
   const authProviderId = normalizeProviderId(vendor);
   let removedFromConnect = false;
   let removedProviderAccounts = 0;

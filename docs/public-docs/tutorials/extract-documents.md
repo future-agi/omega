@@ -574,7 +574,7 @@ The scoring is your own code. Omega's eval suites judge an answer's text, its to
 
 <details><summary>Source</summary>
 
-An eval runner takes only a runtime and an agent (`packages/core/src/evals.ts:282-291`), and scores each judge with a fixed switch over the judge kinds (`packages/core/src/evals.ts:1074-1182`).
+An eval runner takes only a runtime and an agent (`packages/core/src/evals.ts:282-291`), and scores each judge with a fixed switch over the judge kinds (`packages/core/src/evals.ts:1077-1185`).
 
 </details>
 

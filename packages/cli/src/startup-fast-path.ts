@@ -333,7 +333,7 @@ export function inspectFastAuthStatus(
       }
     }
     const providerAccount = providerAccounts.find(
-      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && acct["status"] !== "revoked"
+      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
     );
     if (providerAccount !== undefined) {
       const hint = typeof providerAccount["hint"] === "string" && providerAccount["hint"].trim().length > 0
@@ -351,10 +351,12 @@ export function inspectFastAuthStatus(
     }
     const keyringEntry = Object.hasOwn(authProviders, vendor) ? authProviders[vendor] : undefined;
     if (keyringEntry && typeof keyringEntry === "object") {
-      const rawTok = typeof keyringEntry["accessToken"] === "string"
-        ? keyringEntry["accessToken"].trim()
-        : typeof keyringEntry["apiKey"] === "string"
-          ? keyringEntry["apiKey"].trim()
+      const keyringAccessToken = Object.hasOwn(keyringEntry, "accessToken") ? keyringEntry["accessToken"] : undefined;
+      const keyringApiKey = Object.hasOwn(keyringEntry, "apiKey") ? keyringEntry["apiKey"] : undefined;
+      const rawTok = typeof keyringAccessToken === "string"
+        ? keyringAccessToken.trim()
+        : typeof keyringApiKey === "string"
+          ? keyringApiKey.trim()
           : "";
       if (rawTok.length > 0) {
         const authMethod = typeof keyringEntry["authMethod"] === "string" ? keyringEntry["authMethod"] : "api_key";

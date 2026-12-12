@@ -207,7 +207,7 @@ describe("omega provider check --live", () => {
   it("refuses --live for a vendor it does not check, and sends nothing", async () => {
     const code = await providersCommand(["check", "groq/llama-3.3-70b-versatile", "--live"], io({ GROQ_API_KEY: "gsk_fake_live_check_0123456789" }));
     expect(code).toBe(1);
-    expect(err.join("")).toContain("--live checks anthropic and openai keys");
+    expect(err.join("")).toContain("--live checks anthropic, openai, and openrouter keys");
     expect(seen).toEqual([]);
   });
 });

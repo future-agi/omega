@@ -39,8 +39,8 @@ sign in: GET /?token=... 303 to /, cookie HttpOnly, SameSite=Strict; the same to
 GET /: 200 text/html; charset=utf-8
 turn 1, POST /api/chat: "Noted: "Hi! What can you help me with?". Ask me anything about this workspace." (1214 tokens)
 turn 2, POST /api/chat/stream: 1 delta frame(s), then done: "This session has 2 messages from you. The first was "Hi! What can you help me with?"."
-model calls: 2, stream=true,true; tools offered: 17
-/api/tools: 17 tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
+model calls: 2, stream=true,true; tools offered: 40
+/api/tools: 40 tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
 /api/traces: 2 runs, newest first: "What was my first message?", "Hi! What can you help me with?"
 cross-site POST: 403 forbidden; DNS-rebinding GET /api/traces: 403, GET /: 403; Host localhost: 200
 model calls during the refused requests: 0; runs recorded: 2
@@ -240,7 +240,7 @@ The checks (`packages/cli/src/web-command.ts:317-365`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1592-1598`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:103-127`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:357`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
+The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1592-1598`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:103-127`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:359`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
 
 </details>
 

@@ -194,6 +194,10 @@ export function openSitesSha256(open: readonly OpenSite[]): string {
 }
 
 export const ROWS: readonly Row[] = [
+["cli","auth/cli-commands.ts","const val = arg.slice(\"--plan=\".length).trim().toLowerCase();","not-display",1,"packages/cli/src/auth/cli-commands.ts:138 strips the fixed --plan= CLI flag prefix to read the plan tier name; no display or error text is cut."],
+["cli","auth-command.ts","return arg.slice(flag.length + 1);","not-display",1,"packages/cli/src/auth-command.ts:104 strips the --flag= CLI option prefix to read the flag value; no display or error text is cut."],
+["cli","connect/oauth-flow.ts","const state = trimmed.slice(hashIdx + 1).trim() || undefined;","not-display",1,"packages/cli/src/connect/oauth-flow.ts:289 parses the OAuth callback fragment state after #; no display or error text is cut."],
+["cli","doctor/checks.ts","return { ...base, status: \"fail\", measured: `invalid field types: ${issues.slice(0, 4).join(\", \")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : \"\"}` };","not-display",2,"packages/cli/src/doctor/checks.ts:309 slices an ARRAY of schema validation issue strings to at most 4 whole items with a (+N more) count; no text is cut."],
 ["core","contexts.ts","records: results.slice(0, resolveCandidateLimit).map(({ record }) => record),","not-display",1,"packages/core/src/contexts.ts:5107 slices an ARRAY of recalled rows (the opt-in fact-resolve candidate pool and its citation promotion, OME-1341) to whole items; no text is cut."],
 ["core","contexts.ts","const inWindow = results.slice(0, windowLimit);","not-display",1,"packages/core/src/contexts.ts:5130 slices an ARRAY of recalled rows (the opt-in fact-resolve candidate pool and its citation promotion, OME-1341) to whole items; no text is cut."],
 ["core","contexts.ts","const beyond = results.slice(windowLimit);","not-display",1,"packages/core/src/contexts.ts:5131 slices an ARRAY of recalled rows (the opt-in fact-resolve candidate pool and its citation promotion, OME-1341) to whole items; no text is cut."],

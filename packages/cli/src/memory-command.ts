@@ -463,7 +463,7 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
     text: query,
     scopes: scopesFromArgs(args)
   };
-  if (asOfIso !== undefined) queryInput.asOf = { validTime: asOfIso, transactionTime: asOfIso };
+  if (asOfIso !== undefined) setOwn(queryInput, "asOf", { validTime: asOfIso, transactionTime: asOfIso });
   if (kinds.length) queryInput.kinds = kinds;
   if (ownerId !== undefined) queryInput.ownerId = ownerId;
   if (orgId !== undefined) queryInput.orgId = orgId;

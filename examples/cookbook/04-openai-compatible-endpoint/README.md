@@ -144,7 +144,7 @@ Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM St
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:189-210`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:351-362`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:321-333`. The provider class each live prefix builds: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7059-7095` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:189-210`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:351-362`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:336-348`. The provider class each live prefix builds: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7059-7095` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 
@@ -242,7 +242,7 @@ The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:
 
 <details><summary>Source</summary>
 
-The zero-config vendors: `packages/core/src/models.ts:9813`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1069-1070`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1016-1023`). The default deadline: `packages/core/src/models.ts:294-302`.
+The zero-config vendors: `packages/core/src/models.ts:9813`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1069-1070`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:294-302`.
 
 </details>
 

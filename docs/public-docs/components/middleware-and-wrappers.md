@@ -123,7 +123,7 @@ A wrapper you write implements the same interface as what it wraps:
 
 <details><summary>Source</summary>
 
-A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:429-443`). The two symbols (`packages/core/src/types.ts:819-827`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3196-3220`, `packages/core/src/spend-budget.ts:1049-1054`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1060-1077`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1056-1071`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3319-3328`).
+A block-mode budget refuses a provider without `honorsMaxOutputTokens: true` or a `hardBudget` before dispatch (`packages/core/src/spend-budget.ts:778-794`). `modelProviderDeclaration` forwards `capabilities`, `limits` and `route` (`packages/core/src/model-provider-declaration.ts:48-68`), and the built-in retry wrapper forwards the same fields, the spend binding and a physical map (`packages/core/src/model-retry.ts:429-443`). The two symbols (`packages/core/src/types.ts:819-827`); the runtime's check for a bound provider (`packages/core/src/runtime.ts:3196-3220`, `packages/core/src/spend-budget.ts:1050-1055`), and a budget moved through a composite's physical map (`packages/core/src/spend-budget.ts:1061-1078`). `createSpendBudgetedModelProvider` binds a provider to one ledger (`packages/core/src/spend-budget.ts:1057-1072`), and a workflow awaits `onEvent` for each event (`packages/core/src/workflow.ts:3319-3328`).
 
 </details>
 
@@ -495,7 +495,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4367-4436`); the retry wrapper (`packages/core/src/model-retry.ts:362-531`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3930-3944`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1060-1077`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4367-4436`); the retry wrapper (`packages/core/src/model-retry.ts:362-531`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3930-3944`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1061-1078`).
 
 </details>
 

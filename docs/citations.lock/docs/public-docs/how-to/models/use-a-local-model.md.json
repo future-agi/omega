@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/models/use-a-local-model.md": {
       "packages/core/src/framework.ts:2955-2959": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/framework.ts:4300-4306": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
-      "packages/core/src/model-registry/builtin-providers.ts:321-339": [{ "text": "{", "sha": "f46fa858ae0c" }],
+      "packages/core/src/model-registry/builtin-providers.ts:336-354": [{ "text": "{", "sha": "f46fa858ae0c" }],
       "packages/core/src/models.ts:1049-1051": [{ "text": "for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {", "sha": "a6597049e68d" }],
       "packages/core/src/models.ts:1070": [{ "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }, { "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }],
       "packages/core/src/models.ts:1183-1188": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }, { "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],
@@ -18,7 +18,7 @@
       "packages/core/src/models.ts:7041-7055": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
       "packages/core/src/models.ts:7898-7915": [{ "text": "));", "sha": "0071b8968fe3" }],
       "packages/core/src/models.ts:932-943": [{ "text": "/**", "sha": "370ad267906f" }],
-      "packages/core/src/spend-budget.ts:1016-1020": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
+      "packages/core/src/spend-budget.ts:1017-1021": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }
   }
 }

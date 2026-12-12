@@ -75,7 +75,7 @@ test("a subscription login with no terminal refuses and stores nothing", (t) => 
   // The ChatGPT login is the one subscription login; `--oauth` for Anthropic is the Console sign-in.
   const run = ops.sh("omega login openai --oauth < /dev/null");
   assert.equal(run.status, 1);
-  assert.match(run.stderr, /Refusing without acknowledgment\. Re-run interactively, or use `--api-key`\./);
+  assert.match(run.stderr, /Refusing without acknowledgment\. Re-run interactively, pass `--accept-subscription-terms`, or use `--api-key`\./);
   assert.doesNotMatch(run.stdout, /Refusing without acknowledgment/, "the refusal is on standard error");
   assert.equal(existsSync(join(ops.dir, ".omega", "connect.json")), false);
 });

@@ -81,7 +81,7 @@ export function accessNotifyToggles(on: boolean): NotifyEventToggles {
  */
 export function accessProfileReceipt(on: boolean, savedSuffix: string): string {
   return on
-    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · notifications: focus-only (only "needs you")${savedSuffix} · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output`
+    ? `✓ accessibility on — motion off · plain theme · mono skin · line spinner · notifications: focus-only (only "needs you") · tip: use \`omega chat --no-tui --plain\` for linear screen-reader output${savedSuffix}`
     : `✓ accessibility off — restored previous settings: motion · theme · skin · spinner · notifications${savedSuffix}`;
 }
 

@@ -3459,7 +3459,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 await connectStore.clearCredential(vendorKey as Parameters<typeof connectStore.clearCredential>[0]);
                 removedAny = true;
               }
-              const accounts = (await providerStore.accountsFor(vendorKey).catch(() => [])).filter((a) => a.provenance !== "connect-v1");
+              const accounts = (await providerStore.accountsFor(vendorKey).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
               for (const acct of accounts) {
                 if (await providerStore.removeAccount(acct.id).catch(() => false)) {
                   removedAny = true;

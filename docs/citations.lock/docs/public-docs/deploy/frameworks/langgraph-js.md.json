@@ -6,7 +6,7 @@
       "packages/agent-server/src/deploy/bundle.ts:155-180": [{ "text": "(parts.length > 0 && (fileExclusion(parts.at(-1)!) !== undefined || directoryExclusion(parts.at(-1)!) !== undefined));", "sha": "be64066a0f97" }],
       "packages/agent-server/src/deploy/dockerfile.ts:114-149": [{ "text": "const source = options.source ?? \"checkout\";", "sha": "dcd5191b7739" }],
       "packages/agent-server/src/deploy/dockerfile.ts:13-14": [{ "text": "/** The tag the local runtime image gets unless --runtime-image names another. */", "sha": "040c0b10c71f" }],
-      "packages/agent-server/src/deploy/local-docker.ts:2025-2032": [{ "text": "const raw = `${output.stdout}${output.stderr}`;", "sha": "1a63d6b7520b" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2015-2022": [{ "text": "const raw = `${output.stdout}${output.stderr}`;", "sha": "1a63d6b7520b" }],
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:60-70": [{ "text": "async function call(deployed: Deployed, method: string, route: string, body?: unknown): Promise<{ status: number; value: any }> {", "sha": "3b0eefb224ae" }],
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:88-103": [{ "text": "it(\"deploys it and answers LangGraph runs with the graph's channel values\", async () => {", "sha": "2d4cf71131b8" }],
       "packages/agent-server/src/deploy/project-check.ts:109-119": [{ "text": "if (source.declarations.length === 0 && bridges.length === 0 && (source.skippedConfigs?.length ?? 0) > 0) {", "sha": "f2572f26dcd2" }],
