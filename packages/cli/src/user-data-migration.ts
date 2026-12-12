@@ -11,6 +11,7 @@
  *   `0600` permission checks on `connect.json`, and never re-signs HMAC chains.
  * - Emits at most one clean summary line to stderr when files were migrated.
  */
+import { randomUUID } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -90,7 +91,7 @@ function safeChmod(target: string, mode: number): void {
 function writePrivateAtomic(filePath: string, content: string): void {
   const dir = path.dirname(filePath);
   mkdirSync(dir, { recursive: true, mode: DIR_MODE });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmp, content, { encoding: "utf8", mode: FILE_MODE });
   safeChmod(tmp, FILE_MODE);
   renameSync(tmp, filePath);
