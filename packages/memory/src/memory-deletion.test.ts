@@ -111,7 +111,7 @@ describe("verifiablyDeleteMemory — auditContentResidual tells the truth about 
     const dir = await mkdtemp(join(tmpdir(), "omega-memory-deletion-"));
     try {
       const filePath = join(dir, "memory.json");
-      return await run(new FileMemoryStore(filePath, { encryption: false }), filePath);
+      return await run(new FileMemoryStore(filePath, { encryption: false, writeGate: { redactPii: false } }), filePath);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

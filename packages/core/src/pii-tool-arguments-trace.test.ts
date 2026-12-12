@@ -61,7 +61,7 @@ async function runTraced(options: Options, args: JsonObject) {
     posts.push(String(init?.body ?? ""));
     return new Response("{}", { status: 200 });
   };
-  const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: recordingFetch });
+  const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: recordingFetch });
   try {
     const provider = scripted([{ content: "", toolCalls: [call(args)] }, { content: "Done." }]);
     const trace = new InMemoryTraceSink();

@@ -206,7 +206,7 @@ for (const [page, fragment, cite, first] of CITES) {
 for (const [page, cites] of Object.entries(STALE)) {
   for (const cite of cites) {
     test(`${PAGES[page]} drops the stale range ${cite}`, () => {
-      assert.doesNotMatch(read(PAGES[page]), new RegExp(`/${cite.replace(/[.]/g, "\\.")}\``));
+      assert.equal(read(PAGES[page]).includes(`/${cite}\``), false);
     });
   }
 }

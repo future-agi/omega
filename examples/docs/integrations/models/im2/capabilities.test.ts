@@ -64,7 +64,7 @@ for (const vendor of VENDORS) {
     const { requests } = await captureWire([], env, async () => {
       await assert.rejects(
         runAgent(helper, input),
-        new RegExp(`Model provider ${model.replace(/[/.]/g, "\\$&")} does not support required modalities: ${vendor === "openrouter" ? "audio" : "file"}\\.`)
+        (err: unknown) => err instanceof Error && err.message.includes(`Model provider ${model} does not support required modalities: ${vendor === "openrouter" ? "audio" : "file"}.`)
       );
     });
     assert.equal(requests.length, 0);

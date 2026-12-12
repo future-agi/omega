@@ -10,7 +10,7 @@ import { JSON_TEXT_REDACTION_MAX_CHARS, redactSecretsInJsonText } from "./json-t
 
 describe("JSON sent as text is redacted by key before it leaves the machine", () => {
   it("Future AGI content: a value under a secret-named key in JSON text is masked, whatever its shape", () => {
-    const content = new ContentEncoder({});
+    const content = new ContentEncoder({ captureContent: true });
     expect(content.text('{"password":"correct horse battery staple","user":"ada"}')).toBe('{"password":"[redacted]","user":"ada"}');
     const io = content.io("output", '{"db":{"password":"opensesame","host":"db.internal"}}', "text");
     expect(io["output.value"]).toBe('{"db":{"password":"[redacted]","host":"db.internal"}}');

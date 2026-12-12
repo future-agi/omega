@@ -39,8 +39,8 @@ sign in: GET /?token=... 303 to /, cookie HttpOnly, SameSite=Strict; the same to
 GET /: 200 text/html; charset=utf-8
 turn 1, POST /api/chat: "Noted: "Hi! What can you help me with?". Ask me anything about this workspace." (1214 tokens)
 turn 2, POST /api/chat/stream: 1 delta frame(s), then done: "This session has 2 messages from you. The first was "Hi! What can you help me with?"."
-model calls: 2, stream=true,true; tools offered: 17
-/api/tools: 17 tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
+model calls: 2, stream=true,true; tools offered: 40
+/api/tools: 40 tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
 /api/traces: 2 runs, newest first: "What was my first message?", "Hi! What can you help me with?"
 cross-site POST: 403 forbidden; DNS-rebinding GET /api/traces: 403, GET /: 403; Host localhost: 200
 model calls during the refused requests: 0; runs recorded: 2
