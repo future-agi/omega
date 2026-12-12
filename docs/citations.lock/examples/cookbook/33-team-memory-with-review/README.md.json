@@ -5,9 +5,9 @@
     "examples/cookbook/33-team-memory-with-review/README.md": {
       "examples/cookbook/33-team-memory-with-review/index.mjs:101": [{ "text": "maxCalls: 3", "sha": "c2b5988c58aa" }],
       "examples/cookbook/33-team-memory-with-review/index.mjs:165-166": [{ "text": "else console.log(`the agent proposed nothing; reviewing the audit bot's candidate ${earlier.id} instead`);", "sha": "784bf560560c" }],
-      "packages/core/src/runtime.ts:6275-6285": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
+      "packages/core/src/runtime.ts:6297-6307": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],
       "packages/memory/src/guards/contradiction.ts:22-27": [{ "text": "* Honest limits, documented on purpose: token overlap cannot see semantics. Paraphrased", "sha": "41db6aee1f27" }],
-      "packages/memory/src/guards/contradiction.ts:38": [{ "text": "export const FINGERPRINT_JACCARD_THRESHOLD = 0.5;", "sha": "e7f1fee0862c" }],
+      "packages/memory/src/guards/contradiction.ts:39": [{ "text": "export const FINGERPRINT_JACCARD_THRESHOLD = 0.5;", "sha": "e7f1fee0862c" }],
       "packages/memory/src/memory-contradiction-resolve.ts:266": [{ "text": "export function memoryRecordsAsOfResolutions(", "sha": "ac080fd91be5" }],
       "packages/memory/src/memory-contradiction-resolve.ts:97-98": [{ "text": "export function resolveMemoryContradiction(input: ContradictionResolutionInput): ContradictionResolutionResult {", "sha": "dda049a88565" }],
       "packages/memory/src/memory-contradiction-review.ts:125-134": [{ "text": "export function buildMemoryContradictionQueue(", "sha": "a66d6d9cdf8d" }],

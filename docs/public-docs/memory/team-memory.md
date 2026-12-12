@@ -1793,7 +1793,7 @@ For a flagged pair, the more reliable record wins, where reliability is the `rel
 
 <details><summary>Source</summary>
 
-`reconcileMemory` and its defaults are `packages/memory/src/memory-reconciliation.ts:801-873`. The contradiction and importance rules are `packages/memory/src/memory-reconciliation.ts:588-767`.
+`reconcileMemory` and its defaults are `packages/memory/src/memory-reconciliation.ts:804-876`. The contradiction and importance rules are `packages/memory/src/memory-reconciliation.ts:591-770`.
 
 </details>
 

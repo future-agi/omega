@@ -103,7 +103,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/societies/what-you-see.ts worker-error -->
 ```text
 status: failed
-worker-error:research:ana:No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.
+worker-error:research:ana:No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
 ```
 
 **Why.** A member's model call threw (here the key is not set), so its subtask failed, and the subtasks that depend on it failed with it. The error is kept in the trace, as the message the member sent the coordinator: `worker-error:<subtask>:<member>:<error>`.

@@ -277,7 +277,7 @@ In the connector catalog the computer tools are Desktop Control, `tool.desktop-c
 
 <details><summary>Source</summary>
 
-The agent's options (`packages/computer-use-provider/src/agent.ts`); `DockerDesktopOptions` (`packages/computer-use-provider/src/docker-desktop.ts:29-66`) and its `fileRoot` field (`packages/computer-use-provider/src/docker-desktop.ts:1042-1046`). The Desktop Control entry (`packages/core/src/connectors.ts:584-607`) and the default connectors, which include it (`packages/core/src/connectors.ts:1126-1164`); the Docker status and the refusal tools (`packages/core/src/desktop-control-host.ts`).
+The agent's options (`packages/computer-use-provider/src/agent.ts`); `DockerDesktopOptions` (`packages/computer-use-provider/src/docker-desktop.ts:29-66`) and its `fileRoot` field (`packages/computer-use-provider/src/docker-desktop.ts:1042-1046`). The Desktop Control entry (`packages/core/src/connectors.ts:586-609`) and the default connectors, which include it (`packages/core/src/connectors.ts:1128-1166`); the Docker status and the refusal tools (`packages/core/src/desktop-control-host.ts`).
 
 </details>
 

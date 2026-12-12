@@ -144,7 +144,7 @@ A tool node calls its tool directly, with no model in between. When the node set
 
 <details><summary>Source</summary>
 
-The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2648-2656`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5126-5147`. A tool node's arguments are built at `packages/core/src/workflow.ts:2739-2743`.
+The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2648-2656`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5131-5152`. A tool node's arguments are built at `packages/core/src/workflow.ts:2739-2743`.
 
 </details>
 
@@ -188,7 +188,7 @@ A node with more than one matched incoming edge gets `{ inputs: [...] }`, one en
 
 <details><summary>Source</summary>
 
-`defineWorkflow` is at `packages/core/src/framework.ts:3822`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3609-3640`.
+`defineWorkflow` is at `packages/core/src/framework.ts:3827`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3609-3640`.
 
 </details>
 
@@ -244,7 +244,7 @@ export async function runResearch({ model = createModel(), question = QUESTION, 
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` is at `packages/core/src/framework.ts:2312-2321`, `packages/core/src/framework.ts:2374-2416`. The runner awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`.
+`app.runWorkflow` is at `packages/core/src/framework.ts:2314-2323`, `packages/core/src/framework.ts:2376-2418`. The runner awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`.
 
 </details>
 

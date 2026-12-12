@@ -327,7 +327,7 @@ On the echo model the benchmark agent scores 3 of 7, the parrot's floor, because
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:153-182`, `packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/profiles.ts:369-557`, `packages/agent-harness/src/agent/create-harness-agent.ts:103-183`, `packages/agent-harness/src/agent/provider.ts:37`, `packages/agent-harness/src/agent/provider.ts:264-337`, `packages/agent-harness/src/agent/toolkit.ts:85-94`, `packages/agent-harness/src/agent/create-harness-agent.ts:299-319`, `packages/agent-harness/src/agent/governance.ts:59-87`, `packages/agent-harness/src/agent/society.ts:81-90`, `packages/agent-harness/src/agent/verified-society.ts:56-61`, `packages/agent-harness/src/cli.ts:234-242`, `packages/agent-harness/src/cli.ts:244-303`, `packages/agent-harness/src/bench/registry.ts:206-220`.
+`packages/agent-harness/src/agent/profiles.ts:153-182`, `packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/profiles.ts:369-557`, `packages/agent-harness/src/agent/create-harness-agent.ts:103-183`, `packages/agent-harness/src/agent/provider.ts:37`, `packages/agent-harness/src/agent/provider.ts:264-337`, `packages/agent-harness/src/agent/toolkit.ts:85-94`, `packages/agent-harness/src/agent/create-harness-agent.ts:301-322`, `packages/agent-harness/src/agent/governance.ts:59-87`, `packages/agent-harness/src/agent/society.ts:81-90`, `packages/agent-harness/src/agent/verified-society.ts:56-61`, `packages/agent-harness/src/cli.ts:234-242`, `packages/agent-harness/src/cli.ts:244-303`, `packages/agent-harness/src/bench/registry.ts:206-220`.
 
 </details>
 
@@ -377,7 +377,7 @@ A `PORT` or `OURS` rate is not the benchmark's score. `check` and `run` exit 0 o
 
 <details><summary>Source</summary>
 
-The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7407`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
+The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7412`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
 
 </details>
 
@@ -443,7 +443,7 @@ One number per bench: rates over different task sets and graders do not average 
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/bench/runner.ts:126-199`, `bench/bench.py:240-271`. The benchmark agent's failed results: `packages/agent-harness/src/agent/create-harness-agent.ts:279-398`, `packages/agent-harness/src/agent/create-harness-agent.ts:405-441`.
+`packages/agent-harness/src/bench/runner.ts:126-199`, `bench/bench.py:240-271`. The benchmark agent's failed results: `packages/agent-harness/src/agent/create-harness-agent.ts:281-404`, `packages/agent-harness/src/agent/create-harness-agent.ts:411-447`.
 
 </details>
 
@@ -462,7 +462,7 @@ One number per bench: rates over different task sets and graders do not average 
 
 <details><summary>Source</summary>
 
-The signal: `packages/agent-harness/src/agent/create-harness-agent.ts:591-600`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-910`, `packages/core/src/spend-budget.ts:1255-1257`. The skeptic: `packages/agent-harness/src/agent/organs.ts:244-280`.
+The signal: `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-925`, `packages/core/src/spend-budget.ts:1256-1258`. The skeptic: `packages/agent-harness/src/agent/organs.ts:244-280`.
 
 </details>
 

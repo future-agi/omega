@@ -217,8 +217,11 @@ test("a hard budget refuses the call before it reaches the service without the d
       return true;
     });
 
-    // Declared, but priced under the bare model name instead of provider.id. A token-only budget needs the price too.
-    for (const spendBudget of [{ maxRunUsd: 0.05, priceTable: { "support-7b": { inputPerMillionUsd: 0.5, outputPerMillionUsd: 1.5 } } }, { maxRunTokens: 5000 }]) {
+    // Declared, but priced under the bare model name instead of provider.id (or missing price under a USD cap).
+    for (const spendBudget of [
+      { maxRunUsd: 0.05, priceTable: { "support-7b": { inputPerMillionUsd: 0.5, outputPerMillionUsd: 1.5 } } },
+      { maxRunUsd: 0.05, maxRunTokens: 5000 }
+    ]) {
       await assert.rejects(runOrderAgent({ provider, spendBudget }), /no price for inhouse:support-7b; add priceTable\["inhouse:support-7b"\]/);
     }
     assert.equal(service.requests.length, 0);

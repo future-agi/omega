@@ -175,7 +175,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1390-1409`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1460`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1393-1412`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1463`).
 
 </details>
 
@@ -214,7 +214,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:657-659`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1154-1158`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1390-1409`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:157-168`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:194-197`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1446`, `packages/core/src/default-trace-sink.ts:332-347`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:657-659`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1154-1158`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1393-1412`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:157-168`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:194-197`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1449`, `packages/core/src/default-trace-sink.ts:332-347`).
 
 </details>
 
@@ -412,7 +412,7 @@ OMEGA_STUDIO_PORT=4110
 
 # Execution sandbox image tag: `docker compose --profile sandbox build` builds docker/sandbox.Dockerfile
 # under this name; name the same tag as the `image` of a DockerSandbox or harness container provider
-OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
+OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0
 
 # Optional: hosted Omega Sandbox / platform API credentials
 # FUTUREAGI_OMEGA_API_KEY=
@@ -517,7 +517,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:363`, `packages/cli/src/web-command.ts:1577-1591`. The signal handler: `packages/cli/src/web-command.ts:1619-1633`; the close: `packages/cli/src/web-command.ts:572-574`.
+The bind default and the warning: `packages/cli/src/web-command.ts:374`, `packages/cli/src/web-command.ts:1598-1612`. The signal handler: `packages/cli/src/web-command.ts:1640-1654`; the close: `packages/cli/src/web-command.ts:591-593`.
 
 </details>
 

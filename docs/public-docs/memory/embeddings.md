@@ -602,7 +602,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3309-3319`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:433-481`). The side index is a private map (`packages/memory/src/stores/memory.ts:3139`).
+`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3319-3329`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:443-491`). The side index is a private map (`packages/memory/src/stores/memory.ts:3149`).
 
 </details>
 
@@ -700,7 +700,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store awaits the embedder without catching (`packages/memory/src/stores/memory.ts:474-479`).
+An embedder with no id does not reach a durable vector store (`packages/memory/src/read/vector-index.ts:87`). The store awaits the embedder without catching (`packages/memory/src/stores/memory.ts:484-489`).
 
 </details>
 
@@ -758,7 +758,7 @@ The `omega` CLI installs a default when it starts, and the default is off unless
 
 <details><summary>Source</summary>
 
-The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:835`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
+The resolution rules are `resolveStoreEmbedder` and `resolveDefaultMemoryEmbedder` (`packages/memory/src/memory-embedding-default.ts:89-134`). The CLI installs its source at start-up (`packages/cli/src/cli-main.ts:839`). The source builds an embedder only under `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`).
 
 </details>
 
@@ -943,7 +943,7 @@ The full signatures are on [Memory API](../reference/memory-api.md).
 
 <details><summary>Source</summary>
 
-`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search awaits the embedder without catching (`packages/memory/src/stores/memory.ts:474-479`).
+`createVertexEmbedder` catches each chunk's failure (`packages/core/src/vertex-embedder.ts:379-407`), and so do `createAzureOpenAIEmbedder` (`packages/core/src/azure-openai-embedder.ts:188-194`) and the OpenAI-compatible, Gemini, Cohere and Bedrock embedders (`packages/core/src/fail-soft-embedder.ts:128-134`). The store's search awaits the embedder without catching (`packages/memory/src/stores/memory.ts:484-489`).
 
 </details>
 

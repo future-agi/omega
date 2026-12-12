@@ -38222,7 +38222,7 @@ export type GradedSelfImproveOutcome = {
 // @public
 export function gradeSandboxCommandApproval(input: GradeSandboxCommandApprovalInput): OmegaWorkerCommandApproval;
 
-// @public (undocumented)
+// @public
 export interface GradeSandboxCommandApprovalInput {
     // (undocumented)
     readonly command: string;
@@ -38915,7 +38915,7 @@ export interface HandoffRoutePolicy {
 // @public (undocumented)
 export type HandoffRouteTrustLevel = "local" | "trusted" | "review_required" | "external";
 
-// @public (undocumented)
+// @public
 export interface HardenedCommandRiskInput {
     // (undocumented)
     readonly command: string;
@@ -94073,7 +94073,7 @@ export interface StripeToolsOptions {
 // @public
 export function stripProviderCredentialEnv(source: Readonly<Record<string, string | undefined>>): NodeJS.ProcessEnv;
 
-// @public (undocumented)
+// @public
 export function stripQuotedDataHeredocBodies(command: string): string;
 
 // @public
@@ -102820,7 +102820,7 @@ export interface WebFetchPort {
 // @public
 export function webFetchRequestUrl(url: string, query: unknown): string;
 
-// @public (undocumented)
+// @public
 export interface WebFetchToolOptions {
     readonly approveArtifactWrite?: (info: WebFetchArtifactWriteInfo) => Promise<boolean> | boolean;
     // (undocumented)

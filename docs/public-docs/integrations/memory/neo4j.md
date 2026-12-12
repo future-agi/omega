@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:267-276`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-neo4j.ts:279-281`, and `putExact` is `packages/memory/src/backends/memory-neo4j.ts:286-297`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -267,7 +267,7 @@ The other graph stores export their clients for the same use: `createBoltQueryCl
 
 <details><summary>Source</summary>
 
-`createNeo4jQueryClient` sends the statement and its parameters as one Query API request at `packages/memory/src/backends/memory-neo4j.ts:133-168`. The other clients are `packages/memory/src/backends/memory-memgraph-client.ts:106`, `packages/memory/src/backends/memory-redis-client.ts:171`, `packages/memory/src/backends/memory-kuzu.ts:121`, `packages/memory/src/backends/memory-neptune.ts:109` and `packages/memory/src/backends/memory-neptune-analytics.ts:130`, and `@omega/memory` exports them through `packages/memory/src/backends/index.ts:26-84`, Memgraph's client through `packages/memory/src/backends/memory-memgraph.ts:402`.
+`createNeo4jQueryClient` sends the statement and its parameters as one Query API request at `packages/memory/src/backends/memory-neo4j.ts:133-168`. The other clients are `packages/memory/src/backends/memory-memgraph-client.ts:179`, `packages/memory/src/backends/memory-redis-client.ts:250`, `packages/memory/src/backends/memory-kuzu.ts:121`, `packages/memory/src/backends/memory-neptune.ts:109` and `packages/memory/src/backends/memory-neptune-analytics.ts:130`, and `@omega/memory` exports them through `packages/memory/src/backends/index.ts:28-86`, Memgraph's client through `packages/memory/src/backends/memory-memgraph.ts:402`.
 
 </details>
 
@@ -291,11 +291,14 @@ The other graph stores export their clients for the same use: `createBoltQueryCl
 | `vectorSource` | `MemoryVectorSource` \| `null` | No | — | A vector backend that serves the embedding leg's candidates and vectors instead of this process. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. |
 | `selector` | `MemorySelector` \| `null` | No | — | The answer-time selector: a model call that reads a deep candidate pool and picks the results the caller receives. Every store that takes these options reads it, the backend stores included, as does `SqliteMemoryStore` (`SqliteMemoryStoreOptions`). |
 | `selectionCache` | `MemorySelectionCache` | No | — | A cache of the selector's choices, so the same question over the same candidates gets the same records and no second model call. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. The key is the query, the ordered candidate ids and a hash of each one's text and its `ref`, the selector's id and fingerprint, the prompt version, the limit and a hash of the whole prompt; a hit makes no selector call, and each result's `selection.selectionCache` says `"hit"`, `"miss"` or `"bypass"` (no dispatch gate, or a selector with no id or fingerprint: the cache is not read or written). `get` and `set` are own function properties of a plain object (see `createInMemorySelectionCache`); an accessor or inherited cache is ignored. The cache acts only behind a store's dispatch gate. A miss dispatches through the store's live check and `set` is fire and forget (see `withMemorySelectionCache`). |
+| `deduplicateOnPut` | `boolean` | No | — | — |
 | `ingestSeq` | `boolean` | No | `false` | Opt-in monotonic ingest sequence stamping on `put()` (`metadata.ingestSeq`, 1-based positive safe integer). Own data `true` only (no getter calls). Default `false` leaves stored records and snapshot fingerprints byte-identical. |
 | `tenancy` | `"single-org"` \| `"multi-tenant"` | No | `"single-org"` | How `put`, `list`, `search` and `delete` treat organizations, read once when the store is created. `"single-org"` (the default) is for a store that serves one organization, as an open-source install does: a call without an `identity` is the administrator's and reaches every record; a record that names no `orgId` belongs to its owner, and an identity that names no `orgId` is accepted and owns only records that name none; a record that names an `orgId` is the identity's own only when the identity names that same `orgId`. `"multi-tenant"` is for a store that several organizations share: unless it passes `allTenants: true`, a call that names no tenant (no `identity`, or one whose ids, or a query's, are all absent, `null` or `""`) throws `MemoryIdentityRequiredError`, and one naming an owner, workspace, agent or session but no `orgId` throws `MemoryScopeError`, both before the store is read; a `put` whose record is `global` or names no `orgId` throws `MemoryScopeError` before it writes, and such a record, restored or written single-org, is no identity's own: only the administrator deletes it, and an identity naming an `orgId` lists and searches one that names no `orgId` and is not `global` only when it is a `user` record of the identity's `ownerId`. In both modes one organization's identity does not delete another's. Another value throws a `TypeError`; reopening changes no record. |
 | `writeGate` | `false` \| `MemoryWriteGate` \| [`MemoryWriteGateOptions`](../../memory/write-guards.md#creatememorywritegate-options) | No | — | The screen `put` runs on a record's content before storing it. By default the gate from `createMemoryWriteGate()`: a value matching a configured secret detector refuses the write with `MemoryWriteBlockedError`, personal data (email addresses, phone numbers, card numbers) is stored as `[REDACTED:<detector>]`, and the gate's findings are kept under `metadata.memoryGuard`. Pass `MemoryWriteGateOptions` or your own gate to change that, or `false` to store content as given. `putExact`, snapshot restores, imports and consolidation writes refuse a detected secret, and store records as given. |
 
 <!-- /fields -->
+
+`deduplicateOnPut` defaults to `false`; set `true` to merge exact normalized duplicates in the same scope, kind, and tenancy on `put()` instead of storing another copy (non-`true` values leave deduplication off).
 
 `ingestSeq` defaults to `false`, leaving stored records and snapshot fingerprints unchanged. Set it to `true` (an own boolean property; accessors are ignored) to stamp a 1-based monotonic `metadata.ingestSeq` integer on `put()` for deterministic equal-timestamp ordering; non-`true` values leave stamping disabled.
 
@@ -305,7 +308,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:301-307`, `packages/memory/src/backends/memory-neo4j.ts:279-281`, `packages/memory/src/backends/memory-neo4j.ts:326-344`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-neo4j.ts:279-281`, `packages/memory/src/backends/memory-neo4j.ts:326-344`.
 
 </details>
 

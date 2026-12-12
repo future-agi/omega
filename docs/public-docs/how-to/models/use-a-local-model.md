@@ -110,7 +110,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], proces
 
 <details><summary>Source</summary>
 
-The Chat Completions provider and its URL: `packages/core/src/framework.ts:4295-4301`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`, `packages/core/src/models.ts:7041-7055`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2950-2954`.
+The Chat Completions provider and its URL: `packages/core/src/framework.ts:4300-4306`, `packages/core/src/models.ts:1049-1051`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`. The prefixes a model string can use: `packages/core/src/models.ts:6807-6817`, `packages/core/src/models.ts:7027-7040`, `packages/core/src/models.ts:7041-7055`. `providers` turns off building one from the string: `packages/core/src/framework.ts:2955-2959`.
 
 </details>
 
@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1600-1610`. The tool message: `packages/core/src/models.ts:7893-7910`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1600-1610`. The tool message: `packages/core/src/models.ts:7898-7915`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
 
 </details>
 
@@ -189,7 +189,7 @@ The provider's options hold no output length, and their `limits` cap a call's ou
 
 <details><summary>Source</summary>
 
-The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1015-1019`.
+The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1016-1020`.
 
 </details>
 

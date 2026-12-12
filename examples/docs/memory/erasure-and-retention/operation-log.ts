@@ -11,7 +11,7 @@ async function contentStillLogged(store: InMemoryMemoryStore) {
 export async function main() {
   const results: Record<string, string[]> = {};
   for (const variant of ["plain delete", "redactContent: true", "then redactMemoryOperations"]) {
-    const store = new InMemoryMemoryStore();
+    const store = new InMemoryMemoryStore({ writeGate: { redactPii: false } });
     const record = await store.put({
       scope: "user", ownerId: "alice", content: `Phone: ${PHONE}.`, tags: [], importance: 0.5
     });

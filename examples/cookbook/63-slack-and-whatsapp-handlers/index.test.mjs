@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { scriptedModel } from "@omega/core/testing";
-import { WHATSAPP_GRAPH_API_VERSION } from "@omega/gateway";
+import { WHATSAPP_GRAPH_API_VERSION } from "../../../packages/gateway/dist/index.js";
 import {
   createFakePlatformApis,
   createHandlers,

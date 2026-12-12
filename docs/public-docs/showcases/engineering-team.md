@@ -602,7 +602,7 @@ Subtasks verified before the deadline stay in `verified.json`, and the next run 
 
 <details><summary>Source</summary>
 
-The ledger reserves before dispatch: it lowers the output reservation to what the remaining cap can pay for, and refuses a call when not one output token fits (`packages/core/src/spend-budget.ts:882-919`). The call is sent with the reservation's `maxOutputTokens` (`packages/core/src/spend-budget.ts:1263`). Failed or aborted calls incur their reserved charge only if dispatched (`packages/core/src/spend-budget.ts:935-947`). A provider binds to one ledger (`packages/core/src/spend-budget.ts:1060-1071`).
+The ledger reserves before dispatch: it lowers the output reservation to what the remaining cap can pay for, and refuses a call when not one output token fits (`packages/core/src/spend-budget.ts:883-920`). The call is sent with the reservation's `maxOutputTokens` (`packages/core/src/spend-budget.ts:1264`). Failed or aborted calls incur their reserved charge only if dispatched (`packages/core/src/spend-budget.ts:936-948`). A provider binds to one ledger (`packages/core/src/spend-budget.ts:1061-1072`).
 
 </details>
 

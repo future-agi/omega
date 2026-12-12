@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/components/organs.md": {
       "packages/agent-harness/src/agent/create-harness-agent.ts:5-8": [{ "text": "// Per-task construction discipline (audited):", "sha": "0e2af70910b6" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:747-782": [{ "text": "}", "sha": "b0a2938faaba" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:762-797": [{ "text": "}", "sha": "b0a2938faaba" }],
       "packages/agent-harness/src/agent/organs.ts:1-9": [{ "text": "// Cognitive organ construction — one concern: profile OrganToggles → the runtime's organ options.", "sha": "c4f19ccf370a" }],
       "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "1aef80a52739" }],
       "packages/agent-harness/src/agent/organs.ts:200-220": [{ "text": "if (organs.foraging !== false) {", "sha": "eec4771a8dd6" }],

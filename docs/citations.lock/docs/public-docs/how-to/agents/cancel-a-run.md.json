@@ -3,13 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/agents/cancel-a-run.md": {
-      "packages/core/src/framework.ts:2707-2720": [{ "text": "/** Workspace id every run carries. */", "sha": "8018a3de6f57" }],
-      "packages/core/src/runtime.ts:10694-10702": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "81d84a70d087" }, { "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "81d84a70d087" }],
-      "packages/core/src/runtime.ts:10771-10802": [{ "text": "export const OMEGA_EXPAND_TOOL_NAME = \"omega_expand\";", "sha": "b26a7ab42251" }],
-      "packages/core/src/runtime.ts:3911-3914": [{ "text": "// outside the turn loop is deliberate: earlier tool images remain in request history, so a", "sha": "b3b2b073d05f" }],
-      "packages/core/src/runtime.ts:4676": [{ "text": "// outcomes, fed to reviewTurn as episodesForConsolidation + episodicPressure so the", "sha": "123d97a6b581" }, { "text": "// outcomes, fed to reviewTurn as episodesForConsolidation + episodicPressure so the", "sha": "123d97a6b581" }],
-      "packages/core/src/runtime.ts:7845-7848": [{ "text": "const edited = ownField(again, \"arguments\");", "sha": "c1ded0f8090a" }],
-      "packages/core/src/runtime.ts:8348-8385": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
+      "packages/core/src/framework.ts:2712-2725": [{ "text": "/** Workspace id every run carries. */", "sha": "8018a3de6f57" }],
+      "packages/core/src/runtime.ts:11086-11094": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }, { "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
+      "packages/core/src/runtime.ts:3971-3974": [{ "text": "if (earlyRecall) throwIfRuntimeAborted(runSignal);", "sha": "7c0d3d601e91" }],
+      "packages/core/src/runtime.ts:4762": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }, { "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
+      "packages/core/src/runtime.ts:8188": [{ "text": "...(runSignal !== undefined ? { signal: runSignal } : {}),", "sha": "6ff2d74aeaf9" }],
+      "packages/core/src/runtime.ts:8370-8407": [{ "text": "return refuse(`A wrapToolCall hook passed arguments the tool cannot run: ${problem.replace(\"The approver's edited arguments\", \"the arguments\")}`, { wrapToolCallRefused: \"invalid_arguments\" });", "sha": "e2686f8e3111" }],
       "packages/core/src/types.ts:1508-1512": [{ "text": "/**", "sha": "b777b49bfae7" }],
       "packages/core/src/types.ts:1769-1777": [{ "text": "/**", "sha": "919e030e5602" }, { "text": "/**", "sha": "919e030e5602" }]
     }

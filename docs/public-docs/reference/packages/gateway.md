@@ -5,7 +5,12 @@
 
 Messaging gateway library for Omega: platform adapters (Telegram, Slack, WhatsApp, a generic signed echo platform), a signed-webhook registry, pairing and a per-message runner over an agent brain you supply. The CLI's `omega gateway` command uses its runner and Telegram poller; the hosted server gateway is part of the hosted Future AGI product.
 
-The npm coordinate is `@future-agi/omega-gateway`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-gateway@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:36:30.652Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-gateway@1.0.1
+```
 
 ## Entry points
 

@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:243-245`
+- `packages/agent-server/src/serve/front-server.ts:274-276`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
 - `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
 - `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
@@ -147,8 +147,8 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:36-45`
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
-- `sdks/python/omega_bridge/bootstrap.py:119-121`
-- `sdks/python/omega_bridge/bootstrap.py:264-267`
+- `sdks/python/omega_bridge/bootstrap.py:121-123`
+- `sdks/python/omega_bridge/bootstrap.py:266-269`
 
 </details>
 
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10080-10085`
+- `packages/core/src/models.ts:10085-10090`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3287-3288`
-- `packages/memory/src/stores/memory.ts:3339-3349`
+- `packages/memory/src/stores/memory.ts:3297-3298`
+- `packages/memory/src/stores/memory.ts:3370-3380`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:42-48`
-- `packages/cli/src/society-run-command.ts:208-303`
+- `packages/cli/src/society-run-command.ts:44-53`
+- `packages/cli/src/society-run-command.ts:227-334`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1260`
+- `packages/cli/src/cli-main.ts:1264`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:457-469`
-- `packages/core/src/sandbox.ts:607-614`
+- `packages/core/src/sandbox.ts:456-468`
+- `packages/core/src/sandbox.ts:606-613`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6500-6571`
+- `packages/core/src/sandbox.ts:6519-6590`
 
 </details>
 

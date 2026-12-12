@@ -1091,7 +1091,7 @@ Both receipts say `succeeded` because the runner exited 0. Grading is recorded a
 
 <details><summary>Source</summary>
 
-The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:9848`, `packages/cli/src/cli-main.ts:9850-9851`, `packages/cli/src/cli-main.ts:9872`, `packages/cli/src/cli-main.ts:9879`).
+The manifest and run kinds (`packages/bench/src/official-adapter.ts:17-20`, `packages/bench/src/official-adapter.ts:162-415`, `packages/bench/src/official-adapter.ts:682-709`). The import (`packages/bench/src/official-results.ts:114-164`). The receipt and the grading status (`packages/bench/src/official-run-receipt.ts:15-89`, `packages/bench/src/official-run-receipt.ts:154-174`). The gate (`packages/bench/src/official-gate.ts:11-139`, `packages/bench/src/official-gate.ts:157-243`). The score-loop plan, proof posture and decision (`packages/bench/src/score-loop.ts:558-658`, `packages/bench/src/score-loop.ts:1331-1368`, `packages/bench/src/score-loop.ts:1429-1536`). The run-next receipt (`packages/bench/src/score-loop.ts:687-744`, `packages/bench/src/score-loop.ts:985-995`). Commands (`packages/cli/src/cli-main.ts:9856`, `packages/cli/src/cli-main.ts:9858-9859`, `packages/cli/src/cli-main.ts:9877`, `packages/cli/src/cli-main.ts:9884`).
 
 </details>
 
@@ -1142,7 +1142,7 @@ The example's test plans a real 1-trial stage from a manifest and a parity proof
 
 <details><summary>Source</summary>
 
-The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:9844-9846`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
+The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/src/official-campaign-stages.ts:26-61`). The plan (`packages/bench/src/official-campaign-plan.ts:147-263`). The command's usage (`packages/cli/src/cli-main.ts:9852-9854`). The presets (`packages/bench/src/policy-presets.ts:190-200`). The chaos suite (`packages/bench/src/chaos-suite.ts:84-126`).
 
 </details>
 

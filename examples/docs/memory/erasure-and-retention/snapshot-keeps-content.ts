@@ -3,7 +3,7 @@
 import { InMemoryMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function main() {
-  const store = new InMemoryMemoryStore();
+  const store = new InMemoryMemoryStore({ writeGate: { redactPii: false } });
   const record = await store.put({
     scope: "user", ownerId: "alice", content: "Phone: +351 912 345 678.", tags: [], importance: 0.5
   });

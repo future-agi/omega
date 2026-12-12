@@ -8,8 +8,8 @@
       "packages/core/src/harness-os/runtime/guarded-memory.ts:10-54": [{ "text": "const CONTENT_KINDS: ReadonlySet<MemoryEventKind> = new Set([\"observe\", \"claim\", \"lesson\", \"consolidate\"]);", "sha": "e94bb53c96c3" }],
       "packages/core/src/harness-os/runtime/guarded-memory.ts:25-26": [{ "text": "export function createGuardedMemoryEventLog(log: MemoryEventLog, options: GuardedMemoryEventLogOptions = {}): MemoryEventLog {", "sha": "14a339eae3fb" }],
       "packages/core/src/runtime-memory-write-screen.ts:23-30": [{ "text": "/** Resolves the option to a gate, or `undefined` when screening is off (`false` only). */", "sha": "6cd0d6c4a3cb" }],
-      "packages/core/src/runtime.ts:11076-11126": [{ "text": "* Sorting top-level keys keeps `{a:1,b:2}` and `{b:2,a:1}` equivalent across model turns.", "sha": "83c449302962" }],
-      "packages/core/src/runtime.ts:9234-9251": [{ "text": "contextOverflowRunStart = messages.length;", "sha": "0eebdf4e2227" }],
+      "packages/core/src/runtime.ts:11098-11148": [{ "text": "* Sorting top-level keys keeps `{a:1,b:2}` and `{b:2,a:1}` equivalent across model turns.", "sha": "83c449302962" }],
+      "packages/core/src/runtime.ts:9256-9273": [{ "text": "contextOverflowRunStart = messages.length;", "sha": "0eebdf4e2227" }],
       "packages/memory/src/guards/gate.ts:119-139": [{ "text": "/** Run one detector fail-closed: a crash becomes a `detector-error` finding, never a clean pass. */", "sha": "627ca74716ac" }],
       "packages/memory/src/guards/gate.ts:245-270": [{ "text": "export function createMemoryWriteGate(options: MemoryWriteGateOptions = {}): MemoryWriteGate {", "sha": "3a07f5a76c6b" }],
       "packages/memory/src/guards/gate.ts:247": [{ "text": "const blockPoison = options.blockOn?.poison ?? false;", "sha": "5b08f9e29ba9" }],
@@ -17,7 +17,7 @@
       "packages/memory/src/guards/poison-heuristics.ts:13-18": [{ "text": "* Design stance, per the PRD: heuristics FLAG, they never silently drop. A poison finding routes", "sha": "5e20631d48ce" }],
       "packages/memory/src/guards/secret-scan.ts:1-17": [{ "text": "/**", "sha": "f2aef983ffb6" }],
       "packages/memory/src/guards/secret-scan.ts:23-34": [{ "text": "/** How many leading characters of a match a preview may reveal. */", "sha": "a11246956290" }],
-      "packages/memory/src/guards/secret-scan.ts:267-299": [{ "text": "export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [", "sha": "054065ddc2d1" }],
+      "packages/memory/src/guards/secret-scan.ts:325-358": [{ "text": "export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[] = [", "sha": "37d16d1140fa" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:111-134": [{ "text": "export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T {", "sha": "3b3103b5fa6d" }]
     }
   }

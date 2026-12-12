@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/gate-a-release-in-ci.md": {
-      "packages/cli/src/cli-main.ts:5981": [{ "text": "let stoppedReason: RemoteWorkerResult[\"stoppedReason\"] = \"idle\";", "sha": "3bb2fdff6f06" }],
-      "packages/cli/src/cli-main.ts:7509-7531": [{ "text": ": undefined;", "sha": "1f6a92e22c69" }],
+      "packages/cli/src/cli-main.ts:6173": [{ "text": "json: hasFlag(args, \"--json\"),", "sha": "0e7fa013bbba" }],
+      "packages/cli/src/cli-main.ts:7664-7715": [{ "text": "", "sha": "3f7f56982d20" }],
       "packages/cli/src/contract-registries.ts:91-109": [{ "text": "/**", "sha": "a33f00dd1d41" }],
       "packages/cli/src/release-command.ts:1434-1457": [{ "text": "async function releasePromote(args: string[], io: ReleaseCommandIo): Promise<number> {", "sha": "09bc446c4b04" }],
       "packages/cli/src/release-command.ts:2077-2096": [{ "text": "function evalResultFromJson(value: unknown, source: string): EvalSuiteResult {", "sha": "3fd823ee310d" }],
@@ -14,9 +14,9 @@
       "packages/cli/src/release-command.ts:422": [{ "text": "const contractPolicyName = valueAfter(args, \"--contract-policy\") ?? valueAfter(args, \"--contractPolicy\") ?? \"development\";", "sha": "03f112480709" }],
       "packages/cli/src/release-command.ts:423-430": [{ "text": "// Same contract-readiness evaluation - and the same tool/skill registries -", "sha": "51a86d296e9c" }],
       "packages/cli/src/release-command.ts:591": [{ "text": "return release.status === \"blocked\" ? 1 : 0;", "sha": "0878d2c0bc33" }],
-      "packages/core/src/evals.ts:466-502": [{ "text": "judgeResults,", "sha": "ef9c78624a82" }],
-      "packages/core/src/models.ts:6802-6817": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],
-      "packages/core/src/models.ts:7027-7040": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }]
+      "packages/core/src/evals.ts:496-532": [{ "text": "judgeResults,", "sha": "ef9c78624a82" }],
+      "packages/core/src/models.ts:6887-6897": [{ "text": "const MODEL_VENDOR_ROUTES: Record<string, { readonly baseUrl: string; readonly apiKeyEnv: string; readonly apiKeyEnvAliases?: readonly string[]; readonly kind: \"openai-responses\" | \"openai-compatible\" }> = {", "sha": "1a2a09188d68" }],
+      "packages/core/src/models.ts:7107-7125": [{ "text": "if (vendor === \"anthropic\" || vendor === \"claude\") {", "sha": "1b3d19082769" }]
     }
   }
 }

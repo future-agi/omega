@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/release-gates.md": {
-      "packages/cli/src/cli-main.ts:1681-1805": [{ "text": "const { recordClosedLoopActionEpisode } = await import(\"./living-memory-hook.js\");", "sha": "1c1f17ccfe2c" }],
-      "packages/cli/src/framework-command.ts:554-584": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "879de22fa7b5" }],
+      "packages/cli/src/cli-main.ts:1681-1805": [{ "text": "interrupt?.signal.throwIfAborted();", "sha": "09e5821b78d0" }],
+      "packages/cli/src/framework-command.ts:557-587": [{ "text": "function verifiedFrameworkReceiptStatus(value: unknown, requireIntegrity = false): {", "sha": "879de22fa7b5" }],
       "packages/cli/src/proof-command.ts:202": [{ "text": "const ok = summary.integrity !== \"mismatch\" && (!requirePassed || summary.passed) && proofIntegrityRequirementMet(args, summary);", "sha": "07b9c87c33cf" }],
       "packages/cli/src/proof-command.ts:376-392": [{ "text": "function proofIntegrityLine(summary: OmegaProofReceiptStatusSummary, args: readonly string[]): string {", "sha": "1f8fb8934a05" }],
       "packages/cli/src/proof-command.ts:56-88": [{ "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "5547a0559bd7" }, { "text": "async function validateProofReceipt(args: readonly string[], io: ProofCommandIo): Promise<number> {", "sha": "5547a0559bd7" }],
@@ -32,9 +32,9 @@
       "packages/core/src/evidence-integrity.ts:59-61": [{ "text": "export function omegaEvidenceDigest(value: unknown): string {", "sha": "ff2be35e278a" }],
       "packages/core/src/evidence-integrity.ts:70-80": [{ "text": "export function withOmegaEvidenceIntegrity<T>(value: T): T {", "sha": "a8cec696942a" }],
       "packages/core/src/evidence-integrity.ts:88-109": [{ "text": "export function verifyOmegaEvidenceIntegrity(value: unknown): OmegaEvidenceIntegrityCheck {", "sha": "47fe6369202c" }],
-      "packages/core/src/framework.ts:2493-2567": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "ad189adfa7a1" }],
-      "packages/core/src/framework.ts:2493-2568": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "7ba296829b94" }],
-      "packages/core/src/framework.ts:3640-3676": [{ "text": "suite,", "sha": "1c16525c16af" }],
+      "packages/core/src/framework.ts:2498-2572": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "ad189adfa7a1" }],
+      "packages/core/src/framework.ts:2498-2573": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "7ba296829b94" }],
+      "packages/core/src/framework.ts:3645-3681": [{ "text": "suite,", "sha": "1c16525c16af" }],
       "packages/core/src/framework.ts:805-817": [{ "text": "/** The most supersteps (rounds of ready nodes) each workflow run may take. */", "sha": "a470c54697f0" }],
       "packages/core/src/harness-os/contracts/reality.ts:11-15": [{ "text": "export interface RealityHarnessVerifyInput {", "sha": "e9bc85c67b64" }],
       "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "9096e8433521" }],

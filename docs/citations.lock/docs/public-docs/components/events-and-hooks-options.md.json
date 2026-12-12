@@ -102,7 +102,7 @@
       "packages/core/src/harness-os/managed/agent-loop/subagent-model.ts:33-39": [{ "text": "function modelIdProblem(value: unknown, field: string): string | undefined {", "sha": "ee48ee22a165" }],
       "packages/core/src/harness-os/managed/agent-loop/surface-declaration.ts:246-303": [{ "text": "export function createManagedSurfaceDeclaration(", "sha": "8acda81fc7f9" }],
       "packages/core/src/harness-os/managed/agent-loop/surface-declaration.ts:52-71": [{ "text": "export interface ManagedHostSurfaceDeclaration {", "sha": "3f049cbde382" }],
-      "packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/harvest.ts:272-586": [{ "text": "export function createWorkspaceArtifactHarvest(", "sha": "a0ba28ad0196" }],
+      "packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/harvest.ts:272-586": [{ "text": "export function createWorkspaceArtifactHarvest(", "sha": "a100622f6652" }],
       "packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/media-type.ts:107-126": [{ "text": "export function sniffMediaType(bytes: Uint8Array, name: string): SniffedMediaType {", "sha": "f501e188ced7" }],
       "packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/options.ts:50-67": [{ "text": "export const DEFAULT_WORKSPACE_ARTIFACT_MAX_FILE_BYTES = 64 * 1024 * 1024;", "sha": "db3df21bd272" }],
       "packages/core/src/harness-os/managed/agent-loop/workspace-artifacts/options.ts:78-95": [{ "text": "export function resolveWorkspaceArtifactHarvestOptions(", "sha": "df0b58cb3a07" }],

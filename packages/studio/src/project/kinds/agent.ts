@@ -17,7 +17,7 @@ export const agentEntryKind: StudioEntryKind = {
   load(value, context) {
     const omegaAgent = isRecord(value) && isRecord(value.spec) ? value : undefined;
     let agent;
-    try { agent = parseAgentSpec(omegaAgent?.spec ?? value); }
+    try { agent = parseAgentSpec(omegaAgent?.spec ?? value, context.baseDir !== undefined ? { baseDir: context.baseDir } : undefined); }
     catch (error) {
       throw new StudioEntryLoadFailure("invalid_entry", `${context.where} is not a valid agent: ${error instanceof Error ? error.message : String(error)}`);
     }

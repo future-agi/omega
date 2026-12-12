@@ -25,16 +25,16 @@
       "packages/memory/src/remote-memory-backend.ts:85-131": [{ "text": "private async call<T>(route: string, payload: unknown, fallback: T): Promise<T> {", "sha": "e96bd0b8d025" }],
       "packages/memory/src/stores/memory-tenant-gate.ts:43-395": [{ "text": "*/", "sha": "58678e83a95a" }],
       "packages/memory/src/stores/memory-tenant-refusals.ts:18-168": [{ "text": "/**", "sha": "107c0deb70c2" }],
-      "packages/memory/src/stores/memory.ts:10033-10075": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
-      "packages/memory/src/stores/memory.ts:10220-10223": [{ "text": "};", "sha": "ce460118aedc" }],
-      "packages/memory/src/stores/memory.ts:14955-15055": [{ "text": "}", "sha": "15358f4b5907" }],
-      "packages/memory/src/stores/memory.ts:254-277": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
-      "packages/memory/src/stores/memory.ts:2575-2613": [{ "text": "/** The receipt whose consolidation is being rolled back. Must be apply-ready. */", "sha": "4ce09bd25e24" }],
-      "packages/memory/src/stores/memory.ts:2632-2653": [{ "text": "*/", "sha": "87ea1428f352" }],
-      "packages/memory/src/stores/memory.ts:267-276": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
-      "packages/memory/src/stores/memory.ts:2935-2979": [{ "text": "* with this one (`verifyMemoryOperationChain` with `prefix: true`).", "sha": "1167e421de3b" }],
-      "packages/memory/src/stores/memory.ts:423": [{ "text": "* life of the process: caching one would pin a transient 401/429 into every later cosine.", "sha": "4887fd2c4a0e" }],
-      "packages/memory/src/stores/memory.ts:9944-9955": [{ "text": ": driftChangeCount === 0 || input.allowCurrentStateDrift", "sha": "e889c131bf50" }]
+      "packages/memory/src/stores/memory.ts:10085-10127": [{ "text": "...(input.driftDiff !== undefined ? { driftItems: memorySnapshotBundleDiffChangeCount(input.driftDiff) } : {}),", "sha": "36712f2f4623" }],
+      "packages/memory/src/stores/memory.ts:10272-10275": [{ "text": "};", "sha": "ce460118aedc" }],
+      "packages/memory/src/stores/memory.ts:15099-15199": [{ "text": "}", "sha": "15358f4b5907" }],
+      "packages/memory/src/stores/memory.ts:2585-2623": [{ "text": "/** The receipt whose consolidation is being rolled back. Must be apply-ready. */", "sha": "4ce09bd25e24" }],
+      "packages/memory/src/stores/memory.ts:264-287": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
+      "packages/memory/src/stores/memory.ts:2642-2663": [{ "text": "*/", "sha": "87ea1428f352" }],
+      "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
+      "packages/memory/src/stores/memory.ts:2945-2989": [{ "text": "* with this one (`verifyMemoryOperationChain` with `prefix: true`).", "sha": "1167e421de3b" }],
+      "packages/memory/src/stores/memory.ts:433": [{ "text": "* life of the process: caching one would pin a transient 401/429 into every later cosine.", "sha": "4887fd2c4a0e" }],
+      "packages/memory/src/stores/memory.ts:9996-10007": [{ "text": ": driftChangeCount === 0 || input.allowCurrentStateDrift", "sha": "e889c131bf50" }]
     }
   }
 }

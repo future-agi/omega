@@ -462,7 +462,10 @@ function gistContent(records: readonly MemoryRecord[]): string {
   // Build a gist by taking the most-important record's content as the lead,
   // then noting the count and common tags.  Fully deterministic.
   const sorted = [...records].sort(
-    (a, b) => b.importance - a.importance || (a.id < b.id ? -1 : 1)
+    (a, b) =>
+      b.importance - a.importance ||
+      (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
+      (a.id < b.id ? -1 : 1)
   );
   const lead = sorted[0];
   if (!lead) return "";

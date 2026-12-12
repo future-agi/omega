@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5392-5404`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2948-2954`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5397-5409`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2953-2959`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
 
 </details>
 
@@ -324,7 +324,7 @@ The test also replays a change that skips the policy check. Its answers still re
 
 <details><summary>Source</summary>
 
-`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:621-662`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:335-394`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:36-37`. The judges used here: `packages/core/src/evals.ts:801-889`.
+`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:867-908`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1090-1187`.
 
 </details>
 
@@ -348,7 +348,7 @@ export function deskBudget(model = deskModel()): OmegaSpendBudgetPolicy {
   return {
     maxRunUsd: 0.05, // (1)
     reserveOutputTokens: 256, // (2)
-    ...(knownModelPrice(model) ? {} : { priceTable: { [model]: YOUR_PRICE } }) // (3)
+    ...(model.startsWith("vertex:") && knownModelPrice(model) ? {} : { priceTable: { [model]: YOUR_PRICE } }) // (3)
   };
 }
 
@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:823-855`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2341-2382`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1599-1617`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1015-1023`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1004-1006`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:824-856`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2341-2382`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1600-1618`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1016-1024`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1005-1007`.
 
 </details>
 
@@ -459,7 +459,7 @@ A root span for the run, one span per model call and per tool call, and point sp
 
 <details><summary>Source</summary>
 
-The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1029-1110`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:498`, `packages/core/src/otel-egress.ts:507-516`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2373-2375`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:160-193`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:36-37`, `packages/core/src/eval-judge-checks.ts:43-68`.
+The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1029-1110`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:498`, `packages/core/src/otel-egress.ts:507-516`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2373-2375`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:229-267`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
 
 </details>
 
@@ -552,7 +552,7 @@ The test also checks that `stop()` delivers a trace the exporter was still holdi
 
 <details><summary>Source</summary>
 
-The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:507-515`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1025-1028`.
+The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:507-515`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1026-1029`.
 
 </details>
 
@@ -853,7 +853,7 @@ Put your vendor's real price in `YOUR_PRICE` in `budget.ts` before you rely on t
 
 <details><summary>Source</summary>
 
-`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:204-212`. The built-in price under that id: `packages/core/src/model-list-prices.ts:107-109`.
+`createProviderFromModel` picks the provider and its key variable from the prefix; `vertex:` is a prefix too, built from the key file by `packages/core/src/model-spec-routes.ts` (registered in `packages/core/src/native-protocol-routes.ts`). The key-file variables, read in order, and the error when none is readable: `packages/core/src/vertex-credentials.ts:3-36`. The Vertex AI provider's id for the global endpoint: `packages/core/src/vertex-auth.ts:30-44`; `reasoningEffort: ""` turns thinking off: `packages/core/src/vertex-auth.ts:204-212`. The built-in price under that id: `packages/core/src/model-list-prices.ts:119-121`.
 
 </details>
 

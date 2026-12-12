@@ -11,7 +11,7 @@ The bodies shown here are examples in each vendor's format, some shortened; your
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts invalid-key -->
 ```text
-Error: OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403.
+Error: OpenAI refused the key (401: Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403.
 cause: Model provider openai:gpt-4o-mini failed: 401 {"error":{"message":"Incorrect API key provided. You can find your API key at https://platform.openai.com/account/api-keys.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}}
 ```
 
@@ -19,7 +19,7 @@ From Anthropic the body differs, and the CLI prints the same line and exits 1:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts anthropic-key -->
 ```text
-Error: Anthropic refused the key (401: invalid x-api-key). Set ANTHROPIC_API_KEY to a valid key and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403.
+Error: Anthropic refused the key (401: invalid x-api-key). Set ANTHROPIC_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403.
 cause: Model provider anthropic:claude-sonnet-4-6 failed: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}
 ```
 
@@ -81,7 +81,7 @@ Each built-in provider throws this message for any reply that is not a success: 
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/model-provider-errors/what-you-see.ts forbidden -->
 ```text
-Error: Anthropic refused the key (403: Your API key does not have permission to use the specified resource). Set ANTHROPIC_API_KEY to a valid key and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403.
+Error: Anthropic refused the key (403: Your API key does not have permission to use the specified resource). Set ANTHROPIC_API_KEY to a valid key and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403.
 cause: Model provider anthropic:claude-sonnet-4-6 failed: 403 {"type":"error","error":{"type":"permission_error","message":"Your API key does not have permission to use the specified resource."}}
 ```
 
@@ -181,7 +181,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2952-2954`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:6965-6992`, `packages/core/src/models.ts:6995-6998`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:238-239`).
+`runAgent` builds the provider with `providerFromModel` when no `providers` are passed (`packages/core/src/framework.ts:2957-2959`). `createProviderFromModel` wraps every provider in the retry unless `retry: false` or `OMEGA_MODEL_RETRY=off`, and options keep the default rule (`packages/core/src/models.ts:6965-6992`, `packages/core/src/models.ts:6995-6998`). A refused request is a 408, 409, 502, 503, 504, 529 or a 429 that is not a spent quota (`packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:23`, `packages/core/src/model-provider-http-error.ts:68`). The defaults: 500 ms before the first retry, doubling to 8 s, 3 retries at most (`packages/core/src/model-retry.ts:41-46`), and a `Retry-After` waited out up to 60 s (`packages/core/src/model-retry.ts:238-239`).
 
 </details>
 
@@ -275,7 +275,7 @@ The CLI prints:
 ```text
 $ OMEGA_MODEL_BASE_URL=http://127.0.0.1:<port>/v1 OMEGA_MODEL=my-model omega run \
     --spec agent.json --input "What is the capital of Portugal?" --backend gateway
-Could not reach 127.0.0.1:<port>: the connection was refused (ECONNREFUSED), so nothing listens there or a firewall refuses it. Check your network or proxy, then run again. See https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed. Run with --debug for the full error.
+Could not reach 127.0.0.1:<port>: the connection was refused (ECONNREFUSED), so nothing listens there or a firewall refuses it. Check your network or proxy, then run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed. Run with --debug for the full error.
 (exit status 1)
 ```
 

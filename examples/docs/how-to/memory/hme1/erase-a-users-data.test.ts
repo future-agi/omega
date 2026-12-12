@@ -63,7 +63,7 @@ test("a plain delete leaves the text in the store file; a wrong id still reads v
   const dir = await mkdtemp(join(tmpdir(), "omega-erase-test-"));
   try {
     const file = join(dir, "memory.json");
-    const store = new FileMemoryStore(file);
+    const store = new FileMemoryStore(file, { writeGate: { redactPii: false } });
     await seedShop(store);
     const { owned } = await findUserData(store, "alice", "Alice Martins", "shop");
     for (const record of owned) assert.equal(await store.delete(record.id), true);

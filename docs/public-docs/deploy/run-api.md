@@ -8,7 +8,7 @@ The captures below come from `omega serve` on loopback, with a bearer token read
 <details><summary>Source</summary>
 
 - Route table: `packages/studio/src/routes/runs.ts:471` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:490` (`POST /studio/v1/runs/{runId}/cancel`).
-- Request parser: `packages/studio-protocol/src/thread.ts:501-549`; run request type: `packages/studio-protocol/src/thread.ts:375-437`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:513-518` and `packages/studio-protocol/src/stream-modes.ts:148`.
+- Request parser: `packages/studio-protocol/src/thread.ts:501-549`; run request type: `packages/studio-protocol/src/thread.ts:375-437`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:513-518` and `packages/studio-protocol/src/stream-modes.ts:149`.
 - Run record type: `packages/studio-protocol/src/thread.ts:304-334`.
 
 </details>
@@ -81,7 +81,7 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 - Wait or not: `packages/studio/src/threads/run-start.ts:53-65` (`Prefer` is matched case-insensitively as one comma-separated token).
 - 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:548-559`.
 - Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
-- Record fields: `packages/studio-protocol/src/run.ts:125-154` and `packages/studio-protocol/src/thread.ts:304-334`.
+- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:304-334`.
 
 </details>
 
@@ -128,9 +128,9 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 <details><summary>Source</summary>
 
 - Invalid JSON: `packages/studio/src/http/body.ts:79`.
-- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:508` and `packages/studio-protocol/src/thread.ts:513-518`; `packages/studio-protocol/src/run.ts:236`.
-- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:449-453`.
-- 403 origin: `packages/agent-server/src/serve/front-server.ts:430-432`.
+- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:508` and `packages/studio-protocol/src/thread.ts:513-518`; `packages/studio-protocol/src/run.ts:233`.
+- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:482-486`.
+- 403 origin: `packages/agent-server/src/serve/front-server.ts:463-465`.
 - `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:596-607`; no default entry: `packages/studio/src/threads/run-start.ts:225`.
 - `project_not_found`: `packages/studio/src/threads/run-start.ts:225`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:522-533`.
 
@@ -226,7 +226,7 @@ Cancelling a run that is already `cancelled` answers 200 with its record again a
 <details><summary>Source</summary>
 
 - Handler, query parsing, body drained, `wait=false` 202: `packages/studio/src/routes/runs.ts:241-271`.
-- `action` and `wait` parsing and defaults: `packages/studio-protocol/src/stream-modes.ts:263-287`.
+- `action` and `wait` parsing and defaults: `packages/studio-protocol/src/stream-modes.ts:265-289`.
 - Abort and wait for the step: `packages/studio/src/runs/cancel.ts:103-136`; the 30 second deadline and 503: `packages/studio/src/runs/cancel.ts:89` and `packages/studio/src/runs/cancel.ts:183-189`.
 - A run already `cancelled` returns without error: `packages/studio/src/runs/cancel.ts:143`; an ended run is 409: `packages/studio/src/runs/cancel.ts:148`; the end-before-cancel 409: `packages/studio/src/runs/cancel.ts:232`.
 - Rollback and entry-kind refusals: `packages/studio/src/runs/cancel.ts:204-210`; the rollback delete and tombstone: `packages/studio/src/runs/cancel.ts:313-321`.
@@ -362,7 +362,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 <details><summary>Source</summary>
 
 - Route and document: `packages/studio/src/routes/docs.ts:9-12`.
-- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:429-434`.
+- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:462-467`.
 
 </details>
 

@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/orchestration/handoffs-and-teams.md": {
       "packages/core/src/contexts.ts:619-623": [{ "text": "/** The agent ids a handoff hop says the conversation already went through (not the target itself). */", "sha": "d36577956cc6" }],
-      "packages/core/src/framework.ts:1935-2034": [{ "text": "let hops = resumedHandoffChain(plan).length; // a resumed run counts the hops its host already took", "sha": "49e4ebdd605e" }],
-      "packages/core/src/framework.ts:2005-2007": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
-      "packages/core/src/framework.ts:5098-5109": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
-      "packages/core/src/framework.ts:5386-5390": [{ "text": "}", "sha": "36677566f6cc" }],
-      "packages/core/src/runtime.ts:10324-10365": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
-      "packages/core/src/runtime.ts:4782-4791": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:8687-8701": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
+      "packages/core/src/framework.ts:1937-2036": [{ "text": "let hops = resumedHandoffChain(plan).length; // a resumed run counts the hops its host already took", "sha": "49e4ebdd605e" }],
+      "packages/core/src/framework.ts:2007-2009": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
+      "packages/core/src/framework.ts:5103-5114": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
+      "packages/core/src/framework.ts:5391-5395": [{ "text": "}", "sha": "36677566f6cc" }],
+      "packages/core/src/runtime.ts:10346-10387": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
+      "packages/core/src/runtime.ts:4799-4808": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:8709-8723": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }],
       "packages/core/src/types.ts:955-960": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }

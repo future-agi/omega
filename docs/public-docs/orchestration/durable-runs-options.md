@@ -624,7 +624,7 @@ Restoring puts the whole store back to its state before the write. A record writ
 
 <details><summary>Source</summary>
 
-The spec (`packages/core/src/durable-task.ts:211-235`), the step builder (`packages/core/src/durable-task.ts:1608-1631`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:900-941`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11346-11390`).
+The spec (`packages/core/src/durable-task.ts:211-235`), the step builder (`packages/core/src/durable-task.ts:1608-1631`), the write (`packages/core/src/durable-task.ts:1641-1851`), the epoch's `memory_write` branch and its step receipts (`packages/core/src/durable-task.ts:900-941`, `:2605-2624`) and the compensator (`packages/core/src/durable-task.ts:2057-2106`). The lease review (`packages/memory/src/stores/memory.ts:11398-11442`).
 
 </details>
 
@@ -844,7 +844,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/durable-task.ts:161-209`), the consolidation path (`packages/core/src/durable-task.ts:1762-1774`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2806-2846`, `packages/core/src/durable-task.ts:2869-2879`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:6981-6996`, `:5084-5102`, `:5187-5212`).
+The options (`packages/core/src/durable-task.ts:161-209`), the consolidation path (`packages/core/src/durable-task.ts:1762-1774`, `:1762-1956`), the record's id and the input fields it drops (`packages/core/src/durable-task.ts:2806-2846`, `packages/core/src/durable-task.ts:2869-2879`), and the receipt and rehearsal checks (`packages/memory/src/stores/memory.ts:7033-7048`, `:5084-5102`, `:5187-5212`).
 
 </details>
 
@@ -1209,7 +1209,7 @@ What it returns for a step names the bundle, the restored snapshot and the step'
 
 <details><summary>Source</summary>
 
-The inputs (`packages/core/src/durable-task.ts:237-274`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1608-1631`), the default key (`packages/core/src/durable-task.ts:2192-2204`) and the default input (`packages/core/src/durable-task.ts:2575-2606`). The epoch's key and replay (`packages/core/src/durable-task.ts:878-941`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:2964-2980`, `packages/core/src/durable-task.ts:3004-3014`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1641-1679`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1681-1723`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3016-3025`), the compensation order and record (`packages/core/src/durable-task.ts:2121-2152`), and the logged restore (`packages/memory/src/stores/memory.ts:3757-3790`).
+The inputs (`packages/core/src/durable-task.ts:237-274`, `:282-304`), the step builder (`packages/core/src/durable-task.ts:1608-1631`), the default key (`packages/core/src/durable-task.ts:2192-2204`) and the default input (`packages/core/src/durable-task.ts:2575-2606`). The epoch's key and replay (`packages/core/src/durable-task.ts:878-941`); a `memory_write` step's default key, the old key it keeps in the same tenancy, and the record id's key (`packages/core/src/durable-task.ts:2964-2980`, `packages/core/src/durable-task.ts:3004-3014`). The apply: its identity and defaults (`packages/core/src/durable-task.ts:1641-1679`), the store read, the `started` entry and the lease review (`packages/core/src/durable-task.ts:1681-1723`), the write and its receipt (`packages/core/src/durable-task.ts:1776-1851`). The compensator (`packages/core/src/durable-task.ts:2057-2106`, `:2593-2603`, and the organization it restores for, `packages/core/src/durable-task.ts:3016-3025`), the compensation order and record (`packages/core/src/durable-task.ts:2121-2152`), and the logged restore (`packages/memory/src/stores/memory.ts:3788-3821`).
 
 </details>
 

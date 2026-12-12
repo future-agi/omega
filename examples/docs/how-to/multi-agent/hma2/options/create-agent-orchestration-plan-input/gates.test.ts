@@ -21,11 +21,11 @@ test("owner_integrates: an item with no reviewer needs no review, and still need
   assert.deepEqual(ownerNoMerge.issues, []);
 });
 
-test("quorum_gate reads like reviewer_gate, and operator_gate like owner_integrates", () => {
-  assert.deepEqual(blockers({ mergeStrategy: "quorum_gate" }).issues, blockers({}).issues);
+test("quorum_gate adds quorum_not_met alongside reviewer_gate, and operator_gate adds operator_approval_missing", () => {
+  assert.deepEqual(blockers({ mergeStrategy: "quorum_gate" }).issues, ["review_missing", "quorum_not_met", "merge_missing"]);
   assert.deepEqual(
     blockers({ mergeStrategy: "operator_gate" }).issues,
-    blockers({ mergeStrategy: "owner_integrates" }).issues
+    ["operator_approval_missing", "merge_missing"]
   );
 });
 

@@ -122,7 +122,7 @@ The built-in detectors match known shapes: AWS, Google and OpenAI-style keys, Gi
 
 <details><summary>Source</summary>
 
-The defaults: `packages/memory/src/guards/gate.ts:245-270`. What `screen` scans and returns: `packages/memory/src/guards/gate.ts:273-345`. A detector that throws becomes a blocking `detector-error` finding: `packages/memory/src/guards/gate.ts:119-139`. The built-in detectors: `packages/memory/src/guards/secret-scan.ts:267-299`, and their stated limit, shape-based detection only: `packages/memory/src/guards/secret-scan.ts:1-17`.
+The defaults: `packages/memory/src/guards/gate.ts:245-270`. What `screen` scans and returns: `packages/memory/src/guards/gate.ts:273-345`. A detector that throws becomes a blocking `detector-error` finding: `packages/memory/src/guards/gate.ts:119-139`. The built-in detectors: `packages/memory/src/guards/secret-scan.ts:325-358`, and their stated limit, shape-based detection only: `packages/memory/src/guards/secret-scan.ts:1-17`.
 
 </details>
 

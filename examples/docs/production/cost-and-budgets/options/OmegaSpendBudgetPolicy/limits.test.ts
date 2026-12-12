@@ -27,12 +27,12 @@ test("each limit refuses the call that would pass it, before it is sent", async 
   assert.deepEqual(requests.map((request) => request.body.max_output_tokens), [372, 283, 47, 1024, 1024, 288, 288]);
 });
 
-test("a USD limit on a model with no price refuses the first call; a token limit does too", async () => {
-  const { result: usd, requests } = await withReplay({ exchanges: [] }, () => runUnder({ maxRunUsd: 0.01 }));
+test("a USD limit with no matching price refuses the first call; a token-only limit runs without a price table", async () => {
+  const { result: usd, requests } = await withReplay({ exchanges: [] }, () => runUnder({ maxRunUsd: 0.01, priceTable: {} }));
   assert.equal(usd, "refused before call 1: usd, limit 0.01, projected 0");
   assert.equal(requests.length, 0);
-  const { result: tokens } = await withReplay({ exchanges: [] }, () => runUnder({ maxRunTokens: 5000 }));
-  assert.equal(tokens, "refused before call 1: capability, limit 0, projected 0");
+  const { result: tokens } = await withReplay({ exchanges: orderReplies() }, () => runUnder({ maxRunTokens: 5000 }));
+  assert.match(tokens, /^answered; caps 1024, 1024/);
 });
 
 test("a priced token limit alone is enough to answer", async () => {

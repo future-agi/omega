@@ -368,7 +368,7 @@ keyed: [owner-dana by content-key]
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/contradiction.ts:35-64`, `packages/memory/src/guards/contradiction.ts:66-77`, `packages/memory/src/guards/contradiction.ts:111-185`, `packages/memory/src/guards/types.ts:104-117`.
+`packages/memory/src/guards/contradiction.ts:36-65`, `packages/memory/src/guards/contradiction.ts:67-78`, `packages/memory/src/guards/contradiction.ts:112-186`, `packages/memory/src/guards/types.ts:104-117`.
 
 </details>
 
@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11076-11148`, `packages/memory/src/stores/memory.ts:13531-13633`. The three write sites: `packages/core/src/runtime.ts:3835-3856`, `packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9255-9273`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11076-11148`, `packages/memory/src/stores/memory.ts:13675-13777`. The three write sites: `packages/core/src/runtime.ts:3835-3856`, `packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9255-9273`.
 
 </details>
 
@@ -796,7 +796,7 @@ second: verdict flagged, conflicts with the first: true (content-key)
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:1-22`, `packages/memory/src/guards/contradiction.ts:66-77`.
+`packages/memory/src/guards/gate.ts:1-22`, `packages/memory/src/guards/contradiction.ts:67-78`.
 
 </details>
 
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12677-12688`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12758-12769`.
 
 </details>
 

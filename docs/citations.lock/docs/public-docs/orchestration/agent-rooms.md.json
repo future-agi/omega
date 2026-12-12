@@ -33,7 +33,7 @@
       "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
       "packages/core/src/society-runtime.ts:3989-4005": [{ "text": "const peerTurns = new Map<string, SocietyPeerTurn>();", "sha": "bbae1aed05d9" }],
       "packages/core/src/society-runtime.ts:4715-4751": [{ "text": "", "sha": "a16cf7023207" }],
-      "packages/core/src/society-tree.ts:2129": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
+      "packages/core/src/society-tree.ts:2130": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "aa62d46babbc" }]
     }
   }
 }

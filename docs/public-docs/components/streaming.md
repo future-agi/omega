@@ -271,7 +271,7 @@ export async function main(events: AsyncIterable<ModelStreamEvent>, maxDeltas: n
 
 <details><summary>Source</summary>
 
-Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5573-5605`. Middleware and terminal selection: `packages/core/src/runtime.ts:5925-5944`, `packages/core/src/runtime.ts:5965-5966`. Output checks, qualification and release: `packages/core/src/runtime.ts:9181-9219`, `packages/core/src/runtime.ts:9305-9322`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1761-1768`. Verifier opt-out: `packages/core/src/runtime.ts:1498-1508`, `packages/core/src/runtime.ts:4130-4137`. The callback type and its context: `packages/core/src/runtime.ts:1083-1108`, `packages/core/src/types.ts:1673-1716`. Handoff hops: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1907-1911`. The event type: `packages/core/src/types.ts:764-802`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
+Hold selection, provisional context, retraction and resume: `packages/core/src/runtime.ts:5573-5605`. Middleware and terminal selection: `packages/core/src/runtime.ts:5925-5944`, `packages/core/src/runtime.ts:5965-5966`. Output checks, qualification and release: `packages/core/src/runtime.ts:9181-9219`, `packages/core/src/runtime.ts:9305-9322`. Projection and output-stage selection: `packages/core/src/runtime-stream-hold.ts:14-98`. Transport modes: `packages/core/src/runtime.ts:1761-1768`. Verifier opt-out: `packages/core/src/runtime.ts:1498-1508`, `packages/core/src/runtime.ts:4130-4137`. The callback type and its context: `packages/core/src/runtime.ts:1083-1108`, `packages/core/src/types.ts:1673-1716`. Handoff hops: `packages/core/src/framework.ts:645-651`, `packages/core/src/framework.ts:1909-1913`. The event type: `packages/core/src/types.ts:764-802`. `collectModelStream`: `packages/core/src/streaming.ts:26-38`, `packages/core/src/streaming.ts:243-357`.
 
 </details>
 
@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6276-6285`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4444-4506`.
+Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6276-6285`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4449-4511`.
 
 </details>
 
@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2778-2930`, `packages/core/src/models.ts:4673-4756`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4432-4536`, `packages/core/src/model-retry.ts:476-529`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2778-2930`, `packages/core/src/models.ts:4673-4756`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4437-4541`, `packages/core/src/model-retry.ts:476-529`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -622,7 +622,7 @@ Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Strea
 
 <details><summary>Source</summary>
 
-Generate-only lifecycle: `packages/core/src/runtime.ts:9858-9913`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:9828-9835`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1629-1639`.
+Generate-only lifecycle: `packages/core/src/runtime.ts:9858-9913`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:9828-9835`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1631-1641`.
 
 </details>
 

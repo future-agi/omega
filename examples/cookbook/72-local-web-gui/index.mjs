@@ -143,9 +143,9 @@ function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-
 // 4. Talk to it over plain node:http, so the test controls every header, Host and Origin included.
 export function call(web, { method = "GET", path = "/", headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
-    // Once signed in (see signIn), every request carries the session cookie, as the browser's would.
     const session = web.cookie === undefined ? {} : { cookie: web.cookie };
-    const req = httpRequest({ host: "127.0.0.1", port: web.port, method, path, headers: { host: `127.0.0.1:${web.port}`, ...session, ...headers } }, (res) => {
+    const scoped = web.apiPrefix && path.startsWith("/api/") && !path.startsWith("/api/s/") ? `${web.apiPrefix}${path.slice(4)}` : path;
+    const req = httpRequest({ host: "127.0.0.1", port: web.port, method, path: scoped, headers: { host: `127.0.0.1:${web.port}`, ...session, ...headers } }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => {
@@ -173,10 +173,11 @@ export function call(web, { method = "GET", path = "/", headers = {}, body } = {
  */
 export async function signIn(web) {
   const reply = await call(web, { path: web.launchPath });
-  const cookie = String(reply.headers["set-cookie"] ?? "").split(";")[0];
+  const setCookie = String(reply.headers["set-cookie"] ?? ""), cookie = setCookie.split(";")[0];
   if (reply.status !== 303 || cookie === "") throw new Error(`sign-in was refused: ${reply.status} ${reply.text}`);
   web.cookie = cookie;
-  return { status: reply.status, location: reply.headers.location, setCookie: String(reply.headers["set-cookie"]) };
+  web.apiPrefix = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie)?.[1] ?? "/api";
+  return { status: reply.status, location: reply.headers.location, setCookie };
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };

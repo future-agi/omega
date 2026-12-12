@@ -5,7 +5,7 @@
     "docs/public-docs/reference/cli/evaluators.md": {
       "packages/cli/src/evaluators-command.ts:100": [{ "text": "const output = options.has(\"--json\") ? `${serialized(JSON.stringify(redactValue(answer)))}\\n` : `${redact(action === \"pull\" ? `Pulled ${name} version ${version}` : response.status === 201 ? `Pushed ${name} as version ${version}` : `${name} is unchanged at version ${version}`)}\\n`;", "sha": "2cfe6f266d18" }],
       "packages/cli/src/evaluators-command.ts:12-20": [{ "text": "export const EVALUATORS_COMMAND_USAGE = [", "sha": "268e4d220af1" }],
-      "packages/cli/src/evaluators-command.ts:22-25": [{ "text": "const STUDIO_EVALUATOR_JUDGE_MAX_BYTES = 65536;", "sha": "4f7115b922fe" }],
+      "packages/cli/src/evaluators-command.ts:22-25": [{ "text": "const STUDIO_EVALUATOR_JUDGE_MAX_BYTES = 65536;", "sha": "c01b76a152ac" }],
       "packages/studio/src/evaluators/routes.ts:49-55": [{ "text": "}", "sha": "546deab17abe" }]
     }
   }

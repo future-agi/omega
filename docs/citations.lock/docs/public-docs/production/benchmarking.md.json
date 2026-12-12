@@ -9,11 +9,11 @@
       "bench/bench.py:240-271": [{ "text": "result = prepare_selection(rows, SUITES[name], directory / name, digest(original), source,", "sha": "8df57d95c3f5" }],
       "bench/bench.py:281-349": [{ "text": "for command in ['check', 'run']:", "sha": "d46f6520274e" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:103-183": [{ "text": "beginExecutedVerificationAttempt(", "sha": "744410e75113" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:279-398": [{ "text": "let executedVerifierSandbox: ExecutedVerifierSandbox | undefined;", "sha": "d1f7294207e2" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:299-319": [{ "text": "const endSeed = seedTrace?.start(\"seed\");", "sha": "25dfb653119c" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:405-441": [{ "text": "turns: 0,", "sha": "1909fe4aae1b" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:591-600": [{ "text": "mode: sandbox.mode,", "sha": "5613864ea2dc" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:898-910": [{ "text": "seen.add(sandbox);", "sha": "4182d33e16d0" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:281-404": [{ "text": "let executedVerifierSandbox: ExecutedVerifierSandbox | undefined;", "sha": "e62da5e06bec" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:301-322": [{ "text": "const endSeed = seedTrace?.start(\"seed\");", "sha": "6407a5d35e1b" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:411-447": [{ "text": "turns: 0,", "sha": "1909fe4aae1b" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:598-608": [{ "text": "mode: sandbox.mode,", "sha": "56da4fc9bebd" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:913-925": [{ "text": "seen.add(sandbox);", "sha": "4182d33e16d0" }],
       "packages/agent-harness/src/agent/governance.ts:59-87": [{ "text": "export function buildGovernance(options: BuildGovernanceOptions): GovernanceWiring {", "sha": "ab5cfd6e98f1" }],
       "packages/agent-harness/src/agent/organs.ts:244-280": [{ "text": "if (organs.adversarialVerify !== false) {", "sha": "5b114f6743bb" }],
       "packages/agent-harness/src/agent/profiles.ts:153-182": [{ "text": "/** Switches that turn each component on or off: `false` leaves the component out, and an object turns it on with those settings. */", "sha": "8fc1c94cf855" }],
@@ -39,8 +39,8 @@
       "packages/bench/src/official-adapter.ts:21-36": [{ "text": "export const OMEGA_TERMINAL_BENCH_AGENT_IMPORT_PATH = \"omega_tb_agent:OmegaTerminalBenchAgent\";", "sha": "dd6f9b2a10ee" }],
       "packages/bench/src/self-improvement.ts:813-878": [{ "text": "", "sha": "98829430708b" }],
       "packages/bench/src/work-agent-evals/types.ts:103-113": [{ "text": "export interface ReliabilityResult {", "sha": "d98019011c7a" }],
-      "packages/cli/src/cli-main.ts:7407": [{ "text": "? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)", "sha": "a30803892fbd" }],
-      "packages/core/src/spend-budget.ts:1255-1257": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
+      "packages/cli/src/cli-main.ts:7412": [{ "text": "? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)", "sha": "a30803892fbd" }],
+      "packages/core/src/spend-budget.ts:1256-1258": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
     }
   }
 }

@@ -30,7 +30,7 @@ test("the run's events go out in one POST, to the endpoint exactly as given", as
     { project_name: "order-desk", project_type: "observe" }
   );
   const root = attributesOf(entry.scopeSpans[0].spans[0].attributes);
-  assert.equal(root["input.value"], "Where is order A-1042?", "built before the run, the exporter gets the run's content");
+  assert.equal(root["input.value"], undefined, "content capture defaults to off unless opted in");
 });
 
 test("the output script prints the answer and what Future AGI received", async (t) => {

@@ -200,7 +200,7 @@ On open, `restoreSnapshot` rebuilds the index with the stored ids and timestamps
 
 <details><summary>Source</summary>
 
-The `MemoryStore` interface is at `packages/memory/src/stores/memory.ts:258`. `seedMemoryStoreExact` is at `packages/memory/src/memory-store-conformance.ts:142-155`.
+The `MemoryStore` interface is at `packages/memory/src/stores/memory.ts:268`. `seedMemoryStoreExact` is at `packages/memory/src/memory-store-conformance.ts:142-155`.
 
 </details>
 

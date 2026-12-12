@@ -31,14 +31,14 @@ $ omega eval --spec summarizer.agent.json --suite wrong-wording.eval.json --json
 
 $ node -e 'const c = require("./result.json").cases[0]; console.log(c.output); for (const j of c.judges) if (!j.passed) console.log(j.kind + ": " + j.reason)'
 Echo: Ticket 4411: CSV export in Reports fails with error 500.
-output.contains: Output contained 0/1 expected text fragment(s).
+output.contains: Output contained 0/1 expected text fragment(s). Missing expected text: "HTTP 500".
 ```
 
 **Related:** [Run a suite from the CLI](../../production/evals.md#run-a-suite-from-the-cli) · [Eval judges](../../reference/eval-judges.md)
 
 <details><summary>Source</summary>
 
-Text output (`packages/cli/src/cli-main.ts:8318-8337`, `packages/cli/src/cli-main.ts:8263-8273`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:369-371`), the `--json` summary (`packages/core/src/evals.ts:730-758`) and the reason (`packages/core/src/evals.ts:801-811`).
+Text output (`packages/cli/src/cli-main.ts:8329-8348`, `packages/cli/src/cli-main.ts:8274-8284`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:976-1044`) and the reason (`packages/core/src/evals.ts:1090-1100`).
 
 </details>
 
@@ -61,7 +61,7 @@ $.cases[0].judges[0].kind is not a supported eval judge.
 
 <details><summary>Source</summary>
 
-The check (`packages/core/src/eval-judge-validation.ts:12-33`) and the built-in kinds, none of which calls a model (`packages/core/src/evals.ts:785-908`).
+The check (`packages/core/src/eval-judge-validation.ts:12-36`) and the built-in kinds, none of which calls a model (`packages/core/src/evals.ts:1074-1210`).
 
 </details>
 
@@ -84,7 +84,7 @@ $.cases[0].judges[0].params.mode must be one of exact, prefix, subsequence; got 
 
 <details><summary>Source</summary>
 
-`toolSequenceMode` (`packages/core/src/eval-judge-validation.ts:43-51`).
+`toolSequenceMode` (`packages/core/src/eval-judge-validation.ts:68-76`).
 
 </details>
 
@@ -107,7 +107,7 @@ EvalSuite requires at least one case.
 
 <details><summary>Source</summary>
 
-`packages/core/src/evals.ts:643-651`.
+`packages/core/src/evals.ts:889-897`.
 
 </details>
 
@@ -130,7 +130,7 @@ output.exact requires string param: text
 
 <details><summary>Source</summary>
 
-`requiredStringParam` (`packages/core/src/evals.ts:1106-1112`).
+`requiredStringParam` (`packages/core/src/evals.ts:1408-1414`).
 
 </details>
 
@@ -189,7 +189,7 @@ Result: passed (1/1 cases, score 1.000)
 
 <details><summary>Source</summary>
 
-The suite check validates ids, inputs and judges and applies the [judge-key typo check](../../production/evals.md#how-it-behaves-under-failure) to each suite or case object without its own `judges` key (`packages/core/src/evals.ts:641-686`, `packages/core/src/eval-suite-keys.ts:4-49`); a case scores the judges it has (`packages/core/src/evals.ts:446-453`), and no judges score 1 (`packages/core/src/evals.ts:1162-1165`).
+The suite check validates ids, inputs and judges and applies the [judge-key typo check](../../production/evals.md#how-it-behaves-under-failure) to each suite or case object without its own `judges` key (`packages/core/src/evals.ts:887-932`, `packages/core/src/eval-suite-keys.ts:4-49`); a case scores the judges it has (`packages/core/src/evals.ts:462-483`), and no judges score 1 (`packages/core/src/evals.ts:1464-1467`).
 
 </details>
 
@@ -199,7 +199,7 @@ The suite check validates ids, inputs and judges and applies the [judge-key typo
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/evals/what-you-see.ts judge-no-key -->
 ```text
-Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.
+Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
 ```
 
 **Why.** The judge's vendor has no key, or refused it (the message then reads `The model provider refused the key (401)`): it is missing, mistyped, or belongs to another vendor. The scorer's error is not caught for each row, so the whole evaluation rejects and returns no scores, even for the rows graded before it.

@@ -737,6 +737,7 @@ the importing scope, so import is not a durability side door
 Before archiving or rotating a sealed `FileMemoryStore`, export and store its
 data key in your secret manager (never alongside the backup tarball or in logs):
 
+<!-- verified-by: packages/memory/src/memory-file-key-export.test.ts -->
 ```bash
 omega memory key export --store .omega/memory.json
 ```

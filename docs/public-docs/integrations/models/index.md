@@ -138,7 +138,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9776-9831`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9781-9836`.
 
 </details>
 
@@ -287,17 +287,142 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 
 | Provider id | Input, USD per million tokens | Output, USD per million tokens |
 | --- | --- | --- |
+| `vertex:gemini-4` | $2.00 | $12.00 |
+| `vertex:gemini-4@global` | $2.00 | $12.00 |
 | `vertex:gemini-3.5-flash` | $1.50 | $9.00 |
 | `vertex:gemini-3.5-flash@global` | $1.50 | $9.00 |
 | `vertex-maas:zai-org/glm-5-maas` | $1.00 | $3.20 |
 | `vertex-maas:zai-org/glm-5-maas@global` | $1.00 | $3.20 |
+| `openrouter:google/gemini-3.5-flash` | $1.50 | $9.00 |
+| `anthropic:claude-fable-5-1` | $10.00 | $50.00 |
+| `claude:claude-fable-5-1` | $10.00 | $50.00 |
+| `anthropic:claude-fable-5` | $10.00 | $50.00 |
+| `claude:claude-fable-5` | $10.00 | $50.00 |
+| `anthropic:claude-opus-5-5` | $4.00 | $20.00 |
+| `claude:claude-opus-5-5` | $4.00 | $20.00 |
+| `anthropic:claude-opus-5` | $5.00 | $25.00 |
+| `claude:claude-opus-5` | $5.00 | $25.00 |
+| `anthropic:claude-opus-4-8` | $5.00 | $25.00 |
+| `claude:claude-opus-4-8` | $5.00 | $25.00 |
+| `anthropic:claude-opus-4-6` | $5.00 | $25.00 |
+| `claude:claude-opus-4-6` | $5.00 | $25.00 |
+| `anthropic:claude-opus-4-5` | $5.00 | $25.00 |
+| `claude:claude-opus-4-5` | $5.00 | $25.00 |
+| `anthropic:claude-opus-4-5-20251101` | $5.00 | $25.00 |
+| `claude:claude-opus-4-5-20251101` | $5.00 | $25.00 |
+| `anthropic:claude-sonnet-5-5` | $2.00 | $10.00 |
+| `claude:claude-sonnet-5-5` | $2.00 | $10.00 |
+| `anthropic:claude-sonnet-5` | $2.00 | $10.00 |
+| `claude:claude-sonnet-5` | $2.00 | $10.00 |
+| `anthropic:claude-sonnet-4-6` | $3.00 | $15.00 |
+| `claude:claude-sonnet-4-6` | $3.00 | $15.00 |
+| `anthropic:claude-sonnet-4-5` | $3.00 | $15.00 |
+| `claude:claude-sonnet-4-5` | $3.00 | $15.00 |
+| `anthropic:claude-sonnet-4-5-20250929` | $3.00 | $15.00 |
+| `claude:claude-sonnet-4-5-20250929` | $3.00 | $15.00 |
+| `anthropic:claude-sonnet-4-0` | $3.00 | $15.00 |
+| `claude:claude-sonnet-4-0` | $3.00 | $15.00 |
+| `anthropic:claude-sonnet-4-20250514` | $3.00 | $15.00 |
+| `claude:claude-sonnet-4-20250514` | $3.00 | $15.00 |
+| `anthropic:claude-haiku-4-5` | $1.00 | $5.00 |
+| `claude:claude-haiku-4-5` | $1.00 | $5.00 |
+| `anthropic:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
+| `claude:claude-haiku-4-5-20251001` | $1.00 | $5.00 |
+| `openai:gpt-6.2` | $3.00 | $18.00 |
+| `openai:gpt-6.2-astra` | $3.00 | $18.00 |
+| `openai:gpt-5.4` | $2.50 | $15.00 |
+| `openai:gpt-5.4-mini` | $0.75 | $4.50 |
+| `openai:gpt-5.4-nano` | $0.20 | $1.25 |
+| `openai:gpt-5.2` | $1.75 | $14.00 |
+| `openai:gpt-5.1` | $1.25 | $10.00 |
+| `openai:gpt-5` | $1.25 | $10.00 |
+| `openai:gpt-5-mini` | $0.25 | $2.00 |
+| `openai:gpt-5-nano` | $0.05 | $0.40 |
+| `openai:gpt-4.1` | $2.00 | $8.00 |
+| `openai:gpt-4.1-mini` | $0.40 | $1.60 |
+| `openai:gpt-4.1-nano` | $0.10 | $0.40 |
+| `openai:gpt-4o` | $2.50 | $10.00 |
+| `openai:gpt-4o-mini` | $0.15 | $0.60 |
+| `openai:o3` | $2.00 | $8.00 |
+| `openai:o3-mini` | $1.10 | $4.40 |
+| `openai:o4-mini` | $1.10 | $4.40 |
+| `google:gemini-2.5-flash` | $0.30 | $2.50 |
+| `gemini:gemini-2.5-flash` | $0.30 | $2.50 |
+| `google:gemini-2.5-flash-lite` | $0.10 | $0.40 |
+| `gemini:gemini-2.5-flash-lite` | $0.10 | $0.40 |
+| `google:gemini-2.5-pro` | $1.25 | $10.00 |
+| `gemini:gemini-2.5-pro` | $1.25 | $10.00 |
+| `google:gemini-3-flash` | $0.50 | $3.00 |
+| `gemini:gemini-3-flash` | $0.50 | $3.00 |
+| `google:gemini-3-flash-preview` | $0.50 | $3.00 |
+| `gemini:gemini-3-flash-preview` | $0.50 | $3.00 |
+| `google:gemini-3-pro` | $2.00 | $12.00 |
+| `gemini:gemini-3-pro` | $2.00 | $12.00 |
+| `google:gemini-3-pro-preview` | $2.00 | $12.00 |
+| `gemini:gemini-3-pro-preview` | $2.00 | $12.00 |
+| `google:gemini-3.1-flash-lite` | $0.25 | $1.50 |
+| `gemini:gemini-3.1-flash-lite` | $0.25 | $1.50 |
+| `google:gemini-3.1-flash-lite-preview` | $0.25 | $1.50 |
+| `gemini:gemini-3.1-flash-lite-preview` | $0.25 | $1.50 |
+| `google:gemini-3.1-pro-preview` | $2.00 | $12.00 |
+| `gemini:gemini-3.1-pro-preview` | $2.00 | $12.00 |
+| `google:gemini-4` | $2.00 | $12.00 |
+| `gemini:gemini-4` | $2.00 | $12.00 |
+| `google:gemini-4-pro` | $2.00 | $12.00 |
+| `gemini:gemini-4-pro` | $2.00 | $12.00 |
+| `deepseek:deepseek-chat` | $0.28 | $0.42 |
+| `deepseek:deepseek-reasoner` | $0.28 | $0.42 |
+| `openrouter:openai/gpt-6.2` | $3.00 | $18.00 |
+| `openrouter:openai/gpt-6.2-astra` | $3.00 | $18.00 |
+| `openrouter:openai/gpt-5.4` | $2.50 | $15.00 |
+| `openrouter:openai/gpt-5.4-mini` | $0.75 | $4.50 |
+| `openrouter:openai/gpt-5.4-nano` | $0.20 | $1.25 |
+| `openrouter:openai/gpt-5.2` | $1.75 | $14.00 |
+| `openrouter:openai/gpt-5.1` | $1.25 | $10.00 |
+| `openrouter:openai/gpt-5` | $1.25 | $10.00 |
+| `openrouter:openai/gpt-5-mini` | $0.25 | $2.00 |
+| `openrouter:openai/gpt-5-nano` | $0.05 | $0.40 |
+| `openrouter:openai/gpt-4.1` | $2.00 | $8.00 |
+| `openrouter:openai/gpt-4.1-mini` | $0.40 | $1.60 |
+| `openrouter:openai/gpt-4.1-nano` | $0.10 | $0.40 |
+| `openrouter:openai/gpt-4o` | $2.50 | $10.00 |
+| `openrouter:openai/gpt-4o-mini` | $0.15 | $0.60 |
+| `openrouter:openai/o3` | $2.00 | $8.00 |
+| `openrouter:openai/o3-mini` | $1.10 | $4.40 |
+| `openrouter:openai/o4-mini` | $1.10 | $4.40 |
+| `openrouter:anthropic/claude-opus-5.5` | $4.00 | $20.00 |
+| `openrouter:anthropic/claude-opus-5-5` | $4.00 | $20.00 |
+| `openrouter:anthropic/claude-sonnet-5.5` | $2.00 | $10.00 |
+| `openrouter:anthropic/claude-sonnet-5-5` | $2.00 | $10.00 |
+| `openrouter:anthropic/claude-opus-4.6` | $5.00 | $25.00 |
+| `openrouter:anthropic/claude-opus-4-6` | $5.00 | $25.00 |
+| `openrouter:anthropic/claude-opus-4.5` | $5.00 | $25.00 |
+| `openrouter:anthropic/claude-opus-4-5` | $5.00 | $25.00 |
+| `openrouter:anthropic/claude-sonnet-4.6` | $3.00 | $15.00 |
+| `openrouter:anthropic/claude-sonnet-4-6` | $3.00 | $15.00 |
+| `openrouter:anthropic/claude-sonnet-4.5` | $3.00 | $15.00 |
+| `openrouter:anthropic/claude-sonnet-4-5` | $3.00 | $15.00 |
+| `openrouter:anthropic/claude-sonnet-4` | $3.00 | $15.00 |
+| `openrouter:anthropic/claude-haiku-4.5` | $1.00 | $5.00 |
+| `openrouter:anthropic/claude-haiku-4-5` | $1.00 | $5.00 |
+| `openrouter:google/gemini-2.5-flash` | $0.30 | $2.50 |
+| `openrouter:google/gemini-2.5-flash-lite` | $0.10 | $0.40 |
+| `openrouter:google/gemini-2.5-pro` | $1.25 | $10.00 |
+| `openrouter:google/gemini-3-flash` | $0.50 | $3.00 |
+| `openrouter:google/gemini-3-flash-preview` | $0.50 | $3.00 |
+| `openrouter:google/gemini-3-pro` | $2.00 | $12.00 |
+| `openrouter:google/gemini-3-pro-preview` | $2.00 | $12.00 |
+| `openrouter:google/gemini-4` | $2.00 | $12.00 |
+| `openrouter:google/gemini-4-pro` | $2.00 | $12.00 |
+| `openrouter:deepseek/deepseek-chat` | $0.28 | $0.42 |
+| `openrouter:deepseek/deepseek-reasoner` | $0.28 | $0.42 |
 | `vertex:gemini-3.5-flash@<region>` | $1.65 | $9.90 |
 
 <!-- /provider-matrix -->
 
 <details><summary>Source</summary>
 
-`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1004-1006`.
+`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1005-1007`.
 
 </details>
 
@@ -311,29 +436,85 @@ The rates in Omega's snapshot of the [models.dev](models-dev.md) catalog are not
 
 | Provider ids | Input | Cached input | Cache write | Output | Price page | Built in |
 | --- | --- | --- | --- | --- | --- | --- |
+| `vertex:gemini-4`, `vertex:gemini-4@global` | $2.00 | $0.20 | — | $12.00 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
+| `vertex:gemini-4@<region>` | $2.20 | $0.22 | — | $13.20 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
 | `vertex:gemini-3.5-flash`, `vertex:gemini-3.5-flash@global` | $1.50 | $0.15 | — | $9.00 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
 | `vertex:gemini-3.5-flash@<region>` | $1.65 | $0.165 | — | $9.90 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
 | `vertex-maas:zai-org/glm-5-maas`, `vertex-maas:zai-org/glm-5-maas@global` | $1.00 | $0.10 | — | $3.20 | [Google Cloud](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), read 2026-10-24 | yes |
-| `openrouter:google/gemini-3.5-flash` | $1.50 | $0.15 | $0.08333 | $9.00 | [OpenRouter](https://openrouter.ai/google/gemini-3.5-flash), read 2026-10-24 | no |
-| `anthropic:claude-fable-5-1`, `claude:claude-fable-5-1` | $10.00 | $0.25 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-fable-5`, `claude:claude-fable-5` | $10.00 | $1.00 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-opus-5-5`, `claude:claude-opus-5-5` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-opus-5`, `claude:claude-opus-5` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-opus-4-8`, `claude:claude-opus-4-8` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-sonnet-5-5`, `claude:claude-sonnet-5-5` | $2.00 | $0.10 | $2.50 | $10.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-sonnet-5`, `claude:claude-sonnet-5` | $2.00 | $0.20 | $2.50 | $10.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-sonnet-4-6`, `claude:claude-sonnet-4-6` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `anthropic:claude-haiku-4-5`, `claude:claude-haiku-4-5`, `anthropic:claude-haiku-4-5-20251001`, `claude:claude-haiku-4-5-20251001` | $1.00 | $0.10 | $1.25 | $5.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | no |
-| `openai:gpt-5` | $1.25 | $0.125 | — | $10.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-5-mini` | $0.25 | $0.025 | — | $2.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-5-nano` | $0.05 | $0.005 | — | $0.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-4.1` | $2.00 | $0.50 | — | $8.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-4.1-mini` | $0.40 | $0.10 | — | $1.60 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-4.1-nano` | $0.10 | $0.025 | — | $0.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-4o` | $2.50 | $1.25 | — | $10.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:gpt-4o-mini` | $0.15 | $0.075 | — | $0.60 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `openai:o4-mini` | $1.10 | $0.275 | — | $4.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | no |
-| `google:gemini-2.5-flash`, `gemini:gemini-2.5-flash` | $0.30 | $0.03 | — | $2.50 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | no |
+| `openrouter:google/gemini-3.5-flash` | $1.50 | $0.15 | $0.08333 | $9.00 | [OpenRouter](https://openrouter.ai/google/gemini-3.5-flash), read 2026-10-24 | yes |
+| `anthropic:claude-fable-5-1`, `claude:claude-fable-5-1` | $10.00 | $0.25 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-fable-5`, `claude:claude-fable-5` | $10.00 | $1.00 | $12.50 | $50.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-5-5`, `claude:claude-opus-5-5` | $4.00 | $0.20 | $5.00 | $20.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-5`, `claude:claude-opus-5` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-4-8`, `claude:claude-opus-4-8` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-4-6`, `claude:claude-opus-4-6` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-opus-4-5`, `claude:claude-opus-4-5`, `anthropic:claude-opus-4-5-20251101`, `claude:claude-opus-4-5-20251101` | $5.00 | $0.50 | $6.25 | $25.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-sonnet-5-5`, `claude:claude-sonnet-5-5` | $2.00 | $0.10 | $2.50 | $10.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-sonnet-5`, `claude:claude-sonnet-5` | $2.00 | $0.20 | $2.50 | $10.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-sonnet-4-6`, `claude:claude-sonnet-4-6` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-sonnet-4-5`, `claude:claude-sonnet-4-5`, `anthropic:claude-sonnet-4-5-20250929`, `claude:claude-sonnet-4-5-20250929` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-sonnet-4-0`, `claude:claude-sonnet-4-0`, `anthropic:claude-sonnet-4-20250514`, `claude:claude-sonnet-4-20250514` | $3.00 | $0.30 | $3.75 | $15.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `anthropic:claude-haiku-4-5`, `claude:claude-haiku-4-5`, `anthropic:claude-haiku-4-5-20251001`, `claude:claude-haiku-4-5-20251001` | $1.00 | $0.10 | $1.25 | $5.00 | [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read 2026-10-24 | yes |
+| `openai:gpt-6.2`, `openai:gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5.4-mini` | $0.75 | $0.075 | — | $4.50 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5.4-nano` | $0.20 | $0.02 | — | $1.25 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5.2` | $1.75 | $0.175 | — | $14.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5.1` | $1.25 | $0.125 | — | $10.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5` | $1.25 | $0.125 | — | $10.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5-mini` | $0.25 | $0.025 | — | $2.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-5-nano` | $0.05 | $0.005 | — | $0.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-4.1` | $2.00 | $0.50 | — | $8.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-4.1-mini` | $0.40 | $0.10 | — | $1.60 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-4.1-nano` | $0.10 | $0.025 | — | $0.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-4o` | $2.50 | $1.25 | — | $10.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:gpt-4o-mini` | $0.15 | $0.075 | — | $0.60 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:o3` | $2.00 | $0.50 | — | $8.00 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:o3-mini` | $1.10 | $0.55 | — | $4.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `openai:o4-mini` | $1.10 | $0.275 | — | $4.40 | [OpenAI](https://developers.openai.com/api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-2.5-flash`, `gemini:gemini-2.5-flash` | $0.30 | $0.03 | — | $2.50 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-2.5-flash-lite`, `gemini:gemini-2.5-flash-lite` | $0.10 | $0.01 | — | $0.40 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-2.5-pro`, `gemini:gemini-2.5-pro` | $1.25 | $0.125 | — | $10.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-3-flash`, `gemini:gemini-3-flash`, `google:gemini-3-flash-preview`, `gemini:gemini-3-flash-preview` | $0.50 | $0.05 | — | $3.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-3-pro`, `gemini:gemini-3-pro`, `google:gemini-3-pro-preview`, `gemini:gemini-3-pro-preview` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-3.1-flash-lite`, `gemini:gemini-3.1-flash-lite`, `google:gemini-3.1-flash-lite-preview`, `gemini:gemini-3.1-flash-lite-preview` | $0.25 | $0.025 | — | $1.50 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-3.1-pro-preview`, `gemini:gemini-3.1-pro-preview` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `google:gemini-4`, `gemini:gemini-4`, `google:gemini-4-pro`, `gemini:gemini-4-pro` | $2.00 | $0.20 | — | $12.00 | [Google AI for Developers](https://ai.google.dev/gemini-api/docs/pricing), read 2026-10-24 | yes |
+| `deepseek:deepseek-chat` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
+| `deepseek:deepseek-reasoner` | $0.28 | $0.028 | — | $0.42 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-6.2`, `openrouter:openai/gpt-6.2-astra` | $3.00 | $0.30 | — | $18.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5.4` | $2.50 | $0.25 | — | $15.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5.4-mini` | $0.75 | $0.075 | — | $4.50 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5.4-nano` | $0.20 | $0.02 | — | $1.25 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5.2` | $1.75 | $0.175 | — | $14.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5.1` | $1.25 | $0.125 | — | $10.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5` | $1.25 | $0.125 | — | $10.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5-mini` | $0.25 | $0.025 | — | $2.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-5-nano` | $0.05 | $0.005 | — | $0.40 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-4.1` | $2.00 | $0.50 | — | $8.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-4.1-mini` | $0.40 | $0.10 | — | $1.60 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-4.1-nano` | $0.10 | $0.025 | — | $0.40 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-4o` | $2.50 | $1.25 | — | $10.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/gpt-4o-mini` | $0.15 | $0.075 | — | $0.60 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/o3` | $2.00 | $0.50 | — | $8.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/o3-mini` | $1.10 | $0.55 | — | $4.40 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:openai/o4-mini` | $1.10 | $0.275 | — | $4.40 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-opus-5.5`, `openrouter:anthropic/claude-opus-5-5` | $4.00 | $0.20 | — | $20.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-sonnet-5.5`, `openrouter:anthropic/claude-sonnet-5-5` | $2.00 | $0.10 | — | $10.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-opus-4.6`, `openrouter:anthropic/claude-opus-4-6` | $5.00 | $0.50 | — | $25.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-opus-4.5`, `openrouter:anthropic/claude-opus-4-5` | $5.00 | $0.50 | — | $25.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-sonnet-4.6`, `openrouter:anthropic/claude-sonnet-4-6` | $3.00 | $0.30 | — | $15.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-sonnet-4.5`, `openrouter:anthropic/claude-sonnet-4-5` | $3.00 | $0.30 | — | $15.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-sonnet-4` | $3.00 | $0.30 | — | $15.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:anthropic/claude-haiku-4.5`, `openrouter:anthropic/claude-haiku-4-5` | $1.00 | $0.10 | — | $5.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:google/gemini-2.5-flash` | $0.30 | $0.03 | — | $2.50 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:google/gemini-2.5-flash-lite` | $0.10 | $0.01 | — | $0.40 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:google/gemini-2.5-pro` | $1.25 | $0.125 | — | $10.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:google/gemini-3-flash`, `openrouter:google/gemini-3-flash-preview` | $0.50 | $0.05 | — | $3.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:google/gemini-3-pro`, `openrouter:google/gemini-3-pro-preview` | $2.00 | $0.20 | — | $12.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:google/gemini-4`, `openrouter:google/gemini-4-pro` | $2.00 | $0.20 | — | $12.00 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:deepseek/deepseek-chat` | $0.28 | $0.028 | — | $0.42 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
+| `openrouter:deepseek/deepseek-reasoner` | $0.28 | $0.028 | — | $0.42 | [OpenRouter](https://openrouter.ai/models), read 2026-10-24 | yes |
 
 <!-- /provider-matrix -->
 
@@ -341,7 +522,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:101-140`, `packages/core/src/model-list-prices.ts:144-163`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-193`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 

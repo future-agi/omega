@@ -11,7 +11,7 @@ const STORED = `${PUT} --importance 0.6 --workspace-id acme`;
 /** Each case: the commands to run, and whether each is shown in the transcript. */
 export const CASES: Readonly<Record<string, readonly (readonly [command: string, shown: boolean])[]>> = {
   importance: [[`${PUT} --workspace-id acme`, true]],
-  "tenant-id": [[`${PUT} --importance 0.6`, true]],
+  "tenant-id": [[`${PUT} --importance 0.6 --scope workspace`, true]],
   "scope-needs-id": [[STORED, false], ['omega memory search --query "deploys" --scope workspace', true]],
   "no-tenant": [[STORED, false], ['omega memory search --query "deploys"', true]],
   "global-only": [[STORED, false], ['omega memory search --query "deploys" --scope global', true]],

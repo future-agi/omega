@@ -181,7 +181,7 @@ dispatched; blocked gates: none
 
 <details><summary>Source</summary>
 
-The plan's defaults and its id (`packages/core/src/agent-orchestration.ts:337-372`); the progress events per status (`packages/core/src/agent-orchestration.ts:436-616`); the receipt's status (`packages/core/src/agent-orchestration.ts:618-629`); a cycle is gated unless the receipt is `ready` (`packages/core/src/agent-orchestration-scheduler.ts:247-264`).
+The plan's defaults and its id (`packages/core/src/agent-orchestration.ts:361-398`); the progress events per status (`packages/core/src/agent-orchestration.ts:462-691`); the receipt's status (`packages/core/src/agent-orchestration.ts:693-704`); a cycle is gated unless the receipt is `ready` (`packages/core/src/agent-orchestration-scheduler.ts:247-264`).
 
 </details>
 
@@ -199,7 +199,7 @@ node packages/cli/dist/index.js orchestrate run \
 
 <!-- output-of: node packages/cli/dist/index.js orchestrate run --plan examples/docs/how-to/multi-agent/hma2/release.plan.json --trace examples/docs/how-to/multi-agent/hma2/release.trace.json --now 2026-09-25T11:00:00.000Z --check -->
 ```text
-Orchestration cycle dispatched (receipt: agent-orchestration-receipt-abaddd962b4d6277):
+Orchestration cycle dispatched (receipt: agent-orchestration-receipt-63463df2707d302c):
   decision: sched-decision-release-2-4-0-20260925T110000000
   plan: release-2-4-0
   dispatched: 0 work item(s)
@@ -318,7 +318,7 @@ export async function runWorkItems(
 
 <details><summary>Source</summary>
 
-Dispatch needs a mailbox session, and waits for a ready receipt (`packages/core/src/agent-orchestration-scheduler.ts:257-264`, `packages/core/src/agent-orchestration-scheduler.ts:311-368`); the consolidation message (`packages/core/src/agent-orchestration.ts:579-612`); the CLI's default mailbox store (`packages/cli/src/agent-mailbox-command.ts:404-408`); the CLI builds the scheduler with no mailbox, and its flags and exit codes (`packages/cli/src/orchestrate-command.ts:73-134`, `packages/cli/src/orchestrate-command.ts:188-196`); a failed record keeps `work_failed` (`packages/core/src/agent-orchestration.ts:958-963`, `packages/core/src/agent-orchestration.ts:1093-1108`). The first two variations are tested in `examples/docs/how-to/multi-agent/hma2/orchestration-plan.test.ts`, and the agent runs, with a 429, in `examples/docs/how-to/multi-agent/hma2/orchestration-agents.test.ts`.
+Dispatch needs a mailbox session, and waits for a ready receipt (`packages/core/src/agent-orchestration-scheduler.ts:257-264`, `packages/core/src/agent-orchestration-scheduler.ts:311-368`); the consolidation message (`packages/core/src/agent-orchestration.ts:654-687`); the CLI's default mailbox store (`packages/cli/src/agent-mailbox-command.ts:404-408`); the CLI builds the scheduler with no mailbox, and its flags and exit codes (`packages/cli/src/orchestrate-command.ts:73-134`, `packages/cli/src/orchestrate-command.ts:188-196`); a failed record keeps `work_failed` (`packages/core/src/agent-orchestration.ts:1054-1059`, `packages/core/src/agent-orchestration.ts:1224-1239`). The first two variations are tested in `examples/docs/how-to/multi-agent/hma2/orchestration-plan.test.ts`, and the agent runs, with a 429, in `examples/docs/how-to/multi-agent/hma2/orchestration-agents.test.ts`.
 
 </details>
 
@@ -355,7 +355,7 @@ Dispatch needs a mailbox session, and waits for a ready receipt (`packages/core/
 
 <details><summary>Source</summary>
 
-Issues and gates (`packages/core/src/agent-orchestration.ts:1012-1263`), which items need review (`packages/core/src/agent-orchestration.ts:1275-1277`), the blocker lines (`packages/core/src/agent-orchestration-scheduler.ts:449-459`), the CLI's plan checks (`packages/cli/src/orchestrate-command.ts:256-271`) and the plan and progress errors (`packages/core/src/agent-orchestration.ts:337-343`, `packages/core/src/agent-orchestration.ts:436-441`).
+Issues and gates (`packages/core/src/agent-orchestration.ts:1143-1451`), which items need review (`packages/core/src/agent-orchestration.ts:1463-1465`), the blocker lines (`packages/core/src/agent-orchestration-scheduler.ts:449-459`), the CLI's plan checks (`packages/cli/src/orchestrate-command.ts:256-271`) and the plan and progress errors (`packages/core/src/agent-orchestration.ts:361-367`, `packages/core/src/agent-orchestration.ts:462-467`).
 
 </details>
 

@@ -25,11 +25,11 @@ for (const [missing, message] of [
     await assert.rejects(
       runAgent({ name: "H", instructions: "Answer.", model: "rules" }, "hi", {
         providers: [provider as unknown as ModelProvider],
-        spendBudget: { maxRunTokens: 10_000 }
+        spendBudget: { maxRunUsd: 1, maxRunTokens: 10_000 }
       }),
       (error: Error) => {
         assert.ok(error instanceof OmegaSpendBudgetExceededError);
-        assert.equal(error.dimension, "capability");
+        assert.equal(error.dimension, missing === "billing" ? "usd" : "capability");
         assert.match(error.message, message);
         return true;
       }

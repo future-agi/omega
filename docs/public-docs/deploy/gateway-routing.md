@@ -68,7 +68,7 @@ This filtering is not a network sandbox or blanket log-redaction guarantee. A mo
 
 <details><summary>Source</summary>
 
-Loopback publication and the container's run arguments (no privileged mode or host networking): `packages/agent-server/src/deploy/local-docker.ts:2593-2612`.
+Loopback publication and the container's run arguments (no privileged mode or host networking): `packages/agent-server/src/deploy/local-docker.ts:2842-2865`.
 
 </details>
 

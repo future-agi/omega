@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/channels/gateway.md": {
       "packages/agent-server/src/channels/slack-handler.ts:853": [{ "text": "sendFile: (file, extra) => adapter.sendFile!(event.source.chatId, file, event.messageId, { ...sendOptions, ...(extra.caption === undefined ? {} : { caption: extra.caption }) }) });", "sha": "eacfc37e0335" }],
       "packages/agent-server/src/channels/slack-handler.ts:912-914": [{ "text": "await sendReplyChunks({ inbox, item, platform: \"Slack\", signal: closing.signal, fail: fault, chunks, start,", "sha": "a1d0f6f75cbd" }],
-      "packages/agent-server/src/index.ts:13-16": [{ "text": "export {", "sha": "0f977d036619" }],
+      "packages/agent-server/src/index.ts:31-34": [{ "text": "export {", "sha": "0f977d036619" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:397": [{ "text": "export async function sendReplyChunks(options: {", "sha": "97e6c8e085ab" }],
       "packages/agent-server/src/serve/mounts/channel-send.ts:449-502": [{ "text": "const attempt = async (file: OutboundFile, caption: string | undefined, index: number): Promise<{ result: SendResult; refused?: SendResult | undefined }> => {", "sha": "0d6ec121029f" }],
       "packages/agent-server/src/serve/mounts/channels-slack.ts:203-205": [{ "text": "handler = createSlackChannelHandler({ config, secrets: { signingSecret: () => signingSecret, botToken: () => botToken }, upstream,", "sha": "4e9023d71db4" }],
@@ -20,7 +20,7 @@
       "packages/cli/src/gateway/gateway-manage.ts:65-77": [{ "text": "const GATEWAY_MANAGE_USAGE = [", "sha": "b17ba4efa8f9" }],
       "packages/cli/src/gateway/gateway-manage.ts:79-82": [{ "text": "function redact(secret: string | undefined): string { // the CLI's last-4 display convention", "sha": "499e5fd164dc" }],
       "packages/cli/src/gateway/gateway-manage.ts:95-185": [{ "text": "if (subcommand === \"connect\") {", "sha": "6c229b3f3999" }],
-      "packages/core/src/framework.ts:7596-7598": [{ "text": "if (preset === \"session\") {", "sha": "6625ba2cfb60" }],
+      "packages/core/src/framework.ts:7603-7605": [{ "text": "if (preset === \"session\") {", "sha": "6625ba2cfb60" }],
       "packages/gateway/src/adapters/teams.ts:288-291": [{ "text": "const refused = fileRefusal(file);", "sha": "1f068907bf48" }],
       "packages/gateway/src/chunk.ts:7-33": [{ "text": "export function chunkMessage(text: string, max: number): string[] {", "sha": "40b2485e8011" }, { "text": "export function chunkMessage(text: string, max: number): string[] {", "sha": "40b2485e8011" }],
       "packages/gateway/src/delivery.ts:108-110": [{ "text": "const onProgress = canEdit", "sha": "c18eefa10945" }],

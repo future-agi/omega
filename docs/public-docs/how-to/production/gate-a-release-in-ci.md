@@ -207,7 +207,7 @@ The provider flags and their environment variables: `packages/cli/src/cli-main.t
 
 <details><summary>Source</summary>
 
-`release create` evaluates the contract with `releaseContractProviders`: `packages/cli/src/release-command.ts:423-430`, `packages/cli/src/contract-registries.ts:91-109`. The built-in vendor routes: `packages/core/src/models.ts:6887-6897`, and the `anthropic` route: `packages/core/src/models.ts:7107-7125`. The eval result it reads: `packages/cli/src/release-command.ts:2077-2096`. A suite file is checked for ids, inputs and judge kinds, not for a judge per case: `packages/core/src/evals.ts:466-502`.
+`release create` evaluates the contract with `releaseContractProviders`: `packages/cli/src/release-command.ts:423-430`, `packages/cli/src/contract-registries.ts:91-109`. The built-in vendor routes: `packages/core/src/models.ts:6887-6897`, and the `anthropic` route: `packages/core/src/models.ts:7107-7125`. The eval result it reads: `packages/cli/src/release-command.ts:2077-2096`. A suite file is checked for ids, inputs and judge kinds, not for a judge per case: `packages/core/src/evals.ts:496-532`.
 
 </details>
 

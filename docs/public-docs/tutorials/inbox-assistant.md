@@ -655,7 +655,7 @@ The CLI bridge starts only servers that could provide a tool the spec names, and
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:136-203`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:391-395`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4071-4114`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1133-1175`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1087-1122`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:617-627`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:193`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:136-203`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:397-401`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4071-4114`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1240-1282`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1134-1229`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:625-642`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:193`).
 
 </details>
 
@@ -813,7 +813,7 @@ The tests for both solutions are in `examples/docs/tutorials/inbox-assistant/cha
 
 <details><summary>Source</summary>
 
-Permission-store locking: `packages/core/src/permissions.ts:378-385`, `packages/core/src/permissions.ts:521-526`. CLI wait replies: `packages/cli/src/workflow-resume-claim.ts:164-213`. No OSS command clocks the CLI drain: `packages/cli/src/durable-task-command.ts:67-72`; the SDK retry limit is cited in step 5.
+Permission-store locking: `packages/core/src/permissions.ts:378-385`, `packages/core/src/permissions.ts:521-526`. CLI wait replies: `packages/cli/src/workflow-resume-claim.ts:165-214`. No OSS command clocks the CLI drain: `packages/cli/src/durable-task-command.ts:67-72`; the SDK retry limit is cited in step 5.
 
 
 `examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:81-94`, `examples/docs/tutorials/inbox-assistant/03-ask-before-sending.ts:195-196`.

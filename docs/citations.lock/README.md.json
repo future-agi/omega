@@ -4,7 +4,7 @@
   "docs": {
     "README.md": {
       "packages/core/src/azure-openai-endpoint.ts:136-142": [{ "text": "export async function azureOpenAIAuthHeaders(auth: AzureOpenAIAuth): Promise<Record<string, string>> {", "sha": "07b94c7a9bb3" }],
-      "packages/core/src/framework.ts:2954-2979": [{ "text": "export async function runAgent(", "sha": "fa194e8a5c03" }],
+      "packages/core/src/framework.ts:2956-2981": [{ "text": "export async function runAgent(", "sha": "fa194e8a5c03" }],
       "packages/core/src/models.ts:6855-6865": [{ "text": "requiredModalities: [...report.requiredModalities],", "sha": "8e4712782701" }],
       "packages/core/src/models.ts:7061-7149": [{ "text": "}", "sha": "54cb7211b05e" }],
       "packages/core/src/runtime.ts:11226-11259": [{ "text": "const mcpDeniedWarned = new WeakSet<RuntimeContext>();", "sha": "c086538d2c51" }],

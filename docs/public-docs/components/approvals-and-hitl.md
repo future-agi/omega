@@ -110,7 +110,7 @@ A required approval step in a workflow behaves differently. With no conditional 
 run has a status field: false
 status: refused
 output: {"error":"Approval release-approval was rejected: Prod is frozen."}
-step: failed {"failure":"approval_rejected","approvalId":"release-approval","refusal":{"kind":"policy","code":"WORKFLOW_APPROVAL_REJECTED","cause":"The required approval release-approval was rejected, so the run stops at this step.","next":"Ask the approver to approve release-approval and resume the run, or add a branch edge that routes on the decision.","docs":"docs/public-docs/reference/refusals.md#workflow_approval_rejected"}}
+step: failed {"failure":"approval_rejected","approvalId":"release-approval","refusal":{"kind":"policy","code":"WORKFLOW_APPROVAL_REJECTED","cause":"The required approval release-approval was rejected, so the run stops at this step.","next":"Ask the approver to approve release-approval and resume the run, or add a branch edge that routes on the decision.","docs":"https://docs.futureagi.com/docs/omega/reference/refusals#workflow_approval_rejected"}}
 ```
 
 See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-reject) for the status codes and payloads. `omega run` refuses a call that needs approval without a handler and still exits 0.
@@ -366,7 +366,7 @@ One approval card is not covered: the card for a tool that is not a shell tool (
 
 <details><summary>Source</summary>
 
-The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:842-845`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:696-705`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:371-373`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:81`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:1591`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:6148-6151`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:114-119`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1097-1102`, `packages/cli/src/chat/approval-gate.ts:1225-1280`, `packages/cli/src/chat/approval-gate.ts:1295-1305`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:603-614`, `packages/cli/src/chat/tui/workspace-events.ts:140-153`). The managed run's approval event (`packages/core/src/runtime.ts:10937-10947`). The notice and label (`packages/core/src/worker-command-approval.ts:305-326`).
+The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:858-861`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:710-719`, `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:380-382`) and its preview budget (`packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:90`). The line-mode card's `command` row (`packages/cli/src/chat/approval-gate.ts:2017`). A background lane's card text (`packages/cli/src/chat/tui/live-controller.ts:6223-6226`). `omega web`'s auto-approval and refusal (`packages/cli/src/web-approval-gate.ts:114-119`). The non-shell tool card's preview (`packages/cli/src/chat/approval-gate.ts:1193-1199`, `packages/cli/src/chat/approval-gate.ts:1332-1387`, `packages/cli/src/chat/approval-gate.ts:1402-1412`). A managed agent's approval request (`packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:51-57`, `packages/core/src/harness-os/managed/approval-action.ts:43-53`, `packages/core/src/harness-os/managed/types.ts:962-975`) and the terminal card a workspace's approval opens (`packages/cli/src/chat/tui/managed-controller.ts:603-614`, `packages/cli/src/chat/tui/workspace-events.ts:140-153`). The managed run's approval event (`packages/core/src/runtime.ts:10937-10947`). The notice and label (`packages/core/src/worker-command-approval.ts:410-431`).
 
 </details>
 
@@ -379,7 +379,7 @@ The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/c
 
 <details><summary>Source</summary>
 
-`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:1986-1987`, `packages/core/src/framework.ts:1997-2003`, `packages/core/src/framework.ts:8168-8224`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4244-4254`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
+`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:1988-1989`, `packages/core/src/framework.ts:1999-2005`, `packages/core/src/framework.ts:8175-8231`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4249-4259`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
 
 </details>
 

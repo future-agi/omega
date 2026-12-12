@@ -333,20 +333,21 @@ export function describeStep(step: number, run: SessionRun): string[] {
   return out;
 }
 
-/** The rule the remember tool stored, if the last request showed it to the model as a project memory. */
+/** The rule the remember tool stored, if a subsequent request showed it to the model as a project memory. */
 export function rememberedFact(requests: readonly ModelRequest[]): string | null {
-  const last = requests[requests.length - 1];
-  if (last === undefined) return null;
   const facts = [...toolCallsSeen(requests).values()]
     .filter((call) => call.name === "remember" && typeof call.args.fact === "string")
     .map((call) => call.args.fact as string);
-  for (const message of last.messages) {
-    if (message.role !== "system") continue;
-    // A recalled record is one line: "- [mem:<id>] [workspace] recorded-at=<time> <text>".
-    const shown = message.text.split("\n").filter((l) => l.startsWith("- [mem:") && l.includes(" [workspace] "));
-    const texts = shown.map((l) => / recorded-at=\S+ (.*)$/.exec(l)?.[1]);
-    const fact = facts.find((f) => texts.includes(f));
-    if (fact !== undefined) return fact;
+  if (facts.length === 0) return null;
+  for (let i = requests.length - 1; i >= 0; i -= 1) {
+    for (const message of requests[i]!.messages) {
+      if (message.role !== "system") continue;
+      // A recalled record is one line: "- [mem:<id>] [workspace] recorded-at=<time> <text>".
+      const shown = message.text.split("\n").filter((l) => l.startsWith("- [mem:") && l.includes(" [workspace] "));
+      const texts = shown.map((l) => / recorded-at=\S+ (.*)$/.exec(l)?.[1]);
+      const fact = facts.find((f) => texts.includes(f));
+      if (fact !== undefined) return fact;
+    }
   }
   return null;
 }

@@ -14,7 +14,7 @@ export function deskBudget(model = deskModel()): OmegaSpendBudgetPolicy {
   return {
     maxRunUsd: 0.05, // (1)
     reserveOutputTokens: 256, // (2)
-    ...(knownModelPrice(model) ? {} : { priceTable: { [model]: YOUR_PRICE } }) // (3)
+    ...(model.startsWith("vertex:") && knownModelPrice(model) ? {} : { priceTable: { [model]: YOUR_PRICE } }) // (3)
   };
 }
 

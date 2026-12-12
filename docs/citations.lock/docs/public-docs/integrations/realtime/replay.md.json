@@ -18,7 +18,7 @@
       "packages/core/src/realtime.ts:1648-1654": [{ "text": "const events: RealtimeEvent[] = [", "sha": "b060db9ca7c4" }],
       "packages/core/src/realtime.ts:3846": [{ "text": "export function buildRealtimeReplay(events: readonly RealtimeEvent[], sessionId?: string): RealtimeReplay {", "sha": "6b6925a7dd7b" }],
       "packages/core/src/runtime-adapters.ts:1423-1425": [{ "text": "async getInvocation(id: string): Promise<OmegaRuntimeAdapterInvocationRecord | undefined> {", "sha": "997c20e2c02f" }],
-      "packages/core/src/streaming.ts:393-401": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "5228af59f935" }],
+      "packages/core/src/streaming.ts:394-402": [{ "text": "export function modelStreamEventToJson(event: ModelStreamEvent): JsonObject {", "sha": "5228af59f935" }],
       "packages/core/src/transport-common.ts:1117-1236": [{ "text": "function portableSemanticTraceProjection(trace: InteractionTrace): JsonObject {", "sha": "b768fe1f96a4" }],
       "packages/core/src/transport-common.ts:785-891": [{ "text": "const checks: OmegaVisualProofReceiptCheck[] = [", "sha": "b604ccedd5c7" }],
       "packages/realtime-adapter/src/index.ts:1046-1132": [{ "text": "context,", "sha": "84e18000c734" }],

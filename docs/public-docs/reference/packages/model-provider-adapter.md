@@ -5,7 +5,12 @@
 
 Provider-neutral model adapter helpers and executable conformance kit for Omega.
 
-The npm coordinate is `@future-agi/omega-model-provider-adapter`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-model-provider-adapter@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:36:34.003Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-model-provider-adapter@1.0.1
+```
 
 ## Entry points
 

@@ -13,7 +13,7 @@ export function runUnpriced() {
   return runAgent(
     { name: "Helper", instructions: "Answer in one sentence.", model: "openai:gpt-4o-mini" },
     "What is the capital of Portugal?",
-    { spendBudget: { maxRunUsd: 0.05 } }
+    { spendBudget: { maxRunUsd: 0.05, priceTable: {} } }
   );
 }
 

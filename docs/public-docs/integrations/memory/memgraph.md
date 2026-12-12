@@ -216,7 +216,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-memgraph.ts:191-193`, and `putExact` is `packages/memory/src/backends/memory-memgraph.ts:198-209`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:267-276`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-memgraph.ts:191-193`, and `putExact` is `packages/memory/src/backends/memory-memgraph.ts:198-209`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -240,11 +240,14 @@ export async function main(store: BackendStore) {
 | `vectorSource` | `MemoryVectorSource` \| `null` | No | — | A vector backend that serves the embedding leg's candidates and vectors instead of this process. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. |
 | `selector` | `MemorySelector` \| `null` | No | — | The answer-time selector: a model call that reads a deep candidate pool and picks the results the caller receives. Every store that takes these options reads it, the backend stores included, as does `SqliteMemoryStore` (`SqliteMemoryStoreOptions`). |
 | `selectionCache` | `MemorySelectionCache` | No | — | A cache of the selector's choices, so the same question over the same candidates gets the same records and no second model call. Only `InMemoryMemoryStore` and `FileMemoryStore` read this option; the backend stores accept it and ignore it. The key is the query, the ordered candidate ids and a hash of each one's text and its `ref`, the selector's id and fingerprint, the prompt version, the limit and a hash of the whole prompt; a hit makes no selector call, and each result's `selection.selectionCache` says `"hit"`, `"miss"` or `"bypass"` (no dispatch gate, or a selector with no id or fingerprint: the cache is not read or written). `get` and `set` are own function properties of a plain object (see `createInMemorySelectionCache`); an accessor or inherited cache is ignored. The cache acts only behind a store's dispatch gate. A miss dispatches through the store's live check and `set` is fire and forget (see `withMemorySelectionCache`). |
+| `deduplicateOnPut` | `boolean` | No | — | — |
 | `ingestSeq` | `boolean` | No | `false` | Opt-in monotonic ingest sequence stamping on `put()` (`metadata.ingestSeq`, 1-based positive safe integer). Own data `true` only (no getter calls). Default `false` leaves stored records and snapshot fingerprints byte-identical. |
 | `tenancy` | `"single-org"` \| `"multi-tenant"` | No | `"single-org"` | How `put`, `list`, `search` and `delete` treat organizations, read once when the store is created. `"single-org"` (the default) is for a store that serves one organization, as an open-source install does: a call without an `identity` is the administrator's and reaches every record; a record that names no `orgId` belongs to its owner, and an identity that names no `orgId` is accepted and owns only records that name none; a record that names an `orgId` is the identity's own only when the identity names that same `orgId`. `"multi-tenant"` is for a store that several organizations share: unless it passes `allTenants: true`, a call that names no tenant (no `identity`, or one whose ids, or a query's, are all absent, `null` or `""`) throws `MemoryIdentityRequiredError`, and one naming an owner, workspace, agent or session but no `orgId` throws `MemoryScopeError`, both before the store is read; a `put` whose record is `global` or names no `orgId` throws `MemoryScopeError` before it writes, and such a record, restored or written single-org, is no identity's own: only the administrator deletes it, and an identity naming an `orgId` lists and searches one that names no `orgId` and is not `global` only when it is a `user` record of the identity's `ownerId`. In both modes one organization's identity does not delete another's. Another value throws a `TypeError`; reopening changes no record. |
 | `writeGate` | `false` \| `MemoryWriteGate` \| [`MemoryWriteGateOptions`](../../memory/write-guards.md#creatememorywritegate-options) | No | — | The screen `put` runs on a record's content before storing it. By default the gate from `createMemoryWriteGate()`: a value matching a configured secret detector refuses the write with `MemoryWriteBlockedError`, personal data (email addresses, phone numbers, card numbers) is stored as `[REDACTED:<detector>]`, and the gate's findings are kept under `metadata.memoryGuard`. Pass `MemoryWriteGateOptions` or your own gate to change that, or `false` to store content as given. `putExact`, snapshot restores, imports and consolidation writes refuse a detected secret, and store records as given. |
 
 <!-- /fields -->
+
+`deduplicateOnPut` defaults to `false`; set `true` to merge exact normalized duplicates in the same scope, kind, and tenancy on `put()` instead of storing another copy (non-`true` values leave deduplication off).
 
 `ingestSeq` defaults to `false`, leaving stored records and snapshot fingerprints unchanged. Set it to `true` (an own boolean property; accessors are ignored) to stamp a 1-based monotonic `metadata.ingestSeq` integer on `put()` for deterministic equal-timestamp ordering; non-`true` values leave stamping disabled.
 
@@ -254,7 +257,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:301-307`, `packages/memory/src/backends/memory-memgraph.ts:191-193`, `packages/memory/src/backends/memory-memgraph.ts:238-256`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-memgraph.ts:191-193`, `packages/memory/src/backends/memory-memgraph.ts:238-256`.
 
 </details>
 
@@ -274,19 +277,23 @@ The `memgraph` field configures the built-in Bolt client.
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `url` | `string` | No | — | Optional Bolt connection URL (`bolt://`, `bolt+s://`, `bolt+ssc://`, `neo4j://`, `neo4j+s://`, or `neo4j+ssc://`). `+s://` enables certificate-verifying TLS; `+ssc://` enables TLS with `rejectUnauthorized: false` per the Bolt URI specification. Explicit option fields override URL values. |
 | `host` | `string` | No | `"127.0.0.1"` | Server host. |
 | `port` | `number` | No | `7687` | Server port. |
 | `username` | `string` | No | — | User name, sent in the Bolt `HELLO` message with the `basic` scheme when set; otherwise the scheme is `none`. Memgraph's stock image runs without authentication. |
 | `password` | `string` | No | — | Password for the `basic` scheme, used only when `username` is set too. |
 | `userAgent` | `string` | No | `"omega-memory/1.0"` | User agent announced in the Bolt `HELLO` message; servers log it. |
 | `connectTimeoutMs` | `number` | No | `5000` | How long to wait for the connection handshake, in milliseconds, before failing. |
+| `tls` | `boolean` \| `MemoryTlsOptions` | No | — | Encrypt the connection with TLS (`node:tls`). Pass `true` for default CA verification, an object with `ca` / `cert` / `key` / `servername` / `rejectUnauthorized` / `minVersion`, or `false` to explicitly disable TLS. |
 
 <!-- /fields -->
 
+- `url` (default unset) accepts a `bolt://`, `bolt+s://`, `bolt+ssc://`, `neo4j://`, `neo4j+s://`, or `neo4j+ssc://` connection string; `+s` enables certificate-verifying TLS, `+ssc` allows self-signed certificates, and explicit fields override URL values (an unsupported scheme fails `open`).
 - `host` and `port` locate the Bolt listener, `127.0.0.1` and `7687` by default. The client connects on the first statement, which `open` sends, and keeps one connection.
 - `username` and `password` are sent in the `HELLO` message with the `basic` scheme, and only when both are set. A username without a password sends the scheme `none`, so a server that requires authentication refuses the connection with `memgraph: HELLO refused`.
 - `userAgent` is the name the client announces in `HELLO`, `omega-memory/1.0` by default. Set it to your application's name to find its sessions in the server's logs.
 - `connectTimeoutMs` is how long the client waits for the server's handshake reply once the TCP connection is up, 5,000 ms by default. When it runs out, `open` fails with `memgraph: no Bolt handshake reply`. A refused TCP connection fails at once, without waiting. The TCP connection itself has no timeout: a host that drops packets makes `open` wait for the operating system's connect timeout.
+- `tls` (default unset, auto-enabled by `+s` / `+ssc` URLs) encrypts the Bolt connection via `node:tls`; pass `true`, `MemoryTlsOptions`, or `false` to disable TLS (handshake or certificate errors fail `open`).
 
 The client offers Bolt 4.4 down to 4.1. A server that answers with Bolt 5 is refused with `this bounded client implements 4.x only`. Statements run one at a time on the connection. A failed statement fails its call with the server's code and message, and the client resets the connection so the next statement runs normally.
 
@@ -436,7 +443,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:61-93`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:98-103`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:139-156`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:180-213`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:273-283`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:218-244`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10302-10310`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
+The store options are `packages/memory/src/backends/memory-memgraph.ts:83-99`, and `open` uses `client` before `memgraph` at `packages/memory/src/backends/memory-memgraph.ts:144-146`. The client options and their defaults are `packages/memory/src/backends/memory-memgraph-client.ts:71-166`; the offered versions are `packages/memory/src/backends/memory-memgraph-client.ts:171-176`; the handshake timeout and the Bolt 5 refusal are `packages/memory/src/backends/memory-memgraph-client.ts:213-230`; the connection and the `HELLO` credentials are `packages/memory/src/backends/memory-memgraph-client.ts:254-293`. Statements are serialised at `packages/memory/src/backends/memory-memgraph-client.ts:353-363`, and a failed statement resets the connection at `packages/memory/src/backends/memory-memgraph-client.ts:298-324`. The constructor reads `keyPrefix`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `selector` and `tenancy` (`packages/memory/src/backends/memory-memgraph.ts:120-142`); the only other shared option the store uses is `writeGate`, which `put` applies through `createMemoryRecord` (`packages/memory/src/backends/memory-memgraph.ts:192`, `packages/memory/src/stores/memory.ts:10354-10362`). `indexVectors` skips degraded vectors at `packages/memory/src/backends/memory-memgraph.ts:315-318`, `dropPrefix` is `packages/memory/src/backends/memory-memgraph.ts:374-378`, and `close` calls the client's `close` at `packages/memory/src/backends/memory-memgraph.ts:380-382`.
 
 </details>
 

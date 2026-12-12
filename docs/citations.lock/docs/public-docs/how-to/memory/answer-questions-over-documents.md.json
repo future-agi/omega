@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
       "packages/core/src/contexts.ts:249": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
-      "packages/core/src/runtime.ts:10227-10230": [{ "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }],
-      "packages/core/src/runtime.ts:9268-9281": [{ "text": "}", "sha": "93013242c919" }],
-      "packages/core/src/runtime.ts:9302-9317": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
-      "packages/core/src/runtime.ts:9377-9379": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
+      "packages/core/src/runtime.ts:10249-10252": [{ "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }],
+      "packages/core/src/runtime.ts:9290-9303": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9324-9339": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/runtime.ts:9399-9401": [{ "text": "relevantTools: (agent.tools?.length ?? 0) > 0 ? 0.4 : 0.2,", "sha": "c95c4389e60e" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
       "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
       "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],
@@ -22,9 +22,9 @@
       "packages/memory/src/ingest/pipeline.ts:311-318": [{ "text": "const value: unknown = Object.getOwnPropertyDescriptor(record, key)!.value;", "sha": "30c3a40cd8e4" }],
       "packages/memory/src/ingest/pipeline.ts:434-455": [{ "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }, { "text": "if (key === \"assistantStatements\") continue;", "sha": "fe6df2caf10f" }],
       "packages/memory/src/ingest/pipeline.ts:460-497": [{ "text": "if (seen.has(key)) continue;", "sha": "f138b6025021" }],
-      "packages/memory/src/stores/memory.ts:12955-12960": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
-      "packages/memory/src/stores/memory.ts:5700": [{ "text": "const grouped = memorySessionGroupedContextEnabled(options), packForms = contextPackForms(options, grouped);", "sha": "f880b27ef47e" }],
-      "packages/memory/src/stores/memory.ts:5902": [{ "text": "const budgetFirst = activeBudget !== undefined;", "sha": "e6e4cc836669" }]
+      "packages/memory/src/stores/memory.ts:13036-13041": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:5752": [{ "text": "const grouped = memorySessionGroupedContextEnabled(options), packForms = contextPackForms(options, grouped);", "sha": "f880b27ef47e" }],
+      "packages/memory/src/stores/memory.ts:5954": [{ "text": "const budgetFirst = activeBudget !== undefined;", "sha": "e6e4cc836669" }]
     }
   }
 }

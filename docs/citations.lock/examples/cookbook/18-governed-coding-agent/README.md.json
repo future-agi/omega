@@ -11,9 +11,9 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:342": [{ "text": "recordSpend: (delta) => {", "sha": "94918b0e9937" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:402": [{ "text": "await provider.destroyWorkspace(workspace);", "sha": "a69ff27ce453" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
-      "packages/core/src/runtime.ts:10886-10890": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
-      "packages/core/src/runtime.ts:6076-6135": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
-      "packages/core/src/runtime.ts:8457-8459": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "b383ece0dca5" }],
+      "packages/core/src/runtime.ts:10908-10912": [{ "text": "if (handoff === undefined || handoff === null) {", "sha": "60083f11347f" }],
+      "packages/core/src/runtime.ts:6098-6157": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
+      "packages/core/src/runtime.ts:8479-8481": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "b383ece0dca5" }],
       "packages/core/src/tool-approval-rejection.ts:10-15": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }]
     }
   }

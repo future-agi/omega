@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/how-to/deploy/protect-an-agent-endpoint.md": {
       "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9267-9281": [{ "text": "break;", "sha": "02e58260f3b7" }],
-      "packages/core/src/runtime.ts:9302-9317": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
-      "packages/memory/src/stores/memory.ts:12970-12980": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }]
+      "packages/core/src/runtime.ts:9289-9303": [{ "text": "break;", "sha": "02e58260f3b7" }],
+      "packages/core/src/runtime.ts:9324-9339": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }]
     }
   }
 }

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/model-provider-errors.md": {
-      "packages/core/src/framework.ts:2952-2954": [{ "text": "agentLike: OmegaAgent | DefineAgentOptions,", "sha": "36eff3df2c75" }],
+      "packages/core/src/framework.ts:2957-2959": [{ "text": "agentLike: OmegaAgent | DefineAgentOptions,", "sha": "36eff3df2c75" }],
       "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:23": [{ "text": "const SPENT_QUOTA = /insufficient[_ ]quota|exceeded your current quota|plan and billing|out of credits?|insufficient (?:credits?|balance|funds)|can only afford|payment required/i;", "sha": "cb33f35132d1" }],

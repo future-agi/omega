@@ -3,22 +3,22 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/export-traces-to-otlp.md": {
-      "packages/cli/src/cli-main.ts:1445": [{ "text": "process.exitCode = await evaluatorsCommand(args.slice(1));", "sha": "7c2c81be9706" }],
-      "packages/cli/src/cli-main.ts:2033": [{ "text": "if (typeof value[key] !== \"string\" || !String(value[key]).trim()) {", "sha": "f23a620baf4a" }],
-      "packages/cli/src/cli-main.ts:2221": [{ "text": "...(valueAfter(args, \"--label\") !== undefined ? { label: valueAfter(args, \"--label\")! } : {}),", "sha": "6297f1bbd3fc" }],
-      "packages/cli/src/cli-main.ts:5022": [{ "text": "\"--model\",", "sha": "e517b7c43c99" }],
-      "packages/cli/src/cli-main.ts:5945": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/cli-main.ts:6001": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:6041": [{ "text": "const endedAtMs = Date.now();", "sha": "0a4e77de4257" }],
-      "packages/core/src/default-trace-sink.ts:160-193": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "07fe2bc31083" }],
-      "packages/core/src/default-trace-sink.ts:200-209": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "cda41c6f3b72" }],
-      "packages/core/src/default-trace-sink.ts:246-256": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "d3f2bb1d1839" }],
+      "packages/cli/src/cli-main.ts:1449": [{ "text": "process.exitCode = await evaluatorsCommand(args.slice(1));", "sha": "7c2c81be9706" }],
+      "packages/cli/src/cli-main.ts:2038": [{ "text": "if (typeof value[key] !== \"string\" || !String(value[key]).trim()) {", "sha": "f23a620baf4a" }],
+      "packages/cli/src/cli-main.ts:2226": [{ "text": "...(valueAfter(args, \"--label\") !== undefined ? { label: valueAfter(args, \"--label\")! } : {}),", "sha": "6297f1bbd3fc" }],
+      "packages/cli/src/cli-main.ts:5027": [{ "text": "\"--model\",", "sha": "e517b7c43c99" }],
+      "packages/cli/src/cli-main.ts:5950": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/cli-main.ts:6006": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:6046": [{ "text": "const endedAtMs = Date.now();", "sha": "0a4e77de4257" }],
+      "packages/core/src/default-trace-sink.ts:229-267": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
+      "packages/core/src/default-trace-sink.ts:275-295": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "4d5153e6f8ab" }],
+      "packages/core/src/default-trace-sink.ts:332-347": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
       "packages/core/src/otel-egress-delivery.ts:66-67": [{ "text": "/** The sink's default: two attempts, no delay, any failure retried. */", "sha": "9f27f4497412" }],
       "packages/core/src/otel-egress.ts:1071-1110": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "fc22dcb260f8" }, { "text": "export function resolveOtelEgressFromEnv(", "sha": "fc22dcb260f8" }],
       "packages/core/src/otel-egress.ts:507-516": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "5f6f46e3daaa" }],
       "packages/core/src/otel-egress.ts:574-580": [{ "text": "if (OTEL_RUN_TERMINAL_KINDS.has(event.kind) &&", "sha": "257cab96337e" }],
       "packages/core/src/otel-genai-spans.ts:436": [{ "text": "name: `chat ${stringAttr(request.data.requestModel) ?? stringAttr(request.data.model) ?? \"model\"}`,", "sha": "126abed94f06" }],
-      "packages/core/src/runtime.ts:2367-2369": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
+      "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }]
     }
   }
 }

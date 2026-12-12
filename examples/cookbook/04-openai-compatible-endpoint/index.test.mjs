@@ -172,7 +172,7 @@ test("under a spend budget the endpoint counts as paid: no price refuses the run
     const model = endpointModel({ baseUrl: server.baseUrl, model: "llama3.2" });
     assert.equal(model.billing, "paid");
     await assert.rejects(
-      runOrderAgent({ model, spendBudget: { maxRunTokens: 5000, mode: "block" } }),
+      runOrderAgent({ model, spendBudget: { maxRunUsd: 1, maxRunTokens: 5000, mode: "block" } }),
       (error) =>
         error.name === "OmegaSpendBudgetExceededError" &&
         /no valid positive price-table entry: no price for my-endpoint; add priceTable\["my-endpoint"\] with positive input\/output rates\./.test(error.message) &&
@@ -182,12 +182,12 @@ test("under a spend budget the endpoint counts as paid: no price refuses the run
     assert.equal(server.requests.length, 0);
     // A zero price is not accepted either; a small positive one is.
     await assert.rejects(
-      runOrderAgent({ model, spendBudget: { maxRunTokens: 5000, mode: "block", priceTable: { "my-endpoint": { inputPerMillionUsd: 0, outputPerMillionUsd: 0 } } } }),
+      runOrderAgent({ model, spendBudget: { maxRunUsd: 1, maxRunTokens: 5000, mode: "block", priceTable: { "my-endpoint": { inputPerMillionUsd: 0, outputPerMillionUsd: 0 } } } }),
       /Price for paid model my-endpoint must contain positive finite input\/output rates/
     );
     const priced = await runOrderAgent({
       model,
-      spendBudget: { maxRunTokens: 5000, mode: "block", priceTable: { "my-endpoint": { inputPerMillionUsd: 0.01, outputPerMillionUsd: 0.01 } } }
+      spendBudget: { maxRunUsd: 1, maxRunTokens: 5000, mode: "block", priceTable: { "my-endpoint": { inputPerMillionUsd: 0.01, outputPerMillionUsd: 0.01 } } }
     });
     assert.equal(priced.content, "Order A-1001 has shipped and should arrive by 2026-09-26.");
     assert.equal(server.requests.length, 2);

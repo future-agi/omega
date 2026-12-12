@@ -426,7 +426,7 @@ From the command line, `omega memory lessons plan` shows the plan and `omega mem
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-operational-lesson-sweep.ts:81-214`, `packages/memory/src/memory-operational-provenance.ts:26-55`, `packages/memory/src/memory-record-authorship.ts:3-10`. The commands: `packages/cli/src/memory-command.ts:886-948`.
+`packages/memory/src/memory-operational-lesson-sweep.ts:81-214`, `packages/memory/src/memory-operational-provenance.ts:26-55`, `packages/memory/src/memory-record-authorship.ts:3-10`. The commands: `packages/cli/src/memory-command.ts:919-981`.
 
 </details>
 
@@ -1009,7 +1009,7 @@ A fact is in view at an instant (`validTime`, `transactionTime`) when each check
 
 <details><summary>Source</summary>
 
-`packages/memory/src/temporal/visibility.ts:1-16`, `packages/memory/src/temporal/visibility.ts:113-165`, `packages/memory/src/stores/memory.ts:12689-12702`.
+`packages/memory/src/temporal/visibility.ts:1-16`, `packages/memory/src/temporal/visibility.ts:113-165`, `packages/memory/src/stores/memory.ts:12770-12783`.
 
 </details>
 
@@ -1078,7 +1078,7 @@ The change to the 10th was recorded in December 2025. A June 2025 replay also as
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:1061-1070`, `packages/memory/src/types.ts:1146-1152`, `packages/memory/src/stores/memory.ts:11936-11947`, `packages/memory/src/stores/memory.ts:12829-12873`, `packages/memory/src/temporal/visibility.ts:195-240`.
+`packages/memory/src/types.ts:1061-1070`, `packages/memory/src/types.ts:1146-1152`, `packages/memory/src/stores/memory.ts:12017-12028`, `packages/memory/src/stores/memory.ts:12910-12954`, `packages/memory/src/temporal/visibility.ts:195-240`.
 
 </details>
 
@@ -1314,7 +1314,7 @@ still stored: 3, of which expired: 1
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12674-12676`, `packages/memory/src/stores/memory.ts:12992-13010`.
+`packages/memory/src/stores/memory.ts:12755-12757`, `packages/memory/src/stores/memory.ts:13073-13091`.
 
 </details>
 
@@ -1479,7 +1479,7 @@ search after it: threw MTEMP_INVALID_ENVELOPE
 
 <details><summary>Source</summary>
 
-`packages/memory/src/temporal/types.ts:71-105`, `packages/memory/src/stores/memory.ts:12745-12766`, `packages/memory/src/stores/memory.ts:3383-3394`, `packages/memory/src/temporal/decision.ts:121-177`, `packages/memory/src/memory-operational-lessons.ts:214-219`.
+`packages/memory/src/temporal/types.ts:71-105`, `packages/memory/src/stores/memory.ts:12826-12847`, `packages/memory/src/stores/memory.ts:3414-3425`, `packages/memory/src/temporal/decision.ts:121-177`, `packages/memory/src/memory-operational-lessons.ts:214-219`.
 
 </details>
 
@@ -1499,7 +1499,7 @@ search after it: threw MTEMP_INVALID_ENVELOPE
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12674-12676`, `packages/memory/src/stores/memory-store-guards.ts:82-95`, `packages/memory/src/memory-expired-purge.ts:23-27`, `packages/memory/src/memory-expired-purge.ts:183-198`, `packages/memory/src/temporal/usage-decay.ts:43-44`, `packages/memory/src/temporal/types.ts:175-205`.
+`packages/memory/src/stores/memory.ts:12755-12757`, `packages/memory/src/stores/memory-store-guards.ts:82-95`, `packages/memory/src/memory-expired-purge.ts:23-27`, `packages/memory/src/memory-expired-purge.ts:183-198`, `packages/memory/src/temporal/usage-decay.ts:43-44`, `packages/memory/src/temporal/types.ts:175-205`.
 
 </details>
 

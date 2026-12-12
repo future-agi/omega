@@ -18,8 +18,8 @@
       "packages/memory/src/memory-store-conformance.ts:30-39": [{ "text": "*", "sha": "f8710c01c4cd" }],
       "packages/memory/src/memory-store-conformance.ts:393-397": [{ "text": "const legsMode: MemoryStoreConformanceReport[\"legsMode\"] = subject.legs === \"options\" ? \"full\" : \"base-only\";", "sha": "d0b8bfff2c3c" }],
       "packages/memory/src/memory-store-conformance.ts:457": [{ "text": "const baseStore = await createSubject(referenceLegs, bundle);", "sha": "a53f360ef512" }],
-      "packages/memory/src/stores/memory.ts:2943-2945": [{ "text": "* Options for `MemoryConnector.restoreSnapshot`. A restore replaces the store's whole contents (every record,", "sha": "2c451ae920f0" }],
-      "packages/memory/src/stores/memory.ts:2977-2981": [{ "text": "/**", "sha": "933b0da1fa3c" }]
+      "packages/memory/src/stores/memory.ts:2953-2955": [{ "text": "* Options for `MemoryConnector.restoreSnapshot`. A restore replaces the store's whole contents (every record,", "sha": "2c451ae920f0" }],
+      "packages/memory/src/stores/memory.ts:2987-2991": [{ "text": "/**", "sha": "933b0da1fa3c" }]
     }
   }
 }

@@ -136,7 +136,7 @@ omega eval --spec omega.agent.json --suite omega.eval.json \
 
 <details><summary>Source</summary>
 
-The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:5920-5982`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7520-7543`. Suite judges run before the case's: `packages/core/src/evals.ts:352`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:95-100`. The suite score is the mean of the cases: `packages/core/src/evals.ts:368`. The JSON fields: `packages/core/src/evals.ts:504-544`.
+The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:5925-5987`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:7525-7548`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
 
 </details>
 
@@ -164,7 +164,7 @@ Result: failed (2/3 cases, score 0.889)
 (exit 1)
 $ omega eval ... --json > result.json
 answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days of delivery.
-why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s).
+why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".
 $ bash ci-eval.sh   # after adding the photo rule to the instructions
 Eval suite: returns-desk
 Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)
@@ -195,7 +195,7 @@ Add `--regression-out regressions.eval.json` to write the failed cases as a suit
 
 <details><summary>Source</summary>
 
-The `echo` provider is the default: `packages/cli/src/cli-main.ts:7513-7518`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:610-619`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7545-7571`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1140`, `packages/core/src/framework.ts:2433-2445`.
+The `echo` provider is the default: `packages/cli/src/cli-main.ts:7518-7523`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:610-619`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:7550-7576`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1140`, `packages/core/src/framework.ts:2435-2447`.
 
 </details>
 
@@ -209,7 +209,7 @@ The `echo` provider is the default: `packages/cli/src/cli-main.ts:7513-7518`, an
 
 <details><summary>Source</summary>
 
-Each case runs once, in order, unless `repeats` is set: `packages/core/src/evals.ts:360-366`, `packages/core/src/eval-repeats.ts:65-103`. A run that throws fails only its case: `packages/core/src/evals.ts:396-405`.
+Each case runs once, in order, unless `repeats` is set: `packages/core/src/evals.ts:370-377`, `packages/core/src/eval-repeats.ts:70-108`. A run that throws fails only its case: `packages/core/src/evals.ts:407-416`.
 
 </details>
 

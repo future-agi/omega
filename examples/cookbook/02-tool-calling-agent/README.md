@@ -207,7 +207,7 @@ The option, its default and the final no-tools turn: `packages/core/src/runtime.
 
 <details><summary>Source</summary>
 
-The validator's supported keywords: `packages/core/src/tool-contract.ts:61-69`. The validation option applies to newly created registries (`packages/core/src/runtime.ts:2101-2112`). `createOmega` normalizes the app's tools and adds agent tools to that registry (`packages/core/src/framework.ts:1736`, `packages/core/src/framework.ts:1797-1799`); arrays and live tool sources validate unless `validateToolInput` is `false`, while an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:5406-5418`).
+The validator's supported keywords: `packages/core/src/tool-contract.ts:61-69`. The validation option applies to newly created registries (`packages/core/src/runtime.ts:2101-2112`). `createOmega` normalizes the app's tools and adds agent tools to that registry (`packages/core/src/framework.ts:1738`, `packages/core/src/framework.ts:1799-1801`); arrays and live tool sources validate unless `validateToolInput` is `false`, while an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:5411-5423`).
 
 </details>
 

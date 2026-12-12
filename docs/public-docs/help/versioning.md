@@ -295,7 +295,7 @@ portable_trace_replay: experimental
 
 <details><summary>Source</summary>
 
-The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:166-177` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:355-370` (spec) and `packages/cli/src/init-command.ts:373-398` (workflow).
+The version and the kinds: `packages/core/src/schema-versioning.ts:14-18` and `packages/core/src/schema-versioning.ts:265-275`. The verdicts: `packages/core/src/schema-versioning.ts:52-56`. What `omega init` stamps: `packages/cli/src/init-command.ts:167-178` (eval suite and simulation scenario), `packages/cli/src/init-command.ts:357-372` (spec) and `packages/cli/src/init-command.ts:375-400` (workflow).
 
 </details>
 

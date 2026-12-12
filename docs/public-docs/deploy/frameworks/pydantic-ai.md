@@ -56,7 +56,7 @@ validated output to finite JSON and emits one final frame.
 
 Discovery and entry fields: `sdks/python/omega_bridge/adapters/pydantic_ai.py:6-28`.
 Input, output and model call: `sdks/python/omega_bridge/adapters/pydantic_ai.py:31-53`.
-Discovery-mode dispatch: `sdks/python/omega_bridge/bootstrap.py:122-143`.
+Discovery-mode dispatch: `sdks/python/omega_bridge/bootstrap.py:124-145`.
 Installed launcher: `packages/studio-adapter-bridge/src/runtimes.ts:1-29`.
 Fixture dependencies and provider responsibility:
 `sdks/python/omega_bridge/fixtures/pydantic-ai/README.md:9-14`,

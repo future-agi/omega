@@ -80,7 +80,7 @@ test("without the vendor's key variable, the request goes out with no key and th
     await assert.rejects(main(MODELS.openai), (error: unknown) =>
       error instanceof ModelProviderHttpError &&
       error.status === 401 &&
-      error.message === "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.");
+      error.message === "No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.");
     replay.assertDone();
     assert.equal(replay.requests[0]!.headers.authorization, undefined);
   } finally {

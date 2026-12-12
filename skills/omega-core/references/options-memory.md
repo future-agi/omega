@@ -38,7 +38,7 @@ Fields: `method`, `url`, `headers`, `body`, `region`, `service`, `credentials`, 
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-azure-ai-search.ts`; reached from `AzureAISearchMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `azure`, `indexPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `azure`, `indexPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## AzureSearchFetchClientOptions
 
@@ -68,7 +68,7 @@ Fields: `minPages`, `threshold`, `minChars`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-memgraph-client.ts`; reached from `createBoltQueryClient(options) (@omega/memory API used on a docs page)`.
 
-Fields: `host`, `port`, `username`, `password`, `userAgent`, `connectTimeoutMs`.
+Fields: `url`, `host`, `port`, `username`, `password`, `userAgent`, `connectTimeoutMs`, `tls`.
 
 ## BuildCitationOptions
 
@@ -104,13 +104,13 @@ Fields: `text`, `known`, `ontology`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-cassandra-client.ts`; reached from `createCassandraCqlClient(options) (@omega/memory API used on a docs page)`.
 
-Fields: `host`, `port`, `username`, `password`.
+Fields: `url`, `host`, `port`, `username`, `password`, `tls`.
 
 ## CassandraStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-cassandra.ts`; reached from `CassandraMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `cassandra`, `keyspace`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `cassandra`, `keyspace`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## ChromaFetchClientOptions
 
@@ -122,7 +122,7 @@ Fields: `url`, `tenant`, `database`, `authToken`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-chroma.ts`; reached from `ChromaMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `chroma`, `collectionPrefix`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `chroma`, `collectionPrefix`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## ChunkingLaneOptions
 
@@ -182,7 +182,7 @@ Fields: `workspaceUrl`, `token`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-databricks-vector-search.ts`; reached from `DatabricksVectorSearchMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `databricks`, `recordsIndex`, `vectorsIndex`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `databricks`, `recordsIndex`, `vectorsIndex`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## DecayEvictionOptions
 
@@ -196,6 +196,24 @@ Import from `@omega/memory`; declared in `packages/memory/src/mgmt/consolidation
 
 Fields: `eventEmbeddings`, `similarityThreshold`, `linkage`, `summaryContent`, `scope (from ConsolidationCycleOptions)`, `now (from ConsolidationCycleOptions)`, `contentKeyOf (from ConsolidationCycleOptions)`, `subjectKeyOf (from ConsolidationCycleOptions)`.
 
+## DreamCycleOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/dreaming/types.ts`; reached from `DreamSchedulerOptions.runOptions`.
+
+Fields: `dryRun`, `maxCostUsd`, `maxTokens`, `costPer1kTokensUsd`, `now`, `idFactory`, `clusterer`, `minClusterSize`, `tagSimilarityThreshold`, `signals`, `conflictPolicy`, `highStakesImportance`, `autoResolveReliabilityMargin`, `ambiguousRecencyWindowMs`, `echoDemotionDelta`, `minSessionsForLesson`, `decayConfig`, `decayEviction`, `maxEvictions`, `maxPurges`, `scope`, `eventLog`, `eventLogCompactionDecayAgeMs`, `synthesizer`, `actorId`, `trigger`, `storeFilePath`, `stateDir`, `lockTtlMs`.
+
+## DreamScheduleConfig
+
+Import from `@omega/memory`; declared in `packages/memory/src/dreaming/types.ts`; reached from `DreamSchedulerOptions.initialConfig`.
+
+Fields: `protocol`, `enabled`, `cron`, `idleAfterMs`, `maxCostUsd`, `maxTokens`, `dryRun`, `updatedAt`.
+
+## DreamSchedulerOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/dreaming/scheduler.ts`; reached from `DreamScheduler(options) (@omega/memory API used on a docs page)`.
+
+Fields: `engine`, `configPath`, `initialConfig`, `pollIntervalMs`, `now`, `runOptions`, `reloadConfigOnTick`, `onDreamCompleted`, `onError`.
+
 ## ElasticFetchClientOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-elastic.ts`; reached from `createElasticFetchClient(options) (@omega/memory API used on a docs page)`.
@@ -206,7 +224,7 @@ Fields: `url`, `apiKey`, `username`, `password`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-elastic.ts`; reached from `ElasticMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `elastic`, `indexPrefix`, `retrievalMode`, `vectorDimensions`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `elastic`, `indexPrefix`, `retrievalMode`, `vectorDimensions`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## ExpiredPurgeOptions
 
@@ -242,25 +260,25 @@ Fields: `metricName`, `ours`, `theirs`, `selectionRule`, `budgetWaiver`, `notes`
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-faiss.ts`; reached from `FaissMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `indexConstructor`, `loadModule`, `indexClass`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `indexConstructor`, `loadModule`, `indexClass`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## FalkorDbStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-falkordb.ts`; reached from `FalkorDbMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `redis`, `graphName`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `redis`, `graphName`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## FileMemoryStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `FileMemoryStore(options)`.
 
-Fields: `encryption`, `migratePlaintext`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `encryption`, `migratePlaintext`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## FileMemoryStoreWriteOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new FileMemoryStore().put(opts)`.
 
-Fields: `signal`, `lockTimeoutMs`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`.
+Fields: `signal`, `lockTimeoutMs`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`.
 
 ## FusionOptions
 
@@ -338,19 +356,19 @@ Fields: `url`, `authorization`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-kuzu-local.ts`; reached from `KuzuLocalMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `connection`, `database`, `tablePrefix`, `loadModule`, `bufferPoolSize`, `maxDatabaseSize`, `scrubOnDelete`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `connection`, `database`, `tablePrefix`, `loadModule`, `bufferPoolSize`, `maxDatabaseSize`, `scrubOnDelete`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## KuzuStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-kuzu.ts`; reached from `KuzuMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `kuzu`, `tablePrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `kuzu`, `tablePrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## LanceDbStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-lancedb.ts`; reached from `LanceDbMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `connection`, `tablePrefix`, `loadModule`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `connection`, `tablePrefix`, `loadModule`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## ManagedMemoryGateOptions
 
@@ -398,7 +416,7 @@ Fields: `limit`, `retrieval`, `user_id (from Mem0Filters)`, `agent_id (from Mem0
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-memgraph.ts`; reached from `MemgraphMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `memgraph`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `memgraph`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## MemoryBackendHttpHandlerOptions
 
@@ -476,7 +494,7 @@ Fields: `now`, `actorId`, `reviewerId`, `evalEvidenceRefs`, `rehearsalEvidenceRe
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `applyFileMemoryConsolidationBatch(opts) (@omega/memory API used on a docs page)`.
 
-Fields: `snapshotLabel`, `signal (from FileMemoryStoreWriteOptions)`, `lockTimeoutMs (from FileMemoryStoreWriteOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`.
+Fields: `snapshotLabel`, `signal (from FileMemoryStoreWriteOptions)`, `lockTimeoutMs (from FileMemoryStoreWriteOptions)`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`.
 
 ## MemoryConsolidationCycleOptions
 
@@ -578,7 +596,7 @@ Fields: `now`, `tier`, `usage`, `config`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory-tenant-gate.ts`; reached from `new InMemoryMemoryStore().delete(opts)`.
 
-Fields: `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
+Fields: `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
 
 ## MemoryDeletionReceiptRecheckInput
 
@@ -980,13 +998,13 @@ Fields: `name`, `legs`, `create`, `perturbStoredVector`, `dispose`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `seed type`.
 
-Fields: `sourceTimeEnvelope`, `recallCandidateLimit`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `vectorSource`, `selector`, `selectionCache`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `sourceTimeEnvelope`, `recallCandidateLimit`, `embedder`, `embeddingWeight`, `graph`, `lexical`, `vectorSource`, `selector`, `selectionCache`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## MemoryStoreMutationOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory.ts`; reached from `new InMemoryMemoryStore().put(opts)`.
 
-Fields: `actor`, `redactContent`.
+Fields: `actor`, `redactContent`, `deduplicate`.
 
 ## MemoryStoreWriteGateOptions
 
@@ -1000,11 +1018,17 @@ Import from `@omega/memory`; declared in `packages/memory/src/stores/memory-tena
 
 Fields: `tenancy`.
 
+## MemoryTlsOptions
+
+Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-tls.ts`; reached from `BoltClientOptions.tls`.
+
+Fields: `ca`, `cert`, `key`, `passphrase`, `servername`, `rejectUnauthorized`, `minVersion`, `ALPNProtocols`.
+
 ## MemoryTombstoneOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/stores/memory-tombstones.ts`; reached from `new InMemoryMemoryStore().tombstone(options)`.
 
-Fields: `reason`, `now`, `onlyIf`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
+Fields: `reason`, `now`, `onlyIf`, `actor (from MemoryStoreMutationOptions)`, `redactContent (from MemoryStoreMutationOptions)`, `deduplicate (from MemoryStoreMutationOptions)`, `identity (from MemoryIdentityOptions)`, `allTenants (from MemoryAllTenantsOption)`.
 
 ## MemoryTombstonePurgeOptions
 
@@ -1076,7 +1100,7 @@ Fields: `url`, `token`, `database`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-milvus.ts`; reached from `MilvusMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `milvus`, `collectionPrefix`, `loadTimeoutMs`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `milvus`, `collectionPrefix`, `loadTimeoutMs`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## MochowFetchClientOptions
 
@@ -1088,7 +1112,7 @@ Fields: `baseUrl`, `account`, `apiKey`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-mochow.ts`; reached from `MochowMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `mochow`, `database`, `tablePrefix`, `retrievalMode`, `annLimit`, `annEf`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `mochow`, `database`, `tablePrefix`, `retrievalMode`, `annLimit`, `annEf`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## ModelExtractionStageOptions
 
@@ -1112,13 +1136,13 @@ Fields: `id`, `complete`, `maxEntities`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-mongodb-client.ts`; reached from `createMongoWireClient(options) (@omega/memory API used on a docs page)`.
 
-Fields: `host`, `port`, `username`, `password`, `authSource`.
+Fields: `url`, `host`, `port`, `username`, `password`, `authSource`, `tls`, `resolveSrv`, `resolveTxt`.
 
 ## MongoStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-mongodb.ts`; reached from `MongoDbMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `mongo`, `database`, `collectionPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `mongo`, `database`, `collectionPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## MySqlClientOptions
 
@@ -1130,7 +1154,7 @@ Fields: `host`, `port`, `user`, `password`, `database`, `tls`, `timeoutMs`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-mysql.ts`; reached from `MySqlMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `mysql`, `tablePrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `mysql`, `tablePrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## Neo4jFetchClientOptions
 
@@ -1142,7 +1166,7 @@ Fields: `url`, `database`, `username`, `password`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-neo4j.ts`; reached from `Neo4jMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `neo4j`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `neo4j`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## NeptuneAnalyticsFetchClientOptions
 
@@ -1154,7 +1178,7 @@ Fields: `graphIdentifier`, `region`, `credentials`, `endpoint`, `signingService`
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-neptune-analytics.ts`; reached from `NeptuneAnalyticsMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `neptuneAnalytics`, `partition`, `retrievalMode`, `vectorDimensions`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `neptuneAnalytics`, `partition`, `retrievalMode`, `vectorDimensions`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## NeptuneFetchClientOptions
 
@@ -1166,7 +1190,7 @@ Fields: `endpoint`, `region`, `credentials`, `signingService`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-neptune.ts`; reached from `NeptuneMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `neptune`, `partition`, `retrievalMode`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `neptune`, `partition`, `retrievalMode`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## OmegaMemoryScopeRefInput
 
@@ -1184,7 +1208,7 @@ Fields: `url`, `username`, `password`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-opensearch.ts`; reached from `OpenSearchMemoryStore.open(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `opensearch`, `indexPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `opensearch`, `indexPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## OpenTemporalDecisionInput
 
@@ -1220,7 +1244,7 @@ Fields: `embedder`, `query`, `semanticWeight`, `vectorCache`, `graph`, `graphWei
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-pgvector.ts`; reached from `PgVectorMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `psql`, `tablePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `annMaxScanTuples`, `annEfSearch`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `psql`, `tablePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `annMaxScanTuples`, `annEfSearch`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## PineconeFetchClientOptions
 
@@ -1232,7 +1256,7 @@ Fields: `host`, `apiKey`, `apiVersion`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-pinecone.ts`; reached from `PineconeMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `pinecone`, `namespacePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `pinecone`, `namespacePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## PromotionDecisionInput
 
@@ -1262,7 +1286,7 @@ Fields: `url`, `apiKey`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-qdrant.ts`; reached from `QdrantMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `qdrant`, `collectionPrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `qdrant`, `collectionPrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## RankTieOptions
 
@@ -1286,13 +1310,13 @@ Fields: `now`, `idFactory`, `clusterer`, `signals`, `minClusterSize`, `tagSimila
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-redis-client.ts`; reached from `createRedisRespClient(options) (@omega/memory API used on a docs page)`.
 
-Fields: `host`, `port`, `username`, `password`, `database`.
+Fields: `url`, `host`, `port`, `username`, `password`, `database`, `tls`.
 
 ## RedisStoreOptions
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-redis.ts`; reached from `RedisMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `redis`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `redis`, `keyPrefix`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## RelationPassInput
 
@@ -1334,7 +1358,7 @@ Fields: `region`, `credentials`, `endpoint`, `signingService`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-s3-vectors.ts`; reached from `S3VectorsMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `s3Vectors`, `vectorBucketName`, `indexPrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `s3Vectors`, `vectorBucketName`, `indexPrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## ScopeExportOptions
 
@@ -1370,7 +1394,7 @@ Fields: `lease`, `records`, `blocks`, `actorAgentId`, `operation`, `policy`, `no
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-sqlite-vector.ts`; reached from `SqliteVectorMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `database`, `tablePrefix`, `timeoutMs`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `database`, `tablePrefix`, `timeoutMs`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## SupabaseConnectionTarget
 
@@ -1382,7 +1406,7 @@ Fields: `connectionString`, `projectRef`, `password`, `database`, `user`, `poole
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-supabase-pgvector.ts`; reached from `openSupabasePgVectorStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `supabase`, `client`, `psql`, `graph (from MemoryStoreEmbeddingOptions)`, `tablePrefix (from PgVectorStoreOptions)`, `vectorDimensions (from PgVectorStoreOptions)`, `retrievalMode (from PgVectorStoreOptions)`, `annLimit (from PgVectorStoreOptions)`, `annMaxScanTuples (from PgVectorStoreOptions)`, `annEfSearch (from PgVectorStoreOptions)`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `supabase`, `client`, `psql`, `graph (from MemoryStoreEmbeddingOptions)`, `tablePrefix (from PgVectorStoreOptions)`, `vectorDimensions (from PgVectorStoreOptions)`, `retrievalMode (from PgVectorStoreOptions)`, `annLimit (from PgVectorStoreOptions)`, `annMaxScanTuples (from PgVectorStoreOptions)`, `annEfSearch (from PgVectorStoreOptions)`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## TabularChunkConfig
 
@@ -1436,7 +1460,7 @@ Fields: `baseUrl`, `apiKey`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-turbopuffer.ts`; reached from `TurbopufferMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `turbopuffer`, `namespacePrefix`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `turbopuffer`, `namespacePrefix`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## TypingPassInput
 
@@ -1454,7 +1478,7 @@ Fields: `url`, `token`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-upstash-vector.ts`; reached from `UpstashVectorMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `upstash`, `namespacePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `upstash`, `namespacePrefix`, `vectorDimensions`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## VerifiableBlockEraseOptions
 
@@ -1484,7 +1508,7 @@ Fields: `url`, `apiKey`, `fetch`.
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-weaviate.ts`; reached from `WeaviateMemoryStore(options) (@omega/memory API used on a docs page)`.
 
-Fields: `client`, `weaviate`, `classPrefix`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
+Fields: `client`, `weaviate`, `classPrefix`, `retrievalMode`, `annLimit`, `sourceTimeEnvelope (from MemoryStoreEmbeddingOptions)`, `recallCandidateLimit (from MemoryStoreEmbeddingOptions)`, `embedder (from MemoryStoreEmbeddingOptions)`, `embeddingWeight (from MemoryStoreEmbeddingOptions)`, `graph (from MemoryStoreEmbeddingOptions)`, `lexical (from MemoryStoreEmbeddingOptions)`, `vectorSource (from MemoryStoreEmbeddingOptions)`, `selector (from MemoryStoreEmbeddingOptions)`, `selectionCache (from MemoryStoreEmbeddingOptions)`, `deduplicateOnPut (from MemoryStoreEmbeddingOptions)`, `ingestSeq (from MemoryStoreEmbeddingOptions)`, `tenancy (from MemoryTenancyOptions)`, `writeGate (from MemoryStoreWriteGateOptions)`.
 
 ## WriteInstitutionalMemoryOptions
 

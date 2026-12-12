@@ -141,7 +141,7 @@ More:
   omega <command> --help                 options for a single command
   omega help --all                       every public command, grouped
 
-Docs: README.md · docs/public-docs/get-started/quickstart.md · docs/public-docs/reference/sdk-api.md
+Docs: https://docs.futureagi.com/docs/omega · https://docs.futureagi.com/docs/omega/get-started/quickstart · https://docs.futureagi.com/docs/omega/reference/sdk-api
 ```
 
 `omega help --all` ends with:
@@ -427,17 +427,14 @@ Source: `omega help --all`.
 Aliases: `omega prompts`.
 
 ```text
-omega prompt from-spec --spec omega.agent.json [--store .omega/prompts.json] [--json]
-omega prompt version --name "Support triage" --template "Classify {{ticket}}" [--store .omega/prompts.json] [--json]
-omega prompt render <versionId|latest> --prompt-id id --var ticket="..." [--store .omega/prompts.json] [--json]
-omega prompt diff --from <versionId> --to <versionId> [--store .omega/prompts.json] [--json]
-omega prompt list [--store .omega/prompts.json] [--prompt-id id] [--tag release] [--limit 10] [--json]
-omega prompt get <versionId|latest> [--prompt-id id] [--store .omega/prompts.json] [--json]
-omega prompt push [--prompt-id id] [--tag release] [--store .omega/prompts.json] [--dry-run] [--json] [--timeout <s>] --server <url> --token-file <path>
-omega prompt pull <promptId> [--tag <tag> | --version <id>] [--store <path>] [--json] [--timeout <s>] [--server <url> --token-file <path>]
-omega prompt list --server <url> --token-file <path> [--prompt-id id] [--tag release] [--limit <n>] [--timeout <s>] [--json]
-omega prompt get <versionId|latest> --prompt-id id --server <url> --token-file <path> [--timeout <s>] [--json]
-omega prompt diff --prompt-id id --from <versionId> --to <versionId> --server <url> --token-file <path> [--timeout <s>] [--json]
+omega prompt from-spec --spec omega.agent.json [--store .omega/prompts.json] [--prompt-id id] [--label <label>] [--author-id <id>] [--tag release] [--tags a,b] [--metadata <json>] [--json]
+omega prompt version --name "Support triage" (--template "Classify {{ticket}}"|--template-file <path>) [--prompt-id id] [--role system|user|assistant] [--model <id>] [--label <label>] [--author-id <id>] [--previous-version-id <id>] [--tag release] [--tags a,b] [--variable ticket:string:required] [--metadata <json>] [--store .omega/prompts.json] [--json]
+omega prompt list [--store .omega/prompts.json] [--prompt-id id] [--tag release] [--tags a,b] [--limit 10] [--full] [--json] [--server <url> --token-file <path> [--timeout 30]]
+omega prompt get <versionId|latest> [--id <versionId>] [--prompt-id id] [--store .omega/prompts.json] [--json] [--server <url> --token-file <path> [--timeout 30]]
+omega prompt render <versionId|latest> [--id <versionId>] --prompt-id id --var ticket="..." [--store .omega/prompts.json] [--json]
+omega prompt diff --from <versionId> --to <versionId> [--prompt-id id] [--store .omega/prompts.json] [--json] [--server <url> --token-file <path> [--timeout 30]]
+omega prompt push [--prompt-id id] [--tag release] [--store .omega/prompts.json] [--dry-run] [--json] [--timeout 30] --server <url> --token-file <path>
+omega prompt pull <promptId> [--tag release | --version <versionId>] [--store .omega/prompts.json] [--json] [--timeout 30] [--server <url> --token-file <path>]
 ```
 
 Source: `omega help --all`.
@@ -708,6 +705,11 @@ Source: `omega help --all`.
 ```text
 omega gateway --platform telegram --allow <userId> [--allow <userId>…]
 omega gateway <connect|approve|status|disconnect>   owner setup and pairing management
+omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]
+omega gateway disconnect <platform>
+omega gateway approve <CODE> [--account <id>]
+omega gateway status
+omega gateway list
 ```
 
 Source: `omega help --all`.
@@ -731,10 +733,10 @@ Source: `omega help --all`.
 Aliases: `omega frameworks`.
 
 ```text
-omega framework check .omega/framework/omega.framework.json [--json]
-omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--json]
-omega framework commands .omega/framework/omega.framework.json [--json|--script]
-omega framework status .omega/framework/omega.framework.json [--json] [--require-complete]
+omega framework check <omega.framework.json> [--json]
+omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--id <id>] [--name <name>] [--description <text>] [--version <semver>] [--case-id <id>] [--case-input <text>] [--expected-output-contains <text>] [--team-protocol <name>] [--json]
+omega framework commands <omega.framework.json> [--json|--script]
+omega framework status <omega.framework.json> [--json] [--require-complete] [--require-integrity]
 ```
 
 Source: `omega help --all`.
@@ -833,9 +835,9 @@ Source: `omega help --all`.
 Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which is not available in this release.
 
 ```text
-omega personal health [--state .omega/personal-process.json] [--service] [--json]
-omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]
-omega personal status [--state .omega/personal-process.json] [--json]
+omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--json]
+omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
+omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
 omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
 ```
 
@@ -912,8 +914,8 @@ Source: `omega help --all`.
 
 ```text
 omega workflow validate omega.workflow.json [--json]
-omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]
-omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]
+omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--base-url <url>] [--max-turns <n>] [--max-supersteps <n>] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]
+omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]
 omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]
 omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]
 omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]
@@ -957,7 +959,7 @@ Source: `omega help --all`.
 ### `omega society`
 
 ```text
-omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]
+omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 ```

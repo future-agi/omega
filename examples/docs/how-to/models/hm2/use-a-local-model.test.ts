@@ -76,7 +76,7 @@ test("under a spend budget the local provider needs a positive price, like any p
     const local = localModel(server.baseUrl, LOCAL_MODEL);
     const agent = { name: "Helper", instructions: "Answer.", model: local.id };
     await assert.rejects(
-      runAgent(agent, "Hi", { providers: [local], spendBudget: { maxRunTokens: 5000 } }),
+      runAgent(agent, "Hi", { providers: [local], spendBudget: { maxRunUsd: 0.05, maxRunTokens: 5000 } }),
       (error: Error) => {
         assert.ok(error instanceof OmegaSpendBudgetExceededError);
         assert.match(error.message, /^Paid model provider local has no valid positive price-table entry/);

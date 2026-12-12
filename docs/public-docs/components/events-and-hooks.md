@@ -128,7 +128,7 @@ A sink is a `TraceSink`: `record(event)` returns nothing or a promise, and the r
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2579-2590`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-36`).
+`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2579-2590`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
 
 </details>
 
@@ -163,7 +163,7 @@ When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edit
 
 <details><summary>Source</summary>
 
-The existing handler types (`packages/core/src/runtime.ts:1062-1316`) and hook options (`packages/core/src/runtime.ts:1338-1380`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:10915-10927`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5950-5951`, `packages/core/src/runtime.ts:6021-6024`, `packages/core/src/runtime.ts:5950-6024`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7207-7219`). The app forwards the hooks (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:5078-5085`), including admitted handoff targets (`packages/core/src/framework.ts:1887-1894`, `packages/core/src/framework.ts:2009-2014`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2711-2726`, `packages/core/src/framework.ts:2908-2933`).
+The existing handler types (`packages/core/src/runtime.ts:1062-1316`) and hook options (`packages/core/src/runtime.ts:1338-1380`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:10915-10927`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5950-5951`, `packages/core/src/runtime.ts:6021-6024`, `packages/core/src/runtime.ts:5950-6024`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7207-7219`). The app forwards the hooks (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:5083-5090`), including admitted handoff targets (`packages/core/src/framework.ts:1889-1896`, `packages/core/src/framework.ts:2011-2016`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2716-2731`, `packages/core/src/framework.ts:2913-2938`).
 
 </details>
 
@@ -323,7 +323,7 @@ Without `trace`, the runtime keeps events in memory. With `OMEGA_TRACE_EXPORT_MO
 
 <details><summary>Source</summary>
 
-The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2251-2254`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:160-196`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:246-255`).
+The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2251-2254`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:229-270`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:332-341`).
 
 </details>
 

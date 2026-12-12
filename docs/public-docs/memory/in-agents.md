@@ -560,7 +560,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:179-341`. The system prompt: `packages/core/src/runtime.ts:9468-9474`. The `memory.recalled` event: `packages/core/src/runtime.ts:9418-9457`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5810-5864`, `packages/memory/src/stores/memory.ts:6079-6137`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8569-8572`.
+The recall search and the pack: `packages/core/src/contexts.ts:179-341`. The system prompt: `packages/core/src/runtime.ts:9468-9474`. The `memory.recalled` event: `packages/core/src/runtime.ts:9418-9457`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5862-5916`, `packages/memory/src/stores/memory.ts:6131-6189`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8569-8572`.
 
 </details>
 
@@ -601,7 +601,7 @@ The test saves on Monday, and a Friday run in a new session recalls `Ada prefers
 
 <details><summary>Source</summary>
 
-`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7135-7159`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11468-11475`.
+`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7135-7159`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11520-11527`.
 
 </details>
 
@@ -788,7 +788,7 @@ Every store, and the database-backed backends, is covered on [Stores](stores.md)
 
 <details><summary>Source</summary>
 
-The runtime's default store: `packages/core/src/runtime.ts:2240`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2908-2933`.
+The runtime's default store: `packages/core/src/runtime.ts:2240`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2913-2938`.
 
 </details>
 

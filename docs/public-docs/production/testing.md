@@ -189,7 +189,7 @@ The turns share a session, not a transcript. Each turn is a new run whose reques
 
 <details><summary>Source</summary>
 
-The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3550-3578`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
+The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3555-3583`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
 
 </details>
 
@@ -232,7 +232,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`simulate` builds a `SimulationRunner` for `this.getAgent(options.agentId)`: `packages/core/src/framework.ts:2480-2486`.
+`simulate` builds a `SimulationRunner` for `this.getAgent(options.agentId)`: `packages/core/src/framework.ts:2485-2491`.
 
 </details>
 
@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4277-4289`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9655`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4282-4294`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9655`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 
@@ -275,7 +275,7 @@ The agent names its model once. A test replaces what that name resolves to, and 
 
 <details><summary>Source</summary>
 
-`runAgent` calls `providerFromModel` only when no providers are given: `packages/core/src/framework.ts:2950-2954`.
+`runAgent` calls `providerFromModel` only when no providers are given: `packages/core/src/framework.ts:2955-2959`.
 
 </details>
 
@@ -357,7 +357,7 @@ an empty answer, twice -> throws OmegaFinalResponseRequiredError: The model retu
 a tool call on every turn, maxTurns 2 -> throws OmegaFinalResponseRequiredError: The model called a tool during the required final-response turn 3.
 a model call that throws -> throws Error: upstream returned 503
 fewer replies than the run needs -> throws Error: scriptedModel "openai:gpt-4o-mini": script exhausted. The run asked for model call 2, but only 1 turn(s) are scripted. Add a turn, or find out why the agent kept going.
-the vendor answers 401 -> throws Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#no-api-key.
+the vendor answers 401 -> throws Error: No API key for openai. Set OPENAI_API_KEY and run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#no-api-key.
 the vendor answers 429 -> throws Error: Model provider openai:gpt-4o-mini failed: 429
 a run whose signal is already aborted -> throws AbortError: This operation was aborted
 ```

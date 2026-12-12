@@ -25,7 +25,7 @@ test("check that it works: one case fails and says why; the fix makes the script
     "(exit 1)",
     "$ omega eval ... --json > result.json",
     "answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days of delivery.",
-    "why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s).",
+    'why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".',
     "$ bash ci-eval.sh   # after adding the photo rule to the instructions",
     "Eval suite: returns-desk",
     "Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)",
@@ -67,7 +67,7 @@ test("step 2: suite judges run on every case, before the case's own; a case scor
     assert.equal(Number(result.score.toFixed(3)), 0.889, "the suite score is the mean of the case scores");
     assert.deepEqual(failedJudges(result), [
       "answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days of delivery.",
-      "why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s)."
+      'why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".'
     ]);
   });
 });

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OmegaSpendBudgetExceededError, runAgent } from "@omega/core";
-import { withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@omega/core/testing";
 import { ANSWER, orderTurns } from "./check.ts";
 import { ask, main, tokenCapped, warnOnly } from "./cap-spend.ts";
 
@@ -56,13 +56,13 @@ test("other errors are not swallowed: the catch rethrows anything but a budget r
 test("with no price for the model, a USD cap refuses the first call and names the missing entry", async () => {
   const agentOptions = { name: "Helper", instructions: "Answer.", model: "openai:gpt-4o-mini" };
   const { result } = await withReplay({ exchanges: [] }, () =>
-    runAgent(agentOptions, "Hi", { spendBudget: { maxRunUsd: 0.05 } }).catch((error: unknown) => error));
+    runAgent(agentOptions, "Hi", { spendBudget: { maxRunUsd: 0.05, priceTable: {} } }).catch((error: unknown) => error));
   assert.ok(result instanceof OmegaSpendBudgetExceededError);
   assert.equal(result.dimension, "usd");
   assert.match(result.message, /^Paid model provider openai:gpt-4o-mini has no valid positive price-table entry/);
 });
 
-test("variation: a token cap works the same way, and still needs the model's price", async () => {
+test("variation: a token cap works the same way, and runs without requiring a price table", async () => {
   const { result, requests } = await withReplay({ exchanges: orderTurns() }, () => tokenCapped(1500));
   assert.equal(result.content, ANSWER);
   assert.equal(requests.length, 2);
@@ -73,10 +73,12 @@ test("variation: a token cap works the same way, and still needs the model's pri
   assert.equal(refused.dimension, "tokens");
   assert.equal(sent.length, 1);
   const agentOptions = { name: "Helper", instructions: "Answer.", model: "openai:gpt-4o-mini" };
-  const { result: unpriced } = await withReplay({ exchanges: [] }, () =>
-    runAgent(agentOptions, "Hi", { spendBudget: { maxRunTokens: 5000 } }).catch((error: unknown) => error));
-  assert.ok(unpriced instanceof OmegaSpendBudgetExceededError);
-  assert.equal(unpriced.dimension, "capability");
+  const { result: tokensOnly, requests: tokenRequests } = await withReplay(
+    { exchanges: [replyExchange("openai:gpt-4o-mini", { text: "Hello." })] },
+    () => runAgent(agentOptions, "Hi", { spendBudget: { maxRunTokens: 5000 } })
+  );
+  assert.equal(tokensOnly.content, "Hello.");
+  assert.equal(tokenRequests.length, 1);
 });
 
 test("variation: in warn mode, a call over the cap is sent anyway and the trace records a warning", async (t) => {
