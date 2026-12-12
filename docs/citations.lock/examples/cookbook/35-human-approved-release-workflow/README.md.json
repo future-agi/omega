@@ -11,7 +11,7 @@
       "packages/cli/src/cli-main.ts:9130-9133": [{ "text": "if (comparePath === undefined) {", "sha": "a6c539d581b2" }],
       "packages/cli/src/contract-registries.ts:30-42": [{ "text": "export function createDefaultToolRegistry(): ToolRegistry {", "sha": "4422ea975cce" }],
       "packages/cli/src/omega-server-unreachable.ts:24-26": [{ "text": "const REMEDY =", "sha": "b5f885072e69" }],
-      "packages/cli/src/update/update-command.ts:657": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "a4c34ecc7bb2" }],
+      "packages/cli/src/update/update-command.ts:674": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "a4c34ecc7bb2" }],
       "packages/core/src/framework.ts:3846": [{ "text": "const stepDefinitions = options.steps.map(normalizeWorkflowStep).map((step) => defaults === undefined ? step : { ...step, node: withStepDefaults(step.node, defaults) });", "sha": "e94fb5f15395" }],
       "packages/core/src/framework.ts:5688-5690": [{ "text": "}", "sha": "4a72f0b6ce4e" }],
       "packages/core/src/workflow-runs.ts:413": [{ "text": "export class FileWorkflowRunStore implements WorkflowRunStore {", "sha": "41c9f9e3e012" }],

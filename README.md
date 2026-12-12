@@ -95,7 +95,7 @@ omega update --yes            # verify SHA-256 and update in place
 omega update rollback         # revert to the previous version in 1 command (after an update)
 ```
 
-> **Note:** Omega intentionally ships with no hardcoded default release server. Local checkout installs built with `./install.sh` record no release source (so `omega update` exits non-zero without making network requests); update them via `git pull && ./install.sh`, or set `OMEGA_RELEASE_BASE_URL` to point at a release host.
+> **Note:** Omega intentionally ships with no hardcoded default release server. Self-updates apply to standalone bundles with a recorded or configured release source (`scripts/install-remote.sh --github`, or `OMEGA_RELEASE_BASE_URL` / `"releaseBaseUrl"` in `~/.omega/config.json`). Source checkouts update in place via `omega update` (fast-forward `git pull` + rebuild), npm registry installs update via `npm install -g @future-agi/omega@latest`, and local checkout installs built with `./install.sh` record no release source (so `omega update` exits non-zero without making network requests and prints the next step: `git pull && ./install.sh`, the GitHub Releases installer, or setting `OMEGA_RELEASE_BASE_URL`).
 
 Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background checks read-only, or `OMEGA_NO_UPDATE_CHECK=1` to disable all update checks.
 

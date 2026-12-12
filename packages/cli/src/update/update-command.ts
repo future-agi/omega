@@ -59,6 +59,12 @@ export interface InstallFacts {
     /** The published name from the manifest's release identity (src/release-identity.ts), when it has one. */
     readonly publishedAs?: string;
   };
+  /**
+   * True when the package directory holds a valid installer ownership receipt (`.omega-install-owner`
+   * beside `node_modules/@omega/cli`, written by `install.sh` or `scripts/install-remote.sh`).
+   * An installer-owned bundle self-updates even when the GitHub Releases tarball carries `omegaRelease`.
+   */
+  readonly ownedByInstaller?: boolean;
   /** Toplevel of the git repo the entry script lives in, when it lives in one. */
   readonly checkoutRoot?: string;
 }
@@ -66,19 +72,20 @@ export interface InstallFacts {
 /**
  * Classify the install from observed facts. Pure. The bundle is unmistakable: its entry is `omega.mjs`
  * and its thin package.json declares `bin.omega = "./omega.mjs"` (the source checkout's is
- * `./dist/index.js`). Which bundle it is follows a positive signal, never the path: only the package
- * scripts/release stages for a registry carries a release identity, so only that one is npm's. install.sh
- * also installs through npm (into its own `node_modules`), and that bundle updates itself. A checkout is
- * anything whose entry lives inside a git repo.
+ * `./dist/index.js`). Which bundle it is follows a positive signal, never the path: an install owned by
+ * `install.sh` / `scripts/install-remote.sh` (`.omega-install-owner` receipt) is always a self-updating
+ * bundle — even when a GitHub Releases tarball carries a release identity in its manifest. Otherwise,
+ * only the package scripts/release stages for a registry carries a release identity, so only that one
+ * is npm's. A checkout is anything whose entry lives inside a git repo.
  */
 export function classifyInstall(facts: InstallFacts): InstallMethod {
   const entryBase = facts.entryPath === undefined ? undefined : path.basename(facts.entryPath);
   const bin = facts.nearestPackage?.bin;
   const binOmega = bin !== null && typeof bin === "object" ? (bin as Record<string, unknown>)["omega"] : undefined;
-  if (entryBase === "omega.mjs" || binOmega === "./omega.mjs") {
+  if (entryBase === "omega.mjs" || binOmega === "./omega.mjs" || facts.ownedByInstaller === true) {
     const version = facts.nearestPackage?.version;
     const publishedAs = facts.nearestPackage?.publishedAs;
-    if (publishedAs !== undefined) {
+    if (publishedAs !== undefined && facts.ownedByInstaller !== true) {
       return { kind: "npm-registry", packageName: publishedAs, ...(version !== undefined ? { version } : {}) };
     }
     return { kind: "npm-bundle", ...(version !== undefined ? { version } : {}) };
@@ -101,16 +108,18 @@ export function detectInstallMethod(entryPath: string | undefined = process.argv
     /* keep the raw path */
   }
   const dir = path.dirname(real);
-  const nearestPackage = readNearestPackageJson(dir);
+  const foundPackage = readNearestPackageInfo(dir);
+  const ownedByInstaller = foundPackage !== undefined && installOwnerVerdict(foundPackage.packageDir).ok;
   const checkoutRoot = isGitRepo(dir) ? repoToplevel(dir) : undefined;
   return classifyInstall({
     entryPath: real,
-    ...(nearestPackage !== undefined ? { nearestPackage } : {}),
+    ...(foundPackage !== undefined ? { nearestPackage: foundPackage.manifest } : {}),
+    ...(ownedByInstaller ? { ownedByInstaller: true } : {}),
     ...(checkoutRoot !== undefined ? { checkoutRoot } : {})
   });
 }
 
-function readNearestPackageJson(startDir: string): InstallFacts["nearestPackage"] | undefined {
+function readNearestPackageInfo(startDir: string): { readonly packageDir: string; readonly manifest: NonNullable<InstallFacts["nearestPackage"]> } | undefined {
   let dir = startDir;
   for (let hop = 0; hop < 4; hop += 1) {
     const candidate = path.join(dir, "package.json");
@@ -119,10 +128,13 @@ function readNearestPackageJson(startDir: string): InstallFacts["nearestPackage"
         const parsed = JSON.parse(readFileSync(candidate, "utf8")) as Record<string, unknown>;
         const publishedAs = parseReleaseIdentity(parsed)?.name;
         return {
-          ...(typeof parsed["name"] === "string" ? { name: parsed["name"] } : {}),
-          ...(typeof parsed["version"] === "string" ? { version: parsed["version"] } : {}),
-          ...(parsed["bin"] !== undefined ? { bin: parsed["bin"] } : {}),
-          ...(publishedAs !== undefined ? { publishedAs } : {})
+          packageDir: dir,
+          manifest: {
+            ...(typeof parsed["name"] === "string" ? { name: parsed["name"] } : {}),
+            ...(typeof parsed["version"] === "string" ? { version: parsed["version"] } : {}),
+            ...(parsed["bin"] !== undefined ? { bin: parsed["bin"] } : {}),
+            ...(publishedAs !== undefined ? { publishedAs } : {})
+          }
         };
       } catch {
         return undefined;
@@ -135,6 +147,10 @@ function readNearestPackageJson(startDir: string): InstallFacts["nearestPackage"
     dir = parent;
   }
   return undefined;
+}
+
+function readNearestPackageJson(startDir: string): InstallFacts["nearestPackage"] | undefined {
+  return readNearestPackageInfo(startDir)?.manifest;
 }
 
 /** The install-matched update instruction. Pure — this exact copy is what the command prints. */
@@ -310,7 +326,8 @@ const AUTO_UPDATE_FLAG = "--auto";
  */
 const NO_RELEASE_SERVER_MESSAGE =
   "omega update — no release server is configured, so there is nothing to check (no network request was made).\n" +
-  "  set OMEGA_RELEASE_BASE_URL (or \"releaseBaseUrl\" in ~/.omega/config.json) to your release host's base URL, then re-run.\n";
+  "  if installed from a local checkout with `./install.sh`, update via `git pull && ./install.sh` (or switch to the GitHub Releases installer: `curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh | sh -s -- --github`).\n" +
+  "  or set OMEGA_RELEASE_BASE_URL (or \"releaseBaseUrl\" in ~/.omega/config.json) to your release host's base URL, then re-run.\n";
 
 /** Was `--yes`/`-y` passed (the confirm gate that lets a bundle update actually download + swap)? */
 function confirmedYes(args: readonly string[]): boolean {
@@ -653,7 +670,7 @@ function runRollbackCommand(input: {
   readonly seams: UpdateCommandSeams;
 }): number {
   const { io, env, method, seams } = input;
-  const installDir = method.kind === "npm-bundle" ? bundleInstallDir() : undefined;
+  const installDir = method.kind === "npm-bundle" ? (seams.installDir ?? bundleInstallDir()) : undefined;
   const loaded = method.kind === "npm-registry" ? loadReleaseProofPack() : undefined;
   const meta = loaded !== undefined ? readReleaseMeta(loaded.bundle) : undefined;
   const plan = decideRollback(method, meta, installDir === undefined ? undefined : readInstallerReleaseSource(installDir));

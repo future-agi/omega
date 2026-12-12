@@ -4575,7 +4575,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // Open the Anthropic Console's API-keys page, then the masked key overlay for a metered key.
               void Promise.resolve(controller.openAnthropicConsole?.()).then((opened) => {
                 const where = opened?.url ?? "the Anthropic Console";
-                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works via OAuth (\`/login\` -> Subscription / OAuth -> Claude Pro/Max) or local Claude Code: omega code-worker chat --provider claude-code` });
+                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega code-worker chat --provider claude-code` });
                 setApiKeyOverlayOpen(true);
               }).catch(() => {
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Opening the Anthropic Console"));

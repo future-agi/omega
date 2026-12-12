@@ -38,6 +38,7 @@ import {
   readAnthropicConsoleKey,
   removeUnusedClaudeToken,
   replaceUnusedClaudeTokenWithApiKey,
+  UNUSED_CLAUDE_TOKEN_STATUS,
   type ClaudeRouteContext
 } from "./auth-claude-routes.js";
 
@@ -545,11 +546,13 @@ async function authStatus(
           expiry = ` · expires ${d.toISOString()}`;
         }
       }
+      // A Claude subscription token an earlier version stored is quarantined and skipped by every route.
+      const quarantineNote = isUnusedClaudeToken(vendor, cred.authMode) ? UNUSED_CLAUDE_TOKEN_STATUS : "";
       const hostNote = cred.meta?.enterpriseHost ? ` · host ${cred.meta.enterpriseHost}` : "";
       const flowNote = cred.meta?.oauthFlow ? ` · ${cred.meta.oauthFlow}` : "";
       writeOut(
         io,
-        `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}\n`
+        `  ${vendor}: ${cred.authMode} (${cred.source ?? "manual"}) ${cred.secret.preview()}${expiry}${hostNote}${flowNote}${quarantineNote}\n`
       );
     } else {
       const envFallback = vendorEnvApiKey(vendor, env);

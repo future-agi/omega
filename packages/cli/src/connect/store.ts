@@ -307,7 +307,7 @@ export class OmegaConnectStore {
       const parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
-        entry.authMode !== "oauth" || entry.secret !== expected.reveal()) {
+        !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
         return false;
       }
       delete parsed.credentials!.anthropic;
@@ -516,12 +516,13 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
 }
 
 /**
- * Legacy helper retained for callers that check whether a stored credential is quarantined.
- * Anthropic Claude Pro/Max OAuth PKCE is now an active, supported credential mode, so stored
- * Anthropic OAuth tokens are usable rather than quarantined.
+ * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
+ * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
+ * Claude plan credentials, so Omega quarantines it: it is never sent to any API, never counts
+ * as ready, and can be cleared cleanly via `omega auth logout --claude-token`.
  */
-export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
-  return false;
+export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
+  return vendor === "anthropic" && authMode === "oauth";
 }
 
 /** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */

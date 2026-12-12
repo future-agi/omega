@@ -297,7 +297,7 @@ describe("omega setup (interactive) with a local model server", () => {
   });
 });
 
-describe("omega setup with a stored Anthropic OAuth credential and --force replacement", () => {
+describe("omega setup asks before an anthropic API key replaces a quarantined Claude subscription token", () => {
   let home: string;
   let workspace: string;
   let store: OmegaConnectStore;
@@ -314,10 +314,10 @@ describe("omega setup with a stored Anthropic OAuth credential and --force repla
     rmSync(workspace, { recursive: true, force: true });
   });
 
-  async function run(answers: string[], extraArgs: readonly string[] = []): Promise<{ code: number; text: string; prompts: string[] }> {
+  async function run(answers: string[]): Promise<{ code: number; text: string; prompts: string[] }> {
     const out = capture();
     const prompts: string[] = [];
-    const code = await setupCommand(extraArgs, {
+    const code = await setupCommand([], {
       stdout: out.stdout,
       env: {} as NodeJS.ProcessEnv,
       store,
@@ -327,17 +327,22 @@ describe("omega setup with a stored Anthropic OAuth credential and --force repla
     return { code, text: out.text(), prompts };
   }
 
-  it("reports stored Anthropic OAuth credential ready without overwriting it", async () => {
+  it("says so, and any answer but y stores nothing", async () => {
     const before = readFileSync(store.file, "utf8");
-    const r = await run([]);
-    expect(r.code).toBe(0);
-    expect(r.text).toMatch(/ready (?:for|to chat with): anthropic/u);
+    const r = await run(["anthropic", KEY, "n"]);
+    expect(r.code).toBe(1);
+    expect(r.prompts[2]).toBe("Replace the token with this API key? Type y to replace it: ");
+    expect(r.text).toContain(
+      `The anthropic entry in ${store.file} is a Claude subscription token an earlier version stored, kept in ` +
+        `quarantine (${new RedactedSecret(TOKEN, "anthropic-oauth").preview()}); this API key replaces it.\nNot stored; the token is kept.\n`
+    );
     expect(r.text).not.toContain(TOKEN);
+    expect(r.text).not.toContain(KEY);
     expect(readFileSync(store.file, "utf8")).toBe(before);
   });
 
-  it("replaces an existing OAuth credential with an API key when run with --force", async () => {
-    const r = await run(["anthropic", KEY], ["--force"]);
+  it("a typed y replaces the token with the key", async () => {
+    const r = await run(["anthropic", KEY, "y"]);
     expect(r.code).toBe(0);
     expect(r.text).toContain("✓ Stored anthropic API key.");
     const stored = (await store.load()).credentials.anthropic;
@@ -348,7 +353,7 @@ describe("omega setup with a stored Anthropic OAuth credential and --force repla
   });
 
   it("unknown vendor input returns exit code 2 instead of silently saying Skipped", async () => {
-    const r = await run(["notavendor"], ["--force"]);
+    const r = await run(["notavendor"]);
     expect(r.code).toBe(2);
     expect(r.text).toContain("Unknown vendor");
     expect(r.text).not.toContain("Skipped.");
