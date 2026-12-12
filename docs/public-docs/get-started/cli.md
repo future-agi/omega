@@ -54,7 +54,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:118-121`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:484-488`, `packages/cli/src/auth-command.ts:624-628`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:50-76`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:82-98`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:122-125`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:605-609`, `packages/cli/src/auth-command.ts:770-774`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:50-76`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:82-98`).
 
 </details>
 
@@ -88,7 +88,7 @@ If a `greeter` folder from [Project structure](project-structure.md) is still th
 
 <details><summary>Source</summary>
 
-`omega run` registers only the echo provider, and resolves a real one only with `--backend` (`packages/cli/src/cli-main.ts:1393-1412`). Its flags are checked against `RUN_FLAG_TABLE` (`packages/cli/src/strict-flag-tables.ts:10-36`, `packages/cli/src/run-spec-file.ts:9-19`); the sandbox root is prepared at `packages/cli/src/run-spec-file.ts:102-119`, and tool results are screened at `packages/cli/src/cli-main.ts:1447`.
+`omega run` registers only the echo provider, and resolves a real one only with `--backend` (`packages/cli/src/cli-main.ts:1414-1433`). Its flags are checked against `RUN_FLAG_TABLE` (`packages/cli/src/strict-flag-tables.ts:10-36`, `packages/cli/src/run-spec-file.ts:9-19`); the sandbox root is prepared at `packages/cli/src/run-spec-file.ts:102-119`, and tool results are screened at `packages/cli/src/cli-main.ts:1468`.
 
 </details>
 

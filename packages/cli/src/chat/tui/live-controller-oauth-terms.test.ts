@@ -36,10 +36,10 @@ vi.mock("../../auth-command.js", async (importOriginal) => ({
 const { createLiveTuiController } = await import("./live-controller.js");
 const { OmegaConnectStore } = await import("../../connect/store.js");
 
-/** The notice the card shows, exactly: one paragraph, no hard line breaks. */
-const NOTICE =
-  "ChatGPT-subscription login reuses your ChatGPT plan from a third-party tool, which is outside the vendor's " +
-  "supported use (a Terms gray area). It can be rate-limited or refused by the vendor. The API-key path has no such risk.";
+const { SUBSCRIPTION_TERMS_NOTICE } = await import("../../auth-command.js");
+
+/** The OpenAI notice the card shows, exactly: one paragraph, no hard line breaks. */
+const NOTICE = SUBSCRIPTION_TERMS_NOTICE;
 
 const savedPath = process.env.PATH;
 let stubRoot = "";
@@ -127,7 +127,7 @@ describe("live TUI browser login: the subscription terms card (X03)", () => {
     expect(events).toEqual(["card", "proceed@0:0"]);
     expect(openedByController).toEqual([AUTHORIZE_URL]);
     const relayed = texts(messages.slice(before));
-    expect(relayed).toContain("Note: ChatGPT-subscription login is EXPERIMENTAL");
+    expect(relayed).toContain("Note: Sign in with ChatGPT");
     expect(relayed).toContain(`paste this URL:\n  ${AUTHORIZE_URL}`);
     expect(relayed).not.toMatch(/Re-run interactively|Refusing without acknowledgment/);
     // The stand-in flow stops with no code, so the login itself does not complete.

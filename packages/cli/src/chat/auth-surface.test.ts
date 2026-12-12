@@ -235,11 +235,19 @@ describe("the /login --json catalogue names the Anthropic commands for what they
     return parseJsonOutput(surface.out) as { readonly auth: Record<string, any> };
   }
 
-  it("oauth and reuse list only the ChatGPT login; the Anthropic commands are the Console key sign-in and the Claude Code route check", () => {
+  it("oauth lists all 6 supported OAuth providers plus gateway, Console key sign-in, and Claude Code route check", () => {
     const { auth } = loginReceipt();
-    expect(auth.commands.oauth).toEqual(["omega auth login --openai --oauth"]);
+    expect(auth.commands.oauth).toEqual([
+      "omega auth login --openai --oauth",
+      "omega auth login --anthropic --oauth",
+      "omega auth login --github-copilot --oauth",
+      "omega auth login --xai --oauth",
+      "omega auth login --google --oauth",
+      "omega auth login --openrouter --oauth"
+    ]);
+    expect(auth.commands.gateway).toBe("omega login --api-key <key> --gateway-url <url>");
     expect(auth.commands.reuse).toEqual(["omega auth login --openai --reuse"]);
-    expect(auth.commands.anthropicConsoleKey).toBe("omega auth login --anthropic --oauth");
+    expect(auth.commands.anthropicConsoleKey).toBe("omega login claude");
     expect(auth.commands.claudeCodeRouteCheck).toBe("omega auth login --anthropic --reuse");
     expect(auth.commands.apiKey).toEqual([
       "omega auth login --anthropic --api-key",

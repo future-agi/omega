@@ -61,7 +61,7 @@ describe("direct surfaces stay default-off and byte-identical", () => {
     };
     const pinned: Record<string, string> = {
       "memory-command.ts: if (command === \"search\") {": "4aee8ad351257a8d490fc160844dba6b95a995ebbf22b66cf3ad9e578bf89d6a",
-      "memory-command.ts: async function memorySearch(": "4734649bd11a6910e07f5a3592e7909755b6136605abc0b2c5213b3c441873f0",
+      "memory-command.ts: async function memorySearch(": "ec662fae00f5daa9120459c849d8ac4628c5633441f7cd662c761225567b3e57",
       "web-command.ts: if (req.method === \"GET\" && url.pathname === \"/api/memory\") {": "681281945011b892689a21f5d70822c38c2dbe9f371b08c8abc652169f589ee1",
       "web-command.ts: async function handleMemory(": "952c52f83702365afc06eca634c062b4bff55116ce4d19de9cb0240bbe8572b1"
     };
@@ -104,7 +104,7 @@ describe("direct surfaces stay default-off and byte-identical", () => {
     }
     expect(pages[1]).toBe(pages[0]);
     // GET / sends a fresh Content-Security-Policy nonce with each page, so the two pages compare with it normalised.
-    const withoutNonce = (page: string | undefined): string | undefined => page?.replace(/ nonce="[A-Za-z0-9+/=]+"/g, ' nonce="<nonce>"');
+    const withoutNonce = (page: string | undefined): string | undefined => page?.replace(/ nonce="[A-Za-z0-9+/=]+"/g, ' nonce="<nonce>"').replace(/const API_PREFIX = "\/api\/s\/[A-Za-z0-9_-]+";/g, 'const API_PREFIX = "/api/s/<prefix>";');
     expect(withoutNonce(html[1])).toBe(withoutNonce(html[0]));
     expect(provider.calls).toBe(0); expect(select).not.toHaveBeenCalled();
   });

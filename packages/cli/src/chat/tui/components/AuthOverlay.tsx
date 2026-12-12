@@ -3,10 +3,33 @@ import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginLabel } from "../../reusable-login.js";
-import { AUTH_MENU_REUSABLE_LOGINS, authMenuOffers, type AuthMethod } from "../auth-menu-offers.js";
+import {
+  AUTH_MENU_REUSABLE_LOGINS,
+  OAUTH_PROVIDER_MENU_ENTRIES,
+  authMenuOffers,
+  oauthMethodToVendor,
+  providerSignInMethods,
+  type AuthMethod,
+  type OAuthProviderMenuEntry,
+  type OAuthProviderMethod,
+  type ProviderSignInMethod
+} from "../auth-menu-offers.js";
+import { CONNECT_OAUTH_PROVIDERS } from "../../../connect/providers.js";
+import type { ConnectVendor } from "../../../connect/store.js";
 
 // The menu and import guidance share a non-UI rule; retain the existing public import path.
-export { AUTH_MENU_REUSABLE_LOGINS, authMenuOffers, type AuthMethod, type AuthMenuEntry } from "../auth-menu-offers.js";
+export {
+  AUTH_MENU_REUSABLE_LOGINS,
+  OAUTH_PROVIDER_MENU_ENTRIES,
+  authMenuOffers,
+  oauthMethodToVendor,
+  providerSignInMethods,
+  type AuthMethod,
+  type AuthMenuEntry,
+  type OAuthProviderMenuEntry,
+  type OAuthProviderMethod,
+  type ProviderSignInMethod
+} from "../auth-menu-offers.js";
 
 interface AuthKey {
   readonly upArrow?: boolean;
@@ -33,11 +56,9 @@ export type AuthOverlayAction =
   | { readonly kind: "noop" };
 
 /**
- * The order (X03): the API key first and highlighted — it works for every supported provider, it is
- * the fully supported path (`omega setup` calls it the recommended one), and it opens no browser and
- * asks no terms question. Then the Anthropic Console (a browser page, for an API key).
- * The shared rule hides both ChatGPT (Codex) entry points until proven end to end (OT-FIX-TUI-2-b).
- * A detected store cannot restore a hidden method or change the supported default ordering.
+ * The order: API key first and highlighted (works for every supported provider, no browser or
+ * terms prompt), then Subscription / OAuth sign-in (ChatGPT, Claude Pro/Max, GitHub Copilot, xAI,
+ * Google Gemini AI Ultra pilot, OpenRouter PKCE), Anthropic Console, and Future AGI AI Gateway.
  */
 export interface AuthMethodEntry {
   readonly method: AuthMethod;
@@ -46,21 +67,42 @@ export interface AuthMethodEntry {
 }
 
 export const AUTH_METHODS: readonly AuthMethodEntry[] = ([
-  { method: "apikey", label: "Use an API key", hint: "paste a key from any supported model provider — recommended, fully supported" },
-  // F-L04-03: Omega has no Claude plan sign-in. This opens the Anthropic Console for a metered API key;
-  // a Claude subscription is used through Claude Code itself (`omega code-worker chat --provider claude-code`).
-  { method: "browser-anthropic", label: "Sign in to the Anthropic Console", hint: "opens the Anthropic Console in your browser to create an API key (metered), then paste it here" },
-  { method: "reuse", label: "Reuse existing login", hint: `use a ${AUTH_MENU_REUSABLE_LOGINS.map(reusableLoginLabel).join(" / ")} login already saved on this machine — instant if one exists` }
+  {
+    method: "apikey",
+    label: "Use an API key",
+    hint: "paste a key from any supported model provider — recommended, fully supported"
+  },
+  {
+    method: "oauth",
+    label: "Sign in with a subscription / OAuth",
+    hint: "ChatGPT (OpenAI), Claude Pro/Max (Anthropic), GitHub Copilot, xAI, Google Gemini (pilot), OpenRouter"
+  },
+  {
+    method: "browser-anthropic",
+    label: "Sign in to the Anthropic Console",
+    hint: "opens the Anthropic Console in your browser to create an API key (metered), then paste it here"
+  },
+  {
+    method: "gateway",
+    label: "Future AGI AI Gateway",
+    hint: "one gateway key for 39 frontier models (`omega login --api-key <key> --gateway-url <url>`)"
+  },
+  {
+    method: "reuse",
+    label: "Reuse existing login",
+    hint: `use a ${AUTH_MENU_REUSABLE_LOGINS.map(reusableLoginLabel).join(" / ")} login already saved on this machine — instant if one exists`
+  }
 ] satisfies readonly AuthMethodEntry[]).filter((entry) => authMenuOffers({ method: entry.method }));
 
+export const OAUTH_PROVIDER_METHODS: readonly AuthMethodEntry[] = OAUTH_PROVIDER_MENU_ENTRIES.map((entry) => ({
+  method: entry.method,
+  label: entry.label,
+  hint: entry.hint
+}));
+
 /**
- * WOW-5 — the order when a login store was actually FOUND on this machine.
- *
- * Detection can reorder only an already-offered reuse row; it cannot create one. Today the shared rule
- * offers no reusable login, so even a detected Codex store leaves API key first and Console second.
- * If reuse is proven and offered later, it stays below the recommended API-key action.
- *
- * Pure, so the ordering contract is tested without a filesystem or an Ink mount.
+ * Order the auth methods when a reusable login was detected on this machine.
+ * Detection can reorder only an already-offered reuse row; it cannot create one.
  */
 export function orderAuthMethods(detectedOffer?: string): readonly AuthMethodEntry[] {
   if (detectedOffer === undefined || detectedOffer.length === 0) {
@@ -108,9 +150,6 @@ export function authOverlayAction(
   }
   if (key.upArrow && sel > 0) { return { kind: "move", delta: -1 }; }
   if (key.downArrow && sel < count - 1) { return { kind: "move", delta: 1 }; }
-  // A digit AFTER typing is part of what is being typed, not a menu choice — measured: typing
-  // `/getstarted 4` into this menu fired auth method 4 and opened a browser, with the rest of the
-  // line discarded. Digits reach here only once `typed` is set, which is what makes that safe.
   // Paste markers (Ink hands them over as `[200~`) and escape bytes are not the user talking.
   const text = sanitizeStrayPromptText(ch);
   if (text !== undefined) { return { kind: "stray", text }; }
@@ -121,40 +160,76 @@ export interface AuthOverlayProps extends WithTheme {
   readonly onChoose: (method: AuthMethod) => void;
   readonly onCancel?: () => void;
   /**
-   * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`). Present
-   * ⇒ an offered reuse row moves below the API key. A hidden row stays hidden; absent keeps the default.
+   * The one-line offer for a login already saved on this machine (`reusableLoginOffer(...)`).
    */
   readonly reusableOffer?: string;
   /** Text typed here that the menu does not own — handed to the composer draft. */
   readonly onStrayInput?: (text: string) => void;
+  /** Optional initial step (`"main"` default, or `"oauth-providers"` for tests / direct entry). */
+  readonly initialStep?: "main" | "oauth-providers";
 }
 
-/** A bordered "Log in / add a provider" menu — pick a method; `browser` triggers the real OAuth flow. */
-export function AuthOverlay({ theme, onChoose, onCancel, reusableOffer, onStrayInput }: AuthOverlayProps) {
+/** A bordered "Log in / add a provider" menu — pick a method or choose an OAuth provider. */
+export function AuthOverlay({
+  theme,
+  onChoose,
+  onCancel,
+  reusableOffer,
+  onStrayInput,
+  initialStep = "main"
+}: AuthOverlayProps) {
+  const [step, setStep] = useState<"main" | "oauth-providers">(initialStep);
   const [sel, setSel] = useState(0);
   const [typed, setTypedState] = useState(false);
   const [refused, setRefused] = useState(false);
   // Read through a ref: the stray letters and the Enter behind them can land inside one commit.
   const typedRef = useRef(false);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
-  const methods = orderAuthMethods(reusableOffer);
+  const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
   useInput((ch, key) => {
     const action = authOverlayAction(ch, key, sel, methods.length, methods, typedRef.current);
-    if (action.kind === "choose") { onChoose(action.method); }
-    else if (action.kind === "move") {
+    if (action.kind === "choose") {
+      if (action.method === "oauth") {
+        setStep("oauth-providers");
+        setSel(0);
+        setTyped(false);
+        setRefused(false);
+        return;
+      }
+      onChoose(action.method);
+    } else if (action.kind === "move") {
       // Navigating is an unambiguous act of choosing, so it re-arms the digit and Enter keys.
       setTyped(false);
       setRefused(false);
       setSel((s) => Math.min(Math.max(0, s + action.delta), methods.length - 1));
+    } else if (action.kind === "cancel") {
+      if (step === "oauth-providers") {
+        setStep("main");
+        setSel(0);
+        setTyped(false);
+        setRefused(false);
+      } else {
+        onCancel?.();
+      }
+    } else if (action.kind === "stray") {
+      setTyped(true);
+      onStrayInput?.(action.text);
+    } else if (action.kind === "refuse") {
+      setRefused(true);
     }
-    else if (action.kind === "cancel") { onCancel?.(); }
-    else if (action.kind === "stray") { setTyped(true); onStrayInput?.(action.text); }
-    else if (action.kind === "refuse") { setRefused(true); }
   });
   const selected = methods[sel] ?? methods[0]!;
+  const selectedVendor = step === "oauth-providers" ? oauthMethodToVendor(selected.method) : undefined;
+  const availableMethodsLine =
+    selectedVendor !== undefined
+      ? `available for ${selectedVendor}: ${providerSignInMethods(selectedVendor).map((m) => m.label).join(" · ")}`
+      : undefined;
+
   return (
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.accent}>{"log in / add a provider"}</Text>
+      <Text bold color={theme.accent}>
+        {step === "oauth-providers" ? "sign in with a subscription / OAuth" : "log in / add a provider"}
+      </Text>
       <Box flexDirection="column" marginTop={1}>
         {methods.map((m, i) => {
           const active = sel === i;
@@ -167,8 +242,11 @@ export function AuthOverlay({ theme, onChoose, onCancel, reusableOffer, onStrayI
         })}
       </Box>
       {/* One contextual line for the highlighted method — keeps rows short (no per-row wrapping). */}
-      <Box marginTop={1}>
+      <Box marginTop={1} flexDirection="column">
         <Text color={theme.muted}>{selected.hint}</Text>
+        {availableMethodsLine !== undefined ? (
+          <Text color={theme.dim}>{availableMethodsLine}</Text>
+        ) : null}
       </Box>
       {/* Where it lands + the OTHER login. This overlay authenticates a MODEL VENDOR. Org/account
           sign-in (email one-time code or --password) is `omega account login` and writes account.json. */}
@@ -176,8 +254,6 @@ export function AuthOverlay({ theme, onChoose, onCancel, reusableOffer, onStrayI
         <Text color={theme.dim}>{"stored ~/.omega/connect.json (0600, or $OMEGA_HOME) · /logout drops it"}</Text>
         <Text color={theme.dim}>{"org/account is separate: omega account login (email code or --password)"}</Text>
       </Box>
-      {/* The digit quick-pick has always worked here and was never advertised; a menu that hides its
-          own fastest key is a menu people arrow through. */}
       {typed ? (
         <Box marginTop={1}>
           <Text color={refused ? theme.warn : theme.muted}>{refused
@@ -187,8 +263,8 @@ export function AuthOverlay({ theme, onChoose, onCancel, reusableOffer, onStrayI
       ) : null}
       <Box marginTop={1}>
         <Text color={theme.dim}>{typed
-          ? "↑/↓ select · enter choose · esc cancel"
-          : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc cancel`}</Text>
+          ? `↑/↓ select · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`
+          : `↑/↓ select · 1-${methods.length} quick-pick · enter choose · esc ${step === "oauth-providers" ? "back" : "cancel"}`}</Text>
       </Box>
     </Box>
   );
@@ -215,18 +291,19 @@ export function subscriptionTermsAction(ch: string, key: TermsKey): "accept" | "
 
 /** Props of {@link SubscriptionTermsCard}. */
 export interface SubscriptionTermsCardProps extends WithTheme {
-  /** The terms notice, one unwrapped paragraph (`SUBSCRIPTION_TERMS_NOTICE`); the card wraps it. */
+  /** The vendor-specific terms notice, one unwrapped paragraph; the card wraps it. */
   readonly notice: string;
+  /** Optional vendor id so the card heading names the exact provider whose terms are shown. */
+  readonly vendor?: string;
   readonly onAccept: () => void;
   readonly onDecline: () => void;
 }
 
 /**
- * X03 — the subscription terms, asked inside the TUI before the ChatGPT browser login opens anything.
- * It stands in for the CLI's "Type 'yes'" question, and the notice wraps to the terminal: the card is as
- * wide as the screen and the paragraph wraps inside it. One answer per card.
+ * Subscription/OAuth terms card asked inside the TUI before opening the browser or device flow.
+ * Shows ONLY the selected vendor's own terms notice. One answer per card.
  */
-export function SubscriptionTermsCard({ theme, notice, onAccept, onDecline }: SubscriptionTermsCardProps) {
+export function SubscriptionTermsCard({ theme, notice, vendor, onAccept, onDecline }: SubscriptionTermsCardProps) {
   const answered = useRef(false);
   useInput((ch, key) => {
     if (answered.current) { return; }
@@ -234,17 +311,20 @@ export function SubscriptionTermsCard({ theme, notice, onAccept, onDecline }: Su
     if (action === "accept") { answered.current = true; onAccept(); }
     else if (action === "decline") { answered.current = true; onDecline(); }
   });
+  const vendorLabel =
+    vendor !== undefined ? (CONNECT_OAUTH_PROVIDERS[vendor as ConnectVendor]?.label ?? vendor) : undefined;
+  const heading = vendorLabel !== undefined ? `subscription login terms · ${vendorLabel}` : "subscription login terms";
   return (
     <Box borderStyle="round" borderColor={theme.warn} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-      <Text bold color={theme.warn}>{"subscription login terms"}</Text>
+      <Text bold color={theme.warn}>{heading}</Text>
       <Box marginTop={1}>
         <Text color={theme.text}>{`⚠ ${notice}`}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.muted}>{"your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later subscription logins do not ask again"}</Text>
+        <Text color={theme.muted}>{"your acknowledgment is saved in ~/.omega/connect.json (or $OMEGA_HOME); later logins for this vendor do not ask again"}</Text>
       </Box>
       <Box marginTop={1}>
-        <Text color={theme.dim}>{"y acknowledge and open the browser · n or esc go back"}</Text>
+        <Text color={theme.dim}>{"y acknowledge and continue · n or esc go back"}</Text>
       </Box>
     </Box>
   );

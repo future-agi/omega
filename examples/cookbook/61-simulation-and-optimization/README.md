@@ -152,7 +152,7 @@ Each command's exit code is its verdict. `omega simulate` exits 0 only when ever
 
 <details><summary>Source</summary>
 
-The provider flags (`packages/cli/src/cli-main.ts:7504-7582`); the missing-provider error (`packages/core/src/agent-contract.ts:1011`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:6026`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6062-6083`).
+The provider flags (`packages/cli/src/cli-main.ts:7525-7603`); the missing-provider error (`packages/core/src/agent-contract.ts:1011`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:6047`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6083-6104`).
 
 </details>
 
@@ -241,7 +241,7 @@ The plan's eval suite, `agent/omega.eval.json`, has two cases: a refund question
 
 <details><summary>Source</summary>
 
-`SimulationRunner.runTurn` (`packages/core/src/simulation.ts:130-154`), the scenario verdict (`packages/core/src/simulation.ts:95-98`) and the persona in the trace (`packages/core/src/simulation.ts:129`); plan paths (`packages/cli/src/cli-main.ts:6092`); candidate scores (`packages/core/src/optimization.ts:201-206`); constraint defaults (`packages/core/src/optimization.ts:328-336`) and checks (`packages/core/src/optimization.ts:350-374`); selection (`packages/core/src/optimization.ts:338-348`, `packages/core/src/optimization.ts:160-162`).
+`SimulationRunner.runTurn` (`packages/core/src/simulation.ts:130-154`), the scenario verdict (`packages/core/src/simulation.ts:95-98`) and the persona in the trace (`packages/core/src/simulation.ts:129`); plan paths (`packages/cli/src/cli-main.ts:6113`); candidate scores (`packages/core/src/optimization.ts:201-206`); constraint defaults (`packages/core/src/optimization.ts:328-336`) and checks (`packages/core/src/optimization.ts:350-374`); selection (`packages/core/src/optimization.ts:338-348`, `packages/core/src/optimization.ts:160-162`).
 
 </details>
 
@@ -267,7 +267,7 @@ The proposal always says `applied: false`, and its `rollbackRef` is the baseline
 
 <details><summary>Source</summary>
 
-The built-in evaluator (`packages/cli/src/experiment-command.ts:61-76`) the blocked message and exit code (`packages/cli/src/experiment-command.ts:241-242`, `packages/cli/src/experiment-command.ts:273-274`), and exit 2 on a bad `--baseline-margin` (`packages/cli/src/experiment-command.ts:153-163`); the winner and its tie-break (`packages/core/src/experiment.ts:224-234`); the strict margin and the proposal (`packages/core/src/experiment.ts:236-253`); `VariantEvaluator` (`packages/core/src/experiment.ts:130-133`).
+The built-in evaluator (`packages/cli/src/experiment-command.ts:61-76`) the blocked message and exit code (`packages/cli/src/experiment-command.ts:245-246`, `packages/cli/src/experiment-command.ts:277-278`), and exit 2 on a bad `--baseline-margin` (`packages/cli/src/experiment-command.ts:157-167`); the winner and its tie-break (`packages/core/src/experiment.ts:224-234`); the strict margin and the proposal (`packages/core/src/experiment.ts:236-253`); `VariantEvaluator` (`packages/core/src/experiment.ts:130-133`).
 
 </details>
 
@@ -336,7 +336,7 @@ The default scorer, `deterministicStringSimilarityScorer`, is exact match, else 
 
 <details><summary>Source</summary>
 
-A turn is one `runtime.run` (`packages/core/src/simulation.ts:130-143`); no tool list returns every tool (`packages/core/src/tools.ts:572-591`), and `"tools": []` turns on the strict allowlist (`packages/core/src/agent-tool-allowlist.ts:16-22`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:30-33`); one provider for every candidate (`packages/cli/src/cli-main.ts:6011-6028`).
+A turn is one `runtime.run` (`packages/core/src/simulation.ts:130-143`); no tool list returns every tool (`packages/core/src/tools.ts:572-591`), and `"tools": []` turns on the strict allowlist (`packages/core/src/agent-tool-allowlist.ts:16-22`); the CLI's `remember` tool (`packages/cli/src/contract-registries.ts:30-33`); one provider for every candidate (`packages/cli/src/cli-main.ts:6032-6049`).
 
 </details>
 

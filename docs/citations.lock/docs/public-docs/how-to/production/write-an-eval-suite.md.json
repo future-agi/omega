@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/write-an-eval-suite.md": {
-      "packages/cli/src/cli-main.ts:5925-5987": [{ "text": "const drained = await workerRunner.run().finally(() => mcp?.close());", "sha": "c024bea45405" }],
-      "packages/cli/src/cli-main.ts:7518-7523": [{ "text": "// ledger only when --capture-patch is passed; otherwise surface it in output.", "sha": "89bb1fb7f3de" }],
-      "packages/cli/src/cli-main.ts:7525-7548": [{ "text": ": undefined;", "sha": "404bd65bea52" }],
-      "packages/cli/src/cli-main.ts:7550-7576": [{ "text": "} finally {", "sha": "b0f88e067280" }],
+      "packages/cli/src/cli-main.ts:5946-6008": [{ "text": "const drained = await workerRunner.run().finally(() => mcp?.close());", "sha": "c024bea45405" }],
+      "packages/cli/src/cli-main.ts:7539-7544": [{ "text": "// ledger only when --capture-patch is passed; otherwise surface it in output.", "sha": "89bb1fb7f3de" }],
+      "packages/cli/src/cli-main.ts:7546-7569": [{ "text": ": undefined;", "sha": "404bd65bea52" }],
+      "packages/cli/src/cli-main.ts:7571-7597": [{ "text": "} finally {", "sha": "b0f88e067280" }],
       "packages/core/src/eval-repeats.ts:70-108": [{ "text": "export async function runBounded<T>(tasks: readonly (() => Promise<T>)[], concurrency: number): Promise<T[]> {", "sha": "8801480dfaa6" }],
       "packages/core/src/evals.ts:103-108": [{ "text": "*/", "sha": "b8c91d798262" }],
       "packages/core/src/evals.ts:362": [{ "text": "traceEvent(evalTraceId, evalRunId, \"eval.suite.started\", {", "sha": "2841598e67a7" }],

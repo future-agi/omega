@@ -734,7 +734,7 @@ Every mode's chunks have the same shapes as `streamWorkflow`'s, with the entrypo
 
 <details><summary>Source</summary>
 
-The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3183-3192`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:1917-1931`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:475-510`.
+The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3183-3192`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:1938-1952`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:475-510`.
 
 </details>
 
@@ -904,6 +904,6 @@ The [CLI reference](../reference/cli.md#omega-workflow) lists every flag.
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/cli-main.ts:1811-1857`, `packages/cli/src/cli-main.ts:1895-1968`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5030-5033`, `packages/cli/src/cli-main.ts:5057-5064`. Input parsing: `packages/cli/src/cli-main.ts:9061-9067`. The one provider and the tools: `packages/cli/src/cli-main.ts:7462-7530`, `packages/cli/src/cli-main.ts:4977-4985`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:18-21`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The commands: `packages/cli/src/cli-main.ts:1832-1878`, `packages/cli/src/cli-main.ts:1916-1989`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5051-5054`, `packages/cli/src/cli-main.ts:5078-5085`. Input parsing: `packages/cli/src/cli-main.ts:9082-9088`. The one provider and the tools: `packages/cli/src/cli-main.ts:7483-7551`, `packages/cli/src/cli-main.ts:4998-5006`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:18-21`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>

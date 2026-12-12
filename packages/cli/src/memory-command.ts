@@ -22,6 +22,7 @@ import {
 } from "./memory-dream-usage.js";
 import { operationalLessonStats, renderExpiredPurge, renderLessonStats } from "./memory-lessons-report.js";
 import { memoryPortableCommand } from "./memory-portable-command.js";
+import { ensureMemoryStoreMigrated, needsPlaintextMemoryMigration } from "./user-data-migration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -166,6 +167,18 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
   if (!command || command === "help" || command === "--help") {
     printMemoryHelp(io);
     return 0;
+  }
+
+  if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
+    const targetStore = storePathFromArgs(commandArgs);
+    if (needsPlaintextMemoryMigration(targetStore, process.env)) {
+      await ensureMemoryStoreMigrated(targetStore, {
+        env: process.env,
+        notice: (line) => {
+          process.stderr.write(`${line}\n`);
+        }
+      });
+    }
   }
 
   if (command === "put") {
@@ -445,10 +458,25 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const sessionId = valueAfter(args, "--session-id");
   const tags = tagsFromArgs(args);
   const limit = optionalInt(args, "--limit");
+  const rawAsOf = valueAfter(args, "--as-of");
+  let asOfIso: string | undefined;
+  if (args.includes("--as-of") || args.some((a) => a.startsWith("--as-of="))) {
+    if (!rawAsOf || rawAsOf.trim().length === 0 || Number.isNaN(Date.parse(rawAsOf))) {
+      const msg = `Invalid --as-of date "${rawAsOf ?? ""}". Pass a valid ISO-8601 timestamp or date (e.g. 2026-01-01).`;
+      if (args.includes("--json")) {
+        io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
+      } else {
+        io.stdout.write(`${msg}\n`);
+      }
+      return 2;
+    }
+    asOfIso = new Date(rawAsOf).toISOString();
+  }
   const queryInput: Mutable<MemoryQuery> = {
     text: query,
     scopes: scopesFromArgs(args)
   };
+  if (asOfIso !== undefined) setOwn(queryInput, "asOf", { validTime: asOfIso, transactionTime: asOfIso });
   if (kinds.length) queryInput.kinds = kinds;
   if (ownerId !== undefined) queryInput.ownerId = ownerId;
   if (orgId !== undefined) queryInput.orgId = orgId;
@@ -477,7 +505,14 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (refusal !== undefined) {
     return refuseScopeQuery(io, args, "memory search", refusal);
   }
-  const results = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // OME-1045: the multi-tenant gate's copy, so an org-less record is no organization's
+  const rawResults = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // OME-1045: the multi-tenant gate's copy, so an org-less record is no organization's
+  const asOfMs = asOfIso !== undefined ? Date.parse(asOfIso) : undefined;
+  const results = asOfMs !== undefined
+    ? rawResults.filter((hit) => {
+        const ts = Date.parse(hit.record.createdAt);
+        return !Number.isNaN(ts) && ts <= asOfMs;
+      })
+    : rawResults;
   // The law is printed ABOVE the rows, once, because it is a property of the query and identical for
   // every row. Silent when the store reported none (`--strategy off`), so the human output never
   // names a law that did not run.
@@ -3023,7 +3058,7 @@ const MEMORY_COMMON_VALUE_FLAGS = [
   "--reviewed-cluster",
   "--reviewed-clusters"
 ] as const;
-const MEMORY_SEARCH_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--query", "-q", "--strategy", "--tenancy"] as const;
+const MEMORY_SEARCH_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--query", "-q", "--strategy", "--tenancy", "--as-of"] as const;
 const MEMORY_DELETE_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--id", "--receipt-out", "--requested-by", "--tenancy"] as const;
 const MEMORY_BLOCK_CREATE_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--label", "--content", "--content-file", "--description"] as const;
 const MEMORY_BLOCK_UPDATE_VALUE_FLAGS = [...MEMORY_BLOCK_CREATE_VALUE_FLAGS, "--id"] as const;

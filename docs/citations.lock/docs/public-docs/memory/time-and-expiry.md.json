@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/time-and-expiry.md": {
-      "packages/cli/src/memory-command.ts:919-981": [{ "text": "const store = memoryStoreFromArgs(args);", "sha": "2d8bb307170f" }],
+      "packages/cli/src/memory-command.ts:954-1016": [{ "text": "const store = memoryStoreFromArgs(args);", "sha": "2d8bb307170f" }],
       "packages/memory/src/memory-expired-purge.ts:1-43": [{ "text": "/**", "sha": "1c291bee3e19" }],
       "packages/memory/src/memory-expired-purge.ts:169-201": [{ "text": "export async function purgeExpired(", "sha": "823738797991" }],
       "packages/memory/src/memory-expired-purge.ts:183-198": [{ "text": "for (const candidate of plan.candidates) {", "sha": "f247f42951fb" }],

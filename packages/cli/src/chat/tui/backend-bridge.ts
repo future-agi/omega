@@ -48,10 +48,22 @@ export const BACKEND_SLASH_SLOW_AFTER_MS = 1_500;
  * Those get the truth instead; everything else (the recovery commands: /doctor, /status, /help …)
  * still runs offline. Returns the refusal line, or undefined when the command may run.
  */
+/** Commands that mutate live session state or spawn subprocesses and must never run in a throwaway offline bridge. */
+const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
+  "/model", "/models", "/mode", "/browser", "/add", "/approve", "/add-dir",
+  "/goal", "/agent", "/agents", "/run", "/test", "/lint", "/effort",
+  "/think", "/fast", "/plan", "/delegate", "/compact", "/rewind",
+  "/undo", "/redo", "/fork", "/verify", "/review", "/commit", "/branch",
+  "/permissions", "/pin", "/unpin", "/schedule", "/bg", "/cancel-task", "/merge-task"
+]);
+
 export function offlineSlashRefusal(command: string): string | undefined {
   const token = command.trim().split(/\s+/, 1)[0]?.toLowerCase();
   if (token === "/retry-start" || token === "/restart-chat") {
     return `${token} can't re-run a start that failed in this process — fix the cause below, then leave with /exit and run omega chat again (saved chats are kept).`;
+  }
+  if (token !== undefined && OFFLINE_MUTATING_OR_EXEC_SLASHES.has(token)) {
+    return `${token} requires an active session, and this session never started — no changes were applied. Fix the backend below, then restart omega chat (or run /login first).`;
   }
   return undefined;
 }

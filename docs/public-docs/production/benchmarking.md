@@ -377,7 +377,7 @@ A `PORT` or `OURS` rate is not the benchmark's score. `check` and `run` exit 0 o
 
 <details><summary>Source</summary>
 
-The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7412`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
+The `smoke` command is `benchSmoke`: `packages/cli/src/cli-main.ts:7433`. The verifier isolation constants: `packages/bench/src/official-adapter.ts:21-36`.
 
 </details>
 
@@ -462,7 +462,7 @@ One number per bench: rates over different task sets and graders do not average 
 
 <details><summary>Source</summary>
 
-The signal: `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-925`, `packages/core/src/spend-budget.ts:1256-1258`. The skeptic: `packages/agent-harness/src/agent/organs.ts:244-280`.
+The signal: `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-925`, `packages/core/src/spend-budget.ts:1257-1259`. The skeptic: `packages/agent-harness/src/agent/organs.ts:244-280`.
 
 </details>
 

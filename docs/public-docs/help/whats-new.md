@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:44-53`
-- `packages/cli/src/society-run-command.ts:227-334`
+- `packages/cli/src/society-run-command.ts:227-335`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1264`
+- `packages/cli/src/cli-main.ts:1285`
 
 </details>
 

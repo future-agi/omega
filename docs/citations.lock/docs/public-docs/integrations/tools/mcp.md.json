@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/mcp.md": {
-      "packages/cli/src/cli-main.ts:1461": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/cli/src/cli-main.ts:1477": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
-      "packages/cli/src/cli-main.ts:5745": [{ "text": "resolve();", "sha": "b6633ee83102" }],
+      "packages/cli/src/cli-main.ts:1482": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/cli/src/cli-main.ts:1498": [{ "text": "process.exitCode = await optimizeSpec(args.slice(1));", "sha": "41162a18be8e" }],
+      "packages/cli/src/cli-main.ts:5766": [{ "text": "resolve();", "sha": "b6633ee83102" }],
       "packages/cli/src/mcp-command.ts:136-204": [{ "text": "if (sub === \"add\") {", "sha": "b1c1fc986bc3" }],
       "packages/cli/src/mcp-command.ts:20-31": [{ "text": "/**", "sha": "70f2e5317dc0" }],
       "packages/cli/src/mcp-command.ts:265-270": [{ "text": "// Secret VALUES never print (same rule as `list`/`test`): env and header values are masked, their", "sha": "b615d5713c8a" }],

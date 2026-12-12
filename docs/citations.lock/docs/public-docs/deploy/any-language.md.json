@@ -5,8 +5,8 @@
     "docs/public-docs/deploy/any-language.md": {
       "packages/agent-server/src/deploy/dockerfile.ts:67-87": [{ "text": "export const RUNTIME_IMAGE_LABEL = \"org.omega.runtime\";", "sha": "5d85b256d5b8" }],
       "packages/agent-server/src/deploy/local-docker.ts:1721-1727": [{ "text": "const args = runArgs({ container, image, port: servePort, volume: names.volume, prefix, name, revision, environment: environmentIdentity?.environment, stopped: record?.stopped ?? null, studio, publicOrigin: url,", "sha": "1a19d685573c" }],
-      "packages/agent-server/src/deploy/local-docker.ts:1945-2032": [{ "text": "const output = created ? await docker([\"logs\", \"--tail\", \"40\", candidateId ?? container]) : { stdout: \"\", stderr: \"\" };", "sha": "67945f284884" }],
-      "packages/agent-server/src/deploy/local-docker.ts:2973-2992": [{ "text": "*/", "sha": "60114ccbbd7e" }],
+      "packages/agent-server/src/deploy/local-docker.ts:1935-2022": [{ "text": "const output = created ? await docker([\"logs\", \"--tail\", \"40\", candidateId ?? container]) : { stdout: \"\", stderr: \"\" };", "sha": "67945f284884" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2841-2860": [{ "text": "*/", "sha": "60114ccbbd7e" }],
       "packages/agent-server/src/deploy/project-check.ts:213-233": [{ "text": "/**", "sha": "fbf1071c5e0b" }],
       "packages/agent-server/src/deploy/project-check.ts:78-157": [{ "text": "export function checkDeployProject(projectPath: string, buildOverrides?: BuildOverrides, options: DeployProjectCheckOptions = {}): DeployProject {", "sha": "d428573a320a" }],
       "packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24": [{ "text": "const report = { checks: [], notRun: [\"C3\", \"C4\", \"C5\", \"C6\", \"C7\", \"C8\"], deployCode: null, teardownCode: null, unchanged: null, ok: false };", "sha": "802a0da0d49c" }],

@@ -899,6 +899,27 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
+  // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
+  const skipAutoMigration =
+    requestsHelp(args.slice(1)) ||
+    command === "schema" ||
+    command === "completion" ||
+    command === "completions" ||
+    command === "doctor" ||
+    command === "mcp" ||
+    (command === "memory" && (args[1] === "key" || args[1] === "keys"));
+  if (!skipAutoMigration) {
+    const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");
+    await ensureOmegaUserDataMigrated({
+      env: process.env,
+      workspaceRoot: process.cwd(),
+      notice: (line) => {
+        process.stderr.write(`${line}\n`);
+      }
+    });
+  }
+
   if (command === "run") {
     await runSpec(args.slice(1));
     return;

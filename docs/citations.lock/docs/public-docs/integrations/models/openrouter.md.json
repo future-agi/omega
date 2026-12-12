@@ -61,7 +61,7 @@
       "packages/core/src/open-router-presets-variants.test.ts:1-245": [{ "text": "import { describe, expect, it } from \"vitest\";", "sha": "beb3ce1a291d" }],
       "packages/core/src/runtime.ts:5242-5273": [{ "text": "}", "sha": "fffee151696f" }],
       "packages/core/src/runtime.ts:9656-9659": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
-      "packages/core/src/spend-budget.ts:1016-1024": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
+      "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:65-105": [{ "text": "/**", "sha": "403cf37fca0f" }],
       "packages/core/src/structured-output-native.ts:162-165": [{ "text": "export function chatCompletionsResponseFormatField(request: ModelRequest, options: NativeStructuredOutputWithRouteDefault): { readonly response_format?: JsonObject } {", "sha": "8836f9c86868" }]
     }

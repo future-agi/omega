@@ -34,17 +34,51 @@ function stubTool(name: string): ToolDefinition {
 }
 
 describe("TUI memory bounds, trivial-turn prompt budget, and TrajectDB user isolation", () => {
-  it("caps trace sinks across 200 turns at CHAT_TRACE_SINK_MAX_EVENTS", () => {
+  it("caps trace sinks across 200 turns at CHAT_TRACE_SINK_MAX_EVENTS and preserves current turn /why events after eviction", () => {
     const shared = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
     for (let turn = 1; turn <= 200; turn += 1) {
       const start = shared.events.length;
+      const anchor = shared.events.at(-1);
       for (let i = 0; i < 8; i += 1) {
         shared.record(makeTraceEvent(turn, i));
       }
-      const turnSlice = perTurnTraceSink(shared, start);
+      const turnSlice = perTurnTraceSink(shared, start, { anchor, traceId: `trace-${turn}` });
+      expect(turnSlice.events.length).toBeGreaterThanOrEqual(8);
       expect(turnSlice.events.length).toBeLessThanOrEqual(CHAT_TRACE_SINK_MAX_EVENTS);
+      expect(turnSlice.events.some((e) => e.traceId === `trace-${turn}`)).toBe(true);
     }
     expect(shared.events.length).toBeLessThanOrEqual(CHAT_TRACE_SINK_MAX_EVENTS);
+  });
+
+  it("searches trajectories older than the 200-record in-memory cache without silent truncation", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-traject-200-home-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-traject-200-ws-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: home };
+      const bridge = createTrajectDbBridge({ workspaceRoot: workspace, env, autoDetect: false });
+      await bridge.recordTurn({
+        workspace,
+        goal: "needle-ancient-zebra-migration fix database index",
+        model: "local-model",
+        status: "completed",
+        lessons: ["needle-ancient-zebra-migration lesson"]
+      });
+      for (let i = 0; i < 210; i += 1) {
+        await bridge.recordTurn({
+          workspace,
+          goal: `routine task number ${i}`,
+          model: "local-model",
+          status: "completed"
+        });
+      }
+      expect(bridge.getStatus().totalTrajectories).toBe(211);
+      const hits = await bridge.search("needle-ancient-zebra-migration", { limit: 5 });
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits[0]?.record.goal).toContain("needle-ancient-zebra-migration");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it("caps settled TuiToolCard output and raw payloads across 200 tool-heavy turns", () => {

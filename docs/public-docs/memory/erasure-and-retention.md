@@ -597,7 +597,7 @@ From the command line, `omega memory delete <id> --erase` (or `--verify`) runs t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:521-565`.
+`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:556-600`.
 
 </details>
 

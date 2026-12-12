@@ -1,0 +1,642 @@
+/**
+ * Automatic, backup-before-migrate, idempotent user-data upgrade for `~/.omega/`
+ * and `<workspace>/.omega/` local state when upgrading from v1.0.0/v1.0.1 to v1.0.2+.
+ *
+ * Guarantees:
+ * - Zero manual migration commands required on upgrade.
+ * - Never writes anything on fresh/empty homes or `--help`/`--version` invocations.
+ * - Always creates a 0700/0600 backup copy before mutating any existing file.
+ * - Preserves anti-downgrade security: never seals a plaintext memory file if a
+ *   `.key` file already exists beside it, never follows symlinks, never relaxes
+ *   `0600` permission checks on `connect.json`, and never re-signs HMAC chains.
+ * - Emits at most one clean summary line to stderr when files were migrated.
+ */
+import { randomUUID } from "node:crypto";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync
+} from "node:fs";
+import path from "node:path";
+import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/core";
+import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
+import { applyConfigMigrations } from "./chat/config-migrations.js";
+import { appendConfigHistory } from "./chat/config-forensics.js";
+
+/** Current `~/.omega/` state schema version (v1.0.2). */
+export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
+export const OMEGA_USER_DATA_TARGET_RELEASE = "1.0.2";
+const STATE_VERSION_FILE = "state-version.json";
+const BACKUPS_DIR_NAME = "backups";
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
+
+export interface MigratedUserDataItem {
+  readonly kind: "memory-seal" | "config-version" | "connect-normalize";
+  readonly path: string;
+  readonly backupPath: string;
+  readonly detail: string;
+}
+
+export interface OmegaUserDataMigrationResult {
+  readonly migrated: boolean;
+  readonly schemaVersion: number;
+  readonly backupDir?: string;
+  readonly items: readonly MigratedUserDataItem[];
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly notice?: string;
+}
+
+export interface EnsureOmegaUserDataMigratedOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly workspaceRoot?: string;
+  readonly extraMemoryStorePaths?: readonly string[];
+  readonly now?: () => Date;
+  readonly notice?: (line: string) => void;
+}
+
+interface StateVersionReceipt {
+  readonly schemaVersion: number;
+  readonly release: string;
+  readonly migratedAt: string;
+  readonly backupDir?: string;
+  readonly migratedCount: number;
+}
+
+function isRegularNonSymlinkFile(filePath: string): boolean {
+  try {
+    const st = lstatSync(filePath);
+    return st.isFile() && !st.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+function safeChmod(target: string, mode: number): void {
+  if (process.platform === "win32") return;
+  try {
+    chmodSync(target, mode);
+  } catch {
+    // Best effort on filesystems without POSIX permissions.
+  }
+}
+
+function writePrivateAtomic(filePath: string, content: string): void {
+  const dir = path.dirname(filePath);
+  mkdirSync(dir, { recursive: true, mode: DIR_MODE });
+  const tmp = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+  writeFileSync(tmp, content, { encoding: "utf8", mode: FILE_MODE });
+  safeChmod(tmp, FILE_MODE);
+  renameSync(tmp, filePath);
+}
+
+function formatBackupStamp(now: Date): string {
+  return now.toISOString().replace(/[:.]/gu, "-");
+}
+
+function isLegacyPlaintextMemoryDocument(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{")) return false;
+  if (isSealedMemoryFile(trimmed)) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return false;
+  }
+  const obj = parsed as Record<string, unknown>;
+  // Valid legacy FileMemoryStore snapshots carry a `records` array (or empty object `{}`).
+  if (Object.hasOwn(obj, "records")) {
+    return Array.isArray(obj.records);
+  }
+  return Object.keys(obj).length === 0;
+}
+
+function readStateVersionReceipt(omegaHome: string): StateVersionReceipt | undefined {
+  const receiptPath = path.join(omegaHome, STATE_VERSION_FILE);
+  if (!isRegularNonSymlinkFile(receiptPath)) return undefined;
+  try {
+    const parsed = JSON.parse(readFileSync(receiptPath, "utf8")) as Record<string, unknown>;
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      typeof parsed.schemaVersion === "number" &&
+      Number.isInteger(parsed.schemaVersion)
+    ) {
+      return {
+        schemaVersion: parsed.schemaVersion,
+        release: typeof parsed.release === "string" ? parsed.release : "",
+        migratedAt: typeof parsed.migratedAt === "string" ? parsed.migratedAt : "",
+        ...(typeof parsed.backupDir === "string" ? { backupDir: parsed.backupDir } : {}),
+        migratedCount: typeof parsed.migratedCount === "number" ? parsed.migratedCount : 0
+      };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function writeStateVersionReceipt(
+  omegaHome: string,
+  now: Date,
+  migratedCount: number,
+  backupDir?: string
+): void {
+  const receiptPath = path.join(omegaHome, STATE_VERSION_FILE);
+  const receipt: StateVersionReceipt = {
+    schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
+    release: OMEGA_USER_DATA_TARGET_RELEASE,
+    migratedAt: now.toISOString(),
+    ...(backupDir !== undefined ? { backupDir } : {}),
+    migratedCount
+  };
+  writePrivateAtomic(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+}
+
+class BackupSession {
+  private dirPath: string | undefined;
+  private counter = 0;
+
+  constructor(
+    private readonly backupRoot: string,
+    private readonly now: Date
+  ) {}
+
+  get dir(): string | undefined {
+    return this.dirPath;
+  }
+
+  backup(sourceFile: string, label: string): string {
+    if (this.dirPath === undefined) {
+      const candidate = path.join(
+        this.backupRoot,
+        BACKUPS_DIR_NAME,
+        `upgrade-v${OMEGA_USER_DATA_TARGET_RELEASE}-${formatBackupStamp(this.now)}`
+      );
+      mkdirSync(candidate, { recursive: true, mode: DIR_MODE });
+      safeChmod(path.dirname(candidate), DIR_MODE);
+      safeChmod(candidate, DIR_MODE);
+      this.dirPath = candidate;
+    }
+    this.counter += 1;
+    const safeLabel = label.replace(/[^a-zA-Z0-9._-]+/gu, "_");
+    const dest = path.join(this.dirPath, `${String(this.counter).padStart(2, "0")}-${safeLabel}`);
+    copyFileSync(sourceFile, dest);
+    safeChmod(dest, FILE_MODE);
+    return dest;
+  }
+}
+
+/**
+ * Migrate a single legacy plaintext `FileMemoryStore` file to an AES-256-GCM sealed envelope,
+ * creating a backup first and verifying readability through the default sealed `FileMemoryStore`.
+ *
+ * Security: skips silently if a `.key` file already exists beside the store (preserving
+ * fail-closed anti-downgrade protection against a replaced plaintext file).
+ */
+export async function migratePlaintextMemoryStoreFile(
+  filePath: string,
+  backupSession: BackupSession,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<
+  | { readonly status: "migrated"; readonly item: MigratedUserDataItem }
+  | { readonly status: "skipped"; readonly reason: string }
+> {
+  const resolved = path.resolve(filePath);
+  if (!isRegularNonSymlinkFile(resolved)) {
+    return { status: "skipped", reason: "missing-or-symlink" };
+  }
+  // Never auto-seal when the user explicitly disabled memory store encryption.
+  if (env["OMEGA_MEMORY_FILE_ENCRYPTION"]?.trim().toLowerCase() === "false") {
+    return { status: "skipped", reason: "encryption-disabled" };
+  }
+  let raw: string;
+  try {
+    raw = readFileSync(resolved, "utf8");
+  } catch {
+    return { status: "skipped", reason: "unreadable" };
+  }
+  if (raw.trim() === "") {
+    return { status: "skipped", reason: "empty" };
+  }
+  if (isSealedMemoryFile(raw)) {
+    return { status: "skipped", reason: "already-sealed" };
+  }
+  // Anti-downgrade guard: if a key file already exists beside this store, the store was
+  // previously sealed and must stay fail-closed (never silently seal a swapped plaintext file).
+  const keyFile = `${resolved}.key`;
+  if (existsSync(keyFile)) {
+    return { status: "skipped", reason: "keyfile-exists-refuse-downgrade" };
+  }
+  if (!isLegacyPlaintextMemoryDocument(raw)) {
+    return { status: "skipped", reason: "not-legacy-memory-document" };
+  }
+
+  // Validate that FileMemoryStore can read the legacy plaintext store cleanly before modifying it.
+  let priorCount = 0;
+  try {
+    const legacyReader = new FileMemoryStore(resolved, { migratePlaintext: true });
+    const records = await legacyReader.list();
+    priorCount = records.length;
+  } catch {
+    return { status: "skipped", reason: "invalid-legacy-memory-store" };
+  }
+
+  const backupPath = backupSession.backup(resolved, path.basename(resolved));
+  const cipher = new MemoryFileCipher(resolved, undefined, true);
+  try {
+    const sealed = await cipher.seal(raw);
+    writePrivateAtomic(resolved, sealed);
+
+    // Post-migration verification: open with default sealed FileMemoryStore (no migratePlaintext).
+    const verifiedStore = new FileMemoryStore(resolved);
+    const verifiedRecords = await verifiedStore.list();
+    if (verifiedRecords.length !== priorCount) {
+      throw new Error(
+        `Record count mismatch after sealing (${verifiedRecords.length} !== ${priorCount})`
+      );
+    }
+    return {
+      status: "migrated",
+      item: {
+        kind: "memory-seal",
+        path: resolved,
+        backupPath,
+        detail: `sealed legacy plaintext memory store (${priorCount} record${priorCount === 1 ? "" : "s"}) to AES-256-GCM`
+      }
+    };
+  } catch {
+    // Roll back to exact original plaintext bytes and remove any newly generated keyfile.
+    try {
+      copyFileSync(backupPath, resolved);
+      if (existsSync(keyFile)) {
+        unlinkSync(keyFile);
+      }
+    } catch {
+      // Best-effort rollback; backup remains intact at backupPath.
+    }
+    return { status: "skipped", reason: "seal-verification-failed-rolled-back" };
+  }
+}
+
+function migrateConfigJsonFile(
+  filePath: string,
+  backupSession: BackupSession,
+  options: { readonly workspaceRoot?: string; readonly now: Date }
+):
+  | { readonly status: "migrated"; readonly item: MigratedUserDataItem }
+  | { readonly status: "skipped"; readonly reason: string } {
+  const resolved = path.resolve(filePath);
+  if (!isRegularNonSymlinkFile(resolved)) {
+    return { status: "skipped", reason: "missing-or-symlink" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(resolved, "utf8"));
+  } catch {
+    return { status: "skipped", reason: "corrupt-json" };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { status: "skipped", reason: "not-json-object" };
+  }
+  const rawObj = parsed as Record<string, unknown>;
+  const nested =
+    rawObj.chat !== undefined &&
+    rawObj.chat !== null &&
+    typeof rawObj.chat === "object" &&
+    !Array.isArray(rawObj.chat);
+  const topKeys = Object.keys(rawObj);
+  if (!nested && (topKeys.length === 0 || topKeys.every((k) => k === "mcp"))) {
+    return { status: "skipped", reason: "no-chat-config" };
+  }
+  const target = nested ? (rawObj.chat as Record<string, unknown>) : rawObj;
+  const outcome = applyConfigMigrations(target);
+  if (!outcome.changed) {
+    return { status: "skipped", reason: "already-current" };
+  }
+
+  const backupPath = backupSession.backup(resolved, path.basename(resolved));
+  const nextRaw = nested ? { ...rawObj, chat: outcome.target } : outcome.target;
+  writePrivateAtomic(resolved, `${JSON.stringify(nextRaw, null, 2)}\n`);
+
+  if (options.workspaceRoot !== undefined) {
+    try {
+      appendConfigHistory(
+        options.workspaceRoot,
+        {
+          actor: "migration",
+          summary:
+            outcome.applied.map((m) => m.summary).join("; ") ||
+            `schema v${outcome.fromVersion} -> v${outcome.toVersion}`,
+          keys: [...new Set(outcome.applied.flatMap((m) => m.keys))],
+          fromVersion: outcome.fromVersion,
+          toVersion: outcome.toVersion
+        },
+        () => options.now
+      );
+    } catch {
+      // Forensics log is best-effort.
+    }
+  }
+
+  return {
+    status: "migrated",
+    item: {
+      kind: "config-version",
+      path: resolved,
+      backupPath,
+      detail: `upgraded config schema v${outcome.fromVersion} -> v${outcome.toVersion}`
+    }
+  };
+}
+
+function migrateConnectJsonFile(
+  filePath: string,
+  backupSession: BackupSession
+):
+  | { readonly status: "migrated"; readonly item: MigratedUserDataItem }
+  | { readonly status: "skipped"; readonly reason: string } {
+  const resolved = path.resolve(filePath);
+  if (!isRegularNonSymlinkFile(resolved)) {
+    return { status: "skipped", reason: "missing-or-symlink" };
+  }
+  // Respect fail-closed permission discipline: never rewrite a world/group-readable secret file.
+  if (process.platform !== "win32") {
+    const st = lstatSync(resolved);
+    if ((st.mode & 0o077) !== 0) {
+      return { status: "skipped", reason: "insecure-permissions" };
+    }
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(resolved, "utf8"));
+  } catch {
+    return { status: "skipped", reason: "corrupt-json" };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { status: "skipped", reason: "not-json-object" };
+  }
+  const obj = parsed as Record<string, unknown>;
+  const hasVersion = obj.version === 1;
+  const hasTosBoolean = typeof obj.tosAcknowledged === "boolean";
+  const hasCredentialsObj =
+    obj.credentials !== undefined &&
+    obj.credentials !== null &&
+    typeof obj.credentials === "object" &&
+    !Array.isArray(obj.credentials);
+
+  if (hasVersion && hasTosBoolean && hasCredentialsObj) {
+    return { status: "skipped", reason: "already-current" };
+  }
+
+  const backupPath = backupSession.backup(resolved, "connect.json");
+  const normalized: Record<string, unknown> = {
+    ...obj,
+    version: 1,
+    tosAcknowledged: obj.tosAcknowledged === true,
+    credentials: hasCredentialsObj ? obj.credentials : {}
+  };
+  writePrivateAtomic(resolved, `${JSON.stringify(normalized, null, 2)}\n`);
+  return {
+    status: "migrated",
+    item: {
+      kind: "connect-normalize",
+      path: resolved,
+      backupPath,
+      detail: "normalized legacy connect.json envelope to version 1"
+    }
+  };
+}
+
+function collectProfileMemoryFiles(baseHome: string): string[] {
+  const profilesDir = path.join(baseHome, "profiles");
+  if (!existsSync(profilesDir)) return [];
+  const found: string[] = [];
+  try {
+    for (const entry of readdirSync(profilesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      const candidate = path.join(profilesDir, entry.name, "brain", "memory.json");
+      if (isRegularNonSymlinkFile(candidate)) {
+        found.push(candidate);
+      }
+    }
+  } catch {
+    return [];
+  }
+  return found;
+}
+
+/**
+ * Synchronous, zero-allocation fast check: true ONLY when `filePath` exists as a regular
+ * non-symlink file, has no companion `.key` file, and does not already hold a sealed envelope.
+ * Allows callers (such as `memoryCommand`) to avoid even a single extra microtask tick on
+ * missing or already-sealed stores.
+ */
+export function needsPlaintextMemoryMigration(
+  filePath: string,
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  if (env["OMEGA_MEMORY_FILE_ENCRYPTION"]?.trim().toLowerCase() === "false") {
+    return false;
+  }
+  const resolved = path.resolve(filePath);
+  if (!isRegularNonSymlinkFile(resolved)) return false;
+  if (existsSync(`${resolved}.key`)) return false;
+  try {
+    const raw = readFileSync(resolved, "utf8");
+    return isLegacyPlaintextMemoryDocument(raw);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ensure a specific `FileMemoryStore` path is migrated from legacy plaintext to AES-256-GCM
+ * before opening it. Safe, idempotent, backup-before-migrate, and anti-downgrade protected.
+ */
+export async function ensureMemoryStoreMigrated(
+  filePath: string,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly now?: () => Date;
+    readonly notice?: (line: string) => void;
+  } = {}
+): Promise<OmegaUserDataMigrationResult> {
+  const env = options.env ?? process.env;
+  const now = (options.now ?? (() => new Date()))();
+  const omegaHome = connectHomeDir(env);
+  const backupSession = new BackupSession(omegaHome, now);
+  const res = await migratePlaintextMemoryStoreFile(filePath, backupSession, env);
+  if (res.status === "migrated") {
+    const noticeLine = `[omega] Upgraded local memory store to encrypted v${OMEGA_USER_DATA_TARGET_RELEASE} format (backup: ${backupSession.dir}).`;
+    options.notice?.(noticeLine);
+    return {
+      migrated: true,
+      schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
+      ...(backupSession.dir !== undefined ? { backupDir: backupSession.dir } : {}),
+      items: [res.item],
+      skipped: [],
+      notice: noticeLine
+    };
+  }
+  return {
+    migrated: false,
+    schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
+    items: [],
+    skipped: [{ path: path.resolve(filePath), reason: res.reason }]
+  };
+}
+
+/**
+ * Automatically upgrade existing `~/.omega/` (and optional `<workspace>/.omega/`) user data
+ * from v1.0.0/v1.0.1 to v1.0.2 format on first CLI/TUI invocation.
+ *
+ * - Idempotent: stamped via `<omegaHome>/state-version.json`.
+ * - Backup-before-migrate: original files are copied to `<omegaHome>/backups/...` (0700/0600).
+ * - Non-destructive: never creates `~/.omega/` if it does not already exist and no legacy
+ *   workspace files need migration.
+ * - Single clean one-line notice via `options.notice` ONLY when at least one file was migrated.
+ */
+export async function ensureOmegaUserDataMigrated(
+  options: EnsureOmegaUserDataMigratedOptions = {}
+): Promise<OmegaUserDataMigrationResult> {
+  const env = options.env ?? process.env;
+  const now = (options.now ?? (() => new Date()))();
+  const omegaHome = connectHomeDir(env);
+  const baseHome = connectBaseHomeDir(env);
+  const homeExists = existsSync(omegaHome);
+  const receipt = homeExists ? readStateVersionReceipt(omegaHome) : undefined;
+  const homeAlreadyCurrent =
+    receipt !== undefined && receipt.schemaVersion >= OMEGA_USER_DATA_SCHEMA_VERSION;
+
+  const memoryCandidates = new Set<string>();
+  if (!homeAlreadyCurrent && homeExists) {
+    memoryCandidates.add(path.join(omegaHome, "brain", "memory.json"));
+    if (baseHome === omegaHome) {
+      for (const p of collectProfileMemoryFiles(baseHome)) {
+        memoryCandidates.add(p);
+      }
+    }
+  }
+  if (options.workspaceRoot !== undefined) {
+    const wsOmega = path.join(options.workspaceRoot, ".omega");
+    if (existsSync(wsOmega)) {
+      memoryCandidates.add(path.join(wsOmega, "memory.json"));
+      memoryCandidates.add(path.join(wsOmega, "chat-memory.json"));
+    }
+  }
+  for (const extra of options.extraMemoryStorePaths ?? []) {
+    if (extra.trim().length > 0) {
+      memoryCandidates.add(path.resolve(extra));
+    }
+  }
+
+  const hasWorkspaceConfig =
+    options.workspaceRoot !== undefined &&
+    isRegularNonSymlinkFile(path.join(options.workspaceRoot, ".omega", "chat.config.json"));
+
+  // Fast path: nothing to inspect or migrate.
+  if (homeAlreadyCurrent && memoryCandidates.size === 0 && !hasWorkspaceConfig) {
+    return {
+      migrated: false,
+      schemaVersion: receipt.schemaVersion,
+      items: [],
+      skipped: []
+    };
+  }
+  if (!homeExists && memoryCandidates.size === 0 && !hasWorkspaceConfig) {
+    return {
+      migrated: false,
+      schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
+      items: [],
+      skipped: []
+    };
+  }
+
+  const backupSession = new BackupSession(omegaHome, now);
+  const items: MigratedUserDataItem[] = [];
+  const skipped: { readonly path: string; readonly reason: string }[] = [];
+
+  // 1. Migrate legacy plaintext FileMemoryStore files to AES-256-GCM sealed envelopes.
+  for (const candidate of memoryCandidates) {
+    const res = await migratePlaintextMemoryStoreFile(candidate, backupSession, env);
+    if (res.status === "migrated") {
+      items.push(res.item);
+    } else if (res.reason !== "missing-or-symlink") {
+      skipped.push({ path: candidate, reason: res.reason });
+    }
+  }
+
+  // 2. Migrate user-scope ~/.omega/config.json and ~/.omega/connect.json if home is pre-v2.
+  if (!homeAlreadyCurrent && homeExists) {
+    const userConfig = path.join(omegaHome, "config.json");
+    const cfgRes = migrateConfigJsonFile(userConfig, backupSession, { now });
+    if (cfgRes.status === "migrated") {
+      items.push(cfgRes.item);
+    } else if (cfgRes.reason !== "missing-or-symlink") {
+      skipped.push({ path: userConfig, reason: cfgRes.reason });
+    }
+
+    const connectPath = path.join(omegaHome, "connect.json");
+    const connRes = migrateConnectJsonFile(connectPath, backupSession);
+    if (connRes.status === "migrated") {
+      items.push(connRes.item);
+    } else if (connRes.reason !== "missing-or-symlink") {
+      skipped.push({ path: connectPath, reason: connRes.reason });
+    }
+  }
+
+  // 3. Migrate project-scope <workspace>/.omega/chat.config.json (with backup before migrate).
+  if (hasWorkspaceConfig && options.workspaceRoot !== undefined) {
+    const projectConfig = path.join(options.workspaceRoot, ".omega", "chat.config.json");
+    const projRes = migrateConfigJsonFile(projectConfig, backupSession, {
+      workspaceRoot: options.workspaceRoot,
+      now
+    });
+    if (projRes.status === "migrated") {
+      items.push(projRes.item);
+    } else if (projRes.reason !== "missing-or-symlink") {
+      skipped.push({ path: projectConfig, reason: projRes.reason });
+    }
+  }
+
+  // Stamp state-version.json only when at least one file was actually migrated.
+  if (items.length > 0) {
+    try {
+      writeStateVersionReceipt(omegaHome, now, items.length, backupSession.dir);
+    } catch {
+      // Never block CLI startup on a read-only home directory.
+    }
+  }
+
+  if (items.length > 0) {
+    const noticeLine = `[omega] Upgraded local user data to v${OMEGA_USER_DATA_TARGET_RELEASE} (${items.length} file${items.length === 1 ? "" : "s"} migrated; backup: ${backupSession.dir}).`;
+    options.notice?.(noticeLine);
+    return {
+      migrated: true,
+      schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
+      ...(backupSession.dir !== undefined ? { backupDir: backupSession.dir } : {}),
+      items,
+      skipped,
+      notice: noticeLine
+    };
+  }
+
+  return {
+    migrated: false,
+    schemaVersion: OMEGA_USER_DATA_SCHEMA_VERSION,
+    items,
+    skipped
+  };
+}

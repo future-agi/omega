@@ -117,7 +117,7 @@ export interface ChatSetupSlashCommandInput {
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
 }
 
-export type ChatSetupRequiredGuidanceCause = "startup-auth-failure" | "startup-unknown-model" | "project-config" | "provider" | "auth" | "post-wizard";
+export type ChatSetupRequiredGuidanceCause = "startup-auth-failure" | "startup-unknown-model" | "startup-unknown-backend" | "project-config" | "provider" | "auth" | "post-wizard";
 export type ChatSetupRequiredActionId = "provider" | "auth" | "sandbox" | "apps" | "connect";
 export type ChatSetupRequiredActionStatus = "done" | "next" | "available" | "optional";
 export type ChatSetupComponentReceiptId = "memory" | "tools" | "mcp" | "realtime" | "permissions" | "tasks";
@@ -233,12 +233,12 @@ export function buildChatSetupRequiredGuidance(input: ChatSetupRequiredGuidanceI
   const credentialRequired = chatProviderCredentialRequired(input.backend);
   const providerConfigured = input.backend.trim().length > 0;
   const credentialReady = input.providerReady ?? !credentialRequired;
-  // A catalog miss (`Unknown model "x"`) blocks startup like an auth failure, but is labelled as what it is.
-  const startupAuthFailure = input.cause === "startup-auth-failure" || input.cause === "startup-unknown-model";
-  const providerActionDone = projectConfigured && providerConfigured;
-  // A catalog miss is the model's fault, not the credential's: never tell the operator to /login for a typo.
+  // A catalog miss (`Unknown model "x"`) or unknown backend blocks startup like an auth failure, but is labelled as what it is.
+  const startupAuthFailure = input.cause === "startup-auth-failure" || input.cause === "startup-unknown-model" || input.cause === "startup-unknown-backend";
+  const providerActionDone = projectConfigured && providerConfigured && input.cause !== "startup-unknown-backend";
+  // A catalog or backend miss is not the credential's fault: never tell the operator to /login for a typo.
   const authFailure = input.cause === "startup-auth-failure";
-  const authReady = credentialRequired ? (input.cause === "startup-unknown-model" ? true : credentialReady && !authFailure) : !authFailure;
+  const authReady = credentialRequired ? (input.cause === "startup-unknown-model" || input.cause === "startup-unknown-backend" ? true : credentialReady && !authFailure) : !authFailure;
   const needsSetup = !projectConfigured || !providerConfigured || !authReady || startupAuthFailure;
   const setupStatus: ChatSetupNextStatus = !projectConfigured
     ? "needs-project-config"

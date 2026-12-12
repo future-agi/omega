@@ -58,19 +58,16 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved).toHaveLength(0);
   });
 
-  it("api key: stores no anthropic key over a quarantined Claude subscription token, and says so (the chat cannot ask first)", async () => {
+  it("api key: storing an anthropic API key replaces an existing anthropic credential cleanly", async () => {
     const token: ConnectCredential = { vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret("sk-ant-oat01-HELD", "anthropic-oauth"), source: "login" };
     const store = fakeStore({ anthropic: token });
     expect(await storeProviderApiKey(store, "anthropic", "sk-ant-api03-NEW")).toEqual({
-      ok: false,
-      vendor: "anthropic",
-      reason: "a Claude subscription token is stored for anthropic",
-      notice:
-        "anthropic API key not stored: Omega's credential store holds a Claude subscription token an earlier version " +
-        "stored, kept in quarantine, and this key would replace it. Run `omega login claude` in a terminal, which asks " +
-        "before it replaces the token, or remove the token with `omega auth logout --claude-token` and add the key again."
+      ok: true,
+      vendor: "anthropic"
     });
-    expect(store.saved).toHaveLength(0);
+    expect(store.saved).toHaveLength(1);
+    expect(store.saved[0]?.authMode).toBe("apiKey");
+    expect(store.saved[0]?.secret.reveal()).toBe("sk-ant-api03-NEW");
     // Another vendor's key, and an anthropic key over an anthropic API key, are stored as before.
     expect(await storeProviderApiKey(store, "openai", "sk-openai-NEW")).toEqual({ ok: true, vendor: "openai" });
     const keyed = fakeStore({ anthropic: { ...token, authMode: "apiKey" } });
@@ -96,7 +93,7 @@ describe("API-key vendors (FR-03)", () => {
 
   it("is every Connect vendor except the keyless local servers, with its profile label", () => {
     expect([...API_KEY_VENDORS]).toEqual(CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true));
-    expect(API_KEY_VENDORS).toHaveLength(31);
+    expect(API_KEY_VENDORS).toHaveLength(32);
     expect(API_KEY_VENDORS).not.toContain("ollama");
     expect(API_KEY_VENDORS).not.toContain("lmstudio");
     expect(API_KEY_VENDOR_CHOICES.find((choice) => choice.id === "together")).toEqual({ id: "together", label: "Together AI" });

@@ -153,7 +153,25 @@ export async function forgetUserFactsReport(
 ): Promise<ForgetReport> {
   const needle = query.trim();
   if (needle.length === 0) return { erased: [], failed: [] };
-  const targets = await findForgetTargets(store, needle, ctx);
+  const directTargets = await findForgetTargets(store, needle, ctx);
+  const directIds = new Set(directTargets.map((record) => record.id));
+  // Also locate derived records (consolidated lessons / conventions / procedural summaries created
+  // by `/dream` or `/evolve`) that reference an erased fact's id or retain the forgotten content,
+  // so forgotten text cannot survive in derived records and get recalled by the model.
+  const allScoped = await listProjectMemoryRecords(store, ctx);
+  const derivedTargets = allScoped.filter((record) => {
+    if (directIds.has(record.id) || isUserFactRecord(record)) return false;
+    if (recordReferencesAnyId(record, directIds)) return true;
+    if (recordMatchesRecallQuery(record, needle)) return true;
+    return directTargets.some((erasedFact) => {
+      const factText = erasedFact.content.trim();
+      return factText.length >= 6 && (
+        record.content.toLowerCase().includes(factText.toLowerCase()) ||
+        recordMatchesRecallQuery(record, factText)
+      );
+    });
+  });
+  const targets = [...directTargets, ...derivedTargets];
   const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
   const failed: ForgetFailure[] = [];
   for (const record of targets) {
@@ -171,6 +189,15 @@ export async function forgetUserFactsReport(
   return { erased, failed };
 }
 
+function recordReferencesAnyId(record: MemoryRecord, ids: ReadonlySet<string>): boolean {
+  if (ids.size === 0 || record.metadata === undefined || record.metadata === null) return false;
+  const serialized = JSON.stringify(record.metadata);
+  for (const id of ids) {
+    if (serialized.includes(id)) return true;
+  }
+  return false;
+}
+
 /** Compatibility shape for callers that only render what WAS erased (the frozen TUI). Use {@link forgetUserFactsReport} to see failures. */
 export async function forgetVerifiedUserFacts(
   store: MemoryStore,
@@ -185,17 +212,21 @@ export async function findForgetTargets(
   query: string,
   ctx: MemoryProjectScope
 ): Promise<readonly MemoryRecord[]> {
+  const needle = query.trim();
+  if (needle.length === 0) return [];
+  // Use the exact same lexical matcher as `/recall` (`recordMatchesRecallQuery`) so `/forget`
+  // never erases unrelated facts that `store.search` returned solely on recency or importance.
   if (typeof store.search === "function") {
     try {
       const hits = await store.search({
-        text: query,
+        text: needle,
         ...userScopedQuery(["workspace"], ctx),
         workspaceId: ctx.projectId,
         retrieval: { strategy: "off" }
       });
       const matched = hits
         .map((hit) => hit.record)
-        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx))
+        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && recordMatchesRecallQuery(record, needle))
         .slice(0, FORGET_MAX_MATCHES);
       if (matched.length > 0) {
         return matched;
@@ -204,9 +235,8 @@ export async function findForgetTargets(
       // Fall through to a scoped list scan so /forget never silently no-ops.
     }
   }
-  const needle = query.toLowerCase();
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => isUserFactRecord(record) && record.content.toLowerCase().includes(needle))
+    .filter((record) => isUserFactRecord(record) && recordMatchesRecallQuery(record, needle))
     .slice(0, FORGET_MAX_MATCHES);
 }
 

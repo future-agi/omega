@@ -182,7 +182,7 @@ describe("line-mode trust question: the folder's inventory", () => {
     expect(lines.findIndex((line) => line.startsWith("  - Prompt injection"))).toBeLessThan(heading);
     expect(lines.findIndex((line) => line.startsWith("Trust this directory? [y/N]"))).toBeGreaterThan(heading);
     expect(shown).toContain("  instruction files (3): AGENTS.md, CLAUDE.md, .github/copilot-instructions.md");
-    expect(shown).toContain("  hooks (0): none · Omega reads no hooks from a folder");
+    expect(shown).toContain("  hooks (0): none · no workspace hooks configured in .omega/hooks.json");
     const inventoryLines = lines.slice(heading, lines.findIndex((line) => line.startsWith("Trust this directory?")));
     expect(inventoryLines.every((line) => line.length <= 80)).toBe(true);
     expectNoSecrets(shown);

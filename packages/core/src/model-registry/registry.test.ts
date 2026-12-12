@@ -307,10 +307,11 @@ describe("provider surface", () => {
         "huggingface",
         "deepinfra",
         "sambanova",
-        "clova"
+        "clova",
+        "github-copilot"
       ])
     );
-    expect(ids).toHaveLength(33);
+    expect(ids).toHaveLength(34);
     // The house default was previously unselectable: no Connect vendor, no catalog entry.
     expect(registry.endpointIds("google")).toEqual(expect.arrayContaining(["api", "vertex"]));
     const vertex = registry.resolveRoute({

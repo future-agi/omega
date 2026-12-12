@@ -1,8 +1,9 @@
-// Round-3 local Docker lifecycle regressions:
-// - OME-1958: restart / redeploy / rotate-token preserve recorded memory & CPU limits.
-// - OME-1972: restart / redeploy behind a front runs an overlapping replacement before stopping the old boot.
-// - OME-1974: after Docker restarts a live container (advancing admission generation), scale / env set syncs before cutover.
-// - OME-1976: OOM-killed / exited candidate fails fast with exit code & resource-limit hint instead of "Revision control rejected".
+// Local Docker deploy lifecycle regressions:
+// - restart / redeploy / rotate-token preserve recorded memory & CPU limits.
+// - restart behind a front uses durable stop-and-restore with pendingBootstrap and preserves limits/network/container name.
+// - redeploy behind a front verifies all entries before retargeting the front proxy.
+// - after Docker restarts a live container (advancing admission generation), scale syncs and succeeds cleanly.
+// - OOM-killed / exited candidate fails fast with exit code & resource-limit hint instead of "Revision control rejected".
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
@@ -44,6 +45,7 @@ let calls: string[][];
 let containers: Map<string, { id: string; running: boolean; oomKilled?: boolean; exitCode?: number; args: readonly string[]; options: DockerCallOptions }>;
 let serial: number;
 let oomNextCandidate = false;
+let failNextEntries = false;
 let frontTarget = { generation: 1, host: `omega-deploy-${NAME}-r1`, port: 8080 };
 
 const ok = { code: 0, stdout: "", stderr: "" };
@@ -66,6 +68,25 @@ const launch = (port = 18651, extra: Partial<LocalDockerDeployOptions> = {}) =>
 beforeEach(async () => {
   vi.clearAllMocks();
   vi.mocked(waitForHealth).mockReset().mockResolvedValue({ status: "ok" } as never);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/studio/v1/entries")) {
+      if (failNextEntries) {
+        failNextEntries = false;
+        return new Response(
+          JSON.stringify({
+            entries: [{ id: "broken", status: "error", loadError: { code: "load_failed", message: "entry failed to load" } }]
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ entries: [{ id: "assistant", status: "ready" }] }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify({ status: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+  });
   vi.stubEnv("OMEGA_LOCAL_DEPLOY_KEY", "7".repeat(64));
   await mkdir(SCRATCH, { recursive: true });
   root = await mkdtemp(path.join(SCRATCH, "r3-lifecycle-"));
@@ -75,17 +96,29 @@ beforeEach(async () => {
   containers = new Map();
   serial = 0;
   oomNextCandidate = false;
+  failNextEntries = false;
   frontTarget = { generation: 1, host: `omega-deploy-${NAME}-r1`, port: 8080 };
   const owner = createHash("sha256").update(realpathSync(root)).digest("hex");
 
   docker = async (args, options) => {
     calls.push([...args]);
     if (args[0] === "exec") {
-      // Front control script retarget
+      // Front control script retarget or state probe
       if (args.includes("set") && typeof options?.input === "string") {
         const next = JSON.parse(options.input) as { generation: number; host: string; port: number };
         frontTarget = next;
         return { ...ok, stdout: JSON.stringify({ ok: true, generation: next.generation }) + "\n" };
+      }
+      if (args.includes("get")) {
+        return { ...ok, stdout: JSON.stringify(frontTarget) + "\n" };
+      }
+      // Loopback entries check inside container
+      if (args.some((a) => a.includes("/v1/entries") || a.includes("/entries"))) {
+        if (failNextEntries) {
+          failNextEntries = false;
+          return { code: 0, stdout: JSON.stringify({ status: 200, body: { entries: [{ id: "broken", status: "error", error: "load failed" }] } }), stderr: "" };
+        }
+        return { code: 0, stdout: JSON.stringify({ status: 200, body: { entries: [{ id: "assistant", status: "loaded" }] } }), stderr: "" };
       }
       // Check if container is dead/OOMed
       const targetId = args.find((a) => /^[0-9a-f]{64}$/.test(a));
@@ -192,8 +225,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe("Round-3 local Docker deploy lifecycle fixes", () => {
-  it("OME-1958: restart and rotate-token preserve recorded --memory and --cpus on the recreated container", async () => {
+describe("Local Docker deploy lifecycle regressions", () => {
+  it("restart and rotate-token preserve recorded --memory and --cpus on the recreated container", async () => {
     await launch(18651, { memory: "512m", cpus: 1.5 });
     calls.length = 0;
 
@@ -215,7 +248,7 @@ describe("Round-3 local Docker deploy lifecycle fixes", () => {
     expect(rotateRun![rotateRun!.indexOf("--cpus") + 1]).toBe("1.5");
   });
 
-  it("OME-1972: restart behind an existing front starts and activates replacement and retargets front BEFORE stopping old container", async () => {
+  it("restart behind an existing front stops old boot cleanly, preserves limits/network/container name, and keeps front routing intact", async () => {
     await launch(18652, { memory: "512m", cpus: 1 });
     // Simulate deployment already placed behind a front container.
     const rec = readLocalRecord(root, NAME)!;
@@ -225,48 +258,31 @@ describe("Round-3 local Docker deploy lifecycle fixes", () => {
 
     await restartLocalDocker({ projectRoot: root, name: NAME, docker, healthTimeoutMs: 500 });
 
-    const runIdx = calls.findIndex((c) => c[0] === "run" && c.includes("--detach"));
-    const retargetIdx = calls.findIndex((c) => c[0] === "exec" && c.includes(frontId) && c.includes("set"));
     const stopIdx = calls.findIndex((c) => c[0] === "stop");
-    expect(runIdx).toBeGreaterThanOrEqual(0);
-    expect(retargetIdx).toBeGreaterThan(runIdx);
-    expect(stopIdx).toBeGreaterThan(retargetIdx);
-    // Replacement container preserved limits and restored canonical container name.
+    const runIdx = calls.findIndex((c) => c[0] === "run" && c.includes("--detach"));
+    expect(stopIdx).toBeGreaterThanOrEqual(0);
+    expect(runIdx).toBeGreaterThan(stopIdx);
+    // Replacement container preserved limits, joined the front network, and kept the canonical container name.
     expect(calls[runIdx]).toContain("--memory");
     expect(calls[runIdx]![calls[runIdx]!.indexOf("--memory") + 1]).toBe("512m");
+    expect(calls[runIdx]).toContain("--network");
+    expect(calls[runIdx]![calls[runIdx]!.indexOf("--network") + 1]).toBe(`omega-deploy-${NAME}-net`);
+    expect(calls[runIdx]![calls[runIdx]!.indexOf("--name") + 1]).toBe(`omega-deploy-${NAME}-r1`);
     expect(frontTarget.host).toBe(`omega-deploy-${NAME}-r1`);
+    const after = readLocalRecord(root, NAME)!;
+    expect(after.pendingBootstrap).toBeUndefined();
+    expect(after.front?.containerId).toBe(frontId);
   });
 
-  it("OME-1974: after Docker crash-restarts live container (advancing admission generation), scale syncs and succeeds without Revision ownership lost", async () => {
-    await launch(18653, { memory: "512m" });
+  it("does not retarget an existing front before verifying every entry loaded on redeploy", async () => {
+    await launch(18655, { memory: "512m", cpus: 1 });
     const rec = readLocalRecord(root, NAME)!;
-    const liveId = rec.managed!.containerId;
-    // Simulate Docker restarting the live container after crash/OOM: the container self-activates at gen+1 while the record stays behind!
-    const oldReceipt = rec.managed!.receipt;
-    const nextGen = oldReceipt.committedAdmissionGeneration + 1;
-    const origExec = control.exec;
-    control.exec = async (args, options) => {
-      if (args.includes(liveId) && args.includes("state")) {
-        return {
-          code: 0,
-          stdout: JSON.stringify({
-            status: 200,
-            body: {
-              phase: "active",
-              operationId: `restart-${oldReceipt.runtime.incarnation}`,
-              runtime: oldReceipt.runtime,
-              committedAdmissionGeneration: nextGen
-            }
-          }),
-          stderr: ""
-        };
-      }
-      return origExec(args, options);
-    };
-    // Also advance the fake store's generation to match the restarted live container!
-    const originalRecordGen = oldReceipt.committedAdmissionGeneration;
-    expect(nextGen).toBe(originalRecordGen + 1);
-    // Use an overlapping port so scale runs parallel cutover against the restarted live boot.
+    const frontId = "f".repeat(64);
+    containers.set(`omega-deploy-${NAME}-front`, { id: frontId, running: true, args: [], options: {} });
+    writeLocalRecord(root, { ...rec, front: { containerId: frontId, network: `omega-deploy-${NAME}-net`, generation: 1, targetRevision: 1 } }, localRecordGeneration(rec));
+    calls.length = 0;
+    failNextEntries = true;
+
     await expect(
       scaleLocalDocker({
         projectPath: root,
@@ -275,15 +291,46 @@ describe("Round-3 local Docker deploy lifecycle fixes", () => {
         docker,
         healthTimeoutMs: 500,
         portReleaseMs: 10,
-        managedRevision: { expectedAdmissionGeneration: originalRecordGen, frontCutover: true }
+        managedRevision: { expectedAdmissionGeneration: rec.managed!.receipt.committedAdmissionGeneration, frontCutover: true }
       })
-    ).rejects.not.toThrow(/Revision ownership lost/);
-    // Verify record was synced to nextGen before candidate activation!
-    const after = readLocalRecord(root, NAME)!;
-    expect(after.managed!.receipt.committedAdmissionGeneration).toBeGreaterThanOrEqual(nextGen);
+    ).rejects.toThrow();
+
+    // Front must NOT have been retargeted to revision 2 before entry verification passed.
+    const frontRetargetsToR2 = calls.filter(
+      (c) => c[0] === "exec" && c.includes(frontId) && c.includes("set")
+    );
+    expect(frontRetargetsToR2).toHaveLength(0);
+    expect(frontTarget.host).toBe(`omega-deploy-${NAME}-r1`);
   });
 
-  it("OME-1976: OOM-killed candidate on scale to 256m / 0.5 CPU fails fast with OOMKilled & limit hint, not Revision control rejected", async () => {
+  it("after Docker crash-restarts live container (advancing admission generation), scale syncs and succeeds cleanly", async () => {
+    await launch(18653, { memory: "512m" });
+    const rec = readLocalRecord(root, NAME)!;
+    const liveId = rec.managed!.containerId;
+    const frontId = "f".repeat(64);
+    containers.set(`omega-deploy-${NAME}-front`, { id: frontId, running: true, args: [], options: {} });
+    writeLocalRecord(root, { ...rec, front: { containerId: frontId, network: `omega-deploy-${NAME}-net`, generation: 1, targetRevision: 1 } }, localRecordGeneration(rec));
+    // Simulate Docker restarting the live container after crash/OOM: the container self-activates at gen+1 while the record stays behind.
+    const originalRecordGen = rec.managed!.receipt.committedAdmissionGeneration;
+    const restarted = control.restart(liveId);
+    const nextGen = restarted.committedAdmissionGeneration;
+    expect(nextGen).toBe(originalRecordGen + 1);
+
+    const scaled = await scaleLocalDocker({
+      projectPath: root,
+      name: NAME,
+      memory: "1g",
+      docker,
+      healthTimeoutMs: 500,
+      portReleaseMs: 10,
+      managedRevision: { expectedAdmissionGeneration: originalRecordGen, frontCutover: true }
+    });
+    expect(scaled.revision).toBe(2);
+    const after = readLocalRecord(root, NAME)!;
+    expect(after.managed!.receipt.committedAdmissionGeneration).toBeGreaterThan(nextGen);
+  });
+
+  it("OOM-killed candidate on scale to 256m / 0.5 CPU fails fast with OOMKilled and limit hint", async () => {
     await launch(18654, { memory: "512m", cpus: 1 });
     const rec = readLocalRecord(root, NAME)!;
     oomNextCandidate = true;

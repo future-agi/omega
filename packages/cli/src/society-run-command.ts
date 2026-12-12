@@ -258,7 +258,8 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (!SOCIETY_RUN_SANDBOX_MODES.includes(sandboxArg)) {
     return usage(err, `--sandbox must be auto, local or docker, not ${JSON.stringify(sandboxArg)}.`);
   }
-  const dockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE ?? "python:3.12-slim";
+  const explicitDockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE;
+  const dockerImage = explicitDockerImage ?? "python:3.12-slim";
 
   const spec = valueAfter(args, "--model");
   const model = await io.resolveModel(spec, io.env);
@@ -289,7 +290,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   };
 
   const startedAt = Date.now();
-  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -344,6 +345,7 @@ interface RouteLimits {
   readonly env?: NodeJS.ProcessEnv;
   readonly sandboxMode?: SocietyRunSandboxMode;
   readonly dockerImage?: string;
+  readonly explicitDockerImage?: string;
 }
 
 function isDockerDaemonReachable(): boolean {
@@ -358,15 +360,35 @@ function isDockerDaemonReachable(): boolean {
   }
 }
 
+function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
+  const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
+  if (explicitImage !== undefined) {
+    return pythonSandbox;
+  }
+  const nodeSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: "node:22-slim", network: "none", timeoutMs: 30_000 });
+  return {
+    mode: "docker",
+    readFile: (target) => pythonSandbox.readFile(target),
+    writeFile: (target, content) => pythonSandbox.writeFile(target, content),
+    listFiles: (dir) => pythonSandbox.listFiles(dir),
+    run(command) {
+      const cmd = command.command.trim();
+      const target = cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
+      return target.run(command);
+    }
+  };
+}
+
 function createTreeVerifierSandbox(
   scratch: string,
   sandboxMode: SocietyRunSandboxMode,
   dockerImage: string,
   policy: ReturnType<typeof import("./chat/sandbox-policy.js").chatSandboxPolicy>,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  explicitDockerImage?: string
 ): Sandbox {
   if (sandboxMode === "docker") {
-    return new DockerSandbox({ mode: "docker", root: scratch, image: dockerImage, network: "none", timeoutMs: 30_000 });
+    return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
   if (
     sandboxMode === "auto"
@@ -375,7 +397,7 @@ function createTreeVerifierSandbox(
     && env.VITEST === undefined
     && isDockerDaemonReachable()
   ) {
-    return new DockerSandbox({ mode: "docker", root: scratch, image: dockerImage, network: "none", timeoutMs: 30_000 });
+    return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
   }
   return new LocalSandbox(policy);
 }
@@ -416,7 +438,7 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", memberCopies }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
@@ -452,7 +474,8 @@ async function runRoute(
       sandboxMode,
       dockerImage,
       chatSandboxPolicy(scratch),
-      verifierEnv
+      verifierEnv,
+      explicitDockerImage
     );
     const rawVerifyNode = createExecutionVerifier(verifierSandbox, {
       env: verifierEnv

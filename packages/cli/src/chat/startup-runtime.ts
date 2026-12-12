@@ -66,7 +66,7 @@ export interface ChatStartupLiveTerminalUx {
   readonly protocol: typeof CHAT_STARTUP_LIVE_TERMINAL_UX_PROTOCOL;
   readonly source: "startup-runtime";
   readonly status: "ready" | "recovery";
-  readonly reason: "startup-resolved" | "startup-auth-failure" | "startup-unknown-model";
+  readonly reason: "startup-resolved" | "startup-auth-failure" | "startup-unknown-model" | "startup-unknown-backend";
   readonly backend: string;
   readonly model: string;
   readonly terminal: {
@@ -440,7 +440,11 @@ export async function resolveChatStartupRuntime(
       ?? customProviderDefaultModel(setupBackend, io.env)
       ?? chatProviderDefaultModel(setupBackend);
     const projectId = resolveProjectId(cfgArgs, workspaceRoot);
-    const startupFailureKind = isUnknownModelResolutionMessage(backend.message) ? "startup-unknown-model" as const : "startup-auth-failure" as const;
+    const startupFailureKind = UNKNOWN_BACKEND_DETAIL.test(backend.message)
+      ? "startup-unknown-backend" as const
+      : isUnknownModelResolutionMessage(backend.message)
+        ? "startup-unknown-model" as const
+        : "startup-auth-failure" as const;
     const guidance = buildChatSetupRequiredGuidance({
       workspaceRoot,
       projectId,

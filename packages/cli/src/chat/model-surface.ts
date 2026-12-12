@@ -279,18 +279,39 @@ function modelCatalogRows(
   catalog: readonly ChatModelCatalogEntry[],
   currentBackend: string
 ): readonly ChatModelCatalogRow[] {
+  const gatewayConfigured =
+    Boolean(process.env["AGENTCC_API_KEY"]?.trim()) ||
+    Boolean(process.env["OMEGA_GATEWAY_API_KEY"]?.trim());
   return catalog.map((entry) => {
     const current = entry.backend === currentBackend || entry.aliases.includes(currentBackend);
     const credentialStatus = credentialStatusForCatalogEntry(entry);
-    const loginCommand = credentialStatus === "requires-login" ? `/login ${entry.backend}` : "not required";
+    const isLocal = entry.kind === "local" || credentialStatus === "not-required";
+    const isVertex = entry.backend === "vertex" || entry.backend === "vertex-maas";
+    const isCustom = entry.kind === "custom";
+    const loginCommand = isLocal
+      ? "not required"
+      : credentialStatus === "gateway"
+        ? "omega login --provider future-agi (or set AGENTCC_API_KEY)"
+        : isVertex
+          ? "gcloud auth application-default login (and set GOOGLE_CLOUD_PROJECT)"
+          : isCustom
+            ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
+            : `/login ${entry.backend}`;
     const startCommand = `omega chat --backend ${entry.backend}`;
+    const availability: ChatModelCatalogRow["availability"] = current
+      ? "current"
+      : isLocal
+        ? "ready"
+        : credentialStatus === "gateway"
+          ? (gatewayConfigured ? "ready" : "needs-auth")
+          : "needs-auth";
     return {
       ...entry,
       current,
       marker: current ? "*" : " ",
       credentialStatus,
-      availability: current ? "current" : credentialStatus === "requires-login" ? "needs-auth" : "ready",
-      action: current ? "/model <name>" : credentialStatus === "requires-login" ? `/login ${entry.backend}` : startCommand,
+      availability,
+      action: current ? "/model <name>" : availability === "needs-auth" ? loginCommand : startCommand,
       loginCommand,
       startCommand,
       switchCommand: `${startCommand} --model <model>`

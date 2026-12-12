@@ -1,21 +1,20 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 import { RedactedSecret } from "./redacted-secret.js";
-import type { ConnectOAuthProviderConfig } from "./providers.js";
+import type { ConnectOAuthProviderConfig, OAuthHeadlessMode } from "./providers.js";
 
 /**
- * Generic OAuth 2.0 Authorization Code + PKCE (S256) flow with a localhost loopback redirect —
- * RFC 8252 "OAuth for Native Apps". Used for the OpenAI (ChatGPT) subscription login only. The flow:
- *   1. generate a high-entropy code_verifier + S256 code_challenge + random state;
- *   2. start a one-shot http server bound to 127.0.0.1 on an OS-assigned port (listen(0));
- *   3. open the system browser to the authorize URL (also print it as a paste fallback);
- *   4. on the callback, validate state (timing-safe), capture ?code=;
- *   5. exchange code + code_verifier at the token endpoint;
- *   6. close the server, return tokens wrapped as RedactedSecrets.
+ * OAuth 2.0 runtime for Connect providers:
+ *   1. RFC 7636 + RFC 8252 Authorization Code + PKCE (S256) with localhost loopback redirect;
+ *   2. RFC 8628 Device Authorization Grant for headless/SSH/CI/container sessions and device-first
+ *      providers (GitHub Copilot, xAI, OpenAI, Google);
+ *   3. Headless manual PKCE code-paste fallback (Anthropic, OpenRouter);
+ *   4. Automatic token refresh (form-urlencoded and JSON token endpoints) with secret-screened errors.
  *
- * Everything external is injectable (`openBrowser`, `fetch`, `now`) so the whole flow runs offline in
- * tests against a mock authorization server with no real browser and no network.
+ * Everything external is injectable (`openBrowser`, `fetch`, `now`, `sleep`, `prompt`) so every flow
+ * runs deterministically offline in tests with no real browser and no network.
  */
 
 export interface OAuthTokenResult {
@@ -27,16 +26,111 @@ export interface OAuthTokenResult {
   /**
    * ChatGPT/Codex account id, parsed from the OAuth `id_token` JWT claims. The ChatGPT backend
    * (chatgpt.com/backend-api) requires it as the `chatgpt-account-id` header. Non-secret (an opaque
-   * account identifier); undefined for providers that don't issue it (e.g. Anthropic).
+   * account identifier); undefined for providers that don't issue it.
    */
   readonly accountId?: string;
+  /** Resulting authMode to persist (`"apiKey"` for OpenRouter PKCE, else `"oauth"`). */
+  readonly authMode?: "oauth" | "apiKey";
+}
+
+/** Selected OAuth flow variant for a login attempt. */
+export type OAuthFlowVariant = "browser" | OAuthHeadlessMode;
+
+/**
+ * Detect whether the current process is running in a headless environment (SSH, CI, container, or
+ * Linux without a display server) where a local browser loopback redirect cannot be used.
+ */
+export function isHeadlessEnvironment(
+  env: NodeJS.ProcessEnv = process.env,
+  options?: {
+    readonly platform?: NodeJS.Platform;
+    readonly hasContainerMarker?: boolean;
+  }
+): boolean {
+  if (
+    Boolean(env.SSH_CONNECTION?.trim()) ||
+    Boolean(env.SSH_CLIENT?.trim()) ||
+    Boolean(env.SSH_TTY?.trim())
+  ) {
+    return true;
+  }
+  if (
+    env.CI === "true" ||
+    env.CI === "1" ||
+    env.GITHUB_ACTIONS === "true" ||
+    env.GITLAB_CI === "true" ||
+    env.BUILDKITE === "true" ||
+    env.CIRCLECI === "true" ||
+    Boolean(env.JENKINS_URL?.trim()) ||
+    env.CONTINUOUS_INTEGRATION === "true"
+  ) {
+    return true;
+  }
+  const hasMarker =
+    options?.hasContainerMarker !== undefined
+      ? options.hasContainerMarker
+      : env === process.env && (existsSync("/.dockerenv") || existsSync("/run/.containerenv"));
+  if (
+    Boolean(env.container?.trim()) ||
+    Boolean(env.KUBERNETES_SERVICE_HOST?.trim()) ||
+    env.DOCKER_CONTAINER === "1" ||
+    env.CODESPACES === "true" ||
+    env.REMOTE_CONTAINERS === "true" ||
+    hasMarker
+  ) {
+    return true;
+  }
+  const platform = options?.platform ?? process.platform;
+  if (platform === "linux" && !env.DISPLAY?.trim() && !env.WAYLAND_DISPLAY?.trim()) {
+    // Only treat a missing DISPLAY as headless when inspecting the live process env or an explicit platform.
+    if (env === process.env || options?.platform === "linux") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Determine which OAuth flow variant to run for `provider`, honoring explicit flags, test seams,
+ * and automatic headless detection over SSH, CI, and containers.
+ */
+export function resolveOAuthFlowVariant(
+  provider: ConnectOAuthProviderConfig,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly forceBrowser?: boolean;
+    readonly forceDevice?: boolean;
+    readonly hasAutoCallback?: boolean;
+    readonly platform?: NodeJS.Platform;
+    readonly hasContainerMarker?: boolean;
+  } = {}
+): OAuthFlowVariant {
+  const headlessMode: OAuthHeadlessMode =
+    provider.headlessMode ?? (provider.deviceAuthorizationUrl !== undefined ? "device-code" : "code-paste");
+  if (options.forceDevice) {
+    return headlessMode;
+  }
+  if (options.forceBrowser) {
+    return "browser";
+  }
+  if (options.hasAutoCallback) {
+    return "browser";
+  }
+  if (
+    isHeadlessEnvironment(options.env ?? process.env, {
+      ...(options.platform !== undefined ? { platform: options.platform } : {}),
+      ...(options.hasContainerMarker !== undefined ? { hasContainerMarker: options.hasContainerMarker } : {})
+    })
+  ) {
+    return headlessMode;
+  }
+  return provider.defaultFlow === "device-code" ? headlessMode : "browser";
 }
 
 /**
  * Extract the ChatGPT account id from an OAuth `id_token` (a JWT). Codex reads it from the nested
  * `https://api.openai.com/auth` claim. Defensive: any malformed token / missing claim returns
- * undefined (the caller proceeds without the header). Reverse-engineered + undocumented — validate
- * against a real token before trusting end-to-end.
+ * undefined (the caller proceeds without the header).
  */
 export function parseChatGptAccountId(idToken: string | undefined): string | undefined {
   if (typeof idToken !== "string") {
@@ -68,7 +162,7 @@ export interface RunOAuthLoginOptions {
   readonly openBrowser?: (url: string) => void | Promise<void>;
   /** Injected for tests; defaults to global fetch. */
   readonly fetch?: typeof fetch;
-  /** Injected for tests; defaults to Date.now via performance — pass a fixed value for determinism. */
+  /** Injected for tests; defaults to Date.now — pass a fixed value for determinism. */
   readonly now?: () => number;
   /** Write progress/paste-URL to the user. */
   readonly log?: (line: string) => void;
@@ -80,8 +174,34 @@ export interface RunOAuthLoginOptions {
   readonly autoCallback?: (authorizeUrl: string, redirectUri: string) => { code?: string; state?: string };
 }
 
+export interface DevicePromptInfo {
+  readonly userCode: string;
+  readonly verificationUri: string;
+  readonly verificationUriComplete?: string;
+  readonly expiresIn: number;
+}
+
+export interface RunDeviceCodeLoginOptions {
+  readonly provider: ConnectOAuthProviderConfig;
+  readonly fetch?: typeof fetch;
+  readonly now?: () => number;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly log?: (line: string) => void;
+  readonly onDevicePrompt?: (info: DevicePromptInfo) => void | Promise<void>;
+  readonly pollIntervalMs?: number;
+  readonly timeoutMs?: number;
+}
+
+export interface RunCodePasteLoginOptions {
+  readonly provider: ConnectOAuthProviderConfig;
+  readonly prompt: (question: string) => Promise<string>;
+  readonly fetch?: typeof fetch;
+  readonly now?: () => number;
+  readonly log?: (line: string) => void;
+}
+
 /** PKCE material for one login attempt. */
-interface PkceMaterial {
+export interface PkceMaterial {
   readonly verifier: string;
   readonly challenge: string;
   readonly state: string;
@@ -95,20 +215,40 @@ export function generatePkce(): PkceMaterial {
   return { verifier, challenge, state };
 }
 
-/** Build the authorize URL with all PKCE + redirect params. */
+/** Build the authorize URL with all PKCE + redirect params for `provider`. */
 export function buildAuthorizeUrl(
   provider: ConnectOAuthProviderConfig,
   redirectUri: string,
   pkce: PkceMaterial
 ): string {
   const url = new URL(provider.authorizeUrl);
-  url.searchParams.set("client_id", provider.clientId);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("redirect_uri", redirectUri);
-  url.searchParams.set("scope", provider.scopes.join(" "));
-  url.searchParams.set("state", pkce.state);
-  url.searchParams.set("code_challenge", pkce.challenge);
-  url.searchParams.set("code_challenge_method", "S256");
+  if (provider.redirectParamName === "callback_url") {
+    // OpenRouter PKCE uses `callback_url` + `code_challenge` + `code_challenge_method=S256`.
+    // Embed `state` in the callback URL so OpenRouter returns it on redirect for CSRF validation.
+    const callbackWithState = new URL(redirectUri);
+    if (!callbackWithState.searchParams.has("state")) {
+      callbackWithState.searchParams.set("state", pkce.state);
+    }
+    url.searchParams.set("callback_url", callbackWithState.toString());
+    url.searchParams.set("code_challenge", pkce.challenge);
+    url.searchParams.set("code_challenge_method", "S256");
+    url.searchParams.set("state", pkce.state);
+  } else {
+    url.searchParams.set("client_id", provider.clientId);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("redirect_uri", redirectUri);
+    if (provider.scopes.length > 0) {
+      url.searchParams.set("scope", provider.scopes.join(" "));
+    }
+    url.searchParams.set("state", pkce.state);
+    url.searchParams.set("code_challenge", pkce.challenge);
+    url.searchParams.set("code_challenge_method", "S256");
+  }
+  if (provider.extraAuthorizeParams !== undefined) {
+    for (const [k, v] of Object.entries(provider.extraAuthorizeParams)) {
+      url.searchParams.set(k, v);
+    }
+  }
   return url.toString();
 }
 
@@ -122,33 +262,96 @@ export function safeStateEqual(a: string, b: string): boolean {
   return timingSafeEqual(ab, bb);
 }
 
-/** Exchange an authorization code for tokens at the provider's token endpoint. */
+/**
+ * Parse user input pasted during headless code-paste OAuth login. Accepts:
+ *  - a full callback URL (`http://.../callback?code=...&state=...`)
+ *  - Anthropic's `code#state` paste format
+ *  - a bare authorization code
+ */
+export function parsePastedOAuthCode(raw: string): { readonly code: string; readonly state?: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { code: "" };
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const code = parsed.searchParams.get("code")?.trim() ?? "";
+      const state = parsed.searchParams.get("state")?.trim() || undefined;
+      return { code, ...(state !== undefined ? { state } : {}) };
+    } catch {
+      // Fall through to delimiter / bare code parsing.
+    }
+  }
+  const hashIdx = trimmed.indexOf("#");
+  if (hashIdx > 0) {
+    const code = trimmed.slice(0, hashIdx).trim();
+    const state = trimmed.slice(hashIdx + 1).trim() || undefined;
+    return { code, ...(state !== undefined ? { state } : {}) };
+  }
+  return { code: trimmed };
+}
+
+/** Exchange an authorization code for tokens (or API key for OpenRouter) at the provider's token endpoint. */
 export async function exchangeCodeForTokens(options: {
   readonly provider: ConnectOAuthProviderConfig;
   readonly code: string;
   readonly verifier: string;
   readonly redirectUri: string;
+  readonly state?: string;
   readonly fetch: typeof fetch;
   readonly now: () => number;
 }): Promise<OAuthTokenResult> {
-  const body = new URLSearchParams({
-    grant_type: "authorization_code",
-    code: options.code,
-    client_id: options.provider.clientId,
-    redirect_uri: options.redirectUri,
-    code_verifier: options.verifier
-  });
+  const useJson = options.provider.tokenContentType === "json";
+  let headers: Record<string, string>;
+  let body: string;
+
+  if (options.provider.vendor === "openrouter") {
+    headers = { "content-type": "application/json", accept: "application/json" };
+    body = JSON.stringify({
+      code: options.code,
+      code_verifier: options.verifier,
+      code_challenge_method: "S256"
+    });
+  } else if (useJson) {
+    headers = { "content-type": "application/json", accept: "application/json" };
+    body = JSON.stringify({
+      grant_type: "authorization_code",
+      code: options.code,
+      client_id: options.provider.clientId,
+      redirect_uri: options.redirectUri,
+      code_verifier: options.verifier,
+      ...(options.state !== undefined ? { state: options.state } : {})
+    });
+  } else {
+    headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+    body = new URLSearchParams({
+      grant_type: "authorization_code",
+      code: options.code,
+      client_id: options.provider.clientId,
+      redirect_uri: options.redirectUri,
+      code_verifier: options.verifier
+    }).toString();
+  }
+
   const response = await options.fetch(options.provider.tokenUrl, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: body.toString()
+    headers,
+    body
   });
   if (!response.ok) {
     const detail = await safeText(response, [options.code, options.verifier]);
     throw new OAuthError(`token exchange failed: ${response.status} ${detail}`, response.status);
   }
-  const json = (await tokenResponseJson(response, () => new OAuthError("token exchange returned a response that is not JSON.", response.status))) as Record<string, unknown>;
-  return tokenResultFromResponse(json, options.now);
+  const json = (await tokenResponseJson(
+    response,
+    () => new OAuthError("token exchange returned a response that is not JSON.", response.status)
+  )) as Record<string, unknown>;
+  if (typeof json.error === "string" && json.error.length > 0 && typeof json.access_token !== "string" && typeof json.key !== "string") {
+    const desc = typeof json.error_description === "string" ? ` (${json.error_description})` : "";
+    throw new OAuthError(`token exchange failed: ${json.error}${desc}`, response.status);
+  }
+  return tokenResultFromResponse(json, options.now, options.provider.resultAuthMode);
 }
 
 /** Refresh an OAuth token (rotating refresh tokens are persisted by the caller, atomically). */
@@ -160,15 +363,26 @@ export async function refreshTokens(options: {
   readonly signal?: AbortSignal;
 }): Promise<OAuthTokenResult> {
   options.signal?.throwIfAborted();
-  const body = new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: options.refreshToken,
-    client_id: options.provider.clientId
-  });
+  const useJson = options.provider.tokenContentType === "json";
+  const headers: Record<string, string> = useJson
+    ? { "content-type": "application/json", accept: "application/json" }
+    : { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  const body = useJson
+    ? JSON.stringify({
+        grant_type: "refresh_token",
+        refresh_token: options.refreshToken,
+        client_id: options.provider.clientId
+      })
+    : new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: options.refreshToken,
+        client_id: options.provider.clientId
+      }).toString();
+
   const response = await options.fetch(options.provider.tokenUrl, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: body.toString(),
+    headers,
+    body,
     ...(options.signal !== undefined ? { signal: options.signal } : {})
   });
   if (!response.ok) {
@@ -176,11 +390,18 @@ export async function refreshTokens(options: {
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
     throw new OAuthError(`token refresh failed: ${response.status} ${detail}`, response.status);
   }
-  const json = (await tokenResponseJson(response, () => new OAuthError("token refresh returned a response that is not JSON.", response.status))) as Record<string, unknown>;
-  return tokenResultFromResponse(json, options.now);
+  const json = (await tokenResponseJson(
+    response,
+    () => new OAuthError("token refresh returned a response that is not JSON.", response.status)
+  )) as Record<string, unknown>;
+  if (typeof json.error === "string" && json.error.length > 0 && typeof json.access_token !== "string") {
+    const desc = typeof json.error_description === "string" ? ` (${json.error_description})` : "";
+    throw new OAuthError(`token refresh failed: ${json.error}${desc}`, response.status);
+  }
+  return tokenResultFromResponse(json, options.now, options.provider.resultAuthMode);
 }
 
-/** Run the full loopback login and return tokens. Throws OAuthError on failure (incl. timeout/403). */
+/** Run the full loopback PKCE S256 login and return tokens. Throws OAuthError on failure. */
 export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAuthTokenResult> {
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? (() => epochNow());
@@ -194,7 +415,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   const fixed = options.provider.redirectUri !== undefined ? new URL(options.provider.redirectUri) : undefined;
   // IMPORTANT: bind the IPv4 loopback (127.0.0.1), NOT the redirect URL's hostname. A pinned redirect
   // says `localhost`, but binding "localhost" can resolve to IPv6 ::1 while the browser connects to
-  // IPv4 127.0.0.1 → ECONNREFUSED. The redirect_uri host (what OpenAI validates) stays as registered;
+  // IPv4 127.0.0.1 → ECONNREFUSED. The redirect_uri host (what the provider validates) stays as registered;
   // only the bind target is forced to 127.0.0.1, which "localhost" resolves to in browsers.
   const bindHost = host;
   const bindPort = fixed !== undefined ? Number(fixed.port) : 0;
@@ -223,6 +444,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
       code,
       verifier: pkce.verifier,
       redirectUri,
+      state,
       fetch: fetchImpl,
       now
     });
@@ -231,7 +453,186 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   }
 }
 
-/** Error carrying an optional HTTP status (e.g. 403 region-gate for OpenAI). */
+/**
+ * Run an RFC 8628 Device Authorization Grant flow (used by GitHub Copilot, xAI, and headless
+ * OpenAI/Google logins over SSH, CI, and containers).
+ */
+export async function runDeviceCodeLogin(options: RunDeviceCodeLoginOptions): Promise<OAuthTokenResult> {
+  const deviceUrl = options.provider.deviceAuthorizationUrl;
+  if (!deviceUrl) {
+    throw new OAuthError(`device-code flow is not configured for ${options.provider.vendor}.`);
+  }
+  const fetchImpl = options.fetch ?? fetch;
+  const now = options.now ?? (() => epochNow());
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const log = options.log ?? (() => undefined);
+
+  const startBody = new URLSearchParams({
+    client_id: options.provider.clientId,
+    ...(options.provider.scopes.length > 0 ? { scope: options.provider.scopes.join(" ") } : {})
+  });
+  const startResp = await fetchImpl(deviceUrl, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: startBody.toString()
+  });
+  if (!startResp.ok) {
+    const detail = await safeText(startResp, []);
+    throw new OAuthError(`device authorization failed: ${startResp.status} ${detail}`, startResp.status);
+  }
+  const started = (await tokenResponseJson(
+    startResp,
+    () => new OAuthError("device authorization returned a response that is not JSON.", startResp.status)
+  )) as Record<string, unknown>;
+
+  const deviceCode =
+    typeof started.device_code === "string"
+      ? started.device_code
+      : typeof started.device_auth_id === "string"
+        ? started.device_auth_id
+        : "";
+  const userCode = typeof started.user_code === "string" ? started.user_code : "";
+  const verificationUri =
+    typeof started.verification_uri === "string" && started.verification_uri.length > 0
+      ? started.verification_uri
+      : options.provider.verificationUri ?? "";
+  const verificationUriComplete =
+    typeof started.verification_uri_complete === "string" && started.verification_uri_complete.length > 0
+      ? started.verification_uri_complete
+      : undefined;
+  const expiresIn =
+    typeof started.expires_in === "number" && Number.isFinite(started.expires_in) && started.expires_in > 0
+      ? started.expires_in
+      : 900;
+  const rawInterval = typeof started.interval === "number" && Number.isFinite(started.interval) && started.interval > 0
+    ? started.interval
+    : 5;
+
+  if (!deviceCode || !userCode || !verificationUri) {
+    throw new OAuthError("device authorization response was missing device_code, user_code, or verification_uri.");
+  }
+
+  const promptInfo: DevicePromptInfo = {
+    userCode,
+    verificationUri,
+    ...(verificationUriComplete !== undefined ? { verificationUriComplete } : {}),
+    expiresIn
+  };
+  await options.onDevicePrompt?.(promptInfo);
+
+  const lines = [
+    `To sign in with ${options.provider.label ?? options.provider.vendor} (headless / device flow):`,
+    `  1. Open: ${verificationUriComplete ?? verificationUri}`,
+    `  2. Enter code: ${userCode}`,
+    `Waiting for authorization (expires in ${Math.round(expiresIn / 60)} min)...\n`
+  ];
+  log(lines.join("\n"));
+
+  let intervalMs = options.pollIntervalMs ?? Math.max(50, rawInterval * 1000);
+  const deadline = now() + (options.timeoutMs ?? expiresIn * 1000);
+
+  while (now() < deadline) {
+    const pollBody = new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+      device_code: deviceCode,
+      client_id: options.provider.clientId
+    });
+    const pollResp = await fetchImpl(options.provider.tokenUrl, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: pollBody.toString()
+    });
+
+    let data: Record<string, unknown> | undefined;
+    if (pollResp.ok) {
+      data = (await tokenResponseJson(
+        pollResp,
+        () => new OAuthError("device token poll returned a response that is not JSON.", pollResp.status)
+      )) as Record<string, unknown>;
+    } else {
+      // RFC 8628 returns 400 JSON with `error: "authorization_pending"` or `"slow_down"`.
+      const rawText = await safeText(pollResp, [deviceCode]);
+      try {
+        const parsed = JSON.parse(rawText) as unknown;
+        if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Non-JSON HTTP failure
+      }
+      if (data === undefined || typeof data.error !== "string") {
+        throw new OAuthError(`device token polling failed: ${pollResp.status} ${rawText}`, pollResp.status);
+      }
+    }
+
+    if (typeof data.access_token === "string" && data.access_token.trim().length > 0) {
+      return tokenResultFromResponse(data, now, options.provider.resultAuthMode);
+    }
+
+    const errCode = typeof data.error === "string" ? data.error : "";
+    if (errCode === "authorization_pending") {
+      await sleep(intervalMs);
+      continue;
+    }
+    if (errCode === "slow_down") {
+      intervalMs += 5_000;
+      await sleep(intervalMs);
+      continue;
+    }
+    if (errCode === "expired_token") {
+      throw new OAuthError("device authorization code expired; restart login to get a fresh code.", 400);
+    }
+    if (errCode === "access_denied") {
+      throw new OAuthError("device authorization was declined by the user.", 403);
+    }
+    const desc = typeof data.error_description === "string" ? ` (${data.error_description})` : "";
+    throw new OAuthError(`device token polling failed: ${errCode || "unknown_error"}${desc}`, pollResp.status);
+  }
+
+  throw new OAuthError("timed out waiting for device authorization approval.", 408);
+}
+
+/**
+ * Run a headless manual PKCE S256 code-paste flow (for providers like Anthropic and OpenRouter
+ * when running over SSH, in CI, in a container, or when `--headless` / `--device` is requested).
+ */
+export async function runCodePasteLogin(options: RunCodePasteLoginOptions): Promise<OAuthTokenResult> {
+  const fetchImpl = options.fetch ?? fetch;
+  const now = options.now ?? (() => epochNow());
+  const log = options.log ?? (() => undefined);
+  const pkce = generatePkce();
+  const redirectUri =
+    options.provider.headlessRedirectUri ??
+    options.provider.redirectUri ??
+    "http://127.0.0.1:1455/callback";
+  const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
+
+  log(
+    `To sign in with ${options.provider.label ?? options.provider.vendor} (headless / code-paste flow):\n` +
+      `  1. Open this URL in any browser:\n  ${authorizeUrl}\n` +
+      `  2. Complete sign-in and paste the authorization code (or full redirect URL) below.\n`
+  );
+
+  const pasted = await options.prompt("Paste the authorization code (or redirect URL): ");
+  const { code, state } = parsePastedOAuthCode(pasted);
+  if (!code) {
+    throw new OAuthError("authorization was not completed (no code pasted).");
+  }
+  if (state !== undefined && !safeStateEqual(state, pkce.state)) {
+    throw new OAuthError("state mismatch — possible CSRF; aborting.");
+  }
+  return await exchangeCodeForTokens({
+    provider: options.provider,
+    code,
+    verifier: pkce.verifier,
+    redirectUri,
+    ...(state !== undefined ? { state } : { state: pkce.state }),
+    fetch: fetchImpl,
+    now
+  });
+}
+
+/** Error carrying an optional HTTP status (e.g. 403 region-gate or 408 timeout). */
 export class OAuthError extends Error {
   constructor(
     message: string,
@@ -242,21 +643,35 @@ export class OAuthError extends Error {
   }
 }
 
-function tokenResultFromResponse(json: Record<string, unknown>, now: () => number): OAuthTokenResult {
-  const accessToken = typeof json.access_token === "string" ? json.access_token : undefined;
+function tokenResultFromResponse(
+  json: Record<string, unknown>,
+  now: () => number,
+  resultAuthMode?: "oauth" | "apiKey"
+): OAuthTokenResult {
+  const accessToken =
+    typeof json.access_token === "string" && json.access_token.trim().length > 0
+      ? json.access_token.trim()
+      : typeof json.key === "string" && json.key.trim().length > 0
+        ? json.key.trim()
+        : undefined;
   if (accessToken === undefined) {
     throw new OAuthError("token response had no access_token.");
   }
-  const refreshToken = typeof json.refresh_token === "string" ? json.refresh_token : undefined;
-  const expiresIn = typeof json.expires_in === "number" ? json.expires_in : undefined;
+  const refreshToken =
+    typeof json.refresh_token === "string" && json.refresh_token.trim().length > 0
+      ? json.refresh_token.trim()
+      : undefined;
+  const expiresIn = typeof json.expires_in === "number" && Number.isFinite(json.expires_in) ? json.expires_in : undefined;
   const scope = typeof json.scope === "string" ? json.scope.split(/\s+/).filter(Boolean) : undefined;
   const accountId = parseChatGptAccountId(typeof json.id_token === "string" ? json.id_token : undefined);
+  const effectiveAuthMode = resultAuthMode ?? (typeof json.key === "string" && typeof json.access_token !== "string" ? "apiKey" : "oauth");
   return {
-    accessToken: new RedactedSecret(accessToken, "oauth-access"),
+    accessToken: new RedactedSecret(accessToken, effectiveAuthMode === "apiKey" ? "oauth-apiKey" : "oauth-access"),
     ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "oauth-refresh") } : {}),
     ...(expiresIn !== undefined ? { expiresAt: now() + expiresIn * 1000 } : {}),
     ...(scope !== undefined ? { scopes: scope } : {}),
-    ...(accountId !== undefined ? { accountId } : {})
+    ...(accountId !== undefined ? { accountId } : {}),
+    authMode: effectiveAuthMode
   };
 }
 
@@ -284,13 +699,21 @@ async function startLoopbackServer(host: string, port = 0): Promise<{ server: Se
 function waitForCallback(server: Server, timeoutMs: number, callbackPath = "/callback"): Promise<{ code: string; state: string }> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`));
+      reject(new OAuthError(`timed out waiting for the browser callback after ${Math.round(timeoutMs / 1000)}s.`, 408));
     }, timeoutMs);
     server.on("request", (req, res) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== callbackPath) {
         res.writeHead(404);
         res.end();
+        return;
+      }
+      const errParam = url.searchParams.get("error");
+      if (errParam) {
+        res.writeHead(400, { "content-type": "text/html" });
+        res.end("<html><body><h3>Authorization cancelled.</h3><p>You can close this tab and return to your terminal.</p></body></html>");
+        clearTimeout(timer);
+        reject(new OAuthError(`authorization failed: ${errParam}`, 403));
         return;
       }
       const code = url.searchParams.get("code") ?? "";

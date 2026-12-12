@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/deploy/memory-operations-recovery.md": {
       "packages/cli/src/chat/agent-runtime.ts:912": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
-      "packages/cli/src/memory-command.ts:141-143": [{ "text": "/**", "sha": "c35fd13a1e40" }],
-      "packages/cli/src/memory-command.ts:992-1004": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:1027-1039": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:142-144": [{ "text": "/**", "sha": "c35fd13a1e40" }],
       "packages/core/src/sqlite.ts:2295-2300": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "c2c0ce1ced44" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "3415a1cbdde6" }],
       "packages/memory/src/event-log/event-log.ts:373": [{ "text": "return this.promotionIdFor(eventId) !== undefined ? \"durable\" : \"unverified\";", "sha": "e3428451d52c" }],

@@ -426,7 +426,7 @@ From the command line, `omega memory lessons plan` shows the plan and `omega mem
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-operational-lesson-sweep.ts:81-214`, `packages/memory/src/memory-operational-provenance.ts:26-55`, `packages/memory/src/memory-record-authorship.ts:3-10`. The commands: `packages/cli/src/memory-command.ts:919-981`.
+`packages/memory/src/memory-operational-lesson-sweep.ts:81-214`, `packages/memory/src/memory-operational-provenance.ts:26-55`, `packages/memory/src/memory-record-authorship.ts:3-10`. The commands: `packages/cli/src/memory-command.ts:954-1016`.
 
 </details>
 

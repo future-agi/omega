@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
-      "packages/cli/src/chat-command.ts:1028": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
+      "packages/cli/src/chat-command.ts:1038": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
       "packages/cli/src/chat/approval-gate.ts:1345-1346": [{ "text": "const title = request.annotations?.title;", "sha": "3899ef2b634e" }],
       "packages/cli/src/chat/approval-gate.ts:326-337": [{ "text": "if (unknownRun !== undefined) {", "sha": "e538e0813f6a" }],
       "packages/cli/src/chat/approval-gate.ts:412-422": [{ "text": "? `Orchestration script approved by the operator: sha256 ${card.scriptSha256}.`", "sha": "5708132d9fc7" }],
@@ -11,8 +11,8 @@
       "packages/cli/src/chat/learned-skills-loader.ts:127-232": [{ "text": "export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Promise<LearnedSkillSet> {", "sha": "f6b825116396" }],
       "packages/cli/src/chat/learned-skills-loader.ts:416-644": [{ "text": "export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): string {", "sha": "b42eef9747a6" }],
       "packages/cli/src/chat/learned-skills-loader.ts:660-697": [{ "text": "export async function applyLearnedSkillsToRunSpec(agent: AgentSpec, tools: ToolRegistry, options: RunSpecLearnedSkillsOptions): Promise<AgentSpec> {", "sha": "01563860ef8f" }],
-      "packages/cli/src/chat/tui/live-controller.ts:5600": [{ "text": "fixes: startup.actionable.fixes.map((fix) => (fix.label.length > 0 ? `${fix.label}: ${fix.text}` : fix.text)),", "sha": "22152d602833" }],
-      "packages/cli/src/cli-main.ts:1392": [{ "text": "if (command === \"sandbox\") {", "sha": "c536f9ee4c54" }],
+      "packages/cli/src/chat/tui/live-controller.ts:5610": [{ "text": "fixes: startup.actionable.fixes.map((fix) => (fix.label.length > 0 ? `${fix.label}: ${fix.text}` : fix.text)),", "sha": "22152d602833" }],
+      "packages/cli/src/cli-main.ts:1413": [{ "text": "if (command === \"sandbox\") {", "sha": "c536f9ee4c54" }],
       "packages/cli/src/learn-loop-command.ts:179-246": [{ "text": "function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | { readonly error: string } {", "sha": "417f7495b7a8" }],
       "packages/cli/src/learn-loop-command.ts:89-167": [{ "text": "if (args.includes(\"--dry-run\")) {", "sha": "8ba45fdfba41" }],
       "packages/cli/src/learn-loop-evaluation.ts:143-149": [{ "text": "if (examples === 0) {", "sha": "f47b28a8c0af" }],

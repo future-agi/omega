@@ -27,7 +27,7 @@ export type VendorArgument =
  * that happens to spell a vendor alias (`--key claude-…`) would select the vendor it spells.
  * Keep in sync with the flags `auth-command.ts` reads via `valueAfter`.
  */
-export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model"];
+export const VENDOR_ARGUMENT_VALUE_FLAGS: readonly string[] = ["--key", "--vendor", "--model", "--enterprise-url", "--client-id"];
 
 /** Every token a user may legitimately type to name a vendor: ids first, then aliases. */
 export function knownVendorTokens(): readonly string[] {

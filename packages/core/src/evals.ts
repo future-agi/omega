@@ -782,16 +782,19 @@ export async function evaluateJudgeAsync(
         ? providerModel.trim()
         : model;
   const usage = response.usage;
+  const providerMatchesActual =
+    actualModel === provider.id ||
+    (typeof providerModel === "string" && providerModel.trim() === actualModel);
   const price =
     modelListPrice(actualModel) ??
-    modelListPrice(provider.id) ??
     (!actualModel.includes(":")
       ? (modelListPrice(`openai:${actualModel}`) ??
           modelListPrice(`anthropic:${actualModel}`) ??
           modelListPrice(`google:${actualModel}`) ??
           modelListPrice(`deepseek:${actualModel}`) ??
           modelListPrice(`openrouter:${actualModel}`))
-      : undefined);
+      : undefined) ??
+    (providerMatchesActual ? modelListPrice(provider.id) : undefined);
   const estimatedCostUsd =
     usage !== undefined && price !== undefined
       ? Number(

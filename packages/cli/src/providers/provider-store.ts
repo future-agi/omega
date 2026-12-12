@@ -64,8 +64,12 @@ export interface AddAccountInput {
   readonly makeDefault?: boolean;
 }
 
-/** Absolute path to `providers.json` under the (profile-scoped) Connect home. */
+/** Absolute path to `providers.json` under the (profile-scoped) Connect home, or `OMEGA_PROVIDERS_FILE` when set. */
 export function providerStorePath(env: NodeJS.ProcessEnv = process.env): string {
+  const explicit = env["OMEGA_PROVIDERS_FILE"]?.trim();
+  if (explicit !== undefined && explicit.length > 0) {
+    return path.resolve(explicit);
+  }
   return path.join(connectHomeDir(env), STORE_FILE);
 }
 
@@ -74,7 +78,11 @@ interface OnDiskConfig {
   readonly accounts: readonly ProviderAccount[];
   readonly defaults: Record<string, string>;
   readonly secrets: Record<string, OnDiskSecret>;
+  /** Preserved unknown top-level fields (including custom OpenAI-compatible `providers` endpoint definitions). */
+  readonly extraFields: Record<string, unknown>;
 }
+
+const KNOWN_NATIVE_KEYS = new Set(["version", "accounts", "defaults", "secrets"]);
 
 export class OmegaProviderStore {
   readonly dir: string;
@@ -85,9 +93,14 @@ export class OmegaProviderStore {
 
   constructor(options: { env?: NodeJS.ProcessEnv; dir?: string; connectStore?: OmegaConnectStore } = {}) {
     this.env = options.env ?? process.env;
-    this.dir = options.dir ?? connectHomeDir(this.env);
-    this.file = path.join(this.dir, STORE_FILE);
-    this.lockFile = path.join(this.dir, LOCK_FILE);
+    if (options.dir !== undefined) {
+      this.dir = options.dir;
+      this.file = path.join(this.dir, STORE_FILE);
+    } else {
+      this.file = providerStorePath(this.env);
+      this.dir = path.dirname(this.file);
+    }
+    this.lockFile = `${this.file}.lock`;
     this.connectStore =
       options.connectStore ??
       new OmegaConnectStore({ ...(options.dir !== undefined ? { dir: options.dir } : { env: this.env }) });
@@ -164,7 +177,8 @@ export class OmegaProviderStore {
         version: PROVIDER_STORE_VERSION,
         accounts: [...current.accounts, account],
         defaults,
-        secrets: { ...current.secrets, [id]: materialToDisk(input.material) }
+        secrets: { ...current.secrets, [id]: materialToDisk(input.material) },
+        extraFields: current.extraFields
       });
       return account;
     });
@@ -185,7 +199,8 @@ export class OmegaProviderStore {
         version: PROVIDER_STORE_VERSION,
         accounts: current.accounts.filter((account) => account.id !== accountId),
         defaults,
-        secrets
+        secrets,
+        extraFields: current.extraFields
       });
       return true;
     });
@@ -229,26 +244,60 @@ export class OmegaProviderStore {
       raw = await readFile(this.file, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return { version: PROVIDER_STORE_VERSION, accounts: [], defaults: {}, secrets: {} };
+        return { version: PROVIDER_STORE_VERSION, accounts: [], defaults: {}, secrets: {}, extraFields: {} };
       }
       throw error;
     }
-    const parsed = JSON.parse(raw) as Partial<OnDiskConfig>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const extraFields: Record<string, unknown> = {};
+    if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [key, value] of Object.entries(parsed)) {
+        if (!KNOWN_NATIVE_KEYS.has(key)) {
+          extraFields[key] = value;
+        }
+      }
+    }
+    const typed = parsed as Partial<OnDiskConfig>;
     return {
-      version: typeof parsed.version === "number" ? parsed.version : PROVIDER_STORE_VERSION,
-      accounts: Array.isArray(parsed.accounts) ? withCurrentHints(parsed.accounts, parsed.secrets ?? {}) : [], // RL 1765(c): hints re-derived
-      defaults: parsed.defaults ?? {},
-      secrets: parsed.secrets ?? {}
+      version: typeof typed.version === "number" ? typed.version : PROVIDER_STORE_VERSION,
+      accounts: Array.isArray(typed.accounts) ? withCurrentHints(typed.accounts, typed.secrets ?? {}) : [], // RL 1765(c): hints re-derived
+      defaults: typed.defaults ?? {},
+      secrets: typed.secrets ?? {},
+      extraFields
     };
   }
 
   private async writeNative(config: OnDiskConfig): Promise<void> {
     await mkdir(this.dir, { recursive: true, mode: DIR_MODE });
     await chmod(this.dir, DIR_MODE).catch(() => undefined);
+    // Keep a mode-0600 backup before overwriting an existing file so custom endpoints are never lost.
+    try {
+      const existing = await readFile(this.file, "utf8");
+      if (existing.trim().length > 0) {
+        const bakTmp = `${this.file}.bak.tmp-${process.pid.toString(36)}`;
+        const bakHandle = await open(bakTmp, "wx", FILE_MODE);
+        try {
+          await bakHandle.writeFile(existing, "utf8");
+        } finally {
+          await bakHandle.close();
+        }
+        await rename(bakTmp, `${this.file}.bak`);
+        await chmod(`${this.file}.bak`, FILE_MODE).catch(() => undefined);
+      }
+    } catch {
+      // No prior file or best-effort backup skipped.
+    }
+    const serialized: Record<string, unknown> = {
+      ...config.extraFields,
+      version: config.version,
+      accounts: config.accounts,
+      defaults: config.defaults,
+      secrets: config.secrets
+    };
     const tmp = `${this.file}.tmp-${process.pid.toString(36)}`;
     const handle = await open(tmp, "wx", FILE_MODE);
     try {
-      await handle.writeFile(`${JSON.stringify(config, null, 2)}\n`, "utf8");
+      await handle.writeFile(`${JSON.stringify(serialized, null, 2)}\n`, "utf8");
     } finally {
       await handle.close();
     }
