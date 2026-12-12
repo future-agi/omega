@@ -72,7 +72,7 @@ afterEach(async () => {
 describe("secrets never reach the collector", () => {
   for (const [name, secret] of Object.entries(SECRETS)) {
     it(`a ${name} credential planted in every content and free-text field is absent from the wire`, async () => {
-      const exporter = new FutureAgiTraceExporter({ endpoint: url, apiKey: "k", secretKey: "s" });
+      const exporter = new FutureAgiTraceExporter({ endpoint: url, apiKey: "k", secretKey: "s", captureContent: true });
       await exporter.export(runWith(secret));
       exporter.close();
       expect(bodies).toHaveLength(1);

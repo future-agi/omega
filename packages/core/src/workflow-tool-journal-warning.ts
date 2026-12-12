@@ -3,7 +3,7 @@
 const WARNED = Symbol.for("omega.workflowToolJournalWarned");
 
 /** Where the docs explain the warning and the two ways to act on it. */
-export const WORKFLOW_TOOL_JOURNAL_DOCS = "https://docs.futureagi.com/docs/omega/orchestration/workflows#pause-inside-a-tool-step";
+export const WORKFLOW_TOOL_JOURNAL_DOCS = "https://docs.futureagi.com/docs/omega/orchestration/workflows-execution#pause-inside-a-tool-step";
 
 /**
  * Warns once per process, without any value, that tool calls re-run on resume, and says what to do (code

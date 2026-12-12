@@ -155,6 +155,7 @@ describe("keys set: every run is traced", () => {
   it("POSTs the run to /tracer/v1/traces with the key headers, the project resource and traceAI spans", async () => {
     recorder = await recordingServer();
     setKeys(recorder.baseUrl);
+    process.env.OMEGA_FI_CAPTURE_CONTENT = "true";
     const { model, desk } = orderDesk();
     const local = new InMemoryTraceSink();
     await runAgent(desk, "Where is order A-1042?", { providers: [model], trace: local });

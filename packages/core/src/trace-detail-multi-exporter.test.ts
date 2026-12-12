@@ -85,8 +85,8 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
   it("sends prompts, replies, tool content and the same project to two sequential exporters", async () => {
     const a = recordingFetch();
     const b = recordingFetch();
-    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: a.fetch });
-    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch });
+    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: a.fetch });
+    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: b.fetch });
     try {
       const local = new InMemoryTraceSink();
       for (const event of oneRun()) local.record(event);
@@ -111,8 +111,8 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
     const gate = new Promise<void>((resolve) => { resume = resolve; });
     const a = recordingFetch(gate);
     const b = recordingFetch();
-    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: a.fetch });
-    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch });
+    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: a.fetch });
+    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: b.fetch });
     const events = oneRun();
     const pending = first.export(events);
     try {
@@ -132,9 +132,9 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
     const a = recordingFetch();
     const b = recordingFetch();
     const c = recordingFetch();
-    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: a.fetch });
-    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch });
-    const third = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: c.fetch });
+    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: a.fetch });
+    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: b.fetch });
+    const third = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: c.fetch });
     try {
       const events = oneRun();
       await first.export(events);
@@ -156,8 +156,8 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
   it("keeps already shared content when both exporters close before sending", async () => {
     const a = recordingFetch();
     const b = recordingFetch();
-    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: a.fetch });
-    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch });
+    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: a.fetch });
+    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: b.fetch });
     try {
       const events = oneRun();
       first.close();
@@ -176,10 +176,10 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
   it("shares existing details with a destination registered before the first release", async () => {
     const a = recordingFetch();
     const b = recordingFetch();
-    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: a.fetch });
+    const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: a.fetch });
     try {
       const events = oneRun();
-      const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch });
+      const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: b.fetch });
       try {
         await first.export(events);
         first.close();
@@ -198,7 +198,7 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
     const a = recordingFetch();
     const b = recordingFetch();
     const first = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: a.fetch, captureContent: false });
-    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch });
+    const second = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: b.fetch, captureContent: true });
     try {
       const events = oneRun();
       await first.export(events);
@@ -220,13 +220,14 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
     const automatic = recordingFetch();
     const explicit = recordingFetch();
     vi.spyOn(globalThis, "fetch").mockImplementation(automatic.fetch);
-    const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: explicit.fetch });
+    const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: explicit.fetch });
     const local = new InMemoryTraceSink();
     const attached = attachFutureAgiTracing(local, {
       FI_API_KEY: SYNTHETIC_KEYS.apiKey,
       FI_SECRET_KEY: SYNTHETIC_KEYS.secretKey,
       FI_BASE_URL: "https://automatic.trace.test",
-      OMEGA_FI_TRACING: "on"
+      OMEGA_FI_TRACING: "on",
+      OMEGA_FI_CAPTURE_CONTENT: "on"
     });
     try {
       const events = oneRun();
@@ -249,8 +250,8 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const automatic = recordingFetch();
     const explicit = recordingFetch();
-    const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: explicit.fetch });
-    const sink = new FutureAgiTraceSink({ ...SYNTHETIC_KEYS, fetch: automatic.fetch, flushOnExit: false, maxQueue: 1 });
+    const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: explicit.fetch });
+    const sink = new FutureAgiTraceSink({ ...SYNTHETIC_KEYS, captureContent: true, fetch: automatic.fetch, flushOnExit: false, maxQueue: 1 });
     try {
       const events = oneRun();
       sink.record(events[0]!);
@@ -271,7 +272,7 @@ describe("W4-A09-4: shared trace detail survives independent exporters", () => {
 
   it("still releases exclusively consumed details without putting them on trace events", async () => {
     const destination = recordingFetch();
-    const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, fetch: destination.fetch });
+    const exporter = new FutureAgiTraceExporter({ ...SYNTHETIC_KEYS, endpoint: ENDPOINT, captureContent: true, fetch: destination.fetch });
     try {
       const events = oneRun();
       const before = JSON.stringify(events);
