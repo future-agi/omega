@@ -243,7 +243,7 @@ test("OMEGA_MODEL_BASE_URL and OMEGA_MODEL point the recipe at your own server",
     const env = { ...process.env, OMEGA_MODEL_BASE_URL: server.baseUrl, OMEGA_MODEL: "qwen2.5-7b-instruct", OMEGA_MODEL_API_KEY: "sk-mine" };
     const run = await runNode([RECIPE], { env });
     assert.equal(run.status, 0, run.stderr);
-    assert.match(run.stdout, new RegExp(`^endpoint: ${server.baseUrl.replace(/[.]/g, "\\.")}$`, "m"));
+    assert.ok(run.stdout.split(/\r?\n/).includes(`endpoint: ${server.baseUrl}`), `expected endpoint line for ${server.baseUrl}`);
     assert.match(run.stdout, /^answer: Order A-1001 has shipped and should arrive by 2026-09-26\.$/m);
     assert.deepEqual(server.requests.map((request) => [request.body.model, request.headers.authorization]), [
       ["qwen2.5-7b-instruct", "Bearer sk-mine"],

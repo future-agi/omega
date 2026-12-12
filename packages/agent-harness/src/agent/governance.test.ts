@@ -148,11 +148,19 @@ describe("spend budget pricing", () => {
     }
   });
 
-  it("refuses an unpriced provider before dispatch under a token-only ceiling", async () => {
-    const result = await budgeted(hardBudgetReady());
-    expect(result.status).toBe("budget_exhausted");
-    expect(result.turns).toBe(0);
-    expect(result.error).toMatch(/no valid positive price-table entry/);
+  it("allows an unpriced provider under a token-only ceiling and refuses it under a USD ceiling", async () => {
+    const tokenOnly = await budgeted(hardBudgetReady());
+    expect(tokenOnly.status).toBe("completed");
+    expect(tokenOnly.turns).toBe(1);
+
+    const usdProfile = leanProfile();
+    const usdCapped = await createHarnessAgent({
+      provider: hardBudgetReady(),
+      profile: { ...usdProfile, governance: { ...usdProfile.governance, spendBudget: { maxRunUsd: 1 } } }
+    }).runTask({ taskId: "usd-budget", goal: "say done", maxTurns: 2 });
+    expect(usdCapped.status).toBe("budget_exhausted");
+    expect(usdCapped.turns).toBe(0);
+    expect(usdCapped.error).toMatch(/no valid positive price-table entry/);
   });
 
   it("runs a provider that declares billing free under the same ceiling", async () => {

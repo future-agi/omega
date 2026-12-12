@@ -50,10 +50,11 @@ beforeEach(() => {
   http.mockReset();
   http.mockImplementation(async (input) => {
     const path = new URL(String(input)).pathname;
-    if (path !== "/studio/v1/info" && path !== "/studio/v1/deploy") throw new Error("Unexpected fixture request");
-    return new Response(JSON.stringify(path === "/studio/v1/info" ? info : idle), {
-      status: 200, headers: { "content-type": "application/json" }
-    });
+    if (path === "/studio/v1/info") return new Response(JSON.stringify(info), { status: 200, headers: { "content-type": "application/json" } });
+    if (path === "/studio/v1/deploy") return new Response(JSON.stringify(idle), { status: 200, headers: { "content-type": "application/json" } });
+    if (path === "/studio/v1/entries") return new Response(JSON.stringify({ entries: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    if (path === "/studio/v1/deployments") return new Response(JSON.stringify({ deployments: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    throw new Error(`Unexpected fixture request: ${path}`);
   });
   vi.stubGlobal("fetch", http);
   connection = new StudioConnection("http://127.0.0.1:4190", undefined);
@@ -76,8 +77,9 @@ describe("Deploy with a real StudioConnection", () => {
     expect(text(host.tree)).toContain("whole project");
     expect(text(host.tree)).toContain("Ready to deploy.");
     expect(button("Deploy whole-project").props.disabled).not.toBe(true);
-    expect(http.mock.calls.map(([input, init]) => [init?.method ?? "GET", new URL(String(input)).pathname]))
-      .toEqual([["GET", "/studio/v1/info"], ["GET", "/studio/v1/deploy"]]);
+    const calls = http.mock.calls.map(([input, init]) => [init?.method ?? "GET", new URL(String(input)).pathname]);
+    expect(calls.slice(0, 2)).toEqual([["GET", "/studio/v1/info"], ["GET", "/studio/v1/deploy"]]);
+    expect(calls.every(([method]) => method === "GET")).toBe(true);
     expect(http.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   });
 

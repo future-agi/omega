@@ -57,7 +57,7 @@ test("Slack: a retry, the bot's own message, a stranger and a stale signature ne
   assert.deepEqual(got["slack stale timestamp"], { status: 401, body: { ok: false, reason: "invalid_signature" } });
 
   assert.equal(model.calls, 2); // one Slack DM + one WhatsApp text, nothing else
-  assert.equal(sent.filter((call) => call.url.includes("slack.com")).length, 1);
+  assert.equal(sent.filter((call) => { const h = new URL(call.url).hostname; return h === "slack.com" || h.endsWith(".slack.com"); }).length, 1);
   assert.ok(!JSON.stringify(sent).includes("prod access"));
   assert.deepEqual(events.filter((event) => event.platform === "slack").map((event) => `${event.kind}:${event.userId}`), [
     "received:U0ALICE",

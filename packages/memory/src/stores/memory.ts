@@ -11722,7 +11722,7 @@ function searchMemoryRecordsWithSidecars(
 type DeferredSessionSummary = { append: ((rows: MemorySearchResult[], limit: number) => void) | undefined };
 
 function applyImplicitSupersessionRanking(rows: MemorySearchResult[], query: MemoryQuery): MemorySearchResult[] {
-  if (rows.length < 2 || ownField(query, "asOf") !== undefined) return rows;
+  if (rows.length < 2 || ownField(query, "asOf") !== undefined || rows.some((row) => ownField(row.record.metadata ?? {}, "fact") !== undefined || row.dialogueGroup !== undefined)) return rows;
   const findings = detectPlainLanguageContradictions(rows.map((row) => row.record));
   const supersessions = findings.filter((finding) => finding.kind === "supersession");
   if (supersessions.length === 0) return rows;
