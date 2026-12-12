@@ -725,7 +725,19 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
 
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
-    await resolved.provider.generate({ messages: [{ role: "user", content: "hi" }] });
+    await resolved.provider.generate({
+      agent: {
+        id: "agent_xai_oauth_test",
+        name: "xAI OAuth Test",
+        instructions: "Answer.",
+        model: resolved.model,
+        sandbox: { mode: "none" }
+      },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+      maxOutputTokens: 64
+    });
     expect(authHeaders).toEqual(["Bearer xai-fresh-access-3333"]);
     const updated = (await store.load()).credentials.xai;
     expect(updated?.secret.reveal()).toBe("xai-fresh-access-3333");
