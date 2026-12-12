@@ -131,6 +131,10 @@ export async function experimentCommand(
   }
 
   const runArgs = args.slice(1);
+  if (hasFlag(runArgs, "--help") || hasFlag(runArgs, "-h")) {
+    out.write(renderHelp() + "\n");
+    return 0;
+  }
   const json = hasFlag(runArgs, "--json");
 
   // --- Required: --goal ---

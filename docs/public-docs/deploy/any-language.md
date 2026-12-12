@@ -324,7 +324,7 @@ Keep full process logs private when diagnosing a load error. The single-line dia
 <summary>Source</summary>
 
 - Entry load-error mapping: `packages/studio-adapter-bridge/src/kind.ts:92-101`; startup failures are bound in the protocol section.
-- Candidate removal, restoration attempt and entry check: `packages/agent-server/src/deploy/local-docker.ts:1945-2032`; `packages/agent-server/src/deploy/local-docker.ts:2973-2992`.
+- Candidate removal, restoration attempt and entry check: `packages/agent-server/src/deploy/local-docker.ts:1935-2022`; `packages/agent-server/src/deploy/local-docker.ts:2841-2860`.
 - Failing import and two-agent command: `packages/studio-adapter-bridge/fixtures/pydantic-ai-two-agents/billing_agent.py:1-6`; `packages/studio-adapter-bridge/fixtures/pydantic-ai-two-agents/omega.studio.json:1-12`.
 - The sample's restoration assertions are included in the acceptance driver bound above; they do not certify other failure cases.
 

@@ -15,7 +15,7 @@
       "packages/core/src/models.ts:7053-7055": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],
       "packages/core/src/models.ts:7057-7058": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/models.ts:9811-9815": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
-      "packages/core/src/spend-budget.ts:1016-1024": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
+      "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/spend-budget.ts:667-673": [{ "text": "function resolveModelPrice(", "sha": "b0ba7c785d36" }]
     }

@@ -137,7 +137,7 @@ A successful result goes into the tool message as it is, after the tool's projec
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:557-575`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-194`), called from `packages/cli/src/cli-main.ts:1482` and `packages/cli/src/cli-main.ts:5766`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:605-623`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-194`), called from `packages/cli/src/cli-main.ts:1482` and `packages/cli/src/cli-main.ts:5766`.
 
 </details>
 

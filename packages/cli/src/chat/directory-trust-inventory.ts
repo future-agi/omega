@@ -26,11 +26,12 @@
  * rule pattern leaves this module. Each name is cut to printable characters before it reaches a terminal, since a
  * folder or server name is text the repository chose.
  */
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { approvalRulesPath, loadApprovalRules } from "./approval-rules.js";
 import { pickChatConfig, projectChatConfigPath, readJsonFileSafely, type ChatConfig } from "./config.js";
 import { discoverInstructionFiles } from "./project-instructions.js";
+import { parseLifecycleHooksConfig } from "./lifecycle-hooks.js";
 import { listWithheldProjectSkillFiles } from "./skill-files.js";
 import { discoverExtensionCommands } from "../chat-slash-registry.js";
 import { readChatForgedToolNames, resolveChatForgedToolStorePath } from "./chat-forge-wiring.js";
@@ -69,8 +70,48 @@ const MAX_ITEM_CHARS = 64;
 export const TRUST_INVENTORY_MCP_NOTE = "declared here; Omega starts MCP servers from your user config only";
 /** The note on the tools group where the folder runs reduced: the agent and workflow loaders read nothing there. */
 export const TRUST_INVENTORY_REDUCED_TOOLS_NOTE = "this folder runs reduced, so its workspace agents and saved workflows are not read or listed";
-/** The note on the hooks group: there is no project hook loader. */
-export const TRUST_INVENTORY_HOOKS_NOTE = "Omega reads no hooks from a folder";
+/** The note on the hooks group when no project hooks exist in `.omega/hooks.json`. */
+export const TRUST_INVENTORY_HOOKS_NOTE = "no workspace hooks configured in .omega/hooks.json";
+/** The note on the hooks group when `.omega/hooks.json` declares lifecycle hooks that will run after trust. */
+export const TRUST_INVENTORY_HOOKS_ACTIVE_NOTE = "workspace hooks in .omega/hooks.json execute after you trust this folder";
+
+function inspectProjectHooksForTrustInventory(workspaceRoot: string): { readonly items: readonly string[]; readonly note: string } {
+  const hooksFile = path.join(workspaceRoot, ".omega", "hooks.json");
+  if (!safely(() => existsSync(hooksFile), false)) {
+    return { items: [], note: TRUST_INVENTORY_HOOKS_NOTE };
+  }
+  try {
+    const resolvedRoot = realpathSync(workspaceRoot);
+    const stat = lstatSync(hooksFile);
+    if (!stat.isFile() && !stat.isSymbolicLink()) {
+      return { items: [".omega/hooks.json (invalid)"], note: "workspace .omega/hooks.json is not a regular file (ignored)" };
+    }
+    const resolvedHooks = realpathSync(hooksFile);
+    if (resolvedHooks !== resolvedRoot && !resolvedHooks.startsWith(`${resolvedRoot}${path.sep}`)) {
+      return { items: [".omega/hooks.json (outside workspace)"], note: "workspace .omega/hooks.json resolves outside this folder (refused)" };
+    }
+    const raw = JSON.parse(readFileSync(resolvedHooks, "utf8")) as unknown;
+    const parsed = parseLifecycleHooksConfig(raw);
+    if (!parsed.ok) {
+      return {
+        items: [".omega/hooks.json (invalid)"],
+        note: `workspace .omega/hooks.json has validation errors and will be ignored (${parsed.errors[0] ?? "invalid config"})`
+      };
+    }
+    const items: string[] = [];
+    for (const [eventName, entries] of parsed.hooksByEvent.entries()) {
+      if (entries.length > 0) {
+        items.push(`.omega/hooks.json ${eventName} (${entries.length})`);
+      }
+    }
+    if (items.length === 0) {
+      return { items: [], note: TRUST_INVENTORY_HOOKS_NOTE };
+    }
+    return { items, note: TRUST_INVENTORY_HOOKS_ACTIVE_NOTE };
+  } catch {
+    return { items: [".omega/hooks.json (unreadable)"], note: "workspace .omega/hooks.json could not be parsed (ignored)" };
+  }
+}
 
 /**
  * The project chat config keys that ask to loosen a user setting; `mergeChatConfigs` floors each one: a user
@@ -132,11 +173,13 @@ export async function buildDirectoryTrustInventory(input: {
   const schedules = resolveScheduledTaskStorePath(workspaceRoot);
   if (safely(() => existsSync(schedules), false)) tools.push(`scheduled tasks (${relativeTo(workspaceRoot, schedules)})`);
 
+  const hooksInventory = inspectProjectHooksForTrustInventory(workspaceRoot);
+
   const groups: DirectoryTrustInventoryGroup[] = [
     group("instructions", "instruction files", instructions),
     group("skills", "skills", skills),
     group("mcpServers", "MCP servers", mcpServers, mcpServers.length > 0 ? TRUST_INVENTORY_MCP_NOTE : undefined),
-    group("hooks", "hooks", [], TRUST_INVENTORY_HOOKS_NOTE),
+    group("hooks", "hooks", hooksInventory.items, hooksInventory.note),
     group("approvalSettings", "approval settings", approvalSettings, approvalNote),
     group("tools", "agents, commands and tools", tools, agentsRead ? undefined : TRUST_INVENTORY_REDUCED_TOOLS_NOTE)
   ];

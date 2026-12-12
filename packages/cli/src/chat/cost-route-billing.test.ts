@@ -30,6 +30,7 @@ import { InMemoryDurableRunStore, InMemoryMemoryStore, type ModelProvider } from
 import { resolveBackendProvider } from "../backend-provider.js";
 import { chatCommand } from "../chat-command.js";
 import { resolveConnectBackend, UNUSED_CLAUDE_TOKEN_REASON } from "../connect/backend.js";
+import { routeBilling } from "../providers/resolve-selection.js";
 import { createGatewayChatProvider, gatewayTurnCost, withGatewayRunBilling } from "./gateway-billed-cost.js";
 import { OmegaConnectStore, type ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
@@ -186,23 +187,23 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
     expect(output).not.toContain(OAUTH);
   }, 120_000);
 
-  it("a stored Claude subscription token is refused before any turn; an API key on the same route keeps its price", async () => {
+  it("a stored Anthropic OAuth credential resolves as a plan-billed route; an API key on the same route keeps its price", async () => {
     const hosts: string[] = [];
     const dir = path.join(DIR, "connect-oauth-anthropic-claude-opus-4-8");
     const store = new OmegaConnectStore({ dir, env: {} as NodeJS.ProcessEnv });
     await store.setCredential({ vendor: "anthropic", authMode: "oauth", secret: new RedactedSecret(OAUTH, "anthropic-oauth"), source: "login" });
-    const refused = await resolveConnectBackend({
+    const oauthResolved = await resolveConnectBackend({
       vendor: "anthropic",
       model: "claude-opus-4-8",
       store,
       env: { HOME: DIR, OMEGA_HOME: dir, CODEX_HOME: path.join(DIR, "codex-empty") } as NodeJS.ProcessEnv,
       fetch: scripted(hosts),
     });
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.reason).toBe(UNUSED_CLAUDE_TOKEN_REASON);
-    expect(hosts).toEqual([]);
-    expect(JSON.stringify(refused)).not.toContain(OAUTH);
+    expect(oauthResolved.ok).toBe(true);
+    if (!oauthResolved.ok) return;
+    expect(oauthResolved.authMode).toBe("oauth");
+    expect(routeBilling(oauthResolved.provider.route)).toBe("plan");
+    expect(JSON.stringify(oauthResolved)).not.toContain(OAUTH);
 
     // Control: the same route and model with an API key is billed per token, at Anthropic's list price.
     const keyed = await apiKeyProvider("anthropic", "ANTHROPIC_API_KEY", "claude-opus-4-8", []);

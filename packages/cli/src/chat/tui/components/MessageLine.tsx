@@ -364,9 +364,13 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
     // `/diff` view only. A shell that PRINTS a diff (`npm test && printf '--- final diff ---' && git diff`)
     // edited nothing: its card stays command output, with any real diff in it tinted below.
     const asDiff = statusBoard.length === 0 && !failed && isFileChangeDiffTool(message.tool.name) && looksLikeDiff(rawOutput);
-    // Clean diff path (ST12): summary header + gutter-numbered ± body with the git-meta noise stripped.
-    const diffOutput = verboseCard ? rawOutput : compactToolBody(rawOutput);
-    const diff = asDiff ? prepareToolDiff(diffOutput, outputMax) : undefined;
+    // Compute diff summary and row budget over the full diff so file lists, +/- totals, and omitted
+    // line counts stay accurate on multi-file or >4,000-char diffs; prepareToolDiff bounds displayed rows.
+    const fullDiffOutput = asDiff
+      ? (looksLikeDiff(rawReceipt) && rawReceipt.length > rawOutput.length ? rawReceipt : rawOutput)
+      : "";
+    const diffSummary = asDiff ? summarizeDiff(fullDiffOutput) : undefined;
+    const diff = asDiff ? prepareToolDiff(fullDiffOutput, outputMax) : undefined;
     // WOW-1 — the card body is the RESULT, never Omega's own wire envelope. A JSON-shaped output is
     // reduced to the thing the reader asked for (file text · stdout · a listing · the short summary);
     // plain text, diffs, and status boards are untouched. `/verbose` (outputMax raised) keeps the raw
@@ -424,9 +428,9 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               <Text color={theme.muted} wrap="wrap">{`Next: ${refusal.next}`}</Text>
               <Text color={theme.dim} dimColor>{refusal.code}</Text>
             </Box>
-          ) : diff !== undefined ? (
+          ) : diff !== undefined && diffSummary !== undefined ? (
             <>
-              <DiffSummaryHeader theme={theme} summary={summarizeDiff(diffOutput)} />
+              <DiffSummaryHeader theme={theme} summary={diffSummary} />
               {diff.rows.map((row, j) => (
                 <ToolDiffRow key={j} theme={theme} row={row} gutterWidth={diff.gutterWidth} />
               ))}

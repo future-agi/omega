@@ -467,14 +467,14 @@ describe("the google/vertex endpoint names its service-account path, not an API 
  * Omega never sends one. Picking that account explicitly used to build the Messages provider in bearer mode
  * and send the token; it is now refused before any request, with the two routes named.
  */
-describe("an Anthropic account with OAuth material is refused, never sent", () => {
+describe("an Anthropic account with OAuth material resolves as a plan-billed Messages provider", () => {
   const CLAUDE_TOKEN_FIXTURE = ["sk", "ant", "oat01", "RESOLVESELECTIONFIXTURE"].join("-");
 
-  it("refuses the explicitly selected account before any request, and names the API-key and Claude Code routes", async () => {
+  it("resolves the explicitly selected OAuth account and marks the route plan-billed without leaking the token", async () => {
     const claudeStore = new OmegaProviderStore({ dir: path.join(dir, "claude-oauth"), env: {} });
     const account = await claudeStore.addAccount({
       providerId: "anthropic",
-      label: "legacy claude login",
+      label: "claude pro oauth",
       authMethod: "oauth",
       material: { kind: "oauth", access: new RedactedSecret(CLAUDE_TOKEN_FIXTURE, "o") }
     });
@@ -488,12 +488,10 @@ describe("an Anthropic account with OAuth material is refused, never sent", () =
         return new Response("{}", { status: 200 });
       }) as typeof fetch
     });
-    expect(resolution.ok).toBe(false);
-    if (resolution.ok) return;
-    expect(resolution.code).toBe("no_credential");
-    expect(resolution.message).toContain("omega login claude");
-    expect(resolution.message).toContain("omega code-worker chat --provider claude-code");
-    expect(resolution.message).not.toContain(CLAUDE_TOKEN_FIXTURE);
+    expect(resolution.ok).toBe(true);
+    if (!resolution.ok) return;
+    expect(routeBilling(resolution.provider.route)).toBe("plan");
+    expect(JSON.stringify(resolution.route)).not.toContain(CLAUDE_TOKEN_FIXTURE);
     expect(requests).toBe(0);
   });
 });

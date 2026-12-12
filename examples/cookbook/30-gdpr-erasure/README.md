@@ -271,7 +271,7 @@ The recipe clears the Google credential variables: a delete never embeds, and an
 
 <details><summary>Source</summary>
 
-The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:533-578`. The default store path and `--store`: `packages/cli/src/memory-command.ts:1965-1971`.
+The command, its flags and its JSON output: `packages/cli/src/memory-command.ts:555-600`. The default store path and `--store`: `packages/cli/src/memory-command.ts:1987-1993`.
 
 </details>
 

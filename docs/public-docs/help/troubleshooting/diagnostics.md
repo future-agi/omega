@@ -59,7 +59,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:53-64`, `packages/cli/src/doctor/checks.ts:74-311`, `packages/cli/src/doctor/checks.ts:340-353`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:95-98`, `packages/cli/src/doctor/checks.ts:138-153`). The exit status: `packages/cli/src/doctor/doctor-command.ts:191-203`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/doctor-command.ts:243-247`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-354`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:95-98`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:191-203`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/doctor-command.ts:243-247`.
 
 </details>
 
@@ -94,7 +94,7 @@ $ omega doctor
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/checks.ts:244-281`.
+`packages/cli/src/doctor/checks.ts:245-282`.
 
 </details>
 
@@ -136,7 +136,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:165-189`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:210-224`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:210-224`.
 
 </details>
 
@@ -162,7 +162,7 @@ Each check also carries `label`, `measured`, `expected` and, where one exists, `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/doctor-command.ts:154-162`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/checks.ts:36-50`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:95-97`, `packages/cli/src/doctor/checks.ts:138-153`).
+`packages/cli/src/doctor/doctor-command.ts:154-162`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:95-97`, `packages/cli/src/doctor/checks.ts:139-154`).
 
 </details>
 
@@ -175,7 +175,7 @@ omega auth · store: ~/.omega/connect.json
 ToS acknowledged for subscription/OAuth paths: no
 
   anthropic: apiKey (manual) secret(anthropic-apiKey:…-key)
-  not configured (32): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword
+  not configured (33): openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot
 ```
 
 It lists every vendor the CLI can sign in to. A stored key shows only its last 4 characters, and a key found only in the vendor's variable reads `apiKey (env <VARIABLE>) — not stored; available as a fallback`. `omega run --backend` and `omega chat` read this store. `runAgent` does not: it reads the vendor's variable, such as `ANTHROPIC_API_KEY`.
@@ -184,7 +184,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/auth-command.ts:389-411`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1225-1288`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
+The listing is `packages/cli/src/auth-command.ts:487-509`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1414-1477`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
 
 </details>
 
@@ -206,7 +206,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:388-477`, `packages/cli/src/providers/resolve-selection.ts:63`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:479-488`.
+`packages/cli/src/providers/providers-command.ts:388-479`, `packages/cli/src/providers/resolve-selection.ts:63`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:479-488`.
 
 </details>
 
@@ -457,7 +457,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 [Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1550-1607`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:47-81`; login vendor validation: `packages/cli/src/auth-command.ts:236-276`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:48-83`; login vendor validation: `packages/cli/src/auth-command.ts:316-362`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 
 </details>
 

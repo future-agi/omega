@@ -95,7 +95,7 @@ Nothing applies a proposal (`applied` is `false` for every proposal): copy the w
 
 <details><summary>Source</summary>
 
-The command reads `descriptor.score` and nothing else, and a missing or non-numeric score is 0: `packages/cli/src/experiment-command.ts:55-76`. Its exit codes: `packages/cli/src/experiment-command.ts:274`, and 2 for every input error from `packages/cli/src/experiment-command.ts:137-219`. The winner and the proposal: `packages/core/src/experiment.ts:224-253`.
+The command reads `descriptor.score` and nothing else, and a missing or non-numeric score is 0: `packages/cli/src/experiment-command.ts:55-76`. Its exit codes: `packages/cli/src/experiment-command.ts:278`, and 2 for every input error from `packages/cli/src/experiment-command.ts:141-223`. The winner and the proposal: `packages/core/src/experiment.ts:224-253`.
 
 </details>
 
@@ -326,7 +326,7 @@ Each entry of the variants file, and the baseline file, is an `ExperimentVariant
 
 <details><summary>Source</summary>
 
-`RunExperimentInput` and `ExperimentVariant`: `packages/core/src/experiment.ts:36-45`, `packages/core/src/experiment.ts:139-160`, `packages/core/src/experiment.ts:351-362`. Evaluation order, the synthetic baseline, the tie-break and the strict margin: `packages/core/src/experiment.ts:203-253`. The blocked outcome: `packages/core/src/experiment.ts:186-201`. The command's text output uses `name`: `packages/cli/src/experiment-command.ts:240-259`. The test beside the example also checks that an evaluator that throws rejects the experiment before the baseline is scored, and that a variant's `name` and `metadata` reach the result. `repeats`, its check and the command's `--repeats`: `packages/core/src/experiment.ts:386-409`, `packages/cli/src/experiment-command.ts:165-175`.
+`RunExperimentInput` and `ExperimentVariant`: `packages/core/src/experiment.ts:36-45`, `packages/core/src/experiment.ts:139-160`, `packages/core/src/experiment.ts:351-362`. Evaluation order, the synthetic baseline, the tie-break and the strict margin: `packages/core/src/experiment.ts:203-253`. The blocked outcome: `packages/core/src/experiment.ts:186-201`. The command's text output uses `name`: `packages/cli/src/experiment-command.ts:244-263`. The test beside the example also checks that an evaluator that throws rejects the experiment before the baseline is scored, and that a variant's `name` and `metadata` reach the result. `repeats`, its check and the command's `--repeats`: `packages/core/src/experiment.ts:386-409`, `packages/cli/src/experiment-command.ts:169-179`.
 
 </details>
 

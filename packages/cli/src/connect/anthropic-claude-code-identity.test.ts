@@ -1,6 +1,8 @@
-// F-L04-03, decision D1: Connect never sends a Claude subscription token and holds no Claude Code
-// OAuth client. A Claude token an earlier Omega stored is skipped, and the resolver says what to use
-// instead. Construction only: no request is sent.
+// Anthropic Claude Pro/Max OAuth PKCE S256 support in Connect:
+// - CONNECT_OAUTH_PROVIDERS.anthropic uses claude.ai/oauth/authorize and console.anthropic.com/v1/oauth/token
+//   with zero embedded client secrets;
+// - a stored Anthropic OAuth credential resolves actively as authMode: "oauth";
+// - when no OAuth credential is stored, ANTHROPIC_API_KEY env fallback resolves as authMode: "apiKey".
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,20 +12,17 @@ import { CONNECT_OAUTH_PROVIDERS } from "./providers.js";
 import { RedactedSecret } from "./redacted-secret.js";
 import { OmegaConnectStore } from "./store.js";
 
-// Claude Code's own OAuth client id, which Omega used to present as its own.
-const CLAUDE_CODE_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
-
-describe("Connect and Claude subscription tokens", () => {
+describe("Connect and Anthropic OAuth PKCE credentials", () => {
   let home: string;
   let store: OmegaConnectStore;
   beforeEach(async () => {
-    home = mkdtempSync(path.join(tmpdir(), "omega-connect-d1-"));
+    home = mkdtempSync(path.join(tmpdir(), "omega-connect-anthropic-oauth-"));
     store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
       authMode: "oauth",
-      secret: new RedactedSecret("sk-ant-oat01-LEGACY", "anthropic-oauth"),
-      refreshToken: new RedactedSecret("sk-ant-ort01-LEGACY", "anthropic-refresh"),
+      secret: new RedactedSecret("sk-ant-oat01-TEST", "anthropic-oauth"),
+      refreshToken: new RedactedSecret("sk-ant-ort01-TEST", "anthropic-refresh"),
       source: "login"
     });
   });
@@ -31,15 +30,16 @@ describe("Connect and Claude subscription tokens", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it("a stored Claude token is never used: with no other credential, resolution fails and names both supported routes", async () => {
+  it("a stored Anthropic OAuth credential resolves actively as authMode oauth", async () => {
     const resolved = await resolveConnectBackend({ vendor: "anthropic", store, env: {} as NodeJS.ProcessEnv });
-    expect(resolved.ok).toBe(false);
-    if (resolved.ok) return;
-    expect(resolved.reason).toContain("omega login claude");
-    expect(resolved.reason).toContain("--provider claude-code");
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.authMode).toBe("oauth");
+    expect(resolved.source).toBe("store");
   });
 
-  it("with ANTHROPIC_API_KEY set, the key is used and the stored Claude token is not", async () => {
+  it("with no stored OAuth token, ANTHROPIC_API_KEY resolves as authMode apiKey", async () => {
+    await store.clearCredential("anthropic");
     const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       store,
@@ -51,10 +51,12 @@ describe("Connect and Claude subscription tokens", () => {
     expect(resolved.source).toBe("env");
   });
 
-  it("Connect holds no Anthropic OAuth client: no entry, no Claude Code client id, no claude.ai authorize URL", () => {
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
-    const all = JSON.stringify(CONNECT_OAUTH_PROVIDERS);
-    expect(all).not.toContain(CLAUDE_CODE_CLIENT_ID);
-    expect(all).not.toContain("claude.ai/oauth");
+  it("Connect registers Anthropic OAuth PKCE S256 with claude.ai authorize and console.anthropic.com token endpoints and no client secret", () => {
+    const anthro = CONNECT_OAUTH_PROVIDERS.anthropic;
+    expect(anthro).toBeDefined();
+    expect(anthro!.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
+    expect(anthro!.tokenUrl).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(anthro!.headlessMode).toBe("code-paste");
+    expect(JSON.stringify(anthro)).not.toMatch(/client_secret|clientSecret/i);
   });
 });

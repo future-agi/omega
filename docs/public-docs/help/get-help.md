@@ -34,7 +34,7 @@ In these docs `omega` is the CLI built in your checkout ([Installation](../get-s
 
 <details><summary>Source</summary>
 
-The checks and what each one measures: `packages/cli/src/doctor/checks.ts:74-311`. The report and its exit code: `packages/cli/src/doctor/doctor-command.ts:154-162` and `packages/cli/src/doctor/doctor-command.ts:191-248`. The repair and its conditional `.bak` copy: `packages/cli/src/doctor/fixes.ts:31-51`.
+The checks and what each one measures: `packages/cli/src/doctor/checks.ts:75-312`. The report and its exit code: `packages/cli/src/doctor/doctor-command.ts:154-162` and `packages/cli/src/doctor/doctor-command.ts:191-248`. The repair and its conditional `.bak` copy: `packages/cli/src/doctor/fixes.ts:31-51`.
 
 </details>
 

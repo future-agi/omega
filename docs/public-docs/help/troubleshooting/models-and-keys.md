@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1225-1288`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1422-1429`).
+The order and the message: `packages/cli/src/connect/backend.ts:1414-1477`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1422-1429`).
 
 </details>
 
@@ -323,7 +323,7 @@ The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:321-347`
 ```text
 $ omega run --spec agent.json --input "What is the capital of Portugal?" \
     --backend opneai
-Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai. Known: echo, gateway, vertex, anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword. A vendor Omega routes natively (cohere, bedrock, azure, ...) also needs --model <id>.
+Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai. Known: echo, gateway, vertex, anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen, moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, ollama, lmstudio, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova, aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot. A vendor Omega routes natively (cohere, bedrock, azure, ...) also needs --model <id>.
 (exit status 2)
 ```
 

@@ -116,7 +116,7 @@ test("the login, setup, update and completions commands the CLI page names answe
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const login = omega(["login", "--help"], { cwd: home });
   assert.equal(login.status, 0);
-  assert.match(login.stdout, /omega login \[claude\|anthropic\|openai\] \[--api-key \| --reuse \| --oauth\]/);
+  assert.match(login.stdout, /omega login \[<vendor>\] \[--api-key \| --oauth \| --reuse\]/);
   assert.match(login.stdout, /~\/\.omega\/connect\.json/);
   assert.equal(omega(["setup", "--help"], { cwd: home }).status, 0);
   assert.match(omega(["update", "--help"], { cwd: home }).stdout, /omega update \[--check\] \[--yes\]/);

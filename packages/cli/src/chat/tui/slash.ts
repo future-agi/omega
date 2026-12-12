@@ -70,7 +70,7 @@ export type TuiSlashAction =
   | { readonly kind: "mode"; readonly target?: string }
   | { readonly kind: "browserMode"; readonly target?: "auto" | "approve" | "status" | "toggle" }
   | { readonly kind: "login"; readonly requested?: string }
-  | { readonly kind: "logout" }
+  | { readonly kind: "logout"; readonly requested?: string }
   | { readonly kind: "credits" }
   | { readonly kind: "subscribe" }
   | { readonly kind: "migrate"; readonly argv: readonly string[] }
@@ -155,7 +155,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/mode", summary: "what Omega can do without asking — default | auto-edit | plan | full-access", aliases: ["/permission-mode"] },
   { name: "/browser", summary: "browser autonomy — auto (default) | approve (ask per action) | status" },
   { name: "/login", summary: "connect Future AGI Gateway or an AI provider — sign in or paste a key (also /signin)", aliases: ["/signin"] },
-  { name: "/logout", summary: "sign out of Future AGI AI Gateway and remove local ~/.omega/auth.json" },
+  { name: "/logout", summary: "sign out and remove stored provider or Gateway credentials — /logout [vendor|gateway|all]" },
   { name: "/credits", summary: "show live Future AGI Gateway credit balance, session spend, and top-up URL (also /billing)", aliases: ["/billing"] },
   { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
@@ -568,9 +568,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     // `/modelswitch` are cross-vendor model/backend switches → the picker already switches across vendors.
     case "/backend":
     case "/modelswitch": {
+      // Honor `--json` / receipt flags in fullscreen by passing through to the backend receipt handler
+      // instead of swallowing `--json` and opening the interactive picker.
+      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
       // `/model` opens the picker; `/model <name>` still opens it, but the App flags an unknown name first.
-      // X-7 — `/model --json` opened the picker pre-filtered by the literal string "--json" (always an
-      // unknown model); the flag is stripped so it opens the plain picker instead.
       const query = slashArgTail(trimmed);
       return query.length > 0 ? { kind: "modelPicker", query } : { kind: "modelPicker" };
     }
@@ -875,7 +876,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/logout": {
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
-      return { kind: "logout" };
+      const words = slashArgWords(trimmed);
+      return words.length > 0 ? { kind: "logout", requested: words.join(" ") } : { kind: "logout" };
     }
     case "/credits":
     case "/billing": {
@@ -892,6 +894,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/tools": {
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      const words = slashArgWords(trimmed);
+      if (words.some((w) => w === "--builtin" || w === "--local" || w === "--mcp" || w === "list" || w === "search")) {
+        return { kind: "passthrough", text: trimmed };
+      }
       const q = slashArgTail(trimmed);
       return q.length > 0 ? { kind: "tools", query: q } : { kind: "tools" };
     }
@@ -969,10 +975,18 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/config":
     case "/settings":
       return resolveTuiConfigAssignment(trimmed) ?? { kind: "passthrough", text: trimmed };
-    case "/undo":
-      return { kind: "undo" };
-    case "/redo":
-      return { kind: "redo" };
+    case "/undo": {
+      const words = slashArgWords(trimmed);
+      if (words.length === 0) return { kind: "undo" };
+      if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
+      return usageAction("/undo", trimmed);
+    }
+    case "/redo": {
+      const words = slashArgWords(trimmed);
+      if (words.length === 0) return { kind: "redo" };
+      if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
+      return usageAction("/redo", trimmed);
+    }
     default:
       // A real backend slash command — hand to the controller to route through the slash registry.
       return { kind: "passthrough", text: trimmed };
@@ -1071,8 +1085,8 @@ export interface TuiSubmitHandlers {
   readonly browserMode: (target?: "auto" | "approve" | "status" | "toggle") => void;
   /** Open the in-TUI auth method menu (Phase AUTH); `requested` is what followed `/login`, if anything. */
   readonly login: (requested?: string) => void;
-  /** Sign out of Future AGI AI Gateway (`/logout`). */
-  readonly logout?: () => void;
+  /** Sign out of Future AGI AI Gateway and/or stored provider credentials (`/logout [vendor]`). */
+  readonly logout?: (requested?: string) => void;
   /** Open the live Gateway credits & billing card (`/credits`, `/billing`). */
   readonly credits?: () => void;
   /** Open the Future AGI Direct Subscription card (`/subscribe`). */
@@ -1157,7 +1171,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";
-    case "logout": handlers.logout?.(); return "logout";
+    case "logout": handlers.logout?.(action.requested); return "logout";
     case "credits": handlers.credits?.(); return "credits";
     case "subscribe": handlers.subscribe?.(); return "subscribe";
     case "migrate": handlers.migrate?.(action.argv); return "migrate";

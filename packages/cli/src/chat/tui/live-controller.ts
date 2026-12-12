@@ -200,7 +200,7 @@ import {
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, storeProviderApiKey } from "../auth-actions.js";
 import { isAuthError } from "../auth-error-hint.js";
-import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
+import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo, type TuiOAuthLoginHooks } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
@@ -608,6 +608,7 @@ import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
   chatSessionSummaries,
   findChatSessionRecord,
+  openChatSessionStore,
   persistPinnedContexts,
   persistTaskTreeReceiptsForOrigin,
   persistTaskTreeReceipts,
@@ -4127,7 +4128,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // and follow-up turns must not be mistaken for a second trial.
   let releaseBenchmarkTrialStarted = false;
   // Session summaries for the resume picker (SE1). Bound to the live session store once start() runs.
-  let listSessionsFn: () => Promise<readonly ChatSessionSummary[]> = async () => [];
+  let listSessionsFn: () => Promise<readonly ChatSessionSummary[]> = async () => {
+    try {
+      const store = options.io.sessionStore ?? openChatSessionStore(options.args, options.workspaceRoot);
+      const projectId = resolveProjectId(options.args, options.workspaceRoot);
+      const uid = resolveChatUserId(options.args);
+      return chatSessionSummaries(await store.list(), projectId, "", uid);
+    } catch {
+      return [];
+    }
+  };
   // A session's persisted transcript as TUI messages (SE1b). Bound once start() runs.
   let loadTranscriptFn: (id: string) => Promise<readonly TuiMessage[]> = async () => [];
   // Per-tool-call args preview captured at call time, so the settled card can show command + output (ST2b).
@@ -5610,11 +5620,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // right after a successful add. Same pure read (and project-MCP security floor) as startup;
         // an unreadable config falls back to the snapshot rather than showing nothing.
         const liveMcpServerConfig = (): readonly ChatMcpServerConfig[] => {
-          try {
-            return loadChatConfig(options.workspaceRoot, options.io.env ?? process.env).mcpServers ?? [];
-          } catch {
-            return rt.config.mcpServers ?? [];
-          }
+          const base = (() => {
+            try {
+              return loadChatConfig(options.workspaceRoot, options.io.env ?? process.env).mcpServers ?? [];
+            } catch {
+              return rt.config.mcpServers ?? [];
+            }
+          })();
+          // Also include bridged plugin-installed MCP servers so `/mcp` displays them alongside user-configured servers.
+          const seen = new Set(base.map((sv) => sv.name.toLowerCase()));
+          const extra = (rt.config.mcpServers ?? []).filter((sv) => !seen.has(sv.name.toLowerCase()));
+          return extra.length > 0 ? [...base, ...extra] : base;
         };
         model = rt.model; requestedModel = chatRequestedModel(rt.requestedModel, rt.model);
         activeProviderId = rt.activeProviderId;
@@ -6882,6 +6898,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const removed = unloadMcpServerTools(server.name, tools, toolRuntime.mcpToolNames as Set<string>, disk.map((sv) => sv.name));
             for (const name of removed) disabledMcpToolOffers.add(name);
             loadedMcpServers.delete(server.name.toLowerCase());
+            // Clear stale startup bridge diagnostics so `/mcp` no longer marks the disabled server's old tools as imported.
+            mcpDiagnosticsByName.delete(server.name);
+            for (const [key] of mcpDiagnosticsByName) {
+              if (key.toLowerCase() === server.name.toLowerCase()) {
+                mcpDiagnosticsByName.delete(key);
+              }
+            }
             rebuildToolSearchIndex(tools);
             agent = buildComposedLiveAgent();
             omega.app.registerAgent(agent);
@@ -8396,6 +8419,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
         return;
       }
+      // Do not turn the user's first task into an "Echo: <task>" transcript entry when setup was
+      // skipped (implicit keyless fallback; explicit `--backend echo` keeps keylessFallback=false).
+      if (keylessFallback === true) {
+        h.onMessage({
+          id: `sys-keyless-${createIdentifierSuffix()}`,
+          role: "system",
+          text: "No model connected yet — held your task without sending it to Echo. Connect a provider with /login or /getstarted, or switch to a local model with /model."
+        });
+        h.onStatus({ busy: false, statusLabel: "no model — /login" });
+        return;
+      }
       // Settle lane — the 90% "compact now?" prompt no longer captures this input: its answer is
       // `/compact`, so an ordinary message (a "yes" to the assistant's own question, a queued or
       // scheduled prompt) always runs as the turn it is. What DOES hold input is a context fold
@@ -8615,6 +8649,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnError: unknown;
       let out: RunOutput | void = undefined;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
+      const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
       // worked-for separator cites it. Set from the folded tree when a society run completes below.
       let turnAgentCount = 0;
@@ -11210,7 +11245,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // read both and reset both but never assigned either, so `/why` said "run a turn first"
           // after every turn the operator had just watched finish. Additive: nothing else changes.
           lastRunOutput = out !== undefined && out !== null ? (out as RunOutput) : lastRunOutput;
-          lastTraceSink = perTurnTraceSink(liveRuntimeTrace, turnTraceStart);
+          lastTraceSink = perTurnTraceSink(liveRuntimeTrace, turnTraceStart, {
+            anchor: turnTraceAnchor,
+            ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
+          });
           if (workflowReceipt !== undefined) {
             lastWorkflowReceipt = workflowReceipt;
             if (
@@ -11502,7 +11540,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const rsiInput = {
                 agent: { ...rsiAgent, spec: clean },
                 memberBaseAgentSpec: clean,
-                traceEvents: liveRuntimeTrace?.events.slice(turnTraceStart) ?? [],
+                traceEvents: lastTraceSink?.events ?? (liveRuntimeTrace?.events.slice(turnTraceStart) ?? []),
                 store: sessionStore,
                 recordId: resolveLiveChatSessionRecordId(sessionStore, sessionRecordId), availableTools: (liveLearnedSkills?.tools.length ?? 0) === 0 ? rsiAgent.tools.filter((tool) => tool.name !== LOAD_SKILL_TOOL_NAME) : rsiAgent.tools
               };
@@ -11887,6 +11925,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const h = handlers;
       if (h === undefined) { return; }
       if (runShellImpl === undefined) {
+        const failure = startupFailure;
+        if (failure !== undefined) {
+          h.onMessage({
+            id: `sys-shell-noboot-${createIdentifierSuffix()}`,
+            role: "system",
+            text: `Cannot run \`!${cmd}\`: this session never started.\n${formatStartupFailureCard(failure)}`
+          });
+          return;
+        }
         // T8 parity: the `!cmd` was echoed the moment it was submitted — hold it instead of dropping it.
         preReadyShells.push(cmd);
         h.onMessage({ id: `sys-${history.length}`, role: "system", text: "still starting up — holding your shell command; it runs as soon as the session is ready." });
@@ -12624,10 +12671,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         }
       });
       try {
-        // Acknowledged earlier: no question will be asked, so the browser step starts now.
-        if ((await store.load()).tosAcknowledged) { login.proceed(); }
+        // Acknowledged earlier for THIS vendor: no question will be asked, so the OAuth step starts now.
+        if (isTosAcknowledgedForVendor(await store.load(), v)) { login.proceed(); }
         // The opener is passed explicitly (the same default), so the browser step is this module's import.
-        const code = await loginViaOAuth(store, v, { ...login.io, openBrowser: defaultOpenBrowser });
+        const code = await loginViaOAuth(
+          store,
+          v,
+          { ...login.io, env: options.io.env ?? process.env, openBrowser: defaultOpenBrowser }
+        );
         if (code === 0) {
           handlers?.onModelOptions(modelOptions());
           return { ok: true, vendor: v };
@@ -12972,13 +13023,20 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     // I4: list a directory's entries (file/dir, sandbox-governed) for `@`-path mention completion. Uses the
     // SAME `mentionSandbox` that `resolveFileMentions` attaches from on submit, so a completed path always
-    // round-trips to real file context. Empty until startup wires the sandbox.
+    // round-trips to real file context. Excludes git-ignored paths by default so ignored artifacts are not
+    // offered ahead of intended source files. Empty until startup wires the sandbox.
     async listPathEntries(dir: string) {
       if (mentionSandbox === undefined) {
         return [];
       }
       const sandbox = mentionSandbox;
-      return listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
+      const entries = await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
+      if (entries.length === 0) return entries;
+      const normalizedDir = dir.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+      const relPaths = entries.map((e) => (normalizedDir === "" || normalizedDir === "." ? e.name : `${normalizedDir}/${e.name}`));
+      const ignored = await gitCheckIgnoredPaths(options.workspaceRoot, relPaths);
+      if (ignored.size === 0) return entries;
+      return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
     },
 
     stop() {
@@ -13214,5 +13272,55 @@ function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
       return { ...message, metadata: { ...(message.metadata ?? {}), omegaSyntheticTurn: "steering" } };
     }
     return message;
+  });
+}
+
+/**
+ * Best-effort check for git-ignored paths in `workspaceRoot` using `git check-ignore --stdin -z`.
+ * Returns an empty set outside a git repository or on any git error so mention completion fails open.
+ */
+async function gitCheckIgnoredPaths(
+  workspaceRoot: string,
+  relPaths: readonly string[]
+): Promise<ReadonlySet<string>> {
+  if (relPaths.length === 0) return new Set();
+  return await new Promise<ReadonlySet<string>>((resolve) => {
+    let settled = false;
+    const finish = (result: ReadonlySet<string>): void => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    try {
+      const child = spawn("git", ["check-ignore", "--stdin", "-z"], {
+        cwd: workspaceRoot,
+        stdio: ["pipe", "pipe", "ignore"]
+      });
+      const chunks: Buffer[] = [];
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch { /* ignore */ }
+        finish(new Set());
+      }, 1500);
+      timer.unref?.();
+      child.stdout?.on("data", (chunk: Buffer) => { chunks.push(chunk); });
+      child.on("error", () => {
+        clearTimeout(timer);
+        finish(new Set());
+      });
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        // git check-ignore exits 0 when at least one path is ignored, 1 when none are ignored, 128 outside git.
+        if (code !== 0) {
+          finish(new Set());
+          return;
+        }
+        const out = Buffer.concat(chunks).toString("utf8");
+        const ignored = new Set(out.split("\0").filter((p) => p.length > 0));
+        finish(ignored);
+      });
+      child.stdin?.end(`${relPaths.join("\0")}\0`);
+    } catch {
+      finish(new Set());
+    }
   });
 }

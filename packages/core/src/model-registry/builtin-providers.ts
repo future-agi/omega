@@ -29,6 +29,8 @@ interface CompatibleVendor {
   readonly aliases?: readonly string[];
   readonly catalogProviderId?: string;
   readonly keyless?: boolean;
+  /** Label for an optional OAuth/subscription auth method on this vendor. */
+  readonly oauthLabel?: string;
 }
 
 const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
@@ -40,7 +42,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     apiKeyEnv: "GEMINI_API_KEY",
     modelEnv: "OMEGA_GOOGLE_MODEL",
     aliases: ["gemini"],
-    catalogProviderId: "google"
+    catalogProviderId: "google",
+    oauthLabel: "Google Gemini AI Ultra (pilot)"
   },
   {
     id: "groq",
@@ -58,7 +61,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     defaultModel: "openai/gpt-4o-mini",
     apiKeyEnv: "OPENROUTER_API_KEY",
     modelEnv: "OMEGA_OPENROUTER_MODEL",
-    catalogProviderId: "openrouter"
+    catalogProviderId: "openrouter",
+    oauthLabel: "OpenRouter (OAuth PKCE)"
   },
   {
     id: "xai",
@@ -68,7 +72,8 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     apiKeyEnv: "XAI_API_KEY",
     modelEnv: "OMEGA_XAI_MODEL",
     aliases: ["grok"],
-    catalogProviderId: "xai"
+    catalogProviderId: "xai",
+    oauthLabel: "xAI SuperGrok / X Premium (OAuth)"
   },
   {
     id: "deepseek",
@@ -319,6 +324,16 @@ const COMPATIBLE_VENDORS: readonly CompatibleVendor[] = [
     modelEnv: "OMEGA_DOUBLEWORD_MODEL"
   },
   {
+    id: "github-copilot",
+    label: "GitHub Copilot",
+    baseUrl: "https://api.githubcopilot.com",
+    defaultModel: "gpt-4o",
+    apiKeyEnv: "GITHUB_TOKEN",
+    modelEnv: "OMEGA_GITHUB_COPILOT_MODEL",
+    aliases: ["copilot", "github"],
+    oauthLabel: "GitHub Copilot (Device OAuth)"
+  },
+  {
     id: "ollama",
     label: "Ollama (local)",
     baseUrl: "http://localhost:11434/v1",
@@ -359,7 +374,10 @@ const NATIVE_PROVIDERS: readonly ProviderDescriptor[] = [
     id: "anthropic",
     label: "Anthropic (Claude)",
     aliases: ["claude"],
-    authMethods: [apiKeyMethod("ANTHROPIC_API_KEY")], // API key only: Omega sends no Claude plan token; a plan runs through Claude Code
+    authMethods: [
+      apiKeyMethod("ANTHROPIC_API_KEY"),
+      { id: "oauth", label: "Claude Pro/Max (OAuth PKCE)", requiresTosAcknowledgment: true }
+    ],
     defaultEndpointId: "api",
     catalogProviderId: "anthropic"
   },
@@ -380,7 +398,7 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
     label: "Anthropic API",
     transport: "anthropic-messages",
     baseUrl: "https://api.anthropic.com",
-    authMethods: ["api-key"],
+    authMethods: ["api-key", "oauth"],
     defaultModel: "claude-sonnet-4-6",
     modelEnv: "OMEGA_ANTHROPIC_MODEL"
   },
@@ -448,11 +466,16 @@ const NATIVE_ENDPOINTS: readonly EndpointDescriptor[] = [
 ];
 
 function compatibleProvider(vendor: CompatibleVendor): ProviderDescriptor {
+  const baseMethods: AuthMethodDescriptor[] =
+    vendor.keyless === true ? [NONE, apiKeyMethod(vendor.apiKeyEnv)] : [apiKeyMethod(vendor.apiKeyEnv)];
+  if (vendor.oauthLabel !== undefined) {
+    baseMethods.push({ id: "oauth", label: vendor.oauthLabel, requiresTosAcknowledgment: true });
+  }
   return {
     id: vendor.id,
     label: vendor.label,
     aliases: vendor.aliases ?? [],
-    authMethods: vendor.keyless === true ? [NONE, apiKeyMethod(vendor.apiKeyEnv)] : [apiKeyMethod(vendor.apiKeyEnv)],
+    authMethods: baseMethods,
     defaultEndpointId: "api",
     ...(vendor.catalogProviderId !== undefined ? { catalogProviderId: vendor.catalogProviderId } : {}),
     ...(vendor.keyless === true ? { keyless: true } : {})
@@ -460,13 +483,18 @@ function compatibleProvider(vendor: CompatibleVendor): ProviderDescriptor {
 }
 
 function compatibleEndpoint(vendor: CompatibleVendor): EndpointDescriptor {
+  const methods: ("none" | "api-key" | "oauth")[] =
+    vendor.keyless === true ? ["none", "api-key"] : ["api-key"];
+  if (vendor.oauthLabel !== undefined) {
+    methods.push("oauth");
+  }
   return {
     id: "api",
     providerId: vendor.id,
     label: `${vendor.label} API`,
     transport: "chat-completions",
     baseUrl: vendor.baseUrl,
-    authMethods: vendor.keyless === true ? ["none", "api-key"] : ["api-key"],
+    authMethods: methods,
     defaultModel: vendor.defaultModel,
     modelEnv: vendor.modelEnv
   };

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
@@ -446,11 +446,16 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       try {
         await mkdir(path.dirname(target.absolutePath), { recursive: true });
         writeAttempted = true;
-        await writeFile(target.absolutePath, content, { encoding: "utf8", mode: 0o600 });
+        await writeFile(target.absolutePath, content, { encoding: "utf8", mode: 0o600, flag: parsed.force === true ? "w" : "wx" });
       } catch (error) {
-        const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+        const rawCode = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
         // Ordinary filesystem refusals stay local; unexpected runtime failures still propagate.
-        if (typeof code !== "string" || !["EISDIR", "EACCES", "EPERM", "ENOTDIR", "EEXIST", "ENOENT", "EROFS", "ENAMETOOLONG", "ELOOP", "ENOSPC", "EDQUOT"].includes(code)) throw error;
+        if (typeof rawCode !== "string" || !["EISDIR", "EACCES", "EPERM", "ENOTDIR", "EEXIST", "ENOENT", "EROFS", "ENAMETOOLONG", "ELOOP", "ENOSPC", "EDQUOT"].includes(rawCode)) throw error;
+        const isDirConflict = rawCode === "EEXIST" && await lstat(target.absolutePath).then((st) => st.isDirectory()).catch(() => false);
+        const code = isDirConflict ? "EISDIR" : rawCode;
+        const diagnostic = isDirConflict
+          ? `EISDIR: illegal operation on a directory, open '${target.absolutePath}'`
+          : error instanceof Error ? error.message : undefined;
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
           ok: false,
@@ -463,7 +468,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
           path: target.relativePath,
           absolutePath: target.absolutePath,
           reason: code,
-          ...(error instanceof Error ? { diagnostic: error.message } : {}),
+          ...(diagnostic !== undefined ? { diagnostic } : {}),
           // A failed capacity-limited write can truncate or partially update an existing file.
           // Do not claim that no write happened; mkdir failures never attempt the file write.
           writeState: writeAttempted && (code === "ENOSPC" || code === "EDQUOT") ? "unknown" : "not-started",
@@ -888,32 +893,34 @@ function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs 
 }
 
 type ParsedExportArgs =
-  | { readonly ok: true; readonly json: boolean; readonly path?: string }
+  | { readonly ok: true; readonly json: boolean; readonly force?: boolean; readonly path?: string }
   | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: "too-many-arguments" | "path-outside-workspace" | "unknown-option" };
 
 function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
   const args = line.trim().split(/\s+/).slice(1);
-  let start = 0;
-  let end = args.length;
   let json = globalJson;
-  while (start < end && args[start] === "--json") {
-    json = true;
-    start += 1;
+  let force = false;
+  const values: string[] = [];
+  for (const arg of args) {
+    if (arg === "--json") {
+      json = true;
+    } else if (arg === "--force") {
+      force = true;
+    } else {
+      values.push(arg);
+    }
   }
-  while (end > start && args[end - 1] === "--json") {
-    json = true;
-    end -= 1;
-  }
-  const values = args.slice(start, end);
   if (values.length === 0) {
-    return { ok: true, json };
+    return { ok: true, json, ...(force ? { force: true } : {}) };
   }
   if (values.some((value) => value.startsWith("-"))) {
     return { ok: false, json, args: args.join(" "), reason: "unknown-option" };
   }
   if (values.length === 1) {
     const requestedPath = values[0];
-    return requestedPath === undefined ? { ok: true, json } : { ok: true, json, path: requestedPath };
+    return requestedPath === undefined
+      ? { ok: true, json, ...(force ? { force: true } : {}) }
+      : { ok: true, json, ...(force ? { force: true } : {}), path: requestedPath };
   }
   return { ok: false, json, args: args.join(" "), reason: "too-many-arguments" };
 }

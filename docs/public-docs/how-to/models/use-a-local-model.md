@@ -165,7 +165,7 @@ To choose the server per deployment without a code change, build the provider wi
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:321-339`. The default idle limit: `packages/core/src/models.ts:294-302`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:336-354`. The default idle limit: `packages/core/src/models.ts:294-302`.
 
 </details>
 
@@ -189,7 +189,7 @@ The provider's options hold no output length, and their `limits` cap a call's ou
 
 <details><summary>Source</summary>
 
-The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1016-1020`.
+The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1017-1021`.
 
 </details>
 

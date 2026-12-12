@@ -1088,7 +1088,7 @@ budget, 20 tokens: budget_exhausted; out.txt written; tool failures 0; $0.00006
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:184-198`, `packages/agent-harness/src/agent/governance.ts:59-116`, `packages/agent-harness/src/agent/create-harness-agent.ts:220-238`, `packages/agent-harness/src/agent/create-harness-agent.ts:319-331`, `packages/agent-harness/src/agent/toolkit.ts:22-31`. The provider requirements and the price: `packages/core/src/spend-budget.ts:783-794`, `packages/core/src/spend-budget.ts:1016-1018`; the signal: `packages/core/src/spend-budget.ts:1249-1251`; the cost each attempt reports: `packages/agent-harness/src/agent/create-harness-agent.ts:970-993`.
+`packages/agent-harness/src/agent/profiles.ts:184-198`, `packages/agent-harness/src/agent/governance.ts:59-116`, `packages/agent-harness/src/agent/create-harness-agent.ts:220-238`, `packages/agent-harness/src/agent/create-harness-agent.ts:319-331`, `packages/agent-harness/src/agent/toolkit.ts:22-31`. The provider requirements and the price: `packages/core/src/spend-budget.ts:783-794`, `packages/core/src/spend-budget.ts:1017-1019`; the signal: `packages/core/src/spend-budget.ts:1250-1252`; the cost each attempt reports: `packages/agent-harness/src/agent/create-harness-agent.ts:970-993`.
 
 </details>
 

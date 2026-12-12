@@ -462,7 +462,7 @@ One number per bench: rates over different task sets and graders do not average 
 
 <details><summary>Source</summary>
 
-The signal: `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-925`, `packages/core/src/spend-budget.ts:1256-1258`. The skeptic: `packages/agent-harness/src/agent/organs.ts:244-280`.
+The signal: `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-925`, `packages/core/src/spend-budget.ts:1257-1259`. The skeptic: `packages/agent-harness/src/agent/organs.ts:244-280`.
 
 </details>
 

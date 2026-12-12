@@ -371,7 +371,8 @@ export function userChatConfigPath(env: NodeJS.ProcessEnv = process.env): string
 export function persistDefaultUserChatBackend(
   storeDir: string,
   backend: string,
-  defaultModel: string
+  defaultModel: string,
+  options: { readonly onlyIfUnset?: boolean } = {}
 ): boolean {
   const file = path.join(storeDir, "config.json");
   try {
@@ -386,10 +387,15 @@ export function persistDefaultUserChatBackend(
     const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
       ? (raw.chat as Record<string, unknown>)
       : raw;
-    const sameBackend =
-      Object.hasOwn(target, "backend") &&
-      typeof target.backend === "string" &&
-      target.backend.trim().toLowerCase() === backend.toLowerCase();
+    const existingBackend =
+      Object.hasOwn(target, "backend") && typeof target.backend === "string"
+        ? target.backend.trim()
+        : "";
+    const sameBackend = existingBackend.toLowerCase() === backend.toLowerCase();
+    // Do not silently hijack an already-configured global default backend when saving an additional key.
+    if (options.onlyIfUnset === true && existingBackend.length > 0 && !sameBackend) {
+      return false;
+    }
     const hasModel =
       Object.hasOwn(target, "model") &&
       typeof target.model === "string" &&
@@ -397,6 +403,48 @@ export function persistDefaultUserChatBackend(
     target.backend = backend;
     if (!sameBackend || !hasModel) {
       target.model = defaultModel;
+    }
+    writeChatConfigFileAtomically(file, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * When a logged-out vendor was saved as the global default backend in `<storeDir>/config.json`,
+ * repair the config so other projects do not fail naming the removed provider: switch to a
+ * remaining configured vendor if supplied, otherwise clear the dangling backend/model keys.
+ */
+export function repairDefaultUserChatBackendOnLogout(
+  storeDir: string,
+  removedBackend: string,
+  fallback?: { readonly backend: string; readonly model: string }
+): boolean {
+  const file = path.join(storeDir, "config.json");
+  if (!existsSync(file)) return false;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    const raw = parsed as Record<string, unknown>;
+    const target = Object.hasOwn(raw, "chat") && raw.chat !== null && typeof raw.chat === "object" && !Array.isArray(raw.chat)
+      ? (raw.chat as Record<string, unknown>)
+      : raw;
+    const existingBackend =
+      Object.hasOwn(target, "backend") && typeof target.backend === "string"
+        ? target.backend.trim().toLowerCase()
+        : "";
+    if (existingBackend !== removedBackend.trim().toLowerCase()) {
+      return false;
+    }
+    if (fallback !== undefined) {
+      target.backend = fallback.backend;
+      target.model = fallback.model;
+    } else {
+      delete target.backend;
+      delete target.model;
     }
     writeChatConfigFileAtomically(file, raw);
     return true;

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/30-gdpr-erasure/README.md": {
-      "packages/cli/src/memory-command.ts:1965-1971": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
-      "packages/cli/src/memory-command.ts:533-578": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so", "sha": "0a1cba7c5637" }],
+      "packages/cli/src/memory-command.ts:1987-1993": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
+      "packages/cli/src/memory-command.ts:555-600": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so", "sha": "0a1cba7c5637" }],
       "packages/core/src/runtime.ts:10295-10299": [{ "text": "...(ownField(run, \"orgId\") ? { orgId: ownField(run, \"orgId\")! } : {})", "sha": "aa80966e52b3" }],
       "packages/core/src/runtime.ts:9255-9283": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "e877aef0a867" }],
       "packages/core/src/runtime.ts:9290-9303": [{ "text": "}", "sha": "93013242c919" }],

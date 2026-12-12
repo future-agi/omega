@@ -306,6 +306,15 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_DOUBLEWORD_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://api.doubleword.ai/v1"
+  },
+  "github-copilot": {
+    label: "GitHub Copilot",
+    defaultModel: "gpt-4o",
+    apiKeyEnv: "GITHUB_TOKEN",
+    modelEnv: "OMEGA_GITHUB_COPILOT_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "https://api.githubcopilot.com",
+    aliases: ["copilot", "github"]
   }
 };
 

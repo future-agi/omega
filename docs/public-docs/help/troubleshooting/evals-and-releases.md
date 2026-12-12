@@ -38,7 +38,7 @@ output.contains: Output contained 0/1 expected text fragment(s). Missing expecte
 
 <details><summary>Source</summary>
 
-Text output (`packages/cli/src/cli-main.ts:8350-8369`, `packages/cli/src/cli-main.ts:8295-8305`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:976-1044`) and the reason (`packages/core/src/evals.ts:1090-1100`).
+Text output (`packages/cli/src/cli-main.ts:8350-8369`, `packages/cli/src/cli-main.ts:8295-8305`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:979-1047`) and the reason (`packages/core/src/evals.ts:1093-1103`).
 
 </details>
 
@@ -61,7 +61,7 @@ $.cases[0].judges[0].kind is not a supported eval judge.
 
 <details><summary>Source</summary>
 
-The check (`packages/core/src/eval-judge-validation.ts:12-36`) and the built-in kinds, none of which calls a model (`packages/core/src/evals.ts:1074-1210`).
+The check (`packages/core/src/eval-judge-validation.ts:12-36`) and the built-in kinds, none of which calls a model (`packages/core/src/evals.ts:1077-1213`).
 
 </details>
 
@@ -107,7 +107,7 @@ EvalSuite requires at least one case.
 
 <details><summary>Source</summary>
 
-`packages/core/src/evals.ts:889-897`.
+`packages/core/src/evals.ts:892-900`.
 
 </details>
 
@@ -130,7 +130,7 @@ output.exact requires string param: text
 
 <details><summary>Source</summary>
 
-`requiredStringParam` (`packages/core/src/evals.ts:1408-1414`).
+`requiredStringParam` (`packages/core/src/evals.ts:1411-1417`).
 
 </details>
 
@@ -189,7 +189,7 @@ Result: passed (1/1 cases, score 1.000)
 
 <details><summary>Source</summary>
 
-The suite check validates ids, inputs and judges and applies the [judge-key typo check](../../production/evals.md#how-it-behaves-under-failure) to each suite or case object without its own `judges` key (`packages/core/src/evals.ts:887-932`, `packages/core/src/eval-suite-keys.ts:4-49`); a case scores the judges it has (`packages/core/src/evals.ts:462-483`), and no judges score 1 (`packages/core/src/evals.ts:1464-1467`).
+The suite check validates ids, inputs and judges and applies the [judge-key typo check](../../production/evals.md#how-it-behaves-under-failure) to each suite or case object without its own `judges` key (`packages/core/src/evals.ts:890-935`, `packages/core/src/eval-suite-keys.ts:4-49`); a case scores the judges it has (`packages/core/src/evals.ts:462-483`), and no judges score 1 (`packages/core/src/evals.ts:1467-1470`).
 
 </details>
 

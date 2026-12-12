@@ -1,8 +1,17 @@
 {
   "flags": {
+    "--api-key": "Store a vendor API key in `~/.omega/connect.json`, or sign in to the Future AGI AI Gateway with `--gateway-url`.",
     "--key": "The API key itself. Without it, a hidden prompt asks for it.",
+    "--oauth": "Sign in with OAuth / subscription for supported providers (`openai`, `anthropic`, `github-copilot`, `xai`, `google`, `openrouter`). Refuses unsupported vendors with exit code 2.",
+    "--device": "Force headless device-code or manual code-paste OAuth flow (auto-defaulted over SSH, CI, and containers).",
+    "--headless": "Alias for `--device`.",
+    "--browser": "Force browser loopback PKCE S256 OAuth flow.",
+    "--enterprise-url": "GitHub Enterprise Server URL or hostname for `github-copilot` (also read from `GH_HOST`).",
+    "--client-id": "Override the public OAuth client ID (also read from `OMEGA_OAUTH_<VENDOR>_CLIENT_ID`).",
+    "--accept-subscription-terms": "Acknowledge the selected vendor's subscription/OAuth terms non-interactively (`--yes` alone does not accept vendor terms).",
     "--pair": "Pair a machine without a browser, such as an SSH session or CI, by approving it from another Omega install that shares this `OMEGA_HOME`.",
-    "--reuse": "Reuse the login Claude Code already saved, read-only. With `openai`, reuse the Codex login instead."
+    "--reuse": "For Anthropic: check that the local Claude Code (`claude`) binary is installed and print its code-worker route. For OpenAI: import the local Codex login read-only.",
+    "--yes": "Confirm non-interactive replacement or removal prompts (does not accept vendor subscription terms)."
   },
-  "description": "`omega login` connects a model. Run with no arguments in a terminal, it offers three choices: a Claude subscription (it reuses the login Claude Code saved, else opens a browser login; this path is opt-in and asks you to acknowledge a terms notice first), an Anthropic API key, or an OpenAI API key.\n\nName a vendor to go straight there. `omega login claude` (or `anthropic`) opens the Claude subscription browser login, `omega login --reuse` copies the login Claude Code saved, and `omega login <vendor> --api-key` stores an API key for any vendor `omega login --help` lists; then run `omega chat --backend <vendor>`. Without `--key`, a hidden prompt asks for the key.\n\nKeys are stored in `~/.omega/connect.json` (mode 0600) and never printed. `omega auth status` shows what is stored, and `omega auth logout` removes a credential."
+  "description": "`omega login` connects a model vendor or the Future AGI AI Gateway. Supports API keys across 34 vendors, OAuth / subscription sign-in for OpenAI ChatGPT, Anthropic Claude Pro/Max, GitHub Copilot (GitHub.com and Enterprise), xAI SuperGrok/X Premium, Google Gemini AI Ultra (pilot), and OpenRouter PKCE, plus the local Claude Code binary route (`--reuse`) and headless pairing (`--pair`). Credentials are stored mode `0600` in `~/.omega/connect.json` and never printed."
 }

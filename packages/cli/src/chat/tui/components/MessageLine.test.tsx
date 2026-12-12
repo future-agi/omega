@@ -709,4 +709,32 @@ describe("DX8-REVIEW-COR-03 successful non-shell document receipts", () => {
     const copy = resolveCopyTarget(entries, 1);
     expect(copy.ok && copy.entry.rawText).toBe(expectedBody);
   });
+
+  it("computes multi-file diff totals over the full diff even past 4,000 characters", () => {
+    const bigLines = Array.from({ length: 300 }, (_, i) => `+const line_${i} = "padding-to-exceed-four-thousand-chars";`).join("\n");
+    const fullDiff = [
+      "diff --git a/big.ts b/big.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/big.ts",
+      "@@ -0,0 +1,300 @@",
+      bigLines,
+      "diff --git a/second.ts b/second.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/second.ts",
+      "@@ -0,0 +1,2 @@",
+      "+export const a = 1;",
+      "+export const b = 2;"
+    ].join("\n");
+    expect(fullDiff.length).toBeGreaterThan(4000);
+    const message = { id: "diff-big", role: "tool" as const, text: "", tool: { name: "diff", state: "ok" as const, detail: "staged", output: fullDiff } };
+    const compact = render(<MessageLine theme={defaultTuiTheme} message={message} />);
+    const frame = compact.lastFrame() ?? "";
+    compact.unmount();
+    expect(frame).toContain("2 files");
+    expect(frame).toContain("big.ts");
+    expect(frame).toContain("second.ts");
+    expect(frame).toContain("+302");
+  });
 });

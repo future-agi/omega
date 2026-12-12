@@ -143,43 +143,45 @@ async function openLoginMenu(columns: number, rows: number): Promise<Mounted> {
 
 /** The card's notice rows; checks they are the notice in order and that no row breaks early. */
 function expectCardWrapped(viewport: readonly string[], columns: number): void {
-  const start = viewport.findIndex((row) => row.includes("⚠ ChatGPT-subscription login"));
+  const start = viewport.findIndex((row) => row.includes("⚠ "));
   expect(start, viewport.join("\n")).toBeGreaterThanOrEqual(0);
   const rows: string[] = [];
   for (let i = start; i < viewport.length; i += 1) {
     const inner = viewport[i]!.replace(/^│ /, "").replace(/\s*│\s*$/, "");
     if (inner.trim().length === 0) break;
-    rows.push(inner.trimEnd());
+    rows.push(inner.trim());
   }
   expect(rows.join(" ")).toBe(`⚠ ${SUBSCRIPTION_TERMS_NOTICE}`);
   for (let i = 0; i + 1 < rows.length; i += 1) {
-    expect(rows[i]!.length + 1 + rows[i + 1]!.split(" ")[0]!.length, `row ${i} breaks early at ${columns} columns`).toBeGreaterThan(columns - 4);
+    expect(rows[i]!.length + 1 + rows[i + 1]!.split(" ")[0]!.length, `row ${i} breaks early at ${columns} columns`).toBeGreaterThanOrEqual(columns - 4);
   }
   for (const row of viewport) expect(row.length).toBeLessThanOrEqual(columns);
 }
 
 describe("the first-run login menu in the TUI (X03)", () => {
-  it("row 1 is the highlighted API key, followed only by the Anthropic Console", async () => {
+  it("row 1 is the highlighted API key, followed by Subscription / OAuth, Anthropic Console, and Future AGI AI Gateway", async () => {
     const { terminal } = await openLoginMenu(80, 24);
     const menu = rowsOf(terminal, "viewport").join("\n");
     expect(menu).toMatch(/▸ {2}1\. Use an API key /);
-    expect(menu).toContain("2. Sign in to the Anthropic Console");
-    expect(menu).not.toMatch(/ChatGPT|Codex|Reuse existing login/);
+    expect(menu).toContain("2. Sign in with a subscription / OAuth");
+    expect(menu).toContain("3. Sign in to the Anthropic Console");
+    expect(menu).toContain("4. Future AGI AI Gateway");
+    expect(menu).not.toContain("Reuse existing login");
   });
 
   for (const columns of [80, 60]) {
-    it(`${columns} columns: the retained ChatGPT handler shows a wrapped terms card before the browser step`, async () => {
+    it(`${columns} columns: choosing OAuth shows a wrapped vendor-specific terms card before starting OAuth`, async () => {
       const { terminal, stdin, events } = await openLoginMenu(columns, 24);
       retainedHandlerProbe.enabled = true;
       stdin.type("3");
       await vi.waitFor(() => expect(flat(rowsOf(terminal, "viewport"))).toContain("subscription login terms"));
       await pause(100);
       expectCardWrapped(rowsOf(terminal, "viewport"), columns);
-      expect(flat(rowsOf(terminal, "history"))).not.toMatch(/opening your browser/i);
+      expect(flat(rowsOf(terminal, "history"))).not.toMatch(/starting .* OAuth/i);
       expect(events).toEqual([]);
       stdin.type("y");
       await vi.waitFor(() => expect(events).toEqual(["card", "proceed", "browser"]));
-      await vi.waitFor(() => expect(flat(rowsOf(terminal, "history"))).toContain("opening your browser to log in with ChatGPT (Codex)… complete the login there, then return here."));
+      await vi.waitFor(() => expect(flat(rowsOf(terminal, "history"))).toContain("starting ChatGPT (OpenAI) OAuth sign-in… complete authorization, then return here."));
       expect(flat(rowsOf(terminal, "history"))).not.toMatch(/Re-run interactively|Refusing without acknowledgment/);
     });
   }

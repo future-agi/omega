@@ -50,7 +50,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks a stored Anthropic OAuth token as not used", async () => {
+  it("status redacts every secret for a stored Anthropic OAuth token", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
@@ -62,7 +62,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toMatch(/not used/);
+    expect(out.text()).toContain("anthropic: oauth (login)");
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {
@@ -114,26 +114,34 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth opens the Anthropic Console and stores the pasted key as an API key; no OAuth flow runs", async () => {
+  it("login --anthropic --oauth runs native Anthropic Claude Pro/Max OAuth PKCE S256", async () => {
     const out = capture();
     const opened: string[] = [];
-    let fetched = 0;
+    const tokenFetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => ({ access_token: "sk-ant-oat01-PKCEaccess8888", refresh_token: "sk-ant-ort01-PKCErefresh", expires_in: 3600 }),
+        text: async () => ""
+      }) as Response) as unknown as typeof fetch;
     const code = await authCommand(["login", "--anthropic", "--oauth"], {
       ...io(),
       stdout: out.stdout,
-      prompt: async () => ANTHRO_KEY,
+      prompt: async () => "yes",
       isTty: true,
-      fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
-      openBrowser: (url) => { opened.push(url); }
+      fetch: tokenFetch,
+      now: () => 1000,
+      openBrowser: (url) => { opened.push(url); },
+      autoCallback: (url) => ({ code: "anthro-code", state: new URL(url).searchParams.get("state") ?? "" })
     });
     expect(code).toBe(0);
-    expect(opened).toEqual(["https://platform.claude.com/settings/keys"]);
-    expect(fetched).toBe(0);
-    expect(out.text()).not.toContain(ANTHRO_KEY);
+    expect(opened).toHaveLength(1);
+    expect(new URL(opened[0]!).origin + new URL(opened[0]!).pathname).toBe("https://claude.ai/oauth/authorize");
+    expect(out.text()).not.toContain("PKCEaccess8888");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
-    expect(cfg.tosAcknowledged).toBe(false);
-    expect(cfg.credentials.anthropic?.authMode).toBe("apiKey");
-    expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
+    expect(cfg.tosAcknowledged).toBe(true);
+    expect(cfg.credentials.anthropic?.authMode).toBe("oauth");
+    expect(cfg.credentials.anthropic?.secret.reveal()).toBe("sk-ant-oat01-PKCEaccess8888");
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
@@ -180,7 +188,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(opened).toHaveLength(1);
     expect(new URL(opened[0]!).host).toBe("auth.openai.com");
     expect(new URL(opened[0]!).searchParams.get("state")).toMatch(/\S/);
-    expect(out.text()).toMatch(/EXPERIMENTAL/i); // honest experimental note
+    expect(out.text()).toMatch(/Sign in with ChatGPT/i);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.openai?.authMode).toBe("oauth");
     expect(cfg.credentials.openai?.secret.reveal()).toBe("oai-oauth-access");
@@ -230,7 +238,7 @@ describe("loginViaOAuth (the programmatic entry point the TUI auth overlay calls
     });
     expect(code).toBe(1);
     expect(browserOpened).toBe(false);
-    expect(out.text()).toMatch(/gray area/i);
+    expect(out.text()).toMatch(/ChatGPT subscription terms/i);
     expect(out.text()).toMatch(/Refusing without acknowledgment/);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.openai).toBeUndefined();

@@ -10,15 +10,16 @@ import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } 
 import { normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
 
-/** The vendors `--live` checks, each with its own models endpoint: the only URL its key is sent to. */
+/** The vendors `--live` checks, each with its own endpoint: the only URL its key is sent to. */
 export const LIVE_CHECK_MODELS_URLS = {
   anthropic: "https://api.anthropic.com/v1/models",
-  openai: "https://api.openai.com/v1/models"
+  openai: "https://api.openai.com/v1/models",
+  openrouter: "https://openrouter.ai/api/v1/auth/key"
 } as const;
 
 export type LiveCheckVendor = keyof typeof LIVE_CHECK_MODELS_URLS;
 
-/** Whether `--live` checks keys for `providerId` on `endpointId`: Anthropic's and OpenAI's own API endpoints. */
+/** Whether `--live` checks keys for `providerId` on `endpointId`: Anthropic, OpenAI, and OpenRouter API endpoints. */
 export function isLiveCheckRoute(providerId: string, endpointId: string): providerId is LiveCheckVendor {
   return Object.hasOwn(LIVE_CHECK_MODELS_URLS, providerId) && endpointId === "api";
 }
@@ -65,6 +66,9 @@ export function liveCheckCustomModelsUrl(vendor: LiveCheckVendor, baseUrl: unkno
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
     if (vendor === "anthropic") {
       return `${normalizeAnthropicBaseUrl(baseUrl)}/v1/models`;
+    }
+    if (vendor === "openrouter") {
+      return `${normalizeOpenAIBaseUrl(baseUrl)}/auth/key`;
     }
     return `${normalizeOpenAIBaseUrl(baseUrl)}/models`;
   } catch {

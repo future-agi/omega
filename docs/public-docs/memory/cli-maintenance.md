@@ -150,7 +150,7 @@ The interval defaults to 60000 ms and must be an integer from 1000 through 21474
 
 <details><summary>Source</summary>
 
-`rest-cycle` binds the apply step to the `--store` file and applies `--approved-by` in `packages/cli/src/memory-command.ts:1398-1410`; the store adapter and the reviewer law are `packages/cli/src/memory-rest-cycle-apply.ts:24-60`, and the check of the plan against the store is `packages/cli/src/memory-rest-cycle-apply.ts:62-102`. The shared rule is `packages/memory/src/stores/memory.ts:16043-16081`, and the file batch checks it before snapshot/mutation staging in `packages/memory/src/stores/memory.ts:16281-16286`. The apply step blocks a plan that is not `ready`, `packages/memory/src/memory-consolidation-apply.ts:329-359`. The foreground watch loop, read-only bundle construction, interval checks and signal cleanup are in `packages/cli/src/memory-command.ts:1264-1331`.
+`rest-cycle` binds the apply step to the `--store` file and applies `--approved-by` in `packages/cli/src/memory-command.ts:1420-1432`; the store adapter and the reviewer law are `packages/cli/src/memory-rest-cycle-apply.ts:24-60`, and the check of the plan against the store is `packages/cli/src/memory-rest-cycle-apply.ts:62-102`. The shared rule is `packages/memory/src/stores/memory.ts:16043-16081`, and the file batch checks it before snapshot/mutation staging in `packages/memory/src/stores/memory.ts:16281-16286`. The apply step blocks a plan that is not `ready`, `packages/memory/src/memory-consolidation-apply.ts:329-359`. The foreground watch loop, read-only bundle construction, interval checks and signal cleanup are in `packages/cli/src/memory-command.ts:1286-1353`.
 
 </details>
 

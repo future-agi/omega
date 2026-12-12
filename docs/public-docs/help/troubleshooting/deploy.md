@@ -198,7 +198,7 @@ missing_rollback - Deployment adapter kubernetes requires rollback proof before 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/deploy/what-you-see.ts login -->
 ```console
 $ omega login openai --oauth < /dev/null
-Refusing without acknowledgment. Re-run interactively, or use `--api-key`.
+Refusing without acknowledgment. Re-run interactively, pass `--accept-subscription-terms`, or use `--api-key`.
 (exit status 1)
 ```
 
@@ -210,7 +210,7 @@ Refusing without acknowledgment. Re-run interactively, or use `--api-key`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:614-638`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:64-109`.
+`packages/cli/src/auth-command.ts:760-791`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:64-109`.
 
 </details>
 
