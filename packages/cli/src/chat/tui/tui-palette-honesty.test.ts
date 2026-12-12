@@ -246,7 +246,7 @@ describe("X-7 --json is a receipt flag, never a value", () => {
     // Was: `{ kind: "talk", target: "--json" }` — addressed a solver literally named "--json".
     expect(resolveTuiSlash("/talk --json")).toEqual({ kind: "talk" });
     // Was: `{ kind: "modelPicker", query: "--json" }` — picker pre-filtered by an impossible model name.
-    expect(resolveTuiSlash("/model --json")).toEqual({ kind: "modelPicker" });
+    expect(resolveTuiSlash("/model --json")).toEqual({ kind: "passthrough", text: "/model --json" });
     // Was: `{ kind: "skin", name: "--json" }` / `{ kind: "indicator", name: "--json" }`.
     expect(resolveTuiSlash("/skin --json")).toEqual({ kind: "skin" });
     expect(resolveTuiSlash("/indicator --json")).toEqual({ kind: "indicator" });

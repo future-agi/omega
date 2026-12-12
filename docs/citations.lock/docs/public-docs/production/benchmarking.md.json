@@ -40,7 +40,7 @@
       "packages/bench/src/self-improvement.ts:813-878": [{ "text": "", "sha": "98829430708b" }],
       "packages/bench/src/work-agent-evals/types.ts:103-113": [{ "text": "export interface ReliabilityResult {", "sha": "d98019011c7a" }],
       "packages/cli/src/cli-main.ts:7412": [{ "text": "? new FileTerminalBenchWorkspaceSnapshotStore(snapshotStorePath)", "sha": "a30803892fbd" }],
-      "packages/core/src/spend-budget.ts:1256-1258": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
+      "packages/core/src/spend-budget.ts:1257-1259": [{ "text": "request = maskModelRequestForProvider(request); const signal = combineAbortSignals(request.signal, taskSignal);", "sha": "3d2889c47a4b" }]
     }
   }
 }

@@ -33,23 +33,66 @@ export function createDirectoryTrustLineCommand<Ctx>(input: DirectoryTrustLineCo
     acceptsArgs: true,
     source: "builtin",
     run: async (line) => {
-      const words = line.trim().split(/\s+/u).slice(1);
+      const rawWords = line.trim().split(/\s+/u).slice(1);
+      const jsonMode = input.json || rawWords.includes("--json");
+      const words = rawWords.filter((w) => w !== "--json");
       if (words.length === 1 && words[0]!.toLowerCase() === "reset") {
         const result = forgetDirectoryTrustDecision({ workspaceRoot: input.workspaceRoot, env });
-        writeOut(input.io, `  ${result.outcome === "forgotten"
+        const message = result.outcome === "forgotten"
           ? `Forgot the saved trust decision for this directory (it was ${result.decision}). This session stays ${result.session}; the next launch here asks again.`
           : result.outcome === "nothing-saved"
             ? "Nothing is saved for this directory, so there is nothing to forget; the next launch here asks."
-            : `Not changed: ${result.reason}.`}\n`);
+            : `Not changed: ${result.reason}.`;
+        if (jsonMode) {
+          writeOut(input.io, `${JSON.stringify({
+            trust: {
+              action: "reset",
+              workspace: input.workspaceRoot,
+              outcome: result.outcome,
+              ...(result.outcome === "forgotten" ? { previousDecision: result.decision, session: result.session } : {}),
+              ...(result.outcome === "refused" ? { reason: result.reason } : {}),
+              message
+            }
+          })}\n`);
+        } else {
+          writeOut(input.io, `  ${message}\n`);
+        }
         return;
       }
       if (words.length > 0) {
-        writeOut(input.io, "  usage: /trust | /trust reset\n");
+        if (jsonMode) {
+          writeOut(input.io, `${JSON.stringify({
+            commandError: {
+              protocol: "omega-chat-command-error/v0",
+              input: line.trim(),
+              token: "/trust",
+              reason: "unexpected-arguments",
+              args: words.join(" "),
+              valid: ["reset", "--json"],
+              examples: ["/trust", "/trust reset"]
+            }
+          })}\n`);
+        } else {
+          writeOut(input.io, "  usage: /trust | /trust reset\n");
+        }
         return;
       }
       const promptIo = input.promptIo;
-      if (input.json || !input.isTty || promptIo === undefined || !hasControlPromptTransport(promptIo)) {
-        writeOut(input.io, NOT_AT_TERMINAL);
+      if (jsonMode || !input.isTty || promptIo === undefined || !hasControlPromptTransport(promptIo)) {
+        if (jsonMode) {
+          writeOut(input.io, `${JSON.stringify({
+            trust: {
+              action: "prompt",
+              workspace: input.workspaceRoot,
+              interactive: false,
+              status: "terminal-required",
+              message: NOT_AT_TERMINAL.trim(),
+              next: "omega permissions trust-directory trusted"
+            }
+          })}\n`);
+        } else {
+          writeOut(input.io, NOT_AT_TERMINAL);
+        }
         return;
       }
       const gitRoot = resolveGitRoot(input.workspaceRoot);

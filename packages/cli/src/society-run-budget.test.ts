@@ -329,7 +329,7 @@ describe("controls", () => {
       expect(plain.code, `${route}: ${plain.err}`).toBe(0);
       expect(budgeted.code, `${route}: ${budgeted.err}`).toBe(0);
       const [a, b] = [JSON.parse(plain.out) as RunReport, JSON.parse(budgeted.out) as RunReport];
-      expect(Object.keys(a).sort()).toEqual(["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "usage"]);
+      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "unverified", "usage", "verification", "verified"] : ["deliverable", "goal", "members", "model", "result", "roles", "route", "terminatedBy", "usage"]);
       expect(b).toMatchObject({ route, deliverable: true, terminatedBy: null });
       expect({ ...b, members: b.members.length }).toEqual({ ...a, members: a.members.length });
     }
@@ -387,7 +387,7 @@ describe("controls", () => {
     for (const argv of [["run", "--help"], ["--help"]]) {
       let out = "";
       expect(await societyCommand(argv, { stdout: { write: (chunk: string) => { out += chunk; return true; } }, stderr: { write: () => true } })).toBe(0);
-      expect(out, argv.join(" ")).toContain("[--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--json]");
+      expect(out, argv.join(" ")).toContain("[--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json]");
       expect(out, argv.join(" ")).toMatch(/\n {2}--token-budget <n> {8}Stops the run once its model calls have used n tokens \(input, output and reasoning\), on every route\.\n/u);
       expect(out, argv.join(" ")).toMatch(/\n {2}--cost-budget-usd <usd> {3}Stops the run once its model calls have cost <usd> US dollars, on every route; refused on a model Omega has no price for\.\n/u);
       if (argv[0] === "run") expect(out).toContain("\n  3  — the run stopped at its --token-budget or --cost-budget-usd (the partial result and terminatedBy, which names the budget, are printed)\n");

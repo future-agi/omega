@@ -503,7 +503,7 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
           "/exit"
         ])
       });
-      expect(code).toBe(0);
+      expect(code).toBe(1);
       expect(out.text()).toContain("startup-auth-failure");
       expect(out.text()).toContain("Omega can't chat yet: anthropic could not start — No anthropic credential found.");
       expect(out.text()).toContain("Fix: run `omega setup` in another terminal, then type /retry-start here.");
@@ -648,7 +648,7 @@ describe("chatCommand (Connect --backend fail-closed)", () => {
         sessionStore: new InMemoryDurableRunStore(),
         stdin: scriptedLines(["hello", "/exit"])
       });
-      expect(code).toBe(0);
+      expect(code).toBe(1);
       const lines = out.text().split("\n").filter((line) => line.trim().length > 0);
       expect(lines.length).toBeGreaterThanOrEqual(2);
       const parsed = lines.map((line) => JSON.parse(line)) as Array<Record<string, unknown>>;
@@ -9973,7 +9973,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
         })
       }
     });
-    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count.");
+    expect(out.text()).toContain("Command not run: /rewind expects at most one positive whole-number turn count and optional --conversation|--files|--both, --dry-run, --json.");
     expect(out.text()).toContain("Extra arguments: nope");
     expect(provider.seenUserCounts).toEqual([1, 2, 2]);
   });

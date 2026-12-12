@@ -6,7 +6,7 @@
       "packages/core/src/chat-completions-vendor-options.ts:15-30": [{ "text": "export interface ChatCompletionsRouteOptions {", "sha": "2e6289cbb6d1" }],
       "packages/core/src/framework.ts:4296-4325": [{ "text": "supports: provider.supports,", "sha": "64bb670239eb" }],
       "packages/core/src/framework.ts:4308-4325": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "4292a45a9b52" }],
-      "packages/core/src/model-registry/builtin-providers.ts:321-339": [{ "text": "{", "sha": "f46fa858ae0c" }],
+      "packages/core/src/model-registry/builtin-providers.ts:336-354": [{ "text": "{", "sha": "f46fa858ae0c" }],
       "packages/core/src/models.ts:1053-1061": [{ "text": "}", "sha": "aa21f62c4cfc" }],
       "packages/core/src/models.ts:1065-1066": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:1104": [{ "text": "}", "sha": "d10b36aa74a5" }],

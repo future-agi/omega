@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/extract-documents.md": {
-      "packages/core/src/evals.ts:1074-1182": [{ "text": "id: judge.id, kind: judge.kind, passed: judge.passed, score: judge.score, required: judge.required, reason: judge.reason", "sha": "9368b1b46e38" }],
+      "packages/core/src/evals.ts:1077-1185": [{ "text": "id: judge.id, kind: judge.kind, passed: judge.passed, score: judge.score, required: judge.required, reason: judge.reason", "sha": "9368b1b46e38" }],
       "packages/core/src/evals.ts:282-291": [{ "text": "}", "sha": "dc47ce59c773" }],
       "packages/core/src/fan-out-limits.ts:46-48": [{ "text": "export const OMEGA_FAN_OUT_DEFAULT_CONCURRENCY = 4;", "sha": "af5addfb8c68" }],
       "packages/core/src/framework.ts:2180-2304": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "0ecdea5374e9" }, { "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "0ecdea5374e9" }],

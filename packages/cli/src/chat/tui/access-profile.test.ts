@@ -68,7 +68,7 @@ describe("access-profile (W2-12)", () => {
 
     const off = accessProfileReceipt(false, "");
     expect(off).toContain("accessibility off");
-    expect(off).toContain("restored defaults");
+    expect(off).toContain("restored previous settings");
     expect(off.endsWith("notifications")).toBe(true);
   });
 });

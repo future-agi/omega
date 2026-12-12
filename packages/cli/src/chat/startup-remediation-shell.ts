@@ -501,6 +501,7 @@ export async function runChatStartupRemediationShell(input: {
   const registryInput = inputCoordinator.activeLineIterable()[Symbol.asyncIterator]();
   try {
     let homeShortcutArmed = !context.json && isTty;
+    let blockedTurns = 0;
     for (;;) {
       const next = await registryInput.next();
       if (next.done) {
@@ -515,7 +516,8 @@ export async function runChatStartupRemediationShell(input: {
         if (!context.json) {
           writeOut(io, "startup remediation ended (0 turns).\n");
         }
-        return 0;
+        // A piped script whose prompt was held unsent because no backend started must not exit 0 on /exit.
+        return !isTty && blockedTurns > 0 ? CHAT_STARTUP_FAILED_EXIT_CODE : 0;
       }
       const homeShortcutCommand = homeShortcutArmed
         ? resolveChatHomeShortcut(line)
@@ -548,6 +550,7 @@ export async function runChatStartupRemediationShell(input: {
         writeOut(io, renderUnknownSlashCommand(line, registry.palette(), { json: context.json || hasFlag(args, "--json") }));
         continue;
       }
+      blockedTurns += 1;
       writeOut(io, formatBlockedModelTurn(line, context.json, startupFixLine(input.actionable)));
     }
   } finally {

@@ -808,7 +808,7 @@ export function formatMcpReviewSurface(input: ChatMcpReviewSurfaceInput): string
     }
     const label = input.kind === "resources" ? "mcp resources live probe" : "mcp prompts live probe";
     const liveNameWidth = Math.min(Math.max(0, ...input.live.servers.map((server) => server.name.length)), 18);
-    const serverRows = input.live.servers.map((server) => {
+    const serverRows = input.live.servers.flatMap((server) => {
       const dot = server.trusted ? s.accent("●") : s.warn("·");
       const trust = server.trusted ? s.success("trusted") : s.warn("gated  ");
       const counts = input.live?.action.type === "read"
@@ -819,7 +819,45 @@ export function formatMcpReviewSurface(input: ChatMcpReviewSurfaceInput): string
         ? `${server.counts.resources ?? 0} resource(s), ${server.counts.resourceTemplates ?? 0} template(s)`
         : `${server.counts.prompts ?? 0} prompt(s)`;
       const detail = server.status === "error" && server.error !== undefined ? ` · ${s.danger(server.error)}` : "";
-      return `   ${dot} ${s.accent(server.name.padEnd(liveNameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(server.status.padEnd(11))} ${s.muted(counts)}${detail}`;
+      const rows = [
+        `   ${dot} ${s.accent(server.name.padEnd(liveNameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(server.status.padEnd(11))} ${s.muted(counts)}${detail}`
+      ];
+      if (Array.isArray(server.prompts) && server.prompts.length > 0) {
+        for (const p of server.prompts.slice(0, 20)) {
+          const desc = p.description ? ` — ${p.description.slice(0, 80)}` : "";
+          rows.push(`      · prompt ${p.name}${desc}`);
+        }
+      }
+      if (Array.isArray(server.resources) && server.resources.length > 0) {
+        for (const r of server.resources.slice(0, 20)) {
+          const labelPart = r.name && r.name !== r.uri ? `${r.name} (${r.uri})` : r.uri;
+          const desc = r.description ? ` — ${r.description.slice(0, 80)}` : "";
+          rows.push(`      · resource ${labelPart}${desc}`);
+        }
+      }
+      if (Array.isArray(server.resourceTemplates) && server.resourceTemplates.length > 0) {
+        for (const t of server.resourceTemplates.slice(0, 10)) {
+          const desc = t.description ? ` — ${t.description.slice(0, 80)}` : "";
+          rows.push(`      · template ${t.name} (${t.uriTemplate})${desc}`);
+        }
+      }
+      if (server.resourceRead !== undefined) {
+        for (const block of server.resourceRead.contents.slice(0, 10)) {
+          const preview = block.textPreview !== undefined
+            ? block.textPreview.slice(0, 400)
+            : block.blobBytes !== undefined
+              ? `[binary ${block.blobBytes} bytes]`
+              : "[empty]";
+          rows.push(`      · ${block.uri}${block.mimeType ? ` (${block.mimeType})` : ""}: ${preview}`);
+        }
+      }
+      if (server.promptGet !== undefined) {
+        for (const msg of server.promptGet.messages.slice(0, 10)) {
+          const preview = (msg as { readonly textPreview?: string }).textPreview;
+          rows.push(`      · [${msg.role}] ${preview !== undefined ? preview.slice(0, 400) : msg.contentKeys.join(", ")}`);
+        }
+      }
+      return rows;
     });
     const actionSummary = input.live.action.type === "read"
       ? `read ${input.live.action.uri}${input.live.action.server !== undefined ? ` from ${input.live.action.server}` : ""}`

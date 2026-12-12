@@ -191,4 +191,34 @@ describe("Eval model.judge / model-judge evaluator (OME-1566)", () => {
       usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 }
     });
   });
+
+  it("does not fall back to provider.id pricing when the judge ran an unpriced distinct model", async () => {
+    const app = createOmega({
+      providers: [stubProvider("mock", () => "Paris is the capital of France.")],
+      agents: [{ id: "qa", name: "QA", model: "mock", instructions: "Answer." }]
+    });
+    const routerJudge: ModelProvider = {
+      id: "openai:gpt-4o-mini",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        return {
+          content: JSON.stringify({ score: 1, passed: true, reason: "Accurate." }),
+          finishReason: "stop",
+          usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 },
+          raw: { model: "custom-unpriced-judge-v9" }
+        };
+      }
+    };
+    const result = await app.evaluate(
+      {
+        id: "unpriced-distinct-judge-suite",
+        judges: [{ id: "j1", kind: "model.judge", threshold: 0.8, params: { rubric: "Names Paris", model: "custom-unpriced-judge-v9" } }],
+        cases: [{ id: "c1", input: "Capital of France?" }]
+      },
+      { judgeProvider: routerJudge }
+    );
+    const jMeta = result.caseResults[0]?.judgeResults[0]?.metadata as Record<string, unknown>;
+    expect(jMeta.model).toBe("custom-unpriced-judge-v9");
+    expect(jMeta.estimatedCostUsd).toBeUndefined();
+  });
 });

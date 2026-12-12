@@ -792,12 +792,16 @@ describe("hard-budget capability refusals name the missing declaration", () => {
     expect(calls.count).toBe(0);
   });
 
-  it("allows an unpriced paid provider under a token-only policy while still enforcing token ceilings (OME-1580 AC2)", async () => {
+  it("allows an unpriced paid provider under a token-only policy without faking $0 estimate while enforcing token ceilings", async () => {
     const calls = { count: 0 };
+    const observedEstimates: Array<number | undefined> = [];
     const ledger = createSpendBudgetLedger({
       policy: {
         maxRunTokens: 100_000,
         priceTable: { "another-model": { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } }
+      },
+      onReserve(reservation) {
+        observedEstimates.push(reservation.estimate.usd);
       }
     });
     const gated = createSpendBudgetedModelProvider(
@@ -812,6 +816,7 @@ describe("hard-budget capability refusals name the missing declaration", () => {
     });
     expect(String(response.content).length).toBeGreaterThan(0);
     expect(calls.count).toBe(1);
+    expect(observedEstimates).toEqual([undefined]);
 
     // A USD-capped policy STILL refuses an unpriced paid provider fail-closed.
     const usdCalls = { count: 0 };

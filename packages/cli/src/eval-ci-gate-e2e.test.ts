@@ -8,7 +8,7 @@ import { parseJunitXml } from "./junit-xml.test-helper.js";
 
 const gate = "--fail-on-regression";
 const syntheticKey = "sk-synthetic-eval-ci-gate-0000000000";
-const judgeReason = "Output contained 0/1 expected text fragment(s).";
+const judgeReason = "Output contained 0/1 expected text fragment(s). Missing expected text: \"Approved\".";
 const providerError = "Synthetic credential refusal";
 const turnError = "Synthetic second-turn refusal";
 const judge = (text: string) => ({ id: "required-fragment", kind: "output.contains", params: { text } });

@@ -114,7 +114,7 @@ export function addUsage(total: ModelUsage, usage: ModelUsage | undefined): Mode
 
 <details><summary>Source</summary>
 
-`RunOutput.usage` (`packages/core/src/types.ts:1637-1638`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4037-4048`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1416-1430`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1505-1507`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1016-1024`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1475-1499`).
+`RunOutput.usage` (`packages/core/src/types.ts:1637-1638`) and how a run sums its calls, field by field (`packages/core/src/runtime.ts:4037-4048`). A priced call's usage gets `costUsd` (`packages/core/src/spend-budget.ts:1417-1431`). A budget with neither limit is refused (`packages/core/src/spend-budget.ts:1506-1508`), and so is a call to a model the table does not price (`packages/core/src/spend-budget.ts:1017-1025`). The output tokens a call reserves before it is sent (`packages/core/src/spend-budget.ts:1476-1500`).
 
 </details>
 
@@ -182,7 +182,7 @@ When the second call of a run fails with a 500, the ledger holds the first call 
 
 <details><summary>Source</summary>
 
-A failed call settled at its reservation (`packages/core/src/spend-budget.ts:935-947`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:105-244`).
+A failed call settled at its reservation (`packages/core/src/spend-budget.ts:936-948`). The chat prices a turn by its route's billing, then from `OMEGA_MODEL_LIST_PRICES`, and a turn with no price has none (`packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`, `packages/core/src/model-list-prices.ts:105-244`).
 
 </details>
 

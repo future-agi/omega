@@ -377,7 +377,7 @@ export async function handleSaveLatestAssistant(
   sandbox: LocalSandbox,
   io: ChatContextIo,
   json: boolean,
-  options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
+  options: { readonly workflow?: ChatWorkflowCockpitSummary; readonly force?: boolean } = {}
 ): Promise<void> {
   const metadata = options.workflow !== undefined ? { workflow: options.workflow } : {};
   const workflow = options.workflow !== undefined
@@ -394,6 +394,21 @@ export async function handleSaveLatestAssistant(
       ? `${JSON.stringify({ save: { ok: false, reason: "no_assistant_reply", ...metadata } })}\n`
       : `\n  Nothing to save yet (no completed assistant reply).${workflow}\n`);
     return;
+  }
+  if (options.force !== true) {
+    let exists = false;
+    try {
+      await sandbox.readFile(rel);
+      exists = true;
+    } catch {
+      exists = false;
+    }
+    if (exists) {
+      writeOut(io, json
+        ? `${JSON.stringify({ save: { ok: false, path: rel, reason: "file_exists", error: `${rel} already exists; pass --force to overwrite.`, ...metadata } })}\n`
+        : `\n  Refused to overwrite existing file ${rel}. Pass \`/save ${rel} --force\` to replace it.${workflow}\n`);
+      return;
+    }
   }
   try {
     await sandbox.writeFile(rel, latestAssistantMessage);

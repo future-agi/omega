@@ -267,7 +267,7 @@ The proposal always says `applied: false`, and its `rollbackRef` is the baseline
 
 <details><summary>Source</summary>
 
-The built-in evaluator (`packages/cli/src/experiment-command.ts:61-76`) the blocked message and exit code (`packages/cli/src/experiment-command.ts:241-242`, `packages/cli/src/experiment-command.ts:273-274`), and exit 2 on a bad `--baseline-margin` (`packages/cli/src/experiment-command.ts:153-163`); the winner and its tie-break (`packages/core/src/experiment.ts:224-234`); the strict margin and the proposal (`packages/core/src/experiment.ts:236-253`); `VariantEvaluator` (`packages/core/src/experiment.ts:130-133`).
+The built-in evaluator (`packages/cli/src/experiment-command.ts:61-76`) the blocked message and exit code (`packages/cli/src/experiment-command.ts:245-246`, `packages/cli/src/experiment-command.ts:277-278`), and exit 2 on a bad `--baseline-margin` (`packages/cli/src/experiment-command.ts:157-167`); the winner and its tie-break (`packages/core/src/experiment.ts:224-234`); the strict margin and the proposal (`packages/core/src/experiment.ts:236-253`); `VariantEvaluator` (`packages/core/src/experiment.ts:130-133`).
 
 </details>
 

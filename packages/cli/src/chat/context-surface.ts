@@ -506,13 +506,15 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
           return;
         }
         const workflow = contextWorkflow(input);
+        const force = parsed.args.includes("--force");
+        const targetPath = parsed.args.filter((a) => a !== "--force").join(" ");
         await handleSaveLatestAssistant(
-          parsed.args.join(" "),
+          targetPath,
           input.getLatestAssistantMessage(),
           input.sandbox,
           input.io,
           parsed.json,
-          workflow !== undefined ? { workflow } : {}
+          { ...(workflow !== undefined ? { workflow } : {}), ...(force ? { force: true } : {}) }
         );
       }
     },

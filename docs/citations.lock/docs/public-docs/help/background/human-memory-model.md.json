@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/background/human-memory-model.md": {
-      "packages/cli/src/memory-command.ts:1385-1421": [{ "text": "try {", "sha": "868e15ed07f6" }],
+      "packages/cli/src/memory-command.ts:1407-1443": [{ "text": "try {", "sha": "868e15ed07f6" }],
       "packages/cli/src/memory-rest-cycle-apply.ts:36-60": [{ "text": "/**", "sha": "71e846e09079" }],
       "packages/core/src/brain-memory.ts:1-35": [{ "text": "/**", "sha": "a7e39a2cc4a4" }],
       "packages/core/src/harness-os/managed/agent-loop/executor.ts:1350-1354": [{ "text": "/**", "sha": "084e3630517c" }],

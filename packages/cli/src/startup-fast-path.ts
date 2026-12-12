@@ -238,8 +238,12 @@ export function renderFastTopLevelHelp(): string {
 
 function resolveOmegaHome(env: NodeJS.ProcessEnv, homeDir?: string): string {
   const custom = ownEnv(env, "OMEGA_HOME")?.trim();
-  if (custom && custom.length > 0) return custom;
-  return path.join(homeDir ?? os.homedir(), ".omega");
+  const base = custom && custom.length > 0 ? path.resolve(custom) : path.join(homeDir ?? os.homedir(), ".omega");
+  const rawProfile = ownEnv(env, "OMEGA_PROFILE")?.trim().toLowerCase();
+  if (rawProfile && rawProfile !== "default" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(rawProfile)) {
+    return path.join(base, "profiles", rawProfile);
+  }
+  return base;
 }
 
 function readJsonFileChecked(filePath: string): { readonly doc?: Record<string, unknown>; readonly error?: string } {
@@ -269,6 +273,18 @@ export function inspectFastAuthStatus(
   const connectRead = readJsonFileChecked(storePath);
   const connectDoc = connectRead.doc;
   const authDoc = readJsonFileChecked(path.join(omegaHome, "auth.json")).doc;
+  const explicitProvidersFile = ownEnv(env, "OMEGA_PROVIDERS_FILE")?.trim();
+  const providersPath = explicitProvidersFile && explicitProvidersFile.length > 0
+    ? path.resolve(explicitProvidersFile)
+    : path.join(omegaHome, "providers.json");
+  const providersDoc = readJsonFileChecked(providersPath).doc;
+  const providerAccounts = Array.isArray(providersDoc?.["accounts"])
+    ? (providersDoc["accounts"] as Array<Record<string, unknown>>)
+    : [];
+  const authProviders =
+    typeof authDoc?.["providers"] === "object" && authDoc["providers"] !== null && !Array.isArray(authDoc["providers"])
+      ? (authDoc["providers"] as Record<string, Record<string, unknown>>)
+      : {};
 
   const tosAcknowledged = connectDoc?.["tosAcknowledged"] === true;
   const creds =
@@ -313,6 +329,44 @@ export function inspectFastAuthStatus(
           authMode,
           preview: secretVal.length > 0 ? redactPreview(rawKey, `${vendor}-${authMode}`) : maskSecretPreview(rawKey),
           ...(expiresAt !== undefined ? { expiresAt } : {})
+        };
+      }
+    }
+    const providerAccount = providerAccounts.find(
+      (acct) => typeof acct["providerId"] === "string" && acct["providerId"].toLowerCase() === vendor && (Object.hasOwn(acct, "status") ? acct["status"] : undefined) !== "revoked"
+    );
+    if (providerAccount !== undefined) {
+      const hint = typeof providerAccount["hint"] === "string" && providerAccount["hint"].trim().length > 0
+        ? providerAccount["hint"].trim()
+        : undefined;
+      const authMethod = typeof providerAccount["authMethod"] === "string" ? providerAccount["authMethod"] : "apiKey";
+      return {
+        vendor,
+        configured: true,
+        source: "store",
+        credentialSource: "providers-v2",
+        authMode: authMethod === "oauth" ? "oauth" : "apiKey",
+        ...(hint !== undefined ? { preview: hint } : {})
+      };
+    }
+    const keyringEntry = Object.hasOwn(authProviders, vendor) ? authProviders[vendor] : undefined;
+    if (keyringEntry && typeof keyringEntry === "object") {
+      const keyringAccessToken = Object.hasOwn(keyringEntry, "accessToken") ? keyringEntry["accessToken"] : undefined;
+      const keyringApiKey = Object.hasOwn(keyringEntry, "apiKey") ? keyringEntry["apiKey"] : undefined;
+      const rawTok = typeof keyringAccessToken === "string"
+        ? keyringAccessToken.trim()
+        : typeof keyringApiKey === "string"
+          ? keyringApiKey.trim()
+          : "";
+      if (rawTok.length > 0) {
+        const authMethod = typeof keyringEntry["authMethod"] === "string" ? keyringEntry["authMethod"] : "api_key";
+        return {
+          vendor,
+          configured: true,
+          source: "store",
+          credentialSource: "auth-keyring",
+          authMode: authMethod.includes("oauth") ? "oauth" : "apiKey",
+          preview: maskSecretPreview(rawTok)
         };
       }
     }

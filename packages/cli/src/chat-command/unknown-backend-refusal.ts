@@ -47,6 +47,14 @@ export function chatUnknownBackendText(args: readonly string[], io: ChatCommandI
 export function refuseUnknownChatBackend(args: readonly string[], io: ChatCommandIo): number | undefined {
   const text = chatUnknownBackendText(args, io);
   if (text === undefined) return undefined;
-  writeOut(io, text);
+  if (args.includes("--json")) {
+    writeOut(io, `${JSON.stringify({
+      ok: false,
+      cause: "startup-unknown-backend",
+      error: text.trim()
+    })}\n`);
+  } else {
+    writeOut(io, text);
+  }
   return UNKNOWN_PROVIDER_EXIT_CODE;
 }
