@@ -117,8 +117,8 @@ export function App(): ReactElement {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.key !== "?") return;
       if (typeof document !== "undefined" && (document.activeElement?.closest('[aria-modal="true"]') || visibleModal() || document.querySelector(".view[inert]") !== null)) return;
-      const target = event.target;
-      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null) return;
+      const target = event.target as { closest?: (selector: string) => unknown } | null;
+      if (target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null) return;
       event.preventDefault();
       setHelpOpen(true);
     };
